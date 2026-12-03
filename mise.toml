@@ -74,7 +74,7 @@ uv sync --project tools/notebooklm --no-active
 # `upstream:pin-check` in CI says when the tasks on `main` differ from the pin's.
 [task_config]
 includes = [
-  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=1fa960fcd68ee4fcf7fc07c3e442fc9991f09f2f",
+  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=dbe5fba106fbb9aa06bb478bbfd5061b01a8e5d7",
 ]
 
 # Not in `qa:**`: full-repo external link check is too slow / network-bound for pre-commit;
