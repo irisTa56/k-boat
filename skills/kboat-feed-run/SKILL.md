@@ -93,6 +93,9 @@ Omitting `--title` is an argparse error (exit 2), not a fallback, and would lose
 The URL, the title and the summary come off the page or the judge, so shell-escape each rather than only wrapping it in the quotes shown — close and reopen around each embedded `'` (`'\''`).
 An apostrophe is ordinary in a title, and one left unescaped ends the quoting mid-value.
 
+Before acting on a verdict, check that the judge reached it: a report that is not the verdict JSON, or a drop whose `reason` says the body was a teaser and no `WebFetch` was made, is unfinished.
+Continue that judge with `SendMessage` to finish step 2 rather than recording the entry, since `mark-seen` makes the drop permanent; where the continued judge still returns no verdict, take the subagent-error branch below.
+
 - **Wall** (`wall == true`) → take this branch **before** the keep/drop check: the page was a login/paywall, not the article, so defer to the user instead of dropping it (prompts/selection.md "Walls and unreadable pages").
   - Call `feed-filter remind --site-id <id> --url '<url>' --title '<title>' --summary '<gist>' --wall`.
     - The `--wall` flag sets the note's `wall` boolean, which the Feeds Base surfaces as a 🔒 prefix on the card.
