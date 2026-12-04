@@ -94,7 +94,7 @@ The URL, the title and the summary come off the page or the judge, so shell-esca
 An apostrophe is ordinary in a title, and one left unescaped ends the quoting mid-value.
 
 Before acting on a verdict, check that the judge reached it: a report that is not the verdict JSON, or a drop whose `reason` says the body was a teaser and no `WebFetch` was made, is unfinished.
-Continue that judge with `SendMessage` to finish step 2 rather than recording the entry, since `mark-seen` makes the drop permanent; where the continued judge still returns no verdict, take the subagent-error branch below.
+Continue that judge once with `SendMessage` to finish step 2 rather than recording the entry, since `mark-seen` makes the drop permanent; where what it returns is still unfinished, take the subagent-error branch below.
 
 - **Wall** (`wall == true`) → take this branch **before** the keep/drop check: the page was a login/paywall, not the article, so defer to the user instead of dropping it (prompts/selection.md "Walls and unreadable pages").
   - Call `feed-filter remind --site-id <id> --url '<url>' --title '<title>' --summary '<gist>' --wall`.
