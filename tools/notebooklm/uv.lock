@@ -142,7 +142,7 @@ wheels = [
 
 [[package]]
 name = "notebooklm-py"
-version = "0.8.6"
+version = "0.8.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -152,9 +152,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/5b/6f65c6a1152dc8fabb11bb852de01e30f10f7d400914621b18029fec353b/notebooklm_py-0.8.6.tar.gz", hash = "sha256:51a50a8b4cb942514793ecd27682289db99efce4758d1cb30be22cf52a2e4925", size = 9171295, upload-time = "2026-10-29T04:48:57.762Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/9d/b77271d94f1598bc2778e9c5eb5c39e9a1dcde8ab0d0e505570acc115566/notebooklm_py-0.8.7.tar.gz", hash = "sha256:59a1d26b87c6fee3ce1809ebb3ffb36435567fdab355e7e47751a88e4ebe7976", size = 9194857, upload-time = "2026-12-04T00:10:08.841Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/aa/83f99848e8a25e1a8614998ed1b66dc52ef14468487a7c7f07467a65f745/notebooklm_py-0.8.6-py3-none-any.whl", hash = "sha256:85b4c4f2ed13d188b2189430bac8b67be0631c7d3c4d7e7698681d3e52e1f446", size = 2114064, upload-time = "2026-10-29T04:48:55.591Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/69/a3e6a31bc9d29b6ecd481157489a5573c47d310a98402ba223e9b7a5d086/notebooklm_py-0.8.7-py3-none-any.whl", hash = "sha256:893ebad9087cab926a184c9300a33703f4b8114397b48a7588ca10d677fae8f0", size = 2129529, upload-time = "2026-12-04T00:10:06.282Z" },
 ]
 
 [package.optional-dependencies]
@@ -171,7 +171,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "notebooklm-py", extras = ["browser"], specifier = "==0.8.6" }]
+requires-dist = [{ name = "notebooklm-py", extras = ["browser"], specifier = "==0.8.7" }]
 
 [[package]]
 name = "playwright"
