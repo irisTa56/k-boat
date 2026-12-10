@@ -16,7 +16,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov",
     "ruff>=0.17.6",
-    "ty>=0.0.115",
+    "ty>=1.2.0",
     "playwright",
     # Also a runtime dependency of kboat, which declares it for itself; listed here
     # for two uses that do not go through kboat. In the tests: an independent
