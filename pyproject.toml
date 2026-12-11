@@ -1,17 +1,26 @@
 # Virtual workspace root: no [project] table, so `uv sync` builds one environment
 # from the members under packages/ without installing a root package. Only the
-# shared dev tooling lives here; each member declares its own runtime deps.
+# shared dev tooling and the NotebookLM CLI live here; each member declares its own
+# runtime deps.
 [tool.uv]
 # A hijacked release is usually pulled within hours, so the lock takes only versions
 # at least a day old. Dependabot's version updates already wait on their own; this
 # covers a lock moved by hand or by an agent (`uv add`, `uv lock --upgrade-package`).
 # An urgent fix younger than that goes through `exclude-newer-package`.
 exclude-newer = "1 day"
+# The `notebooklm` group is what the routine runs, not dev tooling, so it is a group
+# of its own that a plain `uv sync` still installs. `kboat-doctor` checks it apart
+# from `dev`, which it leaves out.
+default-groups = ["dev", "notebooklm"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
 
 [dependency-groups]
+# The browser-driven NotebookLM CLI the skills call. No member imports it, so it is
+# no member's runtime dependency. It caps `httpx` below the next minor, and in this
+# one lock that cap holds feed-filter's `httpx` too until a release raises it.
+notebooklm = ["notebooklm-py[browser]>=0.8.7"]
 dev = [
     "pytest>=9.2.0",
     "pytest-cov",

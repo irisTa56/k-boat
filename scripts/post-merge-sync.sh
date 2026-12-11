@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # git `post-merge` hook, registered by `mise.toml`'s postinstall: after a merge
 # (a fast-forward `git pull` included) that touched what the environment is
-# built from, rerun `mise install`, whose postinstall does both `uv sync`s.
+# built from, rerun `mise install`, whose postinstall runs `uv sync`.
 # Without it, the scheduled routine keeps running the old environment until
 # someone syncs by hand -- or fails on a console script the merge added.
 #
@@ -19,7 +19,7 @@ if [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]; then
 fi
 
 # A git pathspec's `*` crosses `/`, so `*pyproject.toml` reaches every member.
-if git diff --quiet ORIG_HEAD HEAD -- mise.toml uv.lock '*pyproject.toml' tools/notebooklm/uv.lock; then
+if git diff --quiet ORIG_HEAD HEAD -- mise.toml uv.lock '*pyproject.toml'; then
   exit 0
 fi
 

@@ -1,12 +1,11 @@
-# Dependabot version updates. Three entries:
+# Dependabot version updates. Two entries:
 #
 # - uv, at the workspace root ("/"): Dependabot reads the root uv.lock, which
 #   resolves the whole workspace, so one entry covers every member's runtime deps
-#   plus the root dev group — no per-member entry as packages are added.
+#   plus the root's dependency groups (the dev tooling and the NotebookLM CLI) —
+#   no per-member entry as packages are added.
 # - github-actions, at "/": keeps the action versions pinned across the CI
 #   workflows (.github/workflows/*.yml) current.
-# - uv, at "/tools/notebooklm": the browser-driven NotebookLM CLI, whose exact pin
-#   is what this entry exists to announce. See below.
 #
 # The mise-managed tools are out of Dependabot's scope, and can be: lychee,
 # rumdl, shellcheck, shfmt and uv all track `latest`, so `mise upgrade` covers
@@ -14,19 +13,14 @@
 # `upstream-pin-check` watches instead; the tools its tasks declare track
 # `latest` too.
 #
-# notebooklm-py needs an exact pin instead: no CI job exercises the browser-driven
-# CLI, so each bump has to be checked against the live NotebookLM service by hand,
-# and `mise upgrade` will not cross an exact pin. A pin Dependabot watches cannot
-# sit in mise.toml either, no ecosystem reading one — hence the uv project of its
-# own. The next exact pin that needs watching wants that same shape, not a fourth
-# entry here.
+# Both entries' PRs auto-merge on a green CI, notebooklm-py's included, although
+# CI only checks that its CLI starts (`qa:py:notebooklm`): no job can run it against
+# the live NotebookLM service. What that leaves unchecked, and why it is accepted,
+# is the root CLAUDE.md's "Tooling config".
 #
-# Its PR is the notification, not the change: merging it is a decision a person
-# makes after running the new version against the live service. So it is the one
-# Dependabot PR here that must not auto-merge. `pull-request-branch-name.prefix`
-# is what dependabot-auto-merge.yml matches on, and it sits on the two entries a
-# green CI vouches for rather than on this one — that way a lost config line stops
-# an auto-merge rather than starting one.
+# What dependabot-auto-merge.yml matches on is each entry's
+# `pull-request-branch-name.prefix`, so a lost config line stops an auto-merge
+# rather than starting one.
 version: 2
 updates:
   - package-ecosystem: "uv"
@@ -64,12 +58,3 @@ updates:
     pull-request-branch-name:
       prefix: "dependabot-automerge"
 
-  # Ungrouped and unprefixed, both deliberately: one dependency, and a branch name
-  # the auto-merge workflow will not match. No `allow: dependency-type: "all"`
-  # either, unlike the root entry: each PR here waits on a check against the live
-  # service, so this entry announces the exact pin alone. The CLI's transitive
-  # packages move when a new notebooklm-py requires it, or for a security advisory.
-  - package-ecosystem: "uv"
-    directory: "/tools/notebooklm"
-    schedule:
-      interval: "weekly"

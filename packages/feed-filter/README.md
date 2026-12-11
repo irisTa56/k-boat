@@ -81,7 +81,7 @@ Most sites are fetched over plain HTTP.
 A site that renders its feed or index with JavaScript, or gates it behind an anti-bot challenge such as Cloudflare, needs the opt-in browser path, which fetches through a headless Chromium driven by [Playwright](https://playwright.dev/python/).
 Playwright is an optional dependency: a setup with no such site pulls in neither Playwright nor Chromium and pays nothing.
 
-Install it only if you have such a site:
+Install it only if you have such a site, from the repository root: a `uv sync` in this directory is exact to this member and uninstalls the root's dependency groups, the NotebookLM CLI among them.
 
 ```sh
 uv sync --extra browser && uv run playwright install chromium   # also pulls a large Chromium download

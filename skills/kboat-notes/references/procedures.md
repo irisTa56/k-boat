@@ -234,7 +234,7 @@ The persona is non-essential: if `configure` fails (rate limit, auth), the noteb
 
 A bare `notebooklm configure --notebook <id>` (no `--mode`/`--persona`/`--response-length`) **resets** the notebook's chat settings to `default`, wiping any persona, and its `--json` output echoes the arguments rather than the stored state.
 So never call it to read back or verify a persona.
-The CLI has no getter; read the stored persona through the Python API instead, as the `custom_prompt` of `ChatAPI.get_settings(<id>)`, run with `tools/notebooklm/.venv/bin/python`.
+The CLI has no getter; read the stored persona through the Python API instead, as the `custom_prompt` of `ChatAPI.get_settings(<id>)`, run with `.venv/bin/python` from the repo root.
 
 ## Procedure: restore a source's original into its notebook
 
@@ -288,9 +288,9 @@ No match also comes back when the rule was given something it cannot classify, a
 So **act on a listing in which nothing could be a source ingest added** (an empty one, or one holding only saved notes), and **stop on anything that could be**, whatever its type, reporting what the listing holds.
 
 Read the type names as version-local.
-With notebooklm-py 0.8.7 a fetched page is `web_page`, an uploaded file `pdf`, a pasted-text upload (a rescued page) `pasted_text`, a saved note `gemini_chat`, and a page NotebookLM classified its own way something outside this schema's two values (`youtube`, `epub`, …).
+With the notebooklm-py `uv.lock` pins, a fetched page is `web_page`, an uploaded file `pdf`, a pasted-text upload (a rescued page) `pasted_text`, a saved note `gemini_chat`, and a page NotebookLM classified its own way something outside this schema's two values (`youtube`, `epub`, …).
 A kind the installed version does not recognise reads as `unknown` instead, not as NotebookLM's answer but because the CLI has no name for the code and says so on stderr, printing `UnknownTypeWarning: Unknown source type code <n>`.
-So keep the test and not the literal string; a `notebooklm` bump is where to re-read this.
+So keep the test and not the literal string: a release that renames a type leaves a name this list does not have, and the test then stops rather than acts.
 
 **Say what ends the stop report, because repeating it tomorrow does not.**
 A human looking at the listing beside the note finds one of two things:

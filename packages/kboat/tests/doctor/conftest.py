@@ -19,8 +19,9 @@ from kboat.schema import QUESTIONS_FILE
 def synced_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Answer `environment` as synced, so the vault tests do not run uv.
 
-    CI syncs no NotebookLM venv, so the real check would fail there and nowhere
-    else. `test_environment` patches uv's answers over this for its own cases.
+    The real check's answer turns on what the venv holds when the test runs,
+    which is not the test's to decide. `test_environment` patches uv's answers
+    over this for its own cases.
     """
     monkeypatch.setattr(
         subprocess, "run", lambda args, *_, **__: subprocess.CompletedProcess(args, 0, "", "")

@@ -19,7 +19,7 @@ Deterministic logic (fetch, parse, discover, canonicalize, seen-store, vault wri
   - It is a secret: never write it into `sites.toml`, a skill, emitted JSON, or mise's environment.
   - A `query-new` call gets it from a secret manager wrapping that one command.
   - Without it `query-new` reports the missing key per query instead of failing the run.
-- The browser ingestion path is an optional extra (`uv sync --extra browser && uv run playwright install chromium`).
+- The browser ingestion path is an optional extra (`uv sync --extra browser && uv run playwright install chromium`, run from the repository root, since a sync in this member is exact to it and uninstalls the root's groups).
   - The base install and the httpx path import no Playwright.
   - A `requires_browser` site on a machine without it fails fast with the install command, never a silent httpx fallback.
 

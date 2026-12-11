@@ -20,7 +20,7 @@ Uv = Callable[..., subprocess.CompletedProcess[str]]
 def fake_uv(answers: dict[str, tuple[int, str]]) -> Uv:
     """A `subprocess.run` that answers by the project an invocation selects.
 
-    `answers` maps a selector value (`kboat`, `tools/notebooklm`) to the exit
+    `answers` maps a selector value (`kboat`, `notebooklm`) to the exit
     code and stderr uv gives for it; unnamed ones answer as synced.
     """
 
@@ -65,7 +65,7 @@ def test_uv_that_cannot_be_run_fails_rather_than_crashing(
     check = check_environment()
 
     assert check.status == Status.FAILED
-    assert check.paths == ("kboat", "tools/notebooklm")
+    assert check.paths == ("kboat", "notebooklm")
     assert said in check.detail
 
 
@@ -87,13 +87,15 @@ def test_the_vault_checks_run_after_it_whatever_the_vault(
 def test_real_uv_accepts_the_arguments_and_finds_kboat_synced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # An argument uv rejects would fail the check on every run. CI has no
-    # NotebookLM venv, so only kboat's answer is asserted.
+    # An argument uv rejects would fail the check on every run. Whether the
+    # `notebooklm` group is synced turns on what ran before, so its failure is
+    # accepted only as uv's own "outdated" answer.
     monkeypatch.setattr(subprocess, "run", REAL_RUN)
 
     check = check_environment()
 
     assert "kboat" not in check.paths, check.detail
+    assert "notebooklm" not in check.paths or "outdated" in check.detail, check.detail
 
 
 def test_the_detail_carries_uvs_error_line_rather_than_its_trailing_hint(

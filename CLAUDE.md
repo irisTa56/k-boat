@@ -9,7 +9,7 @@ This file is the umbrella project doc — the shared conventions plus the K-Boat
 A uv workspace (mise + uv). K-Boat is not an application.
 It is a Claude Code skill package plus a thin Python environment: K-Boat's skills at the repo-root `skills/` are the product, and most "code" is prose an agent executes.
 The exception is the deterministic, purely-mechanical core, extracted into a tested Python library — the `kboat` package (`packages/kboat/`) — so the model neither re-derives it nor pays tokens for it.
-The browser-driven NotebookLM CLI (`notebooklm-py`) is a uv project of its own at `tools/notebooklm/`, kept out of the workspace resolution.
+The browser-driven NotebookLM CLI (`notebooklm-py`) is the workspace root's `notebooklm` dependency group, not a dependency of either member.
 
 Claude Code finds each skill through `.claude/skills/<name>`, a relative symlink to `skills/<name>/`, one link per skill; a new skill needs its link in the same change.
 Edit a skill under `skills/`, never through its link: Entire records no edit under `.claude/`, which Claude Code declares protected, and whether it records one made through a link is unverified.
@@ -33,9 +33,9 @@ Two roots, both read from `mise.local.toml` (the values in `mise.toml` are only 
 
 ## Environment
 
-- A SessionStart hook in `.claude/settings.json` writes `mise env`'s output to `CLAUDE_ENV_FILE` and syncs the two venvs it puts on `PATH`, so every Bash call already has the project environment.
+- A SessionStart hook in `.claude/settings.json` writes `mise env`'s output to `CLAUDE_ENV_FILE` and syncs the workspace venv it puts on `PATH`, so every Bash call already has the project environment.
   - It reads `mise env` at the checkout holding its input's `cwd`, with mise's config lookup stopped at that checkout for the session's own later `mise env` calls too, so a worktree session gets the worktree's environment: in a worktree session the desktop app starts, the hook runs at the main checkout ([Claude Code's docs](https://code.claude.com/docs/en/worktrees)), and the worktree sits inside it, so either would put the main checkout's `.venv` on `PATH` and tests there would import the main checkout's code.
-  - That environment is `mise.local.toml` over `mise.toml`'s defaults, with the workspace `.venv` (both members' console scripts) and the NotebookLM CLI's own venv (`tools/notebooklm/.venv`) on `PATH`.
+  - That environment is `mise.local.toml` over `mise.toml`'s defaults, with the workspace `.venv` (both members' console scripts and the NotebookLM CLI) on `PATH`.
   - The hook runs only when a session starts, resumes, forks, clears or compacts, so a change to `mise.toml` or `mise.local.toml` does not reach Bash calls before one of those.
     - It overwrites the file rather than appending as [the hooks docs](https://code.claude.com/docs/en/hooks#persist-environment-variables) suggest, since appending grows it by a full set of exports on every rerun; that is safe only while Claude Code gives each hook a file of its own, which it does but does not document.
 - Invoke a project CLI bare, as a single command: Claude Code checks each subcommand of a compound command against the allow rules on its own, and auto mode leaves the whole call to the classifier when any part matches none, so another part can get even an allowed CLI such as `notebooklm delete` denied.
@@ -108,17 +108,19 @@ The root `pyproject.toml` carries the workspace's ruff configuration along with 
 It defers here for one thing: clearing `required-version` after a ruff minor bump fails the gate.
 Diff `ruff check --isolated --show-settings` between the old and the new binary, decide about whatever the new default no longer covers, then widen the range.
 
-The NotebookLM CLI's pin (`tools/notebooklm/pyproject.toml`) defers here for the same reason, and `.github/dependabot.yml` says why its Dependabot PR is the one that must not auto-merge.
-Its bump also falsifies prose: the skills state the CLI's behaviour and the values it emits as the installed version's, so a bump means re-reading every statement that names one — a source type name, say, which a release can add or rename.
+The NotebookLM CLI auto-merges with the rest of the workspace's updates, though CI only checks that it starts and nothing runs it against the live service before a merge.
+The skills state its behaviour and the values it emits as the installed version's, so a release can falsify one with nobody re-reading it.
+That is accepted for the fixes to changes on Google's side, which upstream ships as patch releases ([its stability policy](https://github.com/teng-lin/notebooklm-py/blob/main/docs/stability.md)).
+Name such a value as the installed version's, never a numbered one, so the statement does not go stale by its version number alone.
 
 The interpreter range (`requires-python`, owned by `packages/kboat/pyproject.toml`) defers here for moving to the next minor, which uv refuses until the range admits it.
 CI's `python-minor-check` job (`.github/workflows/ci.yml`) is the reminder that a new minor is out, failing without blocking a merge so this procedure gets noticed rather than skipped.
-Move both bounds up one minor in all three `pyproject.toml` files that carry it, and `target-version` with them, so that a bare `uv sync` rebuilds each environment on the new interpreter; raising the ceiling alone leaves both where they were.
+Move both bounds up one minor in both members' `pyproject.toml`, and `target-version` with them, so that a bare `uv sync` rebuilds each environment on the new interpreter; raising the ceiling alone leaves both where they were.
 Then, before the change lands:
 
 - Read the new minor's `pathlib` and `os.path` changes against the `Path.exists` and `Path.glob` premises `kboat-vault-conventions` states.
 - Revert each `kboat.io_utils` boundary to the bare `pathlib` call it replaces, and confirm its test fails on the premise rather than on something else.
-- Run the NotebookLM CLI against the live service, as a bump of its pin requires.
+- Run the NotebookLM CLI against the live service, which CI does not.
 - Check that [Dependabot's Python list](https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/language.rb) has the new minor, since without it every `uv` job fails and the PR `.github/dependabot.yml` relies on never comes.
 
 The Astral plugin that `.claude/settings.json` enables runs its ty language server as `ty@latest`, while the gate runs the ty the dev group pins, which Dependabot's cooldown holds behind a fresh release.

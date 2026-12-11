@@ -26,7 +26,7 @@ Where this skill says "source" it means a `Sources/*.md` note; the Kindle and re
   - It holds the distilled concept notes and may live outside the vault (for K-Boat it is a Git-managed directory).
   - When unset, default to `<OBSIDIAN_VAULT_PATH>/Knowledge`.
 - The session already carries the project environment (root `CLAUDE.md`, "Environment"), so invoke the CLIs bare, each as a single command — `notebooklm`, `kboat-lifecycle`, `kboat-repos`.
-  - Both the workspace venv (the `kboat-*` scripts) and the NotebookLM CLI's own venv are on `PATH`, and the CLIs read `OBSIDIAN_VAULT_PATH` themselves (no `.venv/bin/` prefix, no `--vault` flag).
+  - The workspace venv, which holds both the `kboat-*` scripts and `notebooklm`, is on `PATH`, and the CLIs read `OBSIDIAN_VAULT_PATH` themselves (no `.venv/bin/` prefix, no `--vault` flag).
   - A bare CLI failing with `command not found` means the environment was not loaded; that section says what to do.
 - Where a command takes a path in the vault, `<vault>` below stands for the vault's absolute path written out, as the `vault` key of `kboat-doctor` or `kboat-queue list` prints it.
   - No allow rule approves a command that expands `$OBSIDIAN_VAULT_PATH` (the same section), so an unattended run leaves it to the auto-mode classifier, which can deny it.

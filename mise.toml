@@ -26,20 +26,16 @@ OBSIDIAN_VAULT_PATH = "~/Documents/K-Boat"
 # Defaults to a subdir of the vault (for K-Boat, a Git-managed directory instead).
 KBOAT_KNOWLEDGE_PATH = "~/Documents/K-Boat/Knowledge"
 # One workspace venv at the root: `uv sync` installs every workspace member
-# editable plus the shared dev tooling, so each package's console scripts are
-# callable bare.
+# editable plus the root's default groups (the shared dev tooling and the NotebookLM
+# CLI), so each console script is callable bare.
 _.python.venv = { path = ".venv", create = true }
-# The NotebookLM CLI's own venv (tools/notebooklm/pyproject.toml says why it has
-# one), behind the venv above rather than in front of it, so `python` still
-# resolves to the workspace and only `notebooklm` comes from here.
-_.path = ["tools/notebooklm/.venv/bin"]
 
 [hooks]
 # Keep the git-hook generation first. A failing step aborts the rest (`sh -o
 # errexit`) while `mise install` still exits 0, and the hooks are the steps whose
 # absence is silent: a missing venv fails the next command loudly, a missing
 # pre-commit hook lets every later commit through ungated and a missing pre-push
-# hook every push through unscanned. Both syncs reach the network, so neither can
+# hook every push through unscanned. The sync reaches the network, so it cannot
 # take their place.
 #
 # `--no-active` silences uv's warning that `VIRTUAL_ENV` (exported above) is not
@@ -62,7 +58,6 @@ git hook list pre-push 2>/dev/null | grep -qx secrets-push-scan || echo "warning
 git config hook.post-merge-sync.event post-merge
 git config hook.post-merge-sync.command scripts/post-merge-sync.sh
 uv sync
-uv sync --project tools/notebooklm --no-active
 """
 
 # `secrets:commit-scan` (per commit, gitleaks), `secrets:push-scan` (per push,
@@ -180,12 +175,13 @@ uv run ty check scripts
 uv run pytest scripts/tests
 """
 
-# The NotebookLM CLI's uv project has nothing to lint or test, only a lock. This
-# is the one check that fails on that lock going stale: the postinstall hook that
-# syncs it cannot fail `mise install`.
+# The NotebookLM CLI has no code here to lint or test. Starting it is the check
+# that a release which cannot even load (a dependency it forgot to declare, say)
+# fails CI rather than being auto-merged; whether it still works against the live
+# service is not something CI can say.
 [tasks."qa:py:notebooklm"]
-description = "Check the NotebookLM CLI's uv.lock matches its pyproject.toml"
-run = "uv lock --check --project tools/notebooklm"
+description = "Check the NotebookLM CLI starts"
+run = "uv run notebooklm --version"
 
 [tasks."qa:py"]
 description = "Python QA across all packages"

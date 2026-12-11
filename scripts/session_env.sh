@@ -12,5 +12,4 @@ export MISE_CEILING_PATHS
 out=$(mise env -s zsh -C "$dir") || exit
 printf '%s\nexport MISE_CEILING_PATHS=%s\n' "$out" "$MISE_CEILING_PATHS" >"$CLAUDE_ENV_FILE"
 
-mise -C "$dir" exec -- uv sync --no-active --quiet --directory "$dir" &&
-  mise -C "$dir" exec -- uv sync --no-active --quiet --directory "$dir" --project tools/notebooklm
+mise -C "$dir" exec -- uv sync --no-active --quiet --directory "$dir"
