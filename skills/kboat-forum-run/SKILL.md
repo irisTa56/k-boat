@@ -74,7 +74,7 @@ The judge reads its task and not this skill, and the task hands it the criteria 
 - The criteria `path` from `selection-path`, with the instruction to Read the whole file before judging and to judge by it.
   - Never restate the criteria in the task, in full or in part: a restatement is what the judge would then judge by, and restatements have come out abridged, dropping whole sections of the file.
 - The site's `selection` override word for word when it is set, stated as replacing the file's Topics section.
-- The candidate's fields, and what its rule's bullets below tell the judge to do.
+- The candidate's fields, unshortened (pasted, or via `jq` on the saved `forum-new` output), and what its rule's bullets below tell the judge to do.
 
 **Rule A** (`rule == "A"`) — cross-domain interest judgment on the OP:
 
