@@ -5,7 +5,7 @@ reads and writes an iCloud-synced directory it cannot see, so it establishes
 first that the vault is there, that it is writable, that the folders and the
 questions file the phases name exist, and that every scanned directory can
 actually be listed — and it says whether iCloud has evicted any file in them.
-Ahead of those it establishes that the venvs the run uses match the checkout.
+Ahead of those it establishes that the environments the run uses match the checkout.
 
 Every check is read-only except the writability probe (see `_check_writable`).
 """
@@ -83,10 +83,10 @@ class Check:
 
 # The environments the K-Boat routine runs, each as its name in the report and the
 # `uv sync` arguments that select it from the workspace root: kboat's own runtime
-# closure in the workspace venv, and the NotebookLM CLI's separate project.
+# closure, and the root's `notebooklm` group, which holds the NotebookLM CLI.
 SYNCED_PROJECTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("kboat", ("--package", "kboat")),
-    ("tools/notebooklm", ("--project", "tools/notebooklm")),
+    ("notebooklm", ("--only-group", "notebooklm")),
 )
 
 # Why each flag: `kboat-vault-conventions` ("Vault preconditions").

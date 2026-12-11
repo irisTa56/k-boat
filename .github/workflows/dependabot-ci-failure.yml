@@ -15,10 +15,7 @@ name: Dependabot CI failure
 # It looks only at open PRs. A Dependabot PR that dependabot-auto-merge.yml
 # picks up and whose failed check is not one the main ruleset requires merges
 # anyway, so it is gone by the time this runs; one that stays open is one whose
-# merge is held up. The NotebookLM CLI's PR is the exception: it waits for a
-# person whatever its checks say, so a failed check on it fails this job, a
-# reminder such as python-minor-check included, until that person merges or
-# closes it.
+# merge is held up.
 #
 # A check still running is not counted, so a check that never ends is caught
 # only once the job's timeout ends it. GitHub disables a `schedule` trigger in

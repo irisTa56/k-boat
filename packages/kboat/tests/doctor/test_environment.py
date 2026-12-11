@@ -20,7 +20,7 @@ Uv = Callable[..., subprocess.CompletedProcess[str]]
 def fake_uv(answers: dict[str, tuple[int, str]]) -> Uv:
     """A `subprocess.run` that answers by the project an invocation selects.
 
-    `answers` maps a selector value (`kboat`, `tools/notebooklm`) to the exit
+    `answers` maps a selector value (`kboat`, `notebooklm`) to the exit
     code and stderr uv gives for it; unnamed ones answer as synced.
     """
 
@@ -65,7 +65,7 @@ def test_uv_that_cannot_be_run_fails_rather_than_crashing(
     check = check_environment()
 
     assert check.status == Status.FAILED
-    assert check.paths == ("kboat", "tools/notebooklm")
+    assert check.paths == ("kboat", "notebooklm")
     assert said in check.detail
 
 

@@ -47,7 +47,7 @@ concurrency:
 env:
   # A workspace uv.lock that no longer matches its pyproject.toml fails the run
   # rather than being installed as it stands (which `UV_FROZEN` would do) or
-  # re-resolved. The NotebookLM CLI's lock is checked by `qa:py:notebooklm`.
+  # re-resolved.
   UV_LOCKED: "1"
   # mise.toml's `[hooks]` postinstall sets up a local checkout, which no job
   # uses; the tasks that need the workspace sync it through `uv run`.
