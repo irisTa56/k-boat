@@ -163,9 +163,3 @@ Whether to escalate this summary to a desktop notification is the unattended rou
   - Where the transport was the one that failed, say the pattern is not one to apply — nothing else marks it, and it is the only thing between the reader and a `heal-site` that overwrites the stored pattern with it.
   - A `zero_links` site with no gather error takes the counter's success branch, so nothing escalates it and it keeps yielding nothing under a clean status.
 - Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), any `remind` non-zero exit, and any `heal-site` re-scrape failure, with its cause.
-
-## Cost controls (state these hold)
-
-- Per-site cap `DEFAULT_PER_SITE_CAP=20` and global cap `DEFAULT_GLOBAL_CAP=80` bound how many entries any one run judges; the caps, not the two-stage judgment, are the primary cost bound.
-- Judging is one **haiku** subagent per page; scrape sites cost more because every entry is a full fetch with no metadata to short-circuit.
-  - Batching pages per subagent is the documented escalation if volume grows, not the default.
