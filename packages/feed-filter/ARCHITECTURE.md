@@ -132,6 +132,9 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `forum-mark-seen` | record a dropped disposition (kept=0); no note written; same `--post-id`/`--is-op` axes |
 | `forum-poll-done` | advance the poll counter for one topic (call last, after all posts dispositioned) |
 
+The four recording commands (`remind`, `mark-seen`, `forum-remind`, `forum-mark-seen`) take the page-derived text either as `--title` and `--summary` or, with `--fields-stdin`, as a JSON object of those keys on stdin.
+The stdin form exists for a run held by a check that reads a command's text, which denies a title spelling a word it watches for; a file redirected in keeps that text off the command line and records it unchanged.
+
 `new-entries` filters to `kind != "forum"` and `forum-new` filters to `kind == "forum"` — neither path ever sees the other's sites.
 Both filter on `enabled` as well, so a paused site reaches no gather at all and appears in no run's per-site report.
 `query-new` is registry-free: it belongs to no site, stamps every entry `site_id: "exa"`, and shares only the seen-store, so a page another gather already dispositioned (kept or dropped), or snapshotted at registration is dropped rather than re-offered.

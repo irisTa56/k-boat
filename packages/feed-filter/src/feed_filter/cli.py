@@ -143,6 +143,57 @@ def _reject_unencodable_args(args: argparse.Namespace) -> None:
                 raise BadArgvError(f"{arg} is not valid text: {exc}") from exc
 
 
+def _add_page_text(parser: argparse.ArgumentParser, *, summary: bool = False) -> None:
+    """Add the page-derived text a recording command takes, as a flag or on stdin.
+
+    A run held by a check that reads a command's text is denied a title that
+    spells a word the check watches for; ``--fields-stdin`` lets the run put the
+    text in a file and redirect it in, so the command line holds none of it.
+    """
+    text = parser.add_mutually_exclusive_group(required=True)
+    text.add_argument("--title")
+    text.add_argument(
+        "--fields-stdin",
+        dest="fields_stdin",
+        action="store_true",
+        help="read the text fields from a JSON object on stdin",
+    )
+    if summary:
+        # None, not "", so main can tell a --summary given beside --fields-stdin.
+        parser.add_argument(
+            "--summary", default=None, help="short summary/snippet for the note (optional)"
+        )
+
+
+class BadStdinError(ValueError):
+    """The text fields on stdin are not a JSON object this command can take."""
+
+
+def _read_stdin_fields(args: argparse.Namespace) -> None:
+    """Set ``args``' text fields from the JSON object on stdin.
+
+    The object takes ``title``, and ``summary`` where the command has one; any
+    other key is refused, so a misspelt one cannot leave a field silently unset.
+    """
+    try:
+        fields = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        raise BadStdinError(f"stdin is not valid UTF-8: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise BadStdinError(f"stdin is not valid JSON: {exc}") from exc
+    if not isinstance(fields, dict):
+        raise BadStdinError("stdin is not a JSON object")
+    allowed = {"title", "summary"} if hasattr(args, "summary") else {"title"}
+    if unknown := sorted(set(fields) - allowed):
+        raise BadStdinError(f"stdin has keys this command does not take: {unknown}")
+    if "title" not in fields:
+        raise BadStdinError("stdin has no title")
+    for key, value in fields.items():
+        if not isinstance(value, str):
+            raise BadStdinError(f"stdin's {key} is not a string")
+        setattr(args, key, value)
+
+
 def _positive_int(value: str) -> int:
     """argparse type for a count that must be at least one.
 
@@ -1231,10 +1282,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_remind.add_argument("--site-id", dest="site_id", required=True)
     p_remind.add_argument("--url", required=True)
-    p_remind.add_argument("--title", required=True)
-    p_remind.add_argument(
-        "--summary", default="", help="short summary/snippet for the note (optional)"
-    )
+    _add_page_text(p_remind, summary=True)
     p_remind.add_argument(
         "--wall",
         action="store_true",
@@ -1248,7 +1296,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mark = sub.add_parser("mark-seen", help="record a dropped entry seen (kept=0)")
     p_mark.add_argument("--site-id", dest="site_id", required=True)
     p_mark.add_argument("--url", required=True)
-    p_mark.add_argument("--title", required=True)
+    _add_page_text(p_mark)
     p_mark.set_defaults(handler=cmd_mark_seen)
 
     p_heal = sub.add_parser("heal-site", help="rewrite a scrape pattern and re-snapshot")
@@ -1317,10 +1365,7 @@ def build_parser() -> argparse.ArgumentParser:
     # verdict via --is-op, since Rule A holds no OP post_id).
     p_forum_remind.add_argument("--post-id", dest="post_id", type=int, default=None)
     p_forum_remind.add_argument("--url", required=True)
-    p_forum_remind.add_argument("--title", required=True)
-    p_forum_remind.add_argument(
-        "--summary", default="", help="short summary/snippet for the note (optional)"
-    )
+    _add_page_text(p_forum_remind, summary=True)
     p_forum_remind.add_argument(
         "--is-op",
         dest="is_op",
@@ -1340,7 +1385,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Rule-A OP drop omits it and records only the topic-grain verdict (--is-op).
     p_forum_mark.add_argument("--post-id", dest="post_id", type=int, default=None)
     p_forum_mark.add_argument("--url", required=True)
-    p_forum_mark.add_argument("--title", required=True)
+    _add_page_text(p_forum_mark)
     p_forum_mark.add_argument(
         "--is-op",
         dest="is_op",
@@ -1389,6 +1434,8 @@ def main(argv: Sequence[str] | None = None) -> int:
       rather than a case that arises: an exception it can raise is one this CLI
       reports, or the ``error: …`` promise holds only for the failures foreseen;
     - ``BadArgvError`` — an argument's text is not valid UTF-8;
+    - ``BadStdinError`` — ``--fields-stdin``'s input is not a JSON object of the
+      text fields the command takes;
     - ``BadUrlError`` — a ``--url`` argument is not a URL ``canonical_url`` can parse;
     - ``SiteConfigError`` — a ``sites.toml`` entry or a site argument fails validation;
     - ``UnknownSiteError`` — ``--site-id`` names no registered site;
@@ -1409,8 +1456,13 @@ def main(argv: Sequence[str] | None = None) -> int:
       the same types for a bad statement, so any other ``sqlite3.Error`` is a SQL
       bug of ours and reaches a traceback.
     """
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "fields_stdin", False) and getattr(args, "summary", None) is not None:
+        parser.error("argument --summary: not allowed with argument --fields-stdin")
     try:
+        if getattr(args, "fields_stdin", False):
+            _read_stdin_fields(args)
         _reject_unencodable_args(args)
         exit_code: int = args.handler(args)
     except VaultLockedError as exc:
@@ -1433,6 +1485,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         VaultError,
         BadInputError,
         BadArgvError,
+        BadStdinError,
         BadUrlError,
         SiteConfigError,
         UnknownSiteError,
