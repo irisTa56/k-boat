@@ -14,7 +14,7 @@ This is the periodic half of the forum adapter.
 Judging is split by model: **Rule A** (the subtle cross-domain call) runs on a **Sonnet** subagent; **Rule B** (a local per-post value call) stays on **haiku**.
 Rule A needs the stronger model because haiku misreads native ecosystem tooling (e.g. an Erlang JSON parser) as cross-domain "data infrastructure" — a distinction no prompt wording reliably fixes on a model that cannot apply it.
 Rule B's local per-post value call is within haiku's reach.
-The global cap (`DEFAULT_GLOBAL_CAP=80`) is the primary cost bound; a steady-state run judges only a handful of new topics, so the Sonnet cost is small except at cold start.
+The global cap is the primary cost bound; a steady-state run judges only a handful of new topics, so the Sonnet cost is small except at cold start.
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.
@@ -75,6 +75,8 @@ The judge reads its task and not this skill, and the task hands it the criteria 
   - Never restate the criteria in the task, in full or in part: a restatement is what the judge would then judge by, and restatements have come out abridged, dropping whole sections of the file.
 - The site's `selection` override word for word when it is set, stated as replacing the file's Topics section.
 - The candidate's fields, and what its rule's bullets below tell the judge to do.
+  - Pass each field verbatim, never summarised or shortened: the judge takes what it is given as the whole post, so a shortened `op_text` gives it no cue to fetch the page, and the drop it reaches is recorded for good.
+  - Where the harness saved `forum-new`'s output to a file, the task may instead name that file and a `jq` filter printing the one field, for the judge to run; where it did not, paste the field.
 
 **Rule A** (`rule == "A"`) — cross-domain interest judgment on the OP:
 
@@ -172,14 +174,3 @@ Whether to escalate this summary to a desktop notification is the unattended rou
   - A gather that did not complete surfaces through its site's `error` in step 5.
 - Zero admission: each `zero_links` site, with the moved-URL check step 5 recommends.
 - Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), and any `forum-remind` or `forum-poll-done` non-zero exit.
-
-## Cost controls (state these hold)
-
-- Global cap `DEFAULT_GLOBAL_CAP=80` bounds how many candidates any one run judges; the cap, not the two-stage Rule-A judgment, is the primary cost bound.
-- Rule A reads the OP from RSS and never fetches the topic JSON, at gather or disposition time.
-  - It is two-stage: judge from `op_text` first; `WebFetch` the topic page (the HTML, for content) only when the snippet is too thin, so prose topics whose RSS description is the full OP need no fetch at all.
-- Rule B uses pre-fetched `text` directly — no per-post `WebFetch`.
-- The like-count short-circuit in `forum-new` already skips deep Rule-B scanning when a topic's aggregate like count is unchanged since the last poll (after the first poll); the cost saving is already baked into the candidates you receive.
-- Rule A judges on a **Sonnet** subagent (the cross-domain call is too subtle for haiku, per the model split above); Rule B judges on **haiku** (a local per-post value call).
-  - One subagent per candidate; per-topic parallelism is fine.
-  - A steady-state run judges only a few new topics, so the Sonnet cost is small; the global cap bounds the cold-start worst case.
