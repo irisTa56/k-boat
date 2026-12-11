@@ -87,11 +87,12 @@ When there are more entries than that, launch the first 20 and the rest as judge
 
 **Act on each judged entry** (one `feed-filter` process per entry — the write/record pair is atomic inside it).
 
-`remind` requires `--title` (and `mark-seen` requires `--title`); `--summary` is optional.
+`remind` and `mark-seen` require `--title` (or `--fields-stdin`); `--summary` is optional.
 Pass `--title ""` to invoke the URL fallback when there is no real title, and pass `--summary '<gist>'` when the judge returned one.
-Omitting `--title` is an argparse error (exit 2), not a fallback, and would lose the entry.
+Omitting both is an argparse error (exit 2), not a fallback, and would lose the entry.
 The URL, the title and the summary come off the page or the judge, so shell-escape each rather than only wrapping it in the quotes shown — close and reopen around each embedded `'` (`'\''`).
 An apostrophe is ordinary in a title, and one left unescaped ends the quoting mid-value.
+A call denied for what its text spells is retried as [Denied text](references/denied-text.md) says.
 
 Before acting on a verdict, check that the judge reached it: a report that is not the verdict JSON, a drop whose `reason` says the body was a teaser and no `WebFetch` was made, or a drop decided from the preview alone on any ground but the entry lying outside the Topics, is unfinished.
 Continue that judge once with `SendMessage` to finish step 2 rather than recording the entry, since `mark-seen` makes the drop permanent; where what it returns is still unfinished, take the subagent-error branch below.

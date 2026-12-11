@@ -8,6 +8,7 @@ state.
 """
 
 import contextlib
+import io
 import json
 import sqlite3
 import threading
@@ -1351,6 +1352,123 @@ def test_mark_seen_records_drop(state_dir: Path, capsys: pytest.CaptureFixture[s
             "SELECT kept FROM seen WHERE canonical_url = ?", ("https://e.example.com/a",)
         ).fetchone()
         assert row[0] == 0
+
+
+def _stdin(monkeypatch: pytest.MonkeyPatch, data: bytes) -> None:
+    """Feed ``data`` to the CLI as its stdin bytes."""
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data), encoding="utf-8"))
+
+
+def test_mark_seen_takes_its_title_from_stdin(
+    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A title a command-text check would deny reaches the record unchanged."""
+    title = "Secure your repository with gh secure"
+    _stdin(monkeypatch, json.dumps({"title": title}).encode())
+    rc = cli.main(
+        ["mark-seen", "--site-id", "f1", "--url", "https://e.example.com/a", "--fields-stdin"]
+    )
+    assert rc == 0
+    assert _out(capsys) == {"url": "https://e.example.com/a", "kept": False}
+    with contextlib.closing(open_db(db_path())) as conn:
+        row = conn.execute(
+            "SELECT title FROM seen WHERE canonical_url = ?", ("https://e.example.com/a",)
+        ).fetchone()
+    assert row[0] == title
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"\xff", id="not-utf8"),
+        pytest.param(b"{", id="not-json"),
+        pytest.param(b'["T"]', id="not-an-object"),
+        pytest.param(b"{}", id="no-title"),
+        pytest.param(b'{"title": 1}', id="title-not-text"),
+        pytest.param(b'{"title": "T", "summary": null}', id="summary-not-text"),
+        pytest.param(b'{"title": "T", "titel": "T"}', id="unknown-key"),
+    ],
+)
+def test_unusable_stdin_fields_surface_as_clean_exit_and_record_nothing(
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    data: bytes,
+) -> None:
+    _stdin(monkeypatch, data)
+    rc = cli.main(
+        ["remind", "--site-id", "f1", "--url", "https://e.example.com/c", "--fields-stdin"]
+    )
+    assert rc == 1
+    assert "error: stdin" in capsys.readouterr().err
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert not is_seen(conn, canonical_url("https://e.example.com/c"))
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        pytest.param(["--title", "T"], id="title"),
+        pytest.param(["--summary", "S"], id="summary"),
+    ],
+)
+def test_fields_stdin_refuses_a_text_flag_beside_it(
+    state_dir: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    """Text given both ways is a usage error, not one source quietly winning."""
+    _stdin(monkeypatch, b'{"title": "T"}')
+    with pytest.raises(SystemExit) as exc:
+        cli.main(
+            [
+                "remind",
+                "--site-id",
+                "f1",
+                "--url",
+                "https://e.example.com/d",
+                "--fields-stdin",
+                *flags,
+            ]
+        )
+    assert exc.value.code == 2
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert not is_seen(conn, canonical_url("https://e.example.com/d"))
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param(["remind", "--site-id", "f1"], id="remind"),
+        pytest.param(["mark-seen", "--site-id", "f1"], id="mark-seen"),
+        pytest.param(["forum-remind", "--site-id", "f1", "--topic-id", "1"], id="forum-remind"),
+        pytest.param(
+            ["forum-mark-seen", "--site-id", "f1", "--topic-id", "1"], id="forum-mark-seen"
+        ),
+    ],
+)
+def test_a_recording_command_without_its_title_is_a_usage_error(
+    state_dir: Path, argv: list[str]
+) -> None:
+    """With neither --title nor --fields-stdin, nothing falls back to recording the entry."""
+    with pytest.raises(SystemExit) as exc:
+        cli.main([*argv, "--url", "https://e.example.com/e"])
+    assert exc.value.code == 2
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert not is_seen(conn, canonical_url("https://e.example.com/e"))
+
+
+def test_remind_takes_its_title_and_summary_from_stdin(
+    state_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = "https://e.example.com/b"
+    fields = {"title": "Ship it with gh release", "summary": "how gh release works"}
+    _stdin(monkeypatch, json.dumps(fields).encode())
+    rc = cli.main(
+        ["remind", "--site-id", "f1", "--url", url, "--fields-stdin", "--today", "2026-12-11"]
+    )
+    assert rc == 0
+    fm = _feed_note_fm(url)
+    assert fm["title"] == fields["title"]
+    assert fm["summary"] == fields["summary"]
 
 
 # --- heal-site ------------------------------------------------------------
@@ -3043,6 +3161,61 @@ def test_forum_mark_seen_records_drop(state_dir: Path, capsys: pytest.CaptureFix
     assert out["kept"] is False
     assert out["post_id"] == 5001
 
+    with contextlib.closing(open_db(db_path())) as conn:
+        from feed_filter.forum_store import is_post_seen
+
+        assert is_post_seen(conn, FORUM_SITE_ID, 5001)
+
+
+def test_forum_remind_takes_its_title_and_summary_from_stdin(
+    state_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _add_forum_site()
+    url = f"{FORUM_URL}/t/topic/1234"
+    fields = {"title": "Using gh auth in CI", "summary": "a gh auth walkthrough"}
+    _stdin(monkeypatch, json.dumps(fields).encode())
+    rc = cli.main(
+        [
+            "forum-remind",
+            "--site-id",
+            FORUM_SITE_ID,
+            "--topic-id",
+            "1234",
+            "--post-id",
+            "5001",
+            "--url",
+            url,
+            "--fields-stdin",
+            "--today",
+            "2026-12-11",
+        ]
+    )
+    assert rc == 0
+    fm = _feed_note_fm(url)
+    assert fm["title"] == fields["title"]
+    assert fm["summary"] == fields["summary"]
+
+
+def test_forum_mark_seen_takes_its_title_from_stdin(
+    state_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _add_forum_site()
+    _stdin(monkeypatch, json.dumps({"title": "Using gh auth in CI"}).encode())
+    rc = cli.main(
+        [
+            "forum-mark-seen",
+            "--site-id",
+            FORUM_SITE_ID,
+            "--topic-id",
+            "1234",
+            "--post-id",
+            "5001",
+            "--url",
+            f"{FORUM_URL}/t/topic/1234",
+            "--fields-stdin",
+        ]
+    )
+    assert rc == 0
     with contextlib.closing(open_db(db_path())) as conn:
         from feed_filter.forum_store import is_post_seen
 
