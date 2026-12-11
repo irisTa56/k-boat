@@ -1,6 +1,7 @@
 # Virtual workspace root: no [project] table, so `uv sync` builds one environment
 # from the members under packages/ without installing a root package. Only the
-# shared dev tooling lives here; each member declares its own runtime deps.
+# shared dev tooling and the NotebookLM CLI live here; each member declares its own
+# runtime deps.
 [tool.uv]
 # A hijacked release is usually pulled within hours, so the lock takes only versions
 # at least a day old. Dependabot's version updates already wait on their own; this
