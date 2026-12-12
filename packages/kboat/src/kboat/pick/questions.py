@@ -1,8 +1,8 @@
 """Read the open-questions backlog for the daily pick.
 
-The backlog is a single hand-maintained Markdown file at the vault root,
-`Questions.md`: a flat bullet list of the standing questions the human is chewing on
-over weeks — the deliberate interest signal, parallel to the recent Daily notes'
+The backlog is a single hand-maintained Markdown file among the human's own notes,
+`Notes/Questions.md`: a flat bullet list of the standing questions the human is
+chewing on over weeks — the deliberate interest signal, parallel to the recent notes'
 ambient one. Its *order* is the priority: a question higher in the list is a stronger
 interest than one below it, so the daily pick ranks question-driven picks by list
 position (`rank` 1 is the top). A question's nested sub-bullets are its `note` — free
@@ -13,7 +13,7 @@ routine never writes here — it reads the file and nothing else. A question-les
 is an empty backlog (no signal this run). A file that cannot be read at all — absent,
 not a file, refused, or not UTF-8 — is not: the backlog is the pick's
 deliberate signal and a required input (`kboat-vault-conventions` "Vault
-preconditions"), unlike an absent `Daily/`, which the pick degrades over by design.
+preconditions"), unlike the rest of `Notes/`, which the pick degrades over by design.
 """
 
 import re

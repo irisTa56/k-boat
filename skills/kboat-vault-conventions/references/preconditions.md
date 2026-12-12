@@ -26,13 +26,14 @@ What the check is for, and the rule a command reading the same set holds itself 
   - Two checks, because the first wants `mkdir` and the second wants the name freed first — `mkdir` on a taken name fails.
   - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, and `PDFs/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
   - The writer would create a missing one on first write, but the check does not defer to that: an absent folder is indistinguishable from a vault that has not synced, and auto-creating it is how a run comes to write into a half-synced vault.
-- **The questions file exists** — `Questions.md` at the vault root, the daily pick's backlog.
+- **The questions file exists** — `Notes/Questions.md`, the daily pick's backlog.
+  - `Notes/` itself is not a required folder: the rest of it is the human's notes, which the pick degrades over, so only the file inside it is checked.
 - **Every scanned directory can be read**, as `readable_notes` and `readable_assets`.
   - No scan can stand in for this.
     - A directory the OS refuses to list is what a scan reads as an empty one unless it was written not to: `Path.glob` swallows the refusal, and `is_dir()` still answers `True` because that `stat` goes through the parent.
   - Within the scanned set, it is what stops the run before each phase's own scan reports the folder separately.
   - Outside that set only the phase's own scan reports one.
-    - `Daily/` is the case — read by the daily pick and deliberately no precondition of it — so `kboat-pick candidates` reports an unreadable `Daily/` itself, since this check never will.
+    - `Notes/` is the case — read by the daily pick and deliberately no precondition of it — so `kboat-pick candidates` reports an unreadable `Notes/` itself, since this check never will.
   - The pair splits by what a refusal actually costs rather than by which directory it is in, because a doctor failure stops the whole routine.
     - A note directory **fails** however it is unreadable: its listing is a phase's input.
     - An asset directory that is unlistable but still **traversable** only warns.

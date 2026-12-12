@@ -270,8 +270,10 @@ DIR_BY_TYPE: dict[str, str] = {
 QUEUE_DIR = "Queue"  # the ingest inbox, one capture note per URL
 REVIEWS_DIR = "Reviews"  # the distillation reports
 PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
-QUESTIONS_FILE = "Questions.md"  # the daily pick's open-questions backlog, at the root
-# Obsidian's Daily Notes folder. Read by the daily pick as its ambient interest
-# signal and optional by design — the pick ranks without it — so unlike the paths
-# above it is not a `kboat-doctor` precondition.
-DAILY_DIR = "Daily"
+# The human's own notes, daily and topic notes alike. The daily pick reads the
+# recently modified ones as its ambient interest signal and ranks without them, so
+# unlike the paths above the folder is not a `kboat-doctor` precondition.
+NOTES_DIR = "Notes"
+# The daily pick's open-questions backlog, kept among the notes but read as its own
+# input: the pick's notes scan leaves it out.
+QUESTIONS_FILE = f"{NOTES_DIR}/Questions.md"

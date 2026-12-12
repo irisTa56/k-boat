@@ -32,22 +32,25 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
 - `Reviews/` — one report per date on which a run distilled something, never two for a date, read for memory consolidation (the distillation knowledge only; operational detail stays in the run summary). Each carries a `read` flag you tick once you have read it.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
-- `Questions.md` — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on.
-- `Daily/` — your Obsidian daily notes, if you keep them. The daily pick reads recent ones as an ambient interest signal and ranks without them when absent, so this one is optional.
-- `Sources.base` — a standalone Base:
-  - a Today view of the day's picks and what you are mid-read, shown by default;
-  - to-read views — all-unread, plus web and PDF subsets;
-  - a Holding view of every filed source (read-later shelf plus lifecycle state);
-  - an Ambiguous view of contradictory dispositions;
-  - a DLQ view of unfetched sources.
-- `Kindles.base` — a standalone Base over the Kindle books: a Reading-list view (books not yet finished, shown by default), an All catalogue, and a To-distill view.
-- `Repos.base` — a standalone Base over the GitHub repos: an All catalogue and an Active view.
-- `Reviews.base` — a standalone Base over the review reports: an Unread view (shown by default) and an All view, each with a `read` checkbox to tick off.
-- `Feeds.base` — a standalone Base over the feed-filter items, with the triage views that member's own docs describe.
+- `Notes/` — your own notes, date-named daily notes and topic notes side by side, which K-Boat only reads.
+  - The daily pick reads the ones modified in the last two weeks as an ambient interest signal, whatever their names, and sets aside errands and other notes that show no interest.
+  - It ranks without them when there are none, so the notes themselves are optional.
+- `Notes/Questions.md` — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on, and not as one of the notes above.
+- `Bases/` — the standalone Bases, one `.base` file each:
+  - `Sources.base`:
+    - a Today view of the day's picks and what you are mid-read, shown by default;
+    - to-read views — all-unread, plus web and PDF subsets;
+    - a Holding view of every filed source (read-later shelf plus lifecycle state);
+    - an Ambiguous view of contradictory dispositions;
+    - a DLQ view of unfetched sources.
+  - `Kindles.base` — over the Kindle books: a Reading-list view (books not yet finished, shown by default), an All catalogue, and a To-distill view.
+  - `Repos.base` — over the GitHub repos: an All catalogue and an Active view.
+  - `Reviews.base` — over the review reports: an Unread view (shown by default) and an All view, each with a `read` checkbox to tick off.
+  - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
-Every folder above, plus `Questions.md`, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
+Every folder above but `Bases/`, and `Notes/Questions.md`, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
 Create them once, when you set the vault up.
-`Daily/` and the `.base` files are outside that check — the first is optional, and a Base is Obsidian's own view, which no phase reads.
+The other notes in `Notes/` and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
 
 The vault lock, which keeps two runs from overwriting each other, is not in the vault: it is a file under `~/.k-boat/locks/` (or `$KBOAT_LOCK_DIR`), created on the first run that writes.
 **Do not delete it**: removing it while a run is in flight lets the next one lock a different file and write at the same time.
@@ -65,7 +68,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-kindle`](skills/kboat-kindle/SKILL.md) — add a Kindle book from its `read.amazon` URL: it reads the metadata off the Amazon page through a real browser — the desktop app's built-in one, or your own Chrome — and writes the `Kindles/<ASIN>.md` note.
 - [`kboat-repos`](skills/kboat-repos/SKILL.md) — catalogue a GitHub repository (and refresh the catalogue): it fetches metadata via `gh`, a cheap subagent judges role/domain/summary, and it writes the `Repos/<slug>.md` note.
 - [`kboat-distill`](skills/kboat-distill/SKILL.md) — the post-reading pass: advancing lifecycle state, distilling ripe sources, and distilling ripe Kindle books from their highlights, into the knowledge graph. It defers to kboat-notes for the concept note's reading-group format and to the Basic Memory skills for the generic concept-note conventions.
-- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also runs the routine's **daily pick**, surfacing up to two web reads matched to your `Questions.md` open-questions backlog and recent Daily notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
+- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also runs the routine's **daily pick**, surfacing up to two web reads matched to your `Notes/Questions.md` open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
 - [`kboat-notebook-health`](skills/kboat-notebook-health/SKILL.md) — check that the sources you have opened still have their content. NotebookLM occasionally drops a source weeks after a clean ingest, leaving a notebook that looks fine and answers nothing; this adds the source back into that same notebook, so the dialogue you saved into it and everything else it carries stay where they are.
 - [`kboat-rescue`](skills/kboat-rescue/SKILL.md) — clear a source out of the DLQ (a bot-protected PDF or a walled web page): finish it by pulling it through your real browser, or give it up where the page has died or you would rather not chase it.
 - [`kboat-curate`](skills/kboat-curate/SKILL.md) — tidy the knowledge base on demand: curate the concept graph (orphans, duplicates, naming, relations) and check the concept-note tags for drift and gaps, against the KB's tag vocabulary.
@@ -76,7 +79,7 @@ It exposes eleven tools over a shared frontmatter core, a code-authoritative sch
 
 - `kboat-lifecycle` — the distill pass's cooldown clock and work-set predicates.
 - `kboat-repos` — the repo catalogue's `gh` metadata gather, note writing, and full-catalogue refresh, which adopts repo renames automatically.
-- `kboat-pick` — the daily pick's Daily-note/candidate gather, `picked` flag, and record of each body read.
+- `kboat-pick` — the daily pick's note/candidate gather, `picked` flag, and record of each body read.
 - `kboat-validate` — checks every vault note against the schema; `--stats` adds the backlog-health counts.
 - `kboat-doctor` — checks the vault's environment preconditions (synced environments, root, writability, folders, the questions file, directory readability) before a run, and warns about files not stored locally.
 - `kboat-note` — schema-driven create-or-update of a note from a JSON record.

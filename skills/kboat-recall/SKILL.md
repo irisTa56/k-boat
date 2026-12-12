@@ -1,6 +1,6 @@
 ---
 name: kboat-recall
-description: 'Find shelved "read later" sources by a natural-language question, and run the routine''s daily pick. Use when the user asks whether they saved something to read on a topic, or says things like "do I have anything about X to read", "find that paper I shelved" — and when kboat-routine runs the daily pick after distillation (the write-capable "Daily pick mode" below: surface up to two web sources for today by inferring the reader''s interests from their open-questions backlog and their recent Daily notes). Searches source-note title, summary, and topics; defers to kboat-notes for the schema.'
+description: 'Find shelved "read later" sources by a natural-language question, and run the routine''s daily pick. Use when the user asks whether they saved something to read on a topic, or says things like "do I have anything about X to read", "find that paper I shelved" — and when kboat-routine runs the daily pick after distillation (the write-capable "Daily pick mode" below: surface up to two web sources for today by inferring the reader''s interests from their open-questions backlog and their recently modified notes). Searches source-note title, summary, and topics; defers to kboat-notes for the schema.'
 ---
 
 # K-Boat recall
@@ -53,7 +53,7 @@ The search touches no NotebookLM; the pick reaches it only to read the shortlist
 ## Daily pick mode
 
 A second, write-capable mode, run by the `kboat-routine` after distillation — not by a human asking a question.
-It surfaces at most two web sources for today by inferring what the reader is currently interested in from two signals — their open-questions backlog and their recent Daily notes — plus any act-early read (time-sensitive and worth surfacing regardless of theme), and choosing in two stages: a cheap local pre-filter that shortlists candidates, then a body-read final judgment that fetches the shortlist's NotebookLM fulltext.
+It surfaces at most two web sources for today by inferring what the reader is currently interested in from two signals — their open-questions backlog and their recently modified notes — plus any act-early read (time-sensitive and worth surfacing regardless of theme), and choosing in two stages: a cheap local pre-filter that shortlists candidates, then a body-read final judgment that fetches the shortlist's NotebookLM fulltext.
 It is the only part of this skill that edits notes, and only the `picked` flag and the record of each body read, via the `kboat-pick` tool.
 The spec is kboat-notes [Daily pick](../kboat-notes/references/daily-pick.md#daily-pick).
 
@@ -61,17 +61,19 @@ The spec is kboat-notes [Daily pick](../kboat-notes/references/daily-pick.md#dai
 
 Run `kboat-pick candidates` once — one JSON with both interest signals and the candidate pool:
 
-- `daily_notes` — the recent Daily-note bodies, newest-first, within the look-back window (the last two weeks by default; the window used is echoed as `lookback_days`).
-- `questions` — the open-questions backlog parsed from `Questions.md`, ordered by list position.
+- `recent_notes` — the notes in `Notes/` last modified within the look-back window, newest-modified first (the last two weeks by default; the window used is echoed as `lookback_days`).
+  - Each entry is `{name, modified, body}`: the file name without `.md` (a topic note's title, a daily note's date), the day it was last modified, and its body.
+  - The backlog file is never among them, though it sits in the same folder.
+- `questions` — the open-questions backlog parsed from `Notes/Questions.md`, ordered by list position.
   - Each entry is `{rank, question, note}`: `rank` is 1-based and a smaller one (higher in the list) is the stronger interest, and `note` is the question's nested sub-bullets as free context (`""` when none).
-  - A file with no questions in it comes back as `[]`, meaning no backlog signal this run — the pick then proceeds on the Daily notes alone, or yields zero picks per step 2 if there are none either.
-    - An `[]` beside an `anomalies` entry for `Questions.md` is not that: the backlog could not be read (below).
+  - A file with no questions in it comes back as `[]`, meaning no backlog signal this run — the pick then proceeds on the notes alone, or yields zero picks per step 2 if there are none either.
+    - An `[]` beside an `anomalies` entry for `Notes/Questions.md` is not that: the backlog could not be read (below).
 - `candidates` — the active web inbox (undispositioned web pages you have not started, the Web view minus its in-progress (`reading`) reads), each with `summary`/`topics` for the pre-filter, `added_date` for diversification, `notebooklm_id` for the Stage 2 fulltext fetch, and `body_chars`/`act_early` from a past body read (`null` where none was recorded).
 - `anomalies` — what the tool could not read, each `{path, error}`; name every one in this mode's report (step 7), however early the mode stops, since an input that could not be read otherwise reads exactly like an empty one.
-  - A `Daily/` path — a Daily note inside the look-back window that could not be read, or the `Daily/` folder itself refused — leaves the exit at 0.
-    - The Daily notes are the ambient signal the pick degrades over by design, so carry on with those that were read.
+  - A `Notes/` path other than the backlog — a note inside the look-back window that could not be read, or the `Notes` folder itself refused — leaves the exit at 0 by itself.
+    - The notes are the ambient signal the pick degrades over by design, so carry on with those that were read.
   - A path to one note under `Sources/` — one that would not read or parse — leaves the exit at 0 too: that source is missing from `candidates`, and the pick carries on over the rest.
-  - A `path` of `Sources` or `Questions.md` comes with exit 1: a required input could not be read, and the `error` leads with how (kboat-vault-conventions "Vault preconditions").
+  - A `path` of `Sources` or `Notes/Questions.md` comes with exit 1: a required input could not be read, and the `error` leads with how (kboat-vault-conventions "Vault preconditions").
     - Tell it from the vault lock's refusals by stdout: this one carries the report.
     - Do not pick, and do not run `kboat-pick set`: a pick made without the backlog reads exactly like one steered by it, and one over an unread `Sources/` has nothing to choose from.
     - Leave `picked` as it stands and report the input as needing a human, since no later run clears it.
@@ -82,11 +84,12 @@ If step 1 exited 1, stop here and report what it could not read, as step 1 says.
 
 If there are no `candidates`, run `kboat-pick set --slugs ""` to clear any stale `picked`, then stop and report zero picks.
 
-If there are candidates but neither `daily_notes` nor `questions`, there is no interest signal — still run Stage 1 for act-early candidates only (step 3 infers no interests; a Tier 0 pick can fire on its own), and if Stage 1 finds none, clear `picked` and report zero picks.
+If there are candidates but neither `recent_notes` nor `questions`, there is no interest signal — still run Stage 1 for act-early candidates only (step 3 infers no interests; a Tier 0 pick can fire on its own), and if Stage 1 finds none, clear `picked` and report zero picks.
 
 ### Step 3: infer the interests
 
-Read the `questions` (by `rank`) and the `daily_notes` bodies (newest first) and infer what the reader wants to read or learn about now: an open question is the strongest, most deliberate signal, and its `rank` orders that signal (a smaller `rank` is a stronger interest); the notes add the topics, problems, and themes they are currently engaging with; ignore logbook noise (done tasks, schedules, unrelated journaling).
+Read the `questions` (by `rank`) and the `recent_notes` (newest first, each by its `name` and `body`) and infer what the reader wants to read or learn about now: an open question is the strongest, most deliberate signal, and its `rank` orders that signal (a smaller `rank` is a stronger interest); the notes add the topics, problems, and themes they are currently engaging with.
+Set aside whatever in the notes shows no interest — errands, shopping lists, schedules, done tasks, unrelated journaling — whether it fills a whole note or sits beside an interest in one: it is not a topic to rank on, and a pick matched to it is a wrong pick.
 
 ### Step 4: Stage 1 — local pre-filter (no NotebookLM)
 
@@ -127,12 +130,12 @@ For each shortlisted candidate (a cheap subagent per candidate, in parallel), re
 
 ### Step 7: report the picks
 
-Report the picks — each with what it matched (the open question, the dated note, or the act-early reason: a security advisory, a release, a best-practice worth adopting now), so the inference is visible and checkable — and that they are read in the Today view of the Sources Base (kboat-notes [Sources Base](../kboat-notes/references/bases.md#sources-base)).
+Report the picks — each with what it matched (the open question, the note by its `name`, or the act-early reason: a security advisory, a release, a best-practice worth adopting now), so the inference is visible and checkable — and that they are read in the Today view of the Sources Base (kboat-notes [Sources Base](../kboat-notes/references/bases.md#sources-base)).
 
-- Report every `anomalies` entry steps 1, 5 and 6 returned, by path, each Daily note among them as a day that could not be read rather than a day with no note.
+- Report every `anomalies` entry steps 1, 5 and 6 returned, by path, each note among them as a note that could not be read rather than one that was not written.
 - Report separately every candidate step 5 found with a notebook that no longer holds its original, and every one whose `notebooklm_id` named no notebook, by slug and by which it was, whether or not it was picked: that report is the whole of this mode's part in the loss, `kboat-notebook-health` has nothing to act on without the first, and nothing but this reaches the second.
 
-This mode never writes the Daily note.
+This mode never writes the reader's notes.
 It reads NotebookLM (the shortlist's fulltext) but never writes to it.
 The picks are a spotlight, replaced each run.
 

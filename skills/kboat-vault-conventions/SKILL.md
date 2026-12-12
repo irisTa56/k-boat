@@ -19,13 +19,13 @@ The vault is one shared directory on an iCloud-synced volume, so before an unatt
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.
-Only `Questions.md` and the K-Boat-owned `Queue/`, `Reviews/`, and `PDFs/` narrow the set to the K-Boat routine, which is why the set as it stands is that routine's precondition and a second member wanting one needs its own.
+Only `Notes/Questions.md` and the K-Boat-owned `Queue/`, `Reviews/`, and `PDFs/` narrow the set to the K-Boat routine, which is why the set as it stands is that routine's precondition and a second member wanting one needs its own.
 The `environment` check is the one about the checkout rather than the vault, and it is narrowed to that routine as well: it asks only about the environments the routine runs.
 
 The check runs once, before the phases, and a permission change can land on a vault it passed.
 So a command that reads an input in the set holds it to the same rule rather than leaning on the check: tolerating a folder that is not there is exactly how a vault that failed to sync gets processed as though it were complete.
 
-- A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a `Questions.md` the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
+- A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a `Notes/Questions.md` the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
   - It still prints its JSON report, naming the path and which of these it met in the entry the report already keeps for what it could not read, and it still processes and reports whatever else it could read.
   - It does so the first time, with no threshold, since none of these clears itself.
   - The commands are `kboat-lifecycle`, `kboat-pick` (`candidates` and `set`), `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, and `kboat-notebooks` (`sweep` and `resolve`); the skill that reads each one names the entry and says what to do with the rest of the report.
@@ -34,8 +34,8 @@ So a command that reads an input in the set holds it to the same rule rather tha
 - Creating a missing folder belongs to declaring the note type rather than to the run.
 
 The set is what a run cannot proceed without, not everything the vault holds.
-An input a phase degrades over by design is deliberately out — the daily pick's `Daily/` notes are its ambient signal and it ranks without them, so their absence is not a precondition failure, whereas `Questions.md`, one of [the checks](references/preconditions.md#the-checks), is the deliberate signal the pick is steered by.
-So `kboat-pick candidates` says nothing about an absent `Daily/` and reports a refused one, or a note in the look-back window it could not read, as an anomaly without failing.
+An input a phase degrades over by design is deliberately out — the human's notes in `Notes/` are the daily pick's ambient signal and it ranks without them, so their absence is not a precondition failure, whereas `Notes/Questions.md`, kept among them and one of [the checks](references/preconditions.md#the-checks), is the deliberate signal the pick is steered by.
+So the notes scan in `kboat-pick candidates` says nothing about an absent `Notes/` and reports a refused one, or a note in the look-back window it could not read, as an anomaly without failing; the questions file in it fails the run on its own account.
 
 The checks one by one, each with why it is drawn where it is, and the JSON report `kboat-doctor` prints are in [references/preconditions.md](references/preconditions.md).
 Read it when working out what a check found or why a precondition failed.

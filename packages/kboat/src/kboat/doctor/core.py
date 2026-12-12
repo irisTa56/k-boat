@@ -287,7 +287,7 @@ def _check_questions(vault: Path) -> Check:
     # would send the human to create a file where one cannot be created.
     if questions.exists(follow_symlinks=False):
         return Check("questions_file", Status.FAILED, f"{QUESTIONS_FILE} is not a file")
-    return Check("questions_file", Status.FAILED, f"missing {QUESTIONS_FILE} at the vault root")
+    return Check("questions_file", Status.FAILED, f"missing {QUESTIONS_FILE} in the vault")
 
 
 def _dataless(path: Path) -> bool:
