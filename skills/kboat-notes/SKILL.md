@@ -55,14 +55,14 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - A run that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
   - Covers both source and Kindle distillation.
   - Carries a small `type: review`/`date`/`read` frontmatter block for the read-tracking Base (see [Review note](references/review-note.md#review-note-reviewsmd)); the body layout is kboat-distill "Review report".
-- `Reviews.base` — a top-level standalone Base listing the review reports with their read flag (see [Review Base](references/bases.md#review-base)).
-- `Sources.base` — a top-level standalone Base listing sources still to read (see [Sources Base](references/bases.md#sources-base)).
+- `Bases/Reviews.base` — a standalone Base listing the review reports with their read flag (see [Review Base](references/bases.md#review-base)).
+- `Bases/Sources.base` — a standalone Base listing sources still to read (see [Sources Base](references/bases.md#sources-base)).
 - `Kindles/` — one `type: kindle` note per Kindle book, named by ASIN.
   - No notebook; read on a Kindle and distilled from highlights pasted into the note body. See [Kindle note](references/kindle-note.md#kindle-note-kindlesmd).
-- `Kindles.base` — a top-level standalone Base listing Kindle books (see [Kindle Base](references/bases.md#kindle-base)).
+- `Bases/Kindles.base` — a standalone Base listing Kindle books (see [Kindle Base](references/bases.md#kindle-base)).
 - `Repos/` — one `type: repo` note per GitHub repository, named by a URL hash.
   - No notebook; a metadata catalogue entry, not distilled. See [Repo note](references/repo-note.md#repo-note-reposmd).
-- `Repos.base` — a top-level standalone Base listing GitHub repositories (see [Repo Base](references/bases.md#repo-base)).
+- `Bases/Repos.base` — a standalone Base listing GitHub repositories (see [Repo Base](references/bases.md#repo-base)).
 
 The knowledge root (`KBOAT_KNOWLEDGE_PATH`) holds the distilled side:
 

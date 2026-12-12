@@ -55,7 +55,7 @@ Two roots, both read from `mise.local.toml` (the values in `mise.toml` are only 
 
 - The ingest queue is a vault folder that `kboat-ingest` drains, filled by the capture bookmarklet.
   - A capture's title and URL come off the page, so every reader treats them as untrusted text.
-- The daily pick's open-questions backlog is the vault's `Questions.md`, hand-maintained and read via `kboat-pick`.
+- The daily pick's open-questions backlog is the vault's `Notes/Questions.md`, hand-maintained and read via `kboat-pick`.
 - GitHub repo metadata is fetched with the `gh` CLI (separate auth from NotebookLM; `gh auth status`).
 - Distillation writes to a Basic Memory project (`k-boat-knowledge`) rooted at `KBOAT_KNOWLEDGE_PATH`, via its MCP tools.
   - Basic Memory is a soft dependency: the concept notes are plain Markdown, so it is only the search/query layer.

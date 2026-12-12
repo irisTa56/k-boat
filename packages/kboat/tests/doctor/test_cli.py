@@ -8,6 +8,7 @@ import pytest
 
 from kboat.doctor.__main__ import main
 from kboat.doctor.core import MAX_REPORT_PATHS
+from kboat.schema import QUESTIONS_FILE
 
 Evict = Callable[[Path, str], Path]
 
@@ -29,7 +30,7 @@ def test_healthy_vault_exits_zero(healthy_vault: Path, capsys: pytest.CaptureFix
 def test_failure_exits_one_and_lists_every_failed_check(
     healthy_vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (healthy_vault / "Questions.md").unlink()
+    (healthy_vault / QUESTIONS_FILE).unlink()
     (healthy_vault / "Queue").rmdir()
     (healthy_vault / "Sources").chmod(0o444)
 
@@ -77,7 +78,7 @@ def test_a_warning_neither_suppresses_nor_softens_a_failure(
     # The two statuses co-occur on a partly-synced vault, and only the failure
     # may decide the exit code.
     evict(healthy_vault / "PDFs", "abc.pdf")
-    (healthy_vault / "Questions.md").unlink()
+    (healthy_vault / QUESTIONS_FILE).unlink()
     assert main(["--vault", str(healthy_vault)]) == 1
     captured = capsys.readouterr()
     out = json.loads(captured.out)

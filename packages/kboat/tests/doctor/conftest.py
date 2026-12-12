@@ -33,6 +33,7 @@ def healthy_vault(tmp_path: Path) -> Path:
     """A vault every precondition check passes."""
     for name in REQUIRED_DIRS:
         (tmp_path / name).mkdir(parents=True)
+    (tmp_path / QUESTIONS_FILE).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / QUESTIONS_FILE).write_text("- a question\n", encoding="utf-8")
     return tmp_path
 

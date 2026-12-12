@@ -433,7 +433,7 @@ def strip_frontmatter(text: str) -> str:
 
     The lenient counterpart to `body_after_frontmatter`: text that does not open
     with a `---` fence, or whose fence is never closed, is not frontmatter and is
-    returned whole. Used where a leading block is optional (e.g. Daily notes)."""
+    returned whole. Used where a leading block is optional (e.g. the human's own notes)."""
     try:
         return body_after_frontmatter(text)
     except FrontmatterError:

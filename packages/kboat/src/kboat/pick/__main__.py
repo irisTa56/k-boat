@@ -3,10 +3,11 @@
 Three deterministic subcommands behind the daily pick (the relevance ranking is the
 LLM step in `kboat-recall`; this tool does the mechanical I/O around it):
 
-- `candidates` — read the two interest signals (the recent Daily-note bodies,
-  newest-first within a `--lookback-days` window, and the open-questions backlog
-  from `Questions.md`) and the active web inbox, and print them as JSON for the
-  ranker, which infers the human's current interests from the notes and questions.
+- `candidates` — read the two interest signals (the bodies of the notes in `Notes/`
+  modified within a `--lookback-days` window, newest-first, and the open-questions
+  backlog from `Notes/Questions.md`, which the notes scan leaves out) and the active
+  web inbox, and print them as JSON for the ranker, which infers the human's current
+  interests from the notes and questions.
 - `set --slugs a,b` — reset `picked` to false on every source, then set it true on
   the chosen slugs (at most two). An empty `--slugs` just clears the spotlight.
   It is the writing half, so it holds the vault lock and reports a `locked`
@@ -19,7 +20,7 @@ Each defaults the vault to `$OBSIDIAN_VAULT_PATH`, and `candidates` accepts
 `--today` for reproducibility, mirroring `kboat-lifecycle`.
 
 A required input `candidates` or `set` could not read — `Sources/` absent, not a directory, or
-refused, or for `candidates` a `Questions.md` it could not read — is an `anomalies`
+refused, or for `candidates` a `Notes/Questions.md` it could not read — is an `anomalies`
 entry under its own name and exit 1, with the report still printed
 (`kboat-vault-conventions` "Vault preconditions"). `assess` reads one note
 rather than a required input, so a note it could not write is an `anomalies`
@@ -42,13 +43,13 @@ from kboat.cli import (
 )
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.schema import DAILY_DIR, DIR_BY_TYPE, QUESTIONS_FILE
+from kboat.schema import DIR_BY_TYPE, NOTES_DIR, QUESTIONS_FILE
 from kboat.write import BadInputError, filename_slug
 
 from .candidates import candidate_from, is_active_web
-from .dailynotes import DEFAULT_LOOKBACK_DAYS, extract_daily_notes
 from .notes import NOTE_READ_ERRORS, Value, parse_frontmatter, set_assessment, set_picked
 from .questions import QuestionsUnreadableError, extract_questions
+from .recentnotes import DEFAULT_LOOKBACK_DAYS, extract_recent_notes
 
 
 def _load_sources(
@@ -71,17 +72,20 @@ def _load_sources(
 
 
 def _cmd_candidates(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, object], bool]:
-    """The candidates report, and whether a required input — `Sources/` or
-    `Questions.md` — could not be read. `Daily/` never sets it: the pick degrades
-    over its Daily notes by design, so what could not be read there is only reported.
+    """The candidates report, and whether a required input — `Sources/` or the
+    questions file — could not be read. The notes scan never sets it: the pick
+    degrades over the recent notes by design, so what could not be read there is
+    only reported.
     """
     notes, anomalies, unread = _load_sources(vault)
     candidates = [
         candidate_from(slug, rel, fm).to_json() for slug, rel, fm in notes if is_active_web(fm)
     ]
-    days, unreadable_days = extract_daily_notes(vault / DAILY_DIR, today, lookback_days)
-    daily_notes = [{"date": dn.date, "body": dn.body} for dn in days]
-    anomalies.extend(unreadable_days)
+    recent, unreadable_notes = extract_recent_notes(
+        vault / NOTES_DIR, today, lookback_days, exclude=frozenset({vault / QUESTIONS_FILE})
+    )
+    recent_notes = [{"name": n.name, "modified": n.modified, "body": n.body} for n in recent]
+    anomalies.extend(unreadable_notes)
     try:
         questions = [
             {"rank": q.rank, "question": q.question, "note": q.note}
@@ -95,12 +99,12 @@ def _cmd_candidates(vault: Path, today: date, lookback_days: int) -> tuple[dict[
         "today": today.isoformat(),
         "vault": str(vault),
         "lookback_days": lookback_days,
-        "daily_notes": daily_notes,
+        "recent_notes": recent_notes,
         "questions": questions,
         "candidates": candidates,
         "counts": {
             "candidates_total": len(candidates),
-            "daily_note_days": len(daily_notes),
+            "recent_notes_total": len(recent_notes),
             "questions_total": len(questions),
         },
         "anomalies": anomalies,
@@ -157,14 +161,14 @@ def _cmd_assess(vault: Path, slug: str, body_chars: int, act_early: bool) -> dic
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-pick",
-        description="Daily-pick mechanics: gather the interest signals (recent Daily notes + open-questions backlog) and web candidates, set the picked flag, and record a body read.",
+        description="Daily-pick mechanics: gather the interest signals (recently modified notes + open-questions backlog) and web candidates, set the picked flag, and record a body read.",
     )
     add_vault_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_cand = sub.add_parser(
         "candidates",
-        help="Print the interest signals (Daily-note bodies + open-questions backlog) and the active web inbox as JSON.",
+        help="Print the interest signals (recent note bodies + open-questions backlog) and the active web inbox as JSON.",
     )
     add_today_argument(p_cand)
     p_cand.add_argument(
@@ -172,8 +176,9 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_LOOKBACK_DAYS,
         help=(
-            "Days of Daily notes to consider, counting back from today, "
-            f"inclusive (default {DEFAULT_LOOKBACK_DAYS}). Older notes are out of scope."
+            "Days of note modifications to consider, counting back from today, "
+            f"inclusive (default {DEFAULT_LOOKBACK_DAYS}). Notes last modified earlier "
+            "are out of scope."
         ),
     )
 

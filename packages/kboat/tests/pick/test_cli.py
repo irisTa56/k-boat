@@ -3,6 +3,7 @@
 import json
 import os
 from collections.abc import Callable
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from kboat.frontmatter import repeated_keys
 from kboat.lock import lock_file, vault_lock
 from kboat.pick.__main__ import main
 from kboat.pick.notes import Value, parse_frontmatter
+from kboat.schema import QUESTIONS_FILE
 
 
 def _source(
@@ -58,19 +60,25 @@ def vault(tmp_path: Path) -> Path:
     (sources / "reading1.md").write_text(
         _source("reading1", reading=True, picked=True), encoding="utf-8"
     )
-    daily = tmp_path / "Daily"
-    daily.mkdir()
-    (daily / "2026-06-04.md").write_text(
-        "---\ntags: [daily]\n---\n\ncurious about agentic workflows\n", encoding="utf-8"
-    )
-    (tmp_path / "Questions.md").write_text(
+    notes = tmp_path / "Notes"
+    notes.mkdir()
+    _note(notes / "2026-06-04.md", "---\ntags: [daily]\n---\n\ncurious about agentic workflows\n")
+    # Kept among the notes and modified in the window, yet read only as the backlog.
+    _note(
+        notes / "Questions.md",
         "- how do agents plan?\n    - the deliberate signal\n- what is a MoE?\n",
-        encoding="utf-8",
     )
     return tmp_path
 
 
-def test_candidates_lists_only_active_web_plus_daily_notes(
+def _note(path: Path, text: str | bytes, modified: str = "2026-06-04") -> None:
+    """Write a note last modified at noon, local time, on `modified`."""
+    path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+    stamp = datetime.combine(date.fromisoformat(modified), time(12)).timestamp()
+    os.utime(path, (stamp, stamp))
+
+
+def test_candidates_lists_only_active_web_plus_recent_notes(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["--vault", str(vault), "candidates", "--today", "2026-06-12"]) == 0
@@ -80,8 +88,10 @@ def test_candidates_lists_only_active_web_plus_daily_notes(
     assert slugs == {"web1", "web2"}
     assert out["counts"]["candidates_total"] == 2
     # Frontmatter is stripped; the body carries the human's interest signal.
-    assert out["daily_notes"] == [{"date": "2026-06-04", "body": "curious about agentic workflows"}]
-    assert out["counts"]["daily_note_days"] == 1
+    assert out["recent_notes"] == [
+        {"name": "2026-06-04", "modified": "2026-06-04", "body": "curious about agentic workflows"}
+    ]
+    assert out["counts"]["recent_notes_total"] == 1
     # The open-questions backlog: ordered by list position (rank 1 = top interest),
     # each with its nested sub-bullet as the note.
     assert out["questions"] == [
@@ -116,14 +126,14 @@ def _where(out: dict) -> list[tuple[str, str]]:
     return [(a["path"], a["error"].split(":")[0]) for a in out["anomalies"]]
 
 
-def test_an_unreadable_daily_note_is_an_anomaly_and_the_pick_still_runs(
+def test_an_unreadable_recent_note_is_an_anomaly_and_the_pick_still_runs(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Daily notes are the ambient signal the pick degrades over, so one that could
+    # The notes are the ambient signal the pick degrades over, so one that could
     # not be read is reported without failing the run.
-    (vault / "Daily" / "2026-06-11.md").write_bytes(b"\xff\n")
+    _note(vault / "Notes" / "groceries.md", b"\xff\n", modified="2026-06-11")
     out = _candidates(vault, capsys, 0)
-    assert [a["path"] for a in out["anomalies"]] == ["Daily/2026-06-11.md"]
+    assert [a["path"] for a in out["anomalies"]] == ["Notes/groceries.md"]
 
 
 @pytest.mark.parametrize(
@@ -141,39 +151,41 @@ def test_a_questions_file_the_pick_cannot_read_fails_the_run_with_the_report(
 ) -> None:
     # The backlog is the pick's deliberate signal: a pick made without it would
     # read exactly like one steered by it, so no way of losing it is an empty one.
-    questions = vault / "Questions.md"
+    questions = vault / QUESTIONS_FILE
     make(questions)
     try:
         out = _candidates(vault, capsys, 1)
     finally:
         if questions.is_file():
             questions.chmod(0o644)
-    assert _where(out) == [("Questions.md", word)]
+    assert _where(out) == [(QUESTIONS_FILE, word)]
     assert out["questions"] == []
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
 
-def test_an_absent_daily_dir_is_silent_and_does_not_fail(
+def test_an_absent_notes_dir_fails_only_for_the_backlog_it_held(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for note in (vault / "Daily").iterdir():
+    # The notes scan degrades over an absent folder by design; the backlog kept in
+    # it is what fails the run.
+    for note in (vault / "Notes").iterdir():
         note.unlink()
-    (vault / "Daily").rmdir()
-    out = _candidates(vault, capsys, 0)
-    assert out["anomalies"] == []
-    assert out["daily_notes"] == []
+    (vault / "Notes").rmdir()
+    out = _candidates(vault, capsys, 1)
+    assert _where(out) == [(QUESTIONS_FILE, "absent")]
+    assert out["recent_notes"] == []
 
 
-def test_a_daily_dir_the_os_will_not_list_is_reported_without_failing(
+def test_a_notes_dir_the_os_will_not_list_is_reported_under_its_own_name(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    daily = vault / "Daily"
-    daily.chmod(0o000)
+    notes = vault / "Notes"
+    notes.chmod(0o000)
     try:
-        out = _candidates(vault, capsys, 0)
+        out = _candidates(vault, capsys, 1)
     finally:
-        daily.chmod(0o755)
-    assert _where(out) == [("Daily", "refused")]
+        notes.chmod(0o755)
+    assert _where(out) == [("Notes", "refused"), (QUESTIONS_FILE, "refused")]
 
 
 @pytest.mark.parametrize("command", [["candidates", "--today", "2026-06-12"], ["set"]])
@@ -246,18 +258,18 @@ def test_an_unreadable_vault_root_is_not_reported_as_a_missing_sources(
     finally:
         vault.chmod(0o755)
     assert ("Sources", "refused") in _where(out)
-    assert ("Questions.md", "refused") in _where(out)
+    assert (QUESTIONS_FILE, "refused") in _where(out)
 
 
 def test_candidates_lookback_window_drops_stale_notes(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # The fixture's only note is dated 2026-06-04; an 8-day-back date with a
-    # 3-day window is out of scope, so no daily notes surface (candidates still do).
+    # 3-day window is out of scope, so no notes surface (candidates still do).
     args = ["--vault", str(vault), "candidates", "--today", "2026-06-12", "--lookback-days", "3"]
     assert main(args) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["daily_notes"] == []
+    assert out["recent_notes"] == []
     assert out["lookback_days"] == 3
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
@@ -517,17 +529,17 @@ def test_assess_of_a_slug_with_no_note_reports_it_not_assessed(
     assert not (vault / "Sources" / "ghost.md").exists()
 
 
-@pytest.mark.parametrize("slug", ["../Daily/2026-06-04", "sub/web1", "", ".", ".."])
+@pytest.mark.parametrize("slug", ["../Notes/2026-06-04", "sub/web1", "", ".", ".."])
 def test_assess_refuses_a_slug_that_is_not_a_note_name(
     vault: Path, capsys: pytest.CaptureFixture[str], slug: str
 ) -> None:
     # A slug is joined under `Sources/`, so one naming a path would write elsewhere.
-    daily = vault / "Daily" / "2026-06-04.md"
-    before = daily.read_text(encoding="utf-8")
+    note = vault / "Notes" / "2026-06-04.md"
+    before = note.read_text(encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         _assess(vault, "--slug", slug, "--body-chars", "10", "--act-early", "no")
     assert exc.value.code == 2
-    assert daily.read_text(encoding="utf-8") == before
+    assert note.read_text(encoding="utf-8") == before
 
 
 def test_assess_refuses_a_negative_length(vault: Path) -> None:

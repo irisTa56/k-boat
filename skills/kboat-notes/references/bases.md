@@ -11,7 +11,7 @@ The Repo Base section's prose and its block also name different view sets, which
 
 ## Sources Base
 
-A single standalone Base at the vault root, `Sources.base`, gives seven views over all sources: a **Today** view (the daily-pick shortlist plus what you are mid-read), three to-read inboxes — a **Web** view, an **All** view, and a **PDF** view — a **Holding** view of every filed source, an **Ambiguous** view of contradictory dispositions, and a **DLQ** view of sources ingest could not complete.
+A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives seven views over all sources: a **Today** view (the daily-pick shortlist plus what you are mid-read), three to-read inboxes — a **Web** view, an **All** view, and a **PDF** view — a **Holding** view of every filed source, an **Ambiguous** view of contradictory dispositions, and a **DLQ** view of sources ingest could not complete.
 The **Today** view is listed first so it is the default Obsidian opens (a Base shows its first view on open, as the [Kindle Base](#kindle-base) notes).
 The Today view is the reading entry point, mobile included: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
 Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the two picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).
@@ -182,7 +182,7 @@ views:
 
 ## Kindle Base
 
-A standalone Base at the vault root, `Kindles.base`, over `type == "kindle"`, with three views.
+A standalone Base in `Bases/`, `Kindles.base`, over `type == "kindle"`, with three views.
 It leads with **Reading list**, the books not yet finished (`finished != true`) — the active to-read / now-reading shelf, so checking `finished` drops a book off it while leaving it in the All catalogue, and the list shrinks as books are read.
 Reading list is listed first deliberately: a Base shows [its first view on open](https://help.obsidian.md/bases/views), so the first view is the default, and the day-to-day working view should be the default.
 The other two are the **All** catalogue and a **To distill** view (`distill == true`).
@@ -245,7 +245,7 @@ views:
 
 ## Repo Base
 
-A standalone Base at the vault root, `Repos.base`, over `type == "repo"`, with an **All** catalogue plus focused **By role** / **By domain** style views.
+A standalone Base in `Bases/`, `Repos.base`, over `type == "repo"`, with an **All** catalogue plus focused **By role** / **By domain** style views.
 Titles show through a `title_link` formula because the file is hash-named, and a `url_link` formula makes the GitHub URL clickable.
 Every filter is a plain boolean or an `==` over an always-present property (`role`, `status`, `archived`) — never a date-emptiness test, the same rule the Sources Base follows.
 
@@ -290,7 +290,7 @@ views:
 
 ## Review Base
 
-A standalone Base at the vault root, `Reviews.base`, over `type == "review"`, leading with an **Unread** view (`read != true`) so the default view on open is exactly "reports I have not read yet", followed by an **All** view.
+A standalone Base in `Bases/`, `Reviews.base`, over `type == "review"`, leading with an **Unread** view (`read != true`) so the default view on open is exactly "reports I have not read yet", followed by an **All** view.
 Both sort by the `date` property descending — newest first — and carry the `read` checkbox as the first column so the report can be ticked off inline.
 The reports are named by date, so the file name itself is the readable link column (no `title_link` formula needed) and `date` is the sort key only, not a second column.
 
