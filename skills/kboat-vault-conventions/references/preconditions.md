@@ -26,8 +26,8 @@ What the check is for, and the rule a command reading the same set holds itself 
   - Two checks, because the first wants `mkdir` and the second wants the name freed first — `mkdir` on a taken name fails.
   - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, and `PDFs/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
   - The writer would create a missing one on first write, but the check does not defer to that: an absent folder is indistinguishable from a vault that has not synced, and auto-creating it is how a run comes to write into a half-synced vault.
-- **The questions file exists** — `Notes/Questions.md`, the daily pick's backlog.
-  - `Notes/` itself is not a required folder: the rest of it is the human's notes, which the pick degrades over, so only the file inside it is checked.
+- **The questions file exists** — `Boards/Questions.md`, the daily pick's backlog.
+  - `Boards/` itself is not a required folder: the rest of it is the human's own dashboard notes, which no phase reads, so only the file inside it is checked.
 - **Every scanned directory can be read**, as `readable_notes` and `readable_assets`.
   - No scan can stand in for this.
     - A directory the OS refuses to list is what a scan reads as an empty one unless it was written not to: `Path.glob` swallows the refusal, and `is_dir()` still answers `True` because that `stat` goes through the parent.

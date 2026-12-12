@@ -34,8 +34,6 @@ def extract_recent_notes(
     notes_dir: Path,
     today: date,
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
-    *,
-    exclude: frozenset[Path] = frozenset(),
 ) -> tuple[list[RecentNote], list[dict[str, str]]]:
     """Recent note bodies newest-first, and what in scope could not be read.
 
@@ -43,9 +41,7 @@ def extract_recent_notes(
     satisfies `earliest <= d <= today`, where `earliest = today - lookback_days`
     (inclusive of both ends; the upper bound keeps a replayed `--today` from
     reading later edits). A note whose body (after stripping frontmatter) is empty
-    or only whitespace is skipped, so it carries no signal into the pick. A path in
-    `exclude` is not read at all: it is for a file kept in the same folder that
-    another input owns, such as the open-questions backlog.
+    or only whitespace is skipped, so it carries no signal into the pick.
 
     Each `path` in the second list is qualified with the folder's own name, since
     one entry can stand for the folder itself.
@@ -62,8 +58,6 @@ def extract_recent_notes(
     earliest = today - timedelta(days=lookback_days)
     dated: list[tuple[float, RecentNote]] = []
     for path in found:
-        if path in exclude:
-            continue
         # Reported rather than skipped: nothing else would tell a note that could not
         # be read, or whose time could not be, from one outside the window.
         rel = f"{notes_dir.name}/{path.name}"

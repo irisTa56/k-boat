@@ -12,7 +12,7 @@ A note is a signal only for the interests it shows: one that shows none adds not
 The step only reads the notes — it never writes one, so they stay human-authored.
 
 **Input — your open-questions backlog.**
-A standing list of questions you are chewing on over weeks, not the next day — kept as a flat bullet list in `Notes/Questions.md`, among your notes but read only as the backlog, never as one of them.
+A standing list of questions you are chewing on over weeks, not the next day — kept as a flat bullet list in `Boards/Questions.md`, beside your dashboard notes rather than among the notes above.
 `kboat-pick candidates` parses it and returns the questions in a `questions` array, ordered by list position: each entry is `{rank, question, note}`, where `rank` is 1-based and a smaller one (higher in the list) is a stronger interest — this ordering *is* the priority you set — and `note` is the question's nested sub-bullets joined as free context (`""` when none).
 The list holds only open questions: you resolve one by deleting its line, and that is the whole lifecycle, so there is no separate staleness flag; the routine only reads the file, never adding, resolving, or reordering a question.
 Like the notes it is local-only (the interest signals need no network, and the pick reaches NotebookLM only for the shortlisted candidates' bodies, Stage 2 below), and a question-less file is an empty backlog — no signal this run.
