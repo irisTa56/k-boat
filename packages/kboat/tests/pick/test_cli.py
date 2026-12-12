@@ -63,10 +63,11 @@ def vault(tmp_path: Path) -> Path:
     notes = tmp_path / "Notes"
     notes.mkdir()
     _note(notes / "2026-06-04.md", "---\ntags: [daily]\n---\n\ncurious about agentic workflows\n")
-    # Kept among the notes and modified in the window, yet read only as the backlog.
-    _note(
-        notes / "Questions.md",
+    questions = tmp_path / QUESTIONS_FILE
+    questions.parent.mkdir()
+    questions.write_text(
         "- how do agents plan?\n    - the deliberate signal\n- what is a MoE?\n",
+        encoding="utf-8",
     )
     return tmp_path
 
@@ -163,29 +164,27 @@ def test_a_questions_file_the_pick_cannot_read_fails_the_run_with_the_report(
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
 
-def test_an_absent_notes_dir_fails_only_for_the_backlog_it_held(
+def test_an_absent_notes_dir_is_silent_and_does_not_fail(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The notes scan degrades over an absent folder by design; the backlog kept in
-    # it is what fails the run.
     for note in (vault / "Notes").iterdir():
         note.unlink()
     (vault / "Notes").rmdir()
-    out = _candidates(vault, capsys, 1)
-    assert _where(out) == [(QUESTIONS_FILE, "absent")]
+    out = _candidates(vault, capsys, 0)
+    assert out["anomalies"] == []
     assert out["recent_notes"] == []
 
 
-def test_a_notes_dir_the_os_will_not_list_is_reported_under_its_own_name(
+def test_a_notes_dir_the_os_will_not_list_is_reported_without_failing(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     notes = vault / "Notes"
     notes.chmod(0o000)
     try:
-        out = _candidates(vault, capsys, 1)
+        out = _candidates(vault, capsys, 0)
     finally:
         notes.chmod(0o755)
-    assert _where(out) == [("Notes", "refused"), (QUESTIONS_FILE, "refused")]
+    assert _where(out) == [("Notes", "refused")]
 
 
 @pytest.mark.parametrize("command", [["candidates", "--today", "2026-06-12"], ["set"]])

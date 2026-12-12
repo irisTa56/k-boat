@@ -274,6 +274,5 @@ PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
 # recently modified ones as its ambient interest signal and ranks without them, so
 # unlike the paths above the folder is not a `kboat-doctor` precondition.
 NOTES_DIR = "Notes"
-# The daily pick's open-questions backlog, kept among the notes but read as its own
-# input: the pick's notes scan leaves it out.
-QUESTIONS_FILE = f"{NOTES_DIR}/Questions.md"
+# The daily pick's open-questions backlog, kept beside the human's dashboard notes.
+QUESTIONS_FILE = "Boards/Questions.md"

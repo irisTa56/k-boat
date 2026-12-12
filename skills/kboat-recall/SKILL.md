@@ -63,17 +63,16 @@ Run `kboat-pick candidates` once — one JSON with both interest signals and the
 
 - `recent_notes` — the notes in `Notes/` last modified within the look-back window, newest-modified first (the last two weeks by default; the window used is echoed as `lookback_days`).
   - Each entry is `{name, modified, body}`: the file name without `.md` (a topic note's title, a daily note's date), the day it was last modified, and its body.
-  - The backlog file is never among them, though it sits in the same folder.
-- `questions` — the open-questions backlog parsed from `Notes/Questions.md`, ordered by list position.
+- `questions` — the open-questions backlog parsed from `Boards/Questions.md`, ordered by list position.
   - Each entry is `{rank, question, note}`: `rank` is 1-based and a smaller one (higher in the list) is the stronger interest, and `note` is the question's nested sub-bullets as free context (`""` when none).
   - A file with no questions in it comes back as `[]`, meaning no backlog signal this run — the pick then proceeds on the notes alone, or yields zero picks per step 2 if there are none either.
-    - An `[]` beside an `anomalies` entry for `Notes/Questions.md` is not that: the backlog could not be read (below).
+    - An `[]` beside an `anomalies` entry for `Boards/Questions.md` is not that: the backlog could not be read (below).
 - `candidates` — the active web inbox (undispositioned web pages you have not started, the Web view minus its in-progress (`reading`) reads), each with `summary`/`topics` for the pre-filter, `added_date` for diversification, `notebooklm_id` for the Stage 2 fulltext fetch, and `body_chars`/`act_early` from a past body read (`null` where none was recorded).
 - `anomalies` — what the tool could not read, each `{path, error}`; name every one in this mode's report (step 7), however early the mode stops, since an input that could not be read otherwise reads exactly like an empty one.
-  - A `Notes/` path other than the backlog — a note inside the look-back window that could not be read, or the `Notes` folder itself refused — leaves the exit at 0 by itself.
+  - A `Notes/` path — a note inside the look-back window that could not be read, or the `Notes` folder itself refused — leaves the exit at 0.
     - The notes are the ambient signal the pick degrades over by design, so carry on with those that were read.
   - A path to one note under `Sources/` — one that would not read or parse — leaves the exit at 0 too: that source is missing from `candidates`, and the pick carries on over the rest.
-  - A `path` of `Sources` or `Notes/Questions.md` comes with exit 1: a required input could not be read, and the `error` leads with how (kboat-vault-conventions "Vault preconditions").
+  - A `path` of `Sources` or `Boards/Questions.md` comes with exit 1: a required input could not be read, and the `error` leads with how (kboat-vault-conventions "Vault preconditions").
     - Tell it from the vault lock's refusals by stdout: this one carries the report.
     - Do not pick, and do not run `kboat-pick set`: a pick made without the backlog reads exactly like one steered by it, and one over an unread `Sources/` has nothing to choose from.
     - Leave `picked` as it stands and report the input as needing a human, since no later run clears it.

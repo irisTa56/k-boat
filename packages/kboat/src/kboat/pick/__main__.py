@@ -5,9 +5,9 @@ LLM step in `kboat-recall`; this tool does the mechanical I/O around it):
 
 - `candidates` — read the two interest signals (the bodies of the notes in `Notes/`
   modified within a `--lookback-days` window, newest-first, and the open-questions
-  backlog from `Notes/Questions.md`, which the notes scan leaves out) and the active
-  web inbox, and print them as JSON for the ranker, which infers the human's current
-  interests from the notes and questions.
+  backlog from `Boards/Questions.md`) and the active web inbox, and print them as
+  JSON for the ranker, which infers the human's current interests from the notes
+  and questions.
 - `set --slugs a,b` — reset `picked` to false on every source, then set it true on
   the chosen slugs (at most two). An empty `--slugs` just clears the spotlight.
   It is the writing half, so it holds the vault lock and reports a `locked`
@@ -20,7 +20,7 @@ Each defaults the vault to `$OBSIDIAN_VAULT_PATH`, and `candidates` accepts
 `--today` for reproducibility, mirroring `kboat-lifecycle`.
 
 A required input `candidates` or `set` could not read — `Sources/` absent, not a directory, or
-refused, or for `candidates` a `Notes/Questions.md` it could not read — is an `anomalies`
+refused, or for `candidates` a `Boards/Questions.md` it could not read — is an `anomalies`
 entry under its own name and exit 1, with the report still printed
 (`kboat-vault-conventions` "Vault preconditions"). `assess` reads one note
 rather than a required input, so a note it could not write is an `anomalies`
@@ -81,9 +81,7 @@ def _cmd_candidates(vault: Path, today: date, lookback_days: int) -> tuple[dict[
     candidates = [
         candidate_from(slug, rel, fm).to_json() for slug, rel, fm in notes if is_active_web(fm)
     ]
-    recent, unreadable_notes = extract_recent_notes(
-        vault / NOTES_DIR, today, lookback_days, exclude=frozenset({vault / QUESTIONS_FILE})
-    )
+    recent, unreadable_notes = extract_recent_notes(vault / NOTES_DIR, today, lookback_days)
     recent_notes = [{"name": n.name, "modified": n.modified, "body": n.body} for n in recent]
     anomalies.extend(unreadable_notes)
     try:

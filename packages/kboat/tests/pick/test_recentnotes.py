@@ -13,10 +13,9 @@ def _notes(
     notes_dir: Path,
     today: date = TODAY,
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
-    exclude: frozenset[Path] = frozenset(),
 ) -> list[RecentNote]:
     """The readable half, for the cases that are not about unreadable notes."""
-    return extract_recent_notes(notes_dir, today, lookback_days, exclude=exclude)[0]
+    return extract_recent_notes(notes_dir, today, lookback_days)[0]
 
 
 def _write(
@@ -60,13 +59,6 @@ def test_newest_first_by_modification_time_within_a_day(tmp_path: Path) -> None:
     _write(notes, "a.md", "morning\n", at=time(8))
     _write(notes, "b.md", "evening\n", at=time(20))
     assert [n.name for n in _notes(notes)] == ["b", "a"]
-
-
-def test_an_excluded_path_is_not_read(tmp_path: Path) -> None:
-    notes = tmp_path / "Notes"
-    questions = _write(notes, "Questions.md", "- an open question\n")
-    _write(notes, "idea.md", "an idea\n")
-    assert [n.name for n in _notes(notes, exclude=frozenset({questions}))] == ["idea"]
 
 
 def test_lookback_window_is_inclusive_of_both_ends(tmp_path: Path) -> None:
