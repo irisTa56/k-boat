@@ -29,6 +29,9 @@ Ordering invariants enforced here, not in the skills:
   ``dismissed`` so the new activity has somewhere to surface (``vault.py``).
 - **forum-poll-done**: must be the **last** call for a topic in a run, after every
   candidate post has been dispositioned.
+- **run-forum**: ``forum-remind``'s write-then-record order for each keep, kept in
+  ``forum_run``, which also holds ``forum-poll-done``'s rule by advancing a topic
+  only once none of its units is left unwritten.
 """
 
 import argparse
