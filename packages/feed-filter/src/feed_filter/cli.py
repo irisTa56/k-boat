@@ -1185,6 +1185,121 @@ def _gather_or_absorb(
         )
 
 
+def _gather_forum(
+    conn: sqlite3.Connection,
+    sites: list[SiteConfig],
+    client: httpx.Client,
+    global_cap: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[SiteStatus], int]:
+    """``forum-new``'s gather: its ``topics``, ``polls``, ``sites`` and ``discourse_fetches``.
+
+    The rules each follows are ``cmd_forum_new``'s docstring's.
+    """
+    now = int(time.time())
+
+    groups: list[list[dict[str, Any]]] = []
+    # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
+    finalize_worklists: list[tuple[str, int, int]] = []
+    site_status: list[SiteStatus] = []
+    # Accumulated across sites; emitted as discourse_fetches (see docstring).
+    tally = FetchTally()
+
+    for site in sites:
+        admit = _admit_or_absorb(conn, site, client=client, now=now, tally=tally)
+        gather = _gather_or_absorb(conn, site, client=client, now=now, tally=tally)
+        unexpected = admit.unexpected or gather.unexpected
+
+        # Serialize Rule-A candidates.
+        rule_a = [
+            {
+                "site_id": site.id,
+                "topic_id": c.topic_id,
+                "topic_url": c.topic_url,
+                "title": c.title,
+                "rule": "A",
+                "op_text": c.op_text,
+            }
+            for c in admit.candidates
+        ]
+
+        # Serialize Rule-B candidates.
+        rule_b = [
+            {
+                "site_id": site.id,
+                "topic_id": c.topic_id,
+                "topic_url": c.topic_url,
+                "title": c.title,
+                "rule": "B",
+                "effective_threshold": c.effective_threshold,
+                "trigger_posts": [
+                    {
+                        "post_id": p.post_id,
+                        "post_number": p.post_number,
+                        "like_count": p.like_count,
+                        "text": p.text,
+                    }
+                    for p in c.trigger_posts
+                ],
+            }
+            for c in gather.candidates
+        ]
+
+        # Interleave Rule-A and Rule-B within this site so neither starves
+        # the other; cross-site interleaving happens via _round_robin below.
+        groups.append(_round_robin([rule_a, rule_b]))
+
+        # Collect the finalize worklist from gather_forum for cap-safety check.
+        for pt in gather.polled_topics:
+            finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
+
+        # Site-health escalation (rule and rationale in the docstring). What
+        # matters here: this keys on the typed admit signal, never on the
+        # combined error string, so a dead-topic retirement or a partial feed
+        # failure cannot false-escalate a reachable site.
+        if not admit.reached:
+            failure_count = site_health.record_failure(conn, site.id)
+        else:
+            site_health.record_success(conn, site.id)
+            failure_count = 0
+
+        # Combine per-path errors into one status entry per site.
+        errors = [e for e in (admit.error, gather.error) if e is not None]
+        site_status.append(
+            {
+                "site_id": site.id,
+                "zero_links": admit.zero_links,
+                "error": "; ".join(errors) if errors else None,
+                "unexpected_error": unexpected,
+                "consecutive_failures": failure_count,
+                "persistent": site_health.is_persistent(
+                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                ),
+            }
+        )
+
+    # Round-robin interleave across sites, then apply the global cap.
+    all_candidates = _round_robin(groups)
+    topics = all_candidates[:global_cap]
+
+    # Cap-safety: emit a poll record for a topic iff every candidate entry bearing
+    # its (site_id, topic_id) key survived the cap (never-lost).
+    # Count candidates before and after the cap; a key is safe iff the counts match.
+    # Topics with zero candidates (short-circuited or no qualifying posts) have
+    # count_before == count_after == 0, so they are trivially safe.
+    before: Counter[tuple[str, int]] = Counter(
+        (c["site_id"], c["topic_id"]) for c in all_candidates
+    )
+    after: Counter[tuple[str, int]] = Counter((c["site_id"], c["topic_id"]) for c in topics)
+
+    polls: list[dict[str, Any]] = []
+    for site_id, topic_id, like_count in finalize_worklists:
+        key = (site_id, topic_id)
+        if after[key] == before[key]:
+            polls.append({"site_id": site_id, "topic_id": topic_id, "like_count": like_count})
+
+    return topics, polls, site_status, tally.count
+
+
 def cmd_forum_new(args: argparse.Namespace) -> int:
     """Gather Rule-A and Rule-B candidates for forum sites.
 
@@ -1242,115 +1357,14 @@ def cmd_forum_new(args: argparse.Namespace) -> int:
       The CLI never auto-disables; escalation is surfaced in the run summary.
     """
     sites = [s for s in _select_sites(args.site_id) if s.enabled and s.kind == "forum"]
-    now = int(time.time())
-
-    groups: list[list[dict[str, Any]]] = []
-    # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
-    finalize_worklists: list[tuple[str, int, int]] = []
-    site_status: list[SiteStatus] = []
-    # Accumulated across sites; emitted as discourse_fetches (see docstring).
-    tally = FetchTally()
-
     with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-        for site in sites:
-            admit = _admit_or_absorb(conn, site, client=client, now=now, tally=tally)
-            gather = _gather_or_absorb(conn, site, client=client, now=now, tally=tally)
-            unexpected = admit.unexpected or gather.unexpected
-
-            # Serialize Rule-A candidates.
-            rule_a = [
-                {
-                    "site_id": site.id,
-                    "topic_id": c.topic_id,
-                    "topic_url": c.topic_url,
-                    "title": c.title,
-                    "rule": "A",
-                    "op_text": c.op_text,
-                }
-                for c in admit.candidates
-            ]
-
-            # Serialize Rule-B candidates.
-            rule_b = [
-                {
-                    "site_id": site.id,
-                    "topic_id": c.topic_id,
-                    "topic_url": c.topic_url,
-                    "title": c.title,
-                    "rule": "B",
-                    "effective_threshold": c.effective_threshold,
-                    "trigger_posts": [
-                        {
-                            "post_id": p.post_id,
-                            "post_number": p.post_number,
-                            "like_count": p.like_count,
-                            "text": p.text,
-                        }
-                        for p in c.trigger_posts
-                    ],
-                }
-                for c in gather.candidates
-            ]
-
-            # Interleave Rule-A and Rule-B within this site so neither starves
-            # the other; cross-site interleaving happens via _round_robin below.
-            groups.append(_round_robin([rule_a, rule_b]))
-
-            # Collect the finalize worklist from gather_forum for cap-safety check.
-            for pt in gather.polled_topics:
-                finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
-
-            # Site-health escalation (rule and rationale in the docstring). What
-            # matters here: this keys on the typed admit signal, never on the
-            # combined error string, so a dead-topic retirement or a partial feed
-            # failure cannot false-escalate a reachable site.
-            if not admit.reached:
-                failure_count = site_health.record_failure(conn, site.id)
-            else:
-                site_health.record_success(conn, site.id)
-                failure_count = 0
-
-            # Combine per-path errors into one status entry per site.
-            errors = [e for e in (admit.error, gather.error) if e is not None]
-            site_status.append(
-                {
-                    "site_id": site.id,
-                    "zero_links": admit.zero_links,
-                    "error": "; ".join(errors) if errors else None,
-                    "unexpected_error": unexpected,
-                    "consecutive_failures": failure_count,
-                    "persistent": site_health.is_persistent(
-                        failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
-                    ),
-                }
-            )
-
-    # Round-robin interleave across sites, then apply the global cap.
-    all_candidates = _round_robin(groups)
-    topics = all_candidates[: args.global_cap]
-
-    # Cap-safety: emit a poll record for a topic iff every candidate entry bearing
-    # its (site_id, topic_id) key survived the cap (never-lost).
-    # Count candidates before and after the cap; a key is safe iff the counts match.
-    # Topics with zero candidates (short-circuited or no qualifying posts) have
-    # count_before == count_after == 0, so they are trivially safe.
-    before: Counter[tuple[str, int]] = Counter(
-        (c["site_id"], c["topic_id"]) for c in all_candidates
-    )
-    after: Counter[tuple[str, int]] = Counter((c["site_id"], c["topic_id"]) for c in topics)
-
-    polls: list[dict[str, Any]] = []
-    for site_id, topic_id, like_count in finalize_worklists:
-        key = (site_id, topic_id)
-        if after[key] == before[key]:
-            polls.append({"site_id": site_id, "topic_id": topic_id, "like_count": like_count})
-
+        topics, polls, site_status, fetches = _gather_forum(conn, sites, client, args.global_cap)
     _emit(
         {
             "topics": topics,
             "polls": polls,
             "sites": site_status,
-            "discourse_fetches": tally.count,
+            "discourse_fetches": fetches,
         }
     )
     return 0
