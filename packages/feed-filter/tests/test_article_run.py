@@ -391,3 +391,31 @@ def test_a_run_cut_short_by_an_exception_does_not_start_the_judgments_not_yet_be
         run(conn, vault, runner, [candidate(u) for u in posts(6)], tmp_path, concurrency=1)
 
     assert len(runner.prompts) <= 2
+
+
+def test_failed_judgments_short_of_a_streak_are_each_handed_to_a_human(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # Fail, ok, fail, fail, ok, judged in that order (one worker): no three failures
+    # in a row, so the run goes on and every failed entry gets its note and its record.
+    urls = posts(5)
+    failing = {urls[0], urls[2], urls[3]}
+
+    def answer(prompt: str) -> dict[str, Any] | str:
+        return "error_max_turns: ran out" if any(u in prompt for u in failing) else verdict(True)
+
+    report = run(
+        conn, vault, FakeRunner(answer), [candidate(u) for u in urls], tmp_path, concurrency=1
+    )
+
+    assert report["stopped"] is None
+    assert [e["outcome"] for e in report["entries"]] == [
+        "error_fallback",
+        "kept",
+        "error_fallback",
+        "error_fallback",
+        "kept",
+    ]
+    for u in failing:
+        assert "judging failed" in note(vault, u).read_text()
+        assert kept(conn, u) == 1
