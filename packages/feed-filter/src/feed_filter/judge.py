@@ -1,6 +1,6 @@
-"""The code-driven keep/drop judgment for one article entry.
+"""The code-driven keep/drop judgment for one article entry or forum candidate.
 
-The run skill's orchestrator hands each entry to a judging subagent; this module is
+A run skill's orchestrator hands each candidate to a judging subagent; this module is
 the same judgment called from code, so a run's control flow can live in Python and
 the model is called only for the verdict (issue #275).
 The call itself goes through a ``Runner``, the one boundary to the model.
@@ -58,9 +58,21 @@ class JudgeResult:
 
 
 class Runner(Protocol):
-    """Calls the model once, serving ``full_body`` to it on request when one is given."""
+    """Calls the model once, serving ``full_body`` to it on request when one is given.
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput: ...
+    ``schema`` is the structured output the call must return, and ``web_fetch`` says
+    whether the judge may fetch a page.
+    """
+
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: dict[str, Any],
+        web_fetch: bool,
+    ) -> RunOutput: ...
 
 
 FULL_BODY_TOOL = "full_body"
@@ -156,13 +168,14 @@ def _system_prompt(criteria: str) -> str:
 def judge(task: JudgeTask, *, criteria: str, runner: Runner) -> JudgeResult:
     """Judge ``task`` against ``criteria`` with one model call."""
     prompt = _task_prompt(task)
-    out = runner.run(system_prompt=_system_prompt(criteria), prompt=prompt, full_body=task.body)
-    verdict, error = None, out.error
-    if error is None:
-        verdict, error = _parse_verdict(out.structured)
-    return JudgeResult(
-        verdict=verdict, error=error, session_id=out.session_id, cost_usd=out.cost_usd
+    out = runner.run(
+        system_prompt=_system_prompt(criteria),
+        prompt=prompt,
+        full_body=task.body,
+        schema=VERDICT_SCHEMA,
+        web_fetch=True,
     )
+    return _result(out, VERDICT_SCHEMA)
 
 
 # The criteria file's "Output" section: ``summary`` may be left out on a drop.
@@ -180,26 +193,234 @@ VERDICT_SCHEMA: dict[str, Any] = {
 }
 
 
-def _parse_verdict(structured: dict[str, Any] | None) -> tuple[Verdict | None, str | None]:
-    """The verdict ``structured`` holds, or why it holds none."""
+def _parse_verdict(
+    structured: dict[str, Any] | None, schema: dict[str, Any]
+) -> tuple[Verdict | None, str | None]:
+    """The verdict ``structured`` holds under ``schema``, or why it holds none.
+
+    A schema without ``wall`` answers for a candidate that cannot be walled, so its
+    verdict has ``wall`` false.
+    """
     if structured is None:
         return None, "the call returned no structured output"
-    for key, prop in VERDICT_SCHEMA["properties"].items():
+    for key, prop in schema["properties"].items():
         expected = bool if prop["type"] == "boolean" else str
         if key not in structured:
-            if key in VERDICT_SCHEMA["required"]:
+            if key in schema["required"]:
                 return None, f"the verdict has no {key!r}"
         elif not isinstance(structured[key], expected):
             return None, f"the verdict's {key!r} is not a {prop['type']}"
     return (
         Verdict(
             keep=structured["keep"],
-            wall=structured["wall"],
+            wall=structured.get("wall", False),
             title=structured["title"],
             summary=structured.get("summary", ""),
             reason=structured["reason"],
         ),
         None,
+    )
+
+
+@dataclass(frozen=True)
+class TopicTask:
+    """A forum topic's opening post to judge under Rule A, as the gather found it.
+
+    ``op_text`` is the whole text the gather holds for the opening post, or None
+    where it holds none; ``forum_subject`` is the forum's own subject, excluded as
+    a reason to keep.
+    """
+
+    site_id: str
+    topic_url: str
+    title: str
+    op_text: str | None
+    forum_subject: str | None
+    selection_override: str | None
+
+
+# A forum candidate's answer: the criteria's Output without ``wall``, since a public
+# Discourse topic is not gated (the kboat-forum-run skill).
+FORUM_VERDICT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {k: v for k, v in VERDICT_SCHEMA["properties"].items() if k != "wall"},
+    "required": [k for k in VERDICT_SCHEMA["required"] if k != "wall"],
+    "additionalProperties": False,
+}
+
+
+def _override_lines(selection_override: str | None) -> list[str]:
+    if selection_override is None:
+        return []
+    return [
+        "",
+        (
+            "This site's own selection replaces the criteria's Topics section; judge "
+            "the Topics by it, word for word:"
+        ),
+        selection_override,
+    ]
+
+
+def _topic_prompt(task: TopicTask) -> str:
+    """The Rule-A task: cross-domain interest in the opening post.
+
+    It states what the kboat-forum-run skill's step 2 has its orchestrator tell a
+    Rule-A judge, so a judgment reached here follows the same rule.
+    """
+    lines = [
+        (
+            "Judge whether this forum topic would interest a reader from outside the forum's "
+            "own community, against the selection criteria in your instructions."
+        ),
+        f"- site: {task.site_id}",
+        f"- topic url: {task.topic_url}",
+        f"- title: {task.title}",
+    ]
+    lines += _override_lines(task.selection_override)
+    lines.append("")
+    if task.forum_subject is not None:
+        lines += [
+            f"The forum's own subject is: {task.forum_subject}",
+            (
+                "That subject is excluded as a reason to keep: a topic interesting only "
+                "because it is on that subject is a drop."
+            ),
+            (
+                "Being written in or for the forum's language does not make a topic "
+                "cross-domain: ecosystem tooling (a parser, an HTTP library, a web-framework "
+                "add-on, a test helper, a native binding) is on the forum's subject even "
+                "with benchmarks, and a library is cross-domain only when its domain is."
+            ),
+            (
+                "The one exception is a serious security vulnerability or advisory, which "
+                "is kept even when it is on the forum's own subject."
+            ),
+        ]
+    else:
+        lines.append(
+            "The forum has no subject of its own to exclude: judge the topic on interest alone."
+        )
+    lines += [
+        (
+            "Keep a substantial opening post, or a question or discussion the reader could "
+            "contribute to, when its subject connects to a reader interest in the criteria; "
+            "judge the subject's domain, not the post's polish."
+        ),
+        (
+            "Drop regardless of polish a talk or meetup announcement that is just a link "
+            "and a blurb, a job, hiring or freelance post, and an off-topic or trivial "
+            "question."
+        ),
+        "",
+    ]
+    if task.op_text is not None:
+        lines += [
+            "The opening post's text, whole:",
+            "<opening_post>",
+            task.op_text,
+            "</opening_post>",
+            "",
+            (
+                "Decide from the title and this text; only where they are too thin to "
+                f"decide, WebFetch {task.topic_url} for the full opening post."
+            ),
+        ]
+    else:
+        lines.append(
+            f"There is no text for the opening post: WebFetch {task.topic_url} and judge "
+            "from the page."
+        )
+    lines += [
+        "Never fetch the forum's feeds.",
+        "Return the verdict in the structured output the criteria's Output section describes.",
+    ]
+    return "\n".join(lines)
+
+
+def judge_topic(task: TopicTask, *, criteria: str, runner: Runner) -> JudgeResult:
+    """Judge a forum topic's opening post under Rule A with one model call."""
+    out = runner.run(
+        system_prompt=_system_prompt(criteria),
+        prompt=_topic_prompt(task),
+        full_body=None,
+        schema=FORUM_VERDICT_SCHEMA,
+        web_fetch=True,
+    )
+    return _result(out, FORUM_VERDICT_SCHEMA)
+
+
+@dataclass(frozen=True)
+class PostTask:
+    """One popular post of a forum topic to judge under Rule B."""
+
+    site_id: str
+    topic_url: str
+    title: str
+    post_number: int
+    like_count: int
+    text: str
+    selection_override: str | None
+
+
+def _post_prompt(task: PostTask) -> str:
+    """The Rule-B task: whether one popular post holds worth-reading information.
+
+    It states what the kboat-forum-run skill's step 2 has its orchestrator tell a
+    Rule-B judge.
+    """
+    lines = [
+        (
+            "Judge whether this forum post holds information worth reading, against the "
+            "selection criteria in your instructions."
+        ),
+        f"- site: {task.site_id}",
+        f"- topic url: {task.topic_url}",
+        f"- topic title: {task.title}",
+        f"- post number: {task.post_number}",
+        f"- likes: {task.like_count}",
+    ]
+    lines += _override_lines(task.selection_override)
+    lines += [
+        "",
+        "The post's text, whole:",
+        "<post>",
+        task.text,
+        "</post>",
+        "",
+        (
+            "Judge the post's own content: it is often a reply, so whether the topic's "
+            "opening post is substantial does not matter."
+        ),
+        ("The forum's own subject is not excluded here: a post on it may still be worth reading."),
+        (
+            "Popularity got the post here and is not the verdict: keep a substantive post "
+            "(an insightful answer, a benchmark, a design rationale), and drop a merely "
+            "popular promotional or social one (a release blurb, congratulations, a +1)."
+        ),
+        "Return the verdict in the structured output the criteria's Output section describes.",
+    ]
+    return "\n".join(lines)
+
+
+def judge_post(task: PostTask, *, criteria: str, runner: Runner) -> JudgeResult:
+    """Judge one popular forum post under Rule B with one model call, fetching nothing."""
+    out = runner.run(
+        system_prompt=_system_prompt(criteria),
+        prompt=_post_prompt(task),
+        full_body=None,
+        schema=FORUM_VERDICT_SCHEMA,
+        web_fetch=False,
+    )
+    return _result(out, FORUM_VERDICT_SCHEMA)
+
+
+def _result(out: RunOutput, schema: dict[str, Any]) -> JudgeResult:
+    verdict, error = None, out.error
+    if error is None:
+        verdict, error = _parse_verdict(out.structured, schema)
+    return JudgeResult(
+        verdict=verdict, error=error, session_id=out.session_id, cost_usd=out.cost_usd
     )
 
 
@@ -211,25 +432,41 @@ class SdkRunner:
 
     The SDK's API is async while the rest of feed-filter is synchronous, so each call
     runs its own event loop here and nothing else in the package touches one. The
-    judge gets WebFetch and, when the gather found a feed body, an in-process tool
-    serving it; no setting source, MCP server or write tool reaches it.
+    judge gets WebFetch unless the call withholds it and, when the gather found a feed
+    body, an in-process tool serving it; no setting source, MCP server or write tool
+    reaches it.
     """
 
     def __init__(self, *, model: str = "haiku", max_turns: int = 8) -> None:
         self.model = model
         self.max_turns = max_turns
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: dict[str, Any] = VERDICT_SCHEMA,
+        web_fetch: bool = True,
+    ) -> RunOutput:
         import anyio
         from claude_agent_sdk import ClaudeSDKError
 
         try:
-            return anyio.run(self._run, system_prompt, prompt, full_body)
+            return anyio.run(self._run, system_prompt, prompt, full_body, schema, web_fetch)
         except ClaudeSDKError as exc:
             # One failed call leaves its entry unjudged rather than ending the run.
             return RunOutput(None, None, None, f"{type(exc).__name__}: {exc}")
 
-    async def _run(self, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    async def _run(
+        self,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: dict[str, Any],
+        web_fetch: bool,
+    ) -> RunOutput:
         from claude_agent_sdk import (
             ClaudeAgentOptions,
             ResultMessage,
@@ -239,7 +476,8 @@ class SdkRunner:
         )
 
         mcp_servers: dict[str, Any] = {}
-        allowed = ["WebFetch"]
+        web = ["WebFetch"] if web_fetch else []
+        allowed = list(web)
         if full_body is not None:
 
             @tool(FULL_BODY_TOOL, "Return the feed's whole body for this entry.", {})
@@ -252,12 +490,12 @@ class SdkRunner:
             system_prompt=system_prompt,
             model=self.model,
             max_turns=self.max_turns,
-            tools=["WebFetch"],
+            tools=web,
             allowed_tools=allowed,
             mcp_servers=mcp_servers,
             strict_mcp_config=True,
             setting_sources=[],
-            output_format={"type": "json_schema", "schema": VERDICT_SCHEMA},
+            output_format={"type": "json_schema", "schema": schema},
         )
         result: ResultMessage | None = None
         async for message in query(prompt=prompt, options=options):

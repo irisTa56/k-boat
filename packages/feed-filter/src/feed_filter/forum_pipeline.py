@@ -514,6 +514,18 @@ class _TopicOutcome:
     error: str | None = None
 
 
+def topic_url_of(forum_url: str, topic_id: int, slug: str) -> str:
+    """The note URL of a topic read from its JSON.
+
+    It carries the parsed slug so it matches the slugged ``/t/<slug>/<id>`` form the
+    Rule-A path carries verbatim from the RSS entry — the same topic must yield the
+    same note URL whichever rule surfaces it — and falls back to the slugless
+    ``/t/<id>`` (a valid Discourse redirect) when the payload carried no slug.
+    """
+    part = f"{slug}/" if slug else ""
+    return str(canonical_url(f"{forum_url.rstrip('/')}/t/{part}{topic_id}"))
+
+
 def _gather_topic(
     conn: sqlite3.Connection,
     site: SiteConfig,
@@ -579,14 +591,7 @@ def _gather_topic(
     )
     effective_threshold = interest_thr if row["op_interest_kept"] == 1 else like_thr
 
-    # Build the topic URL using canonical_url for normalization.
-    # Include the parsed slug so this matches the slugged ``/t/<slug>/<id>`` form
-    # the Rule-A path carries verbatim from the RSS entry — the same topic must
-    # yield the same note URL whichever rule surfaces it. Fall back to the
-    # slugless ``/t/<id>`` (a valid Discourse redirect) when the payload carried
-    # no slug.
-    slug = f"{topic.slug}/" if topic.slug else ""
-    topic_url = str(canonical_url(f"{forum_url.rstrip('/')}/t/{slug}{topic_id}"))
+    topic_url = topic_url_of(forum_url, topic_id, topic.slug)
 
     # Collect qualifying, unseen posts.
     trigger_posts = [

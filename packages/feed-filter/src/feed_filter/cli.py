@@ -80,6 +80,13 @@ from feed_filter.forum_pipeline import (
     admit_from_feeds,
     gather_forum,
 )
+from feed_filter.forum_replay import (
+    TopicCache,
+    judge_forum_post,
+    judge_forum_topic,
+    latest_entries,
+    replay_forum,
+)
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
@@ -672,9 +679,15 @@ def cmd_entry_body(args: argparse.Namespace) -> int:
     return 0
 
 
-def judge_runner() -> Runner:
+def judge_runner(model: str = "haiku") -> Runner:
     """The model boundary the judge commands call through (a test replaces it)."""
-    return SdkRunner()
+    return SdkRunner(model=model)
+
+
+# The forum run's model split (the kboat-forum-run skill): the cross-domain call on
+# an opening post needs Sonnet, a post's local value call stays on haiku.
+TOPIC_MODEL = "sonnet"
+POST_MODEL = "haiku"
 
 
 def _criteria() -> str | None:
@@ -746,6 +759,82 @@ def cmd_replay_judge(args: argparse.Namespace) -> int:
             until=args.until,
             criteria=criteria,
             runner=judge_runner(),
+            client=client,
+            log_dir=log_dir(),
+        )
+    _emit(report)
+    return 0
+
+
+def cmd_judge_topic(args: argparse.Namespace) -> int:
+    """Judge one forum candidate through the code-driven judge, recording nothing.
+
+    Without ``--post-id`` it is the topic's opening post under Rule A, read off
+    ``latest.rss`` where the forum still lists the topic and off its JSON where not;
+    with one, it is that post under Rule B, read off the topic's JSON.
+    """
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    (site,) = _select_sites(args.site_id)
+    if site.kind != "forum":
+        print(f"error: {site.id} is not a forum; judge-topic judges forum topics", file=sys.stderr)
+        return 1
+    with build_client() as client:
+        topics = TopicCache(client)
+        if args.post_id is None:
+            latest, error = latest_entries(site, client)
+            if error is not None:
+                # The topic is then read off its JSON, as one off the feed would be.
+                print(
+                    f"warning: latest.rss could not be read, so the topic JSON stands in: {error}",
+                    file=sys.stderr,
+                )
+            record = judge_forum_topic(
+                site,
+                args.topic_id,
+                latest=latest,
+                topics=topics,
+                criteria=criteria,
+                runner=judge_runner(TOPIC_MODEL),
+            )
+        else:
+            record = judge_forum_post(
+                site,
+                args.topic_id,
+                args.post_id,
+                topics=topics,
+                criteria=criteria,
+                runner=judge_runner(POST_MODEL),
+            )
+    _emit(record)
+    return 0
+
+
+def cmd_replay_forum(args: argparse.Namespace) -> int:
+    """Judge again the forum verdicts a finished run recorded, and compare (#275).
+
+    Reads the seen-store and the registry and writes neither, nor the site-health
+    counter or the vault; the report goes to stdout and to a file under the log dir.
+    """
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    db = db_path()
+    if not db.is_file():
+        # Opening would create an empty store and report a quiet window instead.
+        print(f"error: no seen-store at {db}", file=sys.stderr)
+        return 1
+    sites = load_sites(sites_path())
+    with contextlib.closing(open_db(db)) as conn, build_client() as client:
+        report = replay_forum(
+            conn,
+            sites,
+            since=args.since,
+            until=args.until,
+            criteria=criteria,
+            op_runner=judge_runner(TOPIC_MODEL),
+            post_runner=judge_runner(POST_MODEL),
             client=client,
             log_dir=log_dir(),
         )
@@ -1381,6 +1470,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="title to judge by (default: the feed's, where it lists the entry)",
     )
     p_judge.set_defaults(handler=cmd_judge_entry)
+
+    p_rforum = sub.add_parser(
+        "replay-forum",
+        help="judge a finished run's forum verdicts again through the code-driven judge",
+    )
+    p_rforum.add_argument("--since", required=True, type=_local_time, help="local time")
+    p_rforum.add_argument("--until", required=True, type=_local_time, help="local time")
+    p_rforum.set_defaults(handler=cmd_replay_forum)
+
+    p_topic = sub.add_parser(
+        "judge-topic",
+        help="judge one forum topic (Rule A) or post (Rule B) through the code-driven judge "
+        "(no writes)",
+    )
+    p_topic.add_argument("--site-id", required=True)
+    p_topic.add_argument("--topic-id", required=True, type=int)
+    p_topic.add_argument(
+        "--post-id",
+        type=int,
+        default=None,
+        help="judge this post under Rule B (default: the opening post under Rule A)",
+    )
+    p_topic.set_defaults(handler=cmd_judge_topic)
 
     p_remind = sub.add_parser(
         "remind", help="write a kept entry as a Feeds/ note and record it seen"

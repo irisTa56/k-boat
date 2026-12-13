@@ -12,7 +12,17 @@ import claude_agent_sdk
 import pytest
 from claude_agent_sdk import ResultMessage
 
-from feed_filter.judge import VERDICT_SCHEMA, JudgeTask, RunOutput, SdkRunner, judge
+from feed_filter.judge import (
+    VERDICT_SCHEMA,
+    JudgeTask,
+    PostTask,
+    RunOutput,
+    SdkRunner,
+    TopicTask,
+    judge,
+    judge_post,
+    judge_topic,
+)
 
 CRITERIA = "# Selection criteria\n\n## Topics\n\n- Rust\n"
 
@@ -30,7 +40,15 @@ class FakeRunner:
     output: RunOutput
     calls: list[dict[str, Any]] = field(default_factory=list)
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
         self.calls.append(
             {"system_prompt": system_prompt, "prompt": prompt, "full_body": full_body}
         )
@@ -256,3 +274,117 @@ def test_the_sdk_runner_reports_a_call_that_raises_as_an_error(
 
     assert out.structured is None
     assert out.error is not None and "the CLI process exited" in out.error
+
+
+def test_the_sdk_runner_can_withhold_webfetch_and_ask_for_another_schema(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Any] = []
+    _fake_query(monkeypatch, [_result()], seen)
+    schema = {"type": "object", "properties": {}, "required": []}
+
+    SdkRunner().run(system_prompt="sys", prompt="p", full_body=None, schema=schema, web_fetch=False)
+
+    options = seen[0]
+    assert options.tools == []
+    assert options.allowed_tools == []
+    assert options.output_format["schema"] == schema
+
+
+# Forum candidates: Rule A judges a topic's opening post for cross-domain interest,
+# Rule B one popular post for worth-reading content (the kboat-forum-run skill).
+
+FORUM_VERDICT = {"keep": False, "title": "t", "reason": "native tooling"}
+
+
+@dataclass
+class ForumRunner:
+    output: RunOutput
+    calls: list[dict[str, Any]] = field(default_factory=list)
+
+    def run(self, **kw: Any) -> RunOutput:
+        self.calls.append(kw)
+        return self.output
+
+
+def _topic_task(**kw: Any) -> TopicTask:
+    base: dict[str, Any] = {
+        "site_id": "elixirforum-com",
+        "topic_url": "https://elixirforum.com/t/a-json-parser/123",
+        "title": "A JSON parser",
+        "op_text": "X" * 900 + "END-OF-OP",
+        "forum_subject": "the Elixir language and its ecosystem",
+        "selection_override": None,
+    }
+    return TopicTask(**{**base, **kw})
+
+
+def test_a_topic_is_judged_from_its_whole_opening_post_with_the_forum_subject_excluded() -> None:
+    runner = ForumRunner(_ok(FORUM_VERDICT))
+
+    result = judge_topic(_topic_task(), criteria=CRITERIA, runner=runner)
+
+    (call,) = runner.calls
+    assert "X" * 900 + "END-OF-OP" in call["prompt"]
+    assert "the Elixir language and its ecosystem" in call["prompt"]
+    assert "https://elixirforum.com/t/a-json-parser/123" in call["prompt"]
+    assert call["web_fetch"] is True
+    assert "wall" not in call["schema"]["properties"]
+    assert result.verdict is not None
+    assert result.verdict.keep is False
+    assert result.verdict.wall is False
+
+
+def test_a_forum_without_a_subject_of_its_own_is_judged_on_interest_alone() -> None:
+    runner = ForumRunner(_ok(FORUM_VERDICT))
+
+    judge_topic(_topic_task(forum_subject=None), criteria=CRITERIA, runner=runner)
+
+    (call,) = runner.calls
+    assert "no subject of its own to exclude" in call["prompt"]
+    assert "None" not in call["prompt"]
+
+
+def test_a_topic_without_opening_post_text_is_read_from_its_page() -> None:
+    runner = ForumRunner(_ok(FORUM_VERDICT))
+
+    judge_topic(_topic_task(op_text=None), criteria=CRITERIA, runner=runner)
+
+    (call,) = runner.calls
+    assert "WebFetch https://elixirforum.com/t/a-json-parser/123 and judge" in call["prompt"]
+    assert "<opening_post>" not in call["prompt"]
+
+
+def test_a_forum_selection_override_is_handed_over_word_for_word() -> None:
+    runner = ForumRunner(_ok(FORUM_VERDICT))
+
+    judge_topic(
+        _topic_task(selection_override="Only distributed systems."),
+        criteria=CRITERIA,
+        runner=runner,
+    )
+
+    (call,) = runner.calls
+    assert "Only distributed systems." in call["prompt"]
+    assert "replaces the criteria's Topics section" in call["prompt"]
+
+
+def test_a_popular_post_is_judged_on_its_own_text_without_fetching() -> None:
+    runner = ForumRunner(_ok({"keep": True, "title": "t", "summary": "s", "reason": "benchmark"}))
+    task = PostTask(
+        site_id="elixirforum-com",
+        topic_url="https://elixirforum.com/t/a-json-parser/123",
+        title="A JSON parser",
+        post_number=7,
+        like_count=12,
+        text="Here is a benchmark of the three parsers ... POST-END",
+        selection_override=None,
+    )
+
+    result = judge_post(task, criteria=CRITERIA, runner=runner)
+
+    (call,) = runner.calls
+    assert "Here is a benchmark of the three parsers ... POST-END" in call["prompt"]
+    assert call["web_fetch"] is False
+    assert "wall" not in call["schema"]["properties"]
+    assert result.verdict is not None and result.verdict.keep is True

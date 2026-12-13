@@ -35,7 +35,15 @@ class FakeRunner:
     prompts: list[str] = field(default_factory=list)
     bodies: list[str | None] = field(default_factory=list)
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
         self.prompts.append(prompt)
         self.bodies.append(full_body)
         keep = any(u in prompt for u in self.keep_urls)
@@ -215,7 +223,15 @@ class _InterruptingRunner(FakeRunner):
         super().__init__(keep_urls=set())
         self.exc = exc
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
         if self.prompts:
             raise self.exc
         return super().run(system_prompt=system_prompt, prompt=prompt, full_body=full_body)
@@ -256,7 +272,15 @@ def test_a_wall_verdict_agrees_with_production_having_kept_the_entry(tmp_path: P
         record(conn, canonical_url(FIRST), "ex", "First Post", 1)
 
     class WallRunner(FakeRunner):
-        def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+        def run(
+            self,
+            *,
+            system_prompt: str,
+            prompt: str,
+            full_body: str | None,
+            schema: Any = None,
+            web_fetch: bool = True,
+        ) -> RunOutput:
             return RunOutput(
                 structured={"keep": False, "wall": True, "title": "t", "reason": "r"},
                 session_id="s-1",
