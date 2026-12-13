@@ -140,3 +140,30 @@ def test_judge_entry_without_a_title_shows_the_judge_the_feed_entrys_title(
     assert code == 0
     capsys.readouterr()
     assert "First Post" in judging.prompts[0]
+
+
+def test_replay_judge_without_a_seen_store_fails_and_creates_none(
+    judging: FakeRunner,
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = state_dir / "absent" / "feed-filter.db"
+    monkeypatch.setenv("FEED_FILTER_DB", str(store))
+    now = datetime.now()
+
+    code = cli.main(
+        [
+            "replay-judge",
+            "--since",
+            _local(now - timedelta(minutes=1)),
+            "--until",
+            _local(now + timedelta(minutes=1)),
+        ]
+    )
+
+    assert code != 0
+    assert capsys.readouterr().err != ""
+    assert judging.prompts == []
+    assert not store.exists()
+    assert not store.parent.exists()

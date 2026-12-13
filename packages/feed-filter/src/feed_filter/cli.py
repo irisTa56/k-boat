@@ -732,8 +732,13 @@ def cmd_replay_judge(args: argparse.Namespace) -> int:
     criteria = _criteria()
     if criteria is None:
         return 1
+    db = db_path()
+    if not db.is_file():
+        # Opening would create an empty store and report a quiet window instead.
+        print(f"error: no seen-store at {db}", file=sys.stderr)
+        return 1
     sites = load_sites(sites_path())
-    with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
+    with contextlib.closing(open_db(db)) as conn, build_client() as client:
         report = replay(
             conn,
             sites,
