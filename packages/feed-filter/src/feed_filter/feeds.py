@@ -3,7 +3,7 @@
 ``Entry`` is the shared ingest shape across the feed and scrape paths. ``title``,
 ``summary``, and ``published_at`` are populated for feed entries (any may still
 be ``None`` for a sparse item) but are documented **feed-only**: the scrape path
-(``scrape.scrape_index``) leaves them ``None`` and the subagent's page fetch
+(``scrape.scrape_index``) leaves them ``None`` and the judge's page fetch
 supplies a title for any keep. ``canonical_url`` is the dedupe key,
 so it is typed ``CanonicalUrl`` and always set.
 """

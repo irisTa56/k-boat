@@ -1,8 +1,7 @@
 """The code-driven keep/drop judgment for one article entry or forum candidate.
 
-A run skill's orchestrator hands each candidate to a judging subagent; this module is
-the same judgment called from code, so a run's control flow can live in Python and
-the model is called only for the verdict (issue #275).
+The code-driven runs call this module once per candidate, so a run's control flow
+lives in Python and the model is called only for the verdict (issue #275).
 The call itself goes through a ``Runner``, the one boundary to the model.
 """
 
@@ -82,8 +81,9 @@ FULL_BODY_TOOL = "full_body"
 def _task_prompt(task: JudgeTask) -> str:
     """The task for one entry: what to read, in which order, and what a wall is.
 
-    It states what the run skill's step 2 has its orchestrator tell each judging
-    subagent, so a judgment reached here follows the same staged reading.
+    The reading is staged to save cost: for an entry with a feed body, the whole
+    body, and the page past it, are read only where its title and preview leave it
+    in scope.
     """
     lines = [
         "Judge this entry against the selection criteria in your instructions.",
@@ -242,7 +242,7 @@ class TopicTask:
 
 
 # A forum candidate's answer: the criteria's Output without ``wall``, since a public
-# Discourse topic is not gated (the kboat-forum-run skill).
+# Discourse topic is not gated.
 FORUM_VERDICT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {k: v for k, v in VERDICT_SCHEMA["properties"].items() if k != "wall"},
@@ -265,11 +265,7 @@ def _override_lines(selection_override: str | None) -> list[str]:
 
 
 def _topic_prompt(task: TopicTask) -> str:
-    """The Rule-A task: cross-domain interest in the opening post.
-
-    It states what the kboat-forum-run skill's step 2 has its orchestrator tell a
-    Rule-A judge, so a judgment reached here follows the same rule.
-    """
+    """The Rule-A task: cross-domain interest in the opening post."""
     lines = [
         (
             "Judge whether this forum topic would interest a reader from outside the forum's "
@@ -366,11 +362,7 @@ class PostTask:
 
 
 def _post_prompt(task: PostTask) -> str:
-    """The Rule-B task: whether one popular post holds worth-reading information.
-
-    It states what the kboat-forum-run skill's step 2 has its orchestrator tell a
-    Rule-B judge.
-    """
+    """The Rule-B task: whether one popular post holds worth-reading information."""
     lines = [
         (
             "Judge whether this forum post holds information worth reading, against the "

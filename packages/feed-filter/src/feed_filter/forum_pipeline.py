@@ -115,8 +115,8 @@ class RuleACandidate:
 class TriggerPost:
     """A single post that crossed the effective like threshold.
 
-    Carried inside ``RuleBCandidate``; the CLI skill judges each post
-    independently and records them via ``forum-remind`` / ``forum-mark-seen``.
+    Carried inside ``RuleBCandidate``; each post is judged and recorded on its
+    own (``run-forum``, or ``forum-remind`` / ``forum-mark-seen``).
     """
 
     post_id: int
@@ -438,9 +438,10 @@ def gather_forum(
     run, having recorded nothing.  Why the grain is the topic, and what
     withholding one costs, are in ARCHITECTURE's forum failure-isolation bullet.
 
-    Writes nothing to the DB.  The CLI skill calls ``forum-remind`` /
-    ``forum-mark-seen`` per post and ``forum-poll-done`` per topic
-    only after all candidates are dispositioned.
+    Writes nothing to the DB.  Its caller records each post and advances a
+    topic's poll only after all of that topic's candidates are dispositioned
+    (``run-forum``, or ``forum-remind`` / ``forum-mark-seen`` then
+    ``forum-poll-done``).
     """
     assert site.forum_url is not None, "gather_forum requires a forum site"
     forum_url = site.forum_url

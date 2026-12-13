@@ -30,7 +30,8 @@ Pure primitives:
 - `site_health.py` — the durable per-site consecutive-failure counter (`site_health` table, v4 migration in `seen.py`); source-kind-agnostic, keyed by `site_id`.
   - Operational telemetry, **not** dedupe/never-lost state (see the site-health invariant below).
 - `body_cache.py` — a transient per-run cache of full feed bodies (`entry_body` table, v5 migration in `seen.py`), rewritten wholesale each `new-entries`.
-  - It keeps the article off the run orchestrator's stdout/context: `new-entries` emits no body text and the judge pulls the body, or its preview, via `entry-body`.
+  - It keeps the article off `new-entries`' stdout: that command emits no body text, and `entry-body` prints the body, or its preview, for whoever judges the entry.
+  - `run-articles` neither writes nor reads it, since it holds each body in process for its judge.
   - Operational cache, **not** dedupe/never-lost state — a miss just falls the judge back to a `WebFetch`.
 - `sites.py` — `sites.toml` read/write (via `tomlkit`, preserving formatting).
 - `json_text.py` — the rule for a lone surrogate `json.loads` hands back, which every JSON reader (`discourse`, `exa`) applies to each string field at its read; the module docstring states the rule and its reasons.
@@ -41,7 +42,7 @@ Deterministic httpx ingestion:
 - `feeds.py` — feed parsing (`feedparser`).
   - The entry `summary` is the richest available body flattened to plain text (`html_to_text`) and capped at `MAX_BODY_CHARS` (50k): a full-text feed (WordPress/Medium/Substack, e.g. thenewstack.io) ships the whole article in `content:encoded` (exposed by feedparser as `entry.content`) while `<description>` (`entry.summary`) is a truncated excerpt, so `_entry_body` prefers `content:encoded` and falls back to `<description>`.
     - Handing the judge the full body lets it assess depth from the feed itself instead of forcing a per-article fetch that a gated site (Cloudflare) returns as a wall; the cap only guards against a pathological megabyte-scale body, never a normal article.
-    - That body reaches the judge through `body_cache` (not the run orchestrator's stdout, which carries none of it), so the full article lands only in the cheap judge's context.
+    - `run-articles` gives the judge that body's preview in its task and the whole body as a tool it calls only where the preview leaves the entry in scope.
   - The dedupe key is normally the resolved entry link, but a Medium item (`<guid>` of the form `medium.com/p/<hash>`) keys on that guid instead (`_dedupe_url`): Medium serves the same article under shifting link hosts (`medium.com/<pub>/` vs a publication custom domain like `netflixtechblog.com`), so the link forks the key and re-reminds when the host flips, while the `/p/<hash>` guid is invariant and 302-redirects to the live article.
     - The other historical fork, a `?source=` attribution param, is handled separately by `kboat.canonical`'s tracking-param stripping; the host shift is the residual cause the guid addresses.
 - `scrape.py` — index-page scraping (`selectolax`).
@@ -67,10 +68,10 @@ Side effects and orchestration:
   - A feed URL answering with a body that holds no feed (a dropped feed redirecting to the home page) is a gather `error` through `parse_feed_strict`, since nothing else about that `200` says the feed is gone; a well-formed feed with no items is not one.
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
   - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `_gather_articles` (in `cli.py`, shared by `new-entries` and `run-articles`) drives the two halves separately to fetch hosts concurrently.
-- `judge.py` — the keep/drop judgment called from code rather than by a run skill's orchestrator ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
+- `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
-- `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
+- `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with what that run decided on the same inputs; it writes nothing but its report.
 - `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the same never-lost rules as the disposition commands.
   - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.
   - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unrecorded.
@@ -90,7 +91,7 @@ New modules:
   - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
 - `forum_store.py` — the post-grain dedupe authority in its own two tables: `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`, and `judged_topics` / `seen_posts` reading a window's verdicts back for a replay.
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
-- `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with the run skill's.
+- `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with what that run decided.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
 - `forum_run.py` — a forum run's units and dispositions, on `judged_run.py`'s loop: a Rule-A opening post is judged on Sonnet and each Rule-B trigger post on haiku, each disposition is written as `forum-remind` or `forum-mark-seen` would on its own rule's axis, and a polled topic is advanced as `forum-poll-done` does once every unit of it is written.
 
@@ -158,21 +159,21 @@ The stdin form exists for a run held by a check that reads a command's text, whi
 `new-entries` filters to `kind != "forum"` and `forum-new` filters to `kind == "forum"` — neither path ever sees the other's sites.
 Both filter on `enabled` as well, so a paused site reaches no gather at all and appears in no run's per-site report.
 `query-new` is registry-free: it belongs to no site, stamps every entry `site_id: "exa"`, and shares only the seen-store, so a page another gather already dispositioned (kept or dropped), or snapshotted at registration is dropped rather than re-offered.
-`new-entries` puts none of an entry's body on stdout and caches the full body (`body_cache`); the judge pulls a preview and then, if needed, the whole body with `entry-body`, so neither is loaded into the run orchestrator's context, only the cheap judging subagent's.
-Leaving the preview off stdout too matters because the orchestrator re-reads its context on every later turn of the run, and a full run's previews (~500 chars × the global cap) would ride along through all of them.
+`new-entries` puts none of an entry's body on stdout and caches the full body (`body_cache`) for `entry-body`.
+Leaving the preview off stdout too matters because a session reading that output re-reads it on every later turn, and a full gather's previews (~500 chars × the global cap) would ride along through all of them.
 
 ## Skills (the orchestration layer)
 
-Four skills in the repo-root `skills/` drive the CLI.
+Four skills in the repo-root `skills/` drive the CLI; the two run skills leave gathering, judging and writing to one command each and keep what needs judgement of their own: reading the report, self-heal, and the run summary.
 `query-new` has no skill behind it yet — it is a CLI a human runs by hand, and the scheduled routine does not call it.
-`prompts/selection.md` is the keep/drop prompt each judging subagent reads for itself, from the path `selection-path` prints.
+`prompts/selection.md` is the keep/drop prompt, which `judge.py` gives whole to each judge.
 
 - `kboat-add-feed-site` — main-model registration, one chain per source kind:
   - an article site: discover → pick cluster → `add-site`;
   - a Discourse forum: confirm the instance → infer `--forum-subject` → `add-forum`.
-- `kboat-feed-run` — the periodic article run: `new-entries` → haiku keep/drop → `remind`/`mark-seen` → self-heal.
+- `kboat-feed-run` — the periodic article run: `run-articles` (gather → haiku keep/drop → write) → self-heal → run summary.
 - `kboat-manage-feed-sites` — ad-hoc pause/resume via `disable-site`/`enable-site`, on/off status from `list-sites`, and the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command).
-- `kboat-forum-run` — the periodic forum run: `forum-new` → Rule-A (Sonnet) / Rule-B (haiku) judgment → `forum-remind`/`forum-mark-seen` → `forum-poll-done`.
+- `kboat-forum-run` — the periodic forum run: `run-forum` (gather → Rule-A (Sonnet) / Rule-B (haiku) judgment → write → poll advance) → run summary.
   - Rule A is on the stronger model because the cross-domain call (native subject excluded, ecosystem tooling is not cross-domain) proved too subtle for haiku in practice.
 
 ## Behavioral invariants
@@ -181,7 +182,7 @@ These are the rules a multi-module change must preserve, each named with where i
 The user-facing narrative of the observable behavior is README's "Failure and self-heal behavior" — keep the two in sync.
 
 - **Never-lost over never-duplicated.** `cmd_remind` (`cli.py`) writes the note *then* records seen, recording only on success; `write_feed_note` raises `VaultError` on a write the writer refused, `VaultLockedError` when the vault lock's wait expires, `VaultLockUnavailableError` when that lock cannot be operated at all, and lets an `OSError` from the atomic write propagate (`vault.py`), so a failed write is never recorded as seen.
-  - `VaultLockedError` and `VaultRepeatedKeyError` are the two that do not recur for the run as a whole — the holder finishes, and a repeated key concerns one note — so `main` prints each as a `status` record on stdout, and the run skills leave that entry for a later run and carry on rather than stopping.
+  - `VaultLockedError` and `VaultRepeatedKeyError` are the two that do not recur for the run as a whole — the holder finishes, and a repeated key concerns one note — so `run-articles` and `run-forum` record each as the entry's `outcome` and carry on rather than stopping (`judged_run.guarded_write`), and `main` prints each as a `status` record on stdout for a caller of the per-step commands to do the same.
   - A judging error still writes the note (title or URL fallback) before recording.
   - The only duplicate window is a crash in the gap between write and record — and the hash-named upsert makes even that re-run write idempotent, so nothing duplicates.
 - **Never-lost at post grain (forum).** `cmd_forum_remind` mirrors the above for forum posts: the note write *then* the DB write, only on success.
@@ -209,7 +210,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - The forum gather is a sequential loop, not a pool drain, so isolation is placed at the grain the never-lost invariant is stated at: the per-topic loop in `gather_forum` absorbs an unclassified exception exactly where it already absorbs a `FetchError`, and a partially-gathered site emits the topics it finished.
   - A topic that did not complete contributes only an error message.
     - Each topic's whole contribution is assembled by `_gather_topic` and committed to the result only once it is complete, so a topic that raised cannot reach `polled_topics` and have its poll advanced past posts nobody dispositioned — it re-polls next run, having recorded nothing.
-    - This is the property the design turns on, because `polls` is what the run skill feeds to `forum-poll-done`.
+    - This is the property the design turns on, because `polls` is the worklist of topics a run advances (`run-forum`, or a caller of `forum-poll-done`).
     - Withholding an incomplete topic is accepted rather than bounded, and the cost is site-wide, not per topic.
       - Bounding it would take a durable per-topic failure count, and retiring a topic after N failures would discard it over what is usually our own bug.
     - `finalize_poll` is the only writer of `completed_polls`/`retired`, so a topic that never completes stays due forever — and an unclassified failure is usually a code bug, which hits *every* due topic.
@@ -224,7 +225,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
     - The two calls are guarded separately: an admission that raised must not also forfeit the Rule-B gather.
     - This level costs the site the whole path that raised.
     - `sites[].error` carries no marker of which boundary caught a failure: neither per-site catch adds one, and a per-feed `FetchError` carries none either.
-      - Two topic-level messages do name their topic — the unclassified absorber's `topic <id>:` prefix and the dead-topic notice's `retiring dead topic <id>:` — but they mean opposite things for the worklist (the retired topic completed and is in `polls`), so the run skill reads how much a site produced off its `topics` and `polls` rather than inferring scope from the message.
+      - Two topic-level messages do name their topic — the unclassified absorber's `topic <id>:` prefix and the dead-topic notice's `retiring dead topic <id>:` — but they mean opposite things for the worklist (the retired topic completed and is in `polls`), so the run skill reads how much a site produced off its `entries` rather than inferring scope from the message.
   - Every boundary re-raises `sqlite3.Error`, the forum counterpart of the article path's `MissingPlaywrightError` carve-out: a store error is scoped to a connection, table, or lock rather than to one site or topic, so absorbing it would report one store bug as N site outages — each with a rising failure counter that escalates healthy forums to `persistent`.
     - It cannot be left to the unguarded `site_health` write to surface, because a breakage scoped to the forum tables leaves that write working.
     - `main` reports one that `seen.is_environment_failure` accepts as `error: …` with exit 1, and lets any other reach a traceback as a store bug of ours (`cli.py`'s `main` docstring).
@@ -233,9 +234,9 @@ The user-facing narrative of the observable behavior is README's "Failure and se
 - **Operational notices never become notes.**
   - The `Feeds/` folder holds only user-facing page notes (`vault.py`); self-heal and per-site errors are reported in the run's summary, not as feed notes.
 - **Scrape self-heal.** The `zero_links` signal (`pipeline.py`) means the gather read the index without error and the stored `article_url_pattern` matched nothing on it.
-  - That is usually a pattern that no longer fits the live index, but one odd response looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 4).
+  - That is usually a pattern that no longer fits the live index, but one odd response looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 2).
   - `heal-site` (`cli.py`) re-scrapes under the new pattern and snapshots the matches as seen *before* rewriting `sites.toml` (snapshot-first / config-last, so a fetch failure never leaves a pattern with no snapshot under it).
-  - The run heals only where discovery read the page the gather reads and an article cluster can be named in what came back (`kboat-feed-run` step 4), so `cmd_discover`'s plain-HTTP fetch is part of this contract rather than an implementation detail.
+  - The run heals only where discovery read the page the gather reads and an article cluster can be named in what came back (`kboat-feed-run` step 2), so `cmd_discover`'s plain-HTTP fetch is part of this contract rather than an implementation detail.
   - Giving that command the browser transport would make a `requires_browser` site heal-able and falsify the condition wherever it is stated — in `kboat-feed-run`, in `kboat-add-feed-site`'s browser section, and in README's "Failure and self-heal behavior".
 - **A destructive scope is never selected by omission.**
   - `heal-site` rewrites a scrape pattern; `resnapshot-site` re-scrapes under the **stored** one and writes no config, which is the re-baseline a repointed site needs (`kboat-manage-feed-sites`).

@@ -292,7 +292,7 @@ def test_the_sdk_runner_can_withhold_webfetch_and_ask_for_another_schema(
 
 
 # Forum candidates: Rule A judges a topic's opening post for cross-domain interest,
-# Rule B one popular post for worth-reading content (the kboat-forum-run skill).
+# Rule B one popular post for worth-reading content.
 
 FORUM_VERDICT = {"keep": False, "title": "t", "reason": "native tooling"}
 

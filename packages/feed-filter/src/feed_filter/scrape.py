@@ -3,7 +3,7 @@
 For non-feed sites, ``scrape_index`` walks every ``<a>`` on the index HTML,
 resolves same-host absolute URLs, drops query/fragment, and keeps those whose
 path matches ``article_url_pattern``. Entries carry ``kind="scrape"`` with no
-metadata (``title``/``summary``/``published_at`` are ``None``); the subagent's
+metadata (``title``/``summary``/``published_at`` are ``None``); the judge's
 page fetch supplies a title for any keep.
 
 Ported from loose-feeds ``ingest/scrape.py``, stripped of SSRF guards, age
