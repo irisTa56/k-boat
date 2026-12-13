@@ -1,4 +1,4 @@
-"""CLI tests for the code-driven article run (``run-articles``).
+"""CLI tests for the code-driven runs (``run-articles``, ``run-forum``).
 
 The registry, seen-store, vault and criteria file are real (tmp); the network is an
 httpx ``MockTransport`` and the model a fake runner.
@@ -13,8 +13,17 @@ from typing import Any
 import httpx
 import pytest
 
-from feed_filter import cli
+from feed_filter import cli, forum_store
 from feed_filter.config import db_path, sites_path
+from feed_filter.forum_pipeline import (
+    AdmitResult,
+    FetchTally,
+    GatherForumResult,
+    PolledTopic,
+    RuleACandidate,
+    RuleBCandidate,
+    TriggerPost,
+)
 from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
@@ -177,3 +186,116 @@ def test_run_articles_with_a_vault_the_os_refuses_to_stat_says_refused_not_absen
     assert "no vault" not in err
     assert running.prompts == []
     assert not _gathered_anything()
+
+
+# --- run-forum ----------------------------------------------------------------
+
+FORUM_URL = "https://forum.example.com"
+TOPIC_A = f"{FORUM_URL}/t/topic-a/1"
+TOPIC_B = f"{FORUM_URL}/t/topic-b/2"
+
+
+@dataclass
+class ForumRunner:
+    """Answers every forum judgment with ``keep``, recording each prompt."""
+
+    keep: bool
+    prompts: list[str] = field(default_factory=list)
+
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
+        self.prompts.append(prompt)
+        return RunOutput(
+            structured={"keep": self.keep, "title": "T", "summary": "g", "reason": "r"},
+            session_id=f"s-{len(self.prompts)}",
+            cost_usd=0.01,
+            error=None,
+        )
+
+
+@pytest.fixture
+def forum_running(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, ForumRunner]:
+    """A registered forum whose gather yields one Rule-A and one Rule-B candidate."""
+    add_site(sites_path(), SiteConfig(id="fx", name="Fx", forum_url=FORUM_URL))
+    with contextlib.closing(open_db(db_path())) as conn:
+        for topic_id in (1, 2):
+            forum_store.admit_topic(conn, "fx", topic_id, 0, poll_eligible=True)
+    criteria = state_dir / "selection.md"
+    criteria.write_text("# criteria\n")
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
+    monkeypatch.setenv("FEED_FILTER_LOG_DIR", str(state_dir / "logs"))
+    monkeypatch.setattr(cli, "build_client", lambda: contextlib.nullcontext(None))
+
+    def admit(conn: object, site: SiteConfig, *, client: object, now: int, tally: FetchTally):
+        tally.count += 3
+        candidate = RuleACandidate(topic_id=1, topic_url=TOPIC_A, title="A", op_text="op")
+        return AdmitResult(
+            candidates=[candidate], error=None, all_feeds_failed=False, zero_links=False
+        )
+
+    def gather(conn: object, site: SiteConfig, *, client: object, now: int, tally: FetchTally):
+        tally.count += 1
+        post = TriggerPost(post_id=20, post_number=3, like_count=9, text="reply")
+        candidate = RuleBCandidate(
+            topic_id=2, topic_url=TOPIC_B, title="B", trigger_posts=[post], effective_threshold=6
+        )
+        return GatherForumResult(
+            candidates=[candidate],
+            polled_topics=[PolledTopic(topic_id=2, like_count=9)],
+            error=None,
+            unexpected=False,
+        )
+
+    monkeypatch.setattr(cli, "admit_from_feeds", admit)
+    monkeypatch.setattr(cli, "gather_forum", gather)
+    runners = {"sonnet": ForumRunner(keep=True), "haiku": ForumRunner(keep=False)}
+    monkeypatch.setattr(cli, "judge_runner", lambda model="haiku": runners[model])
+    return runners
+
+
+def test_run_forum_gathers_judges_writes_and_advances_each_polled_topic(
+    forum_running: dict[str, ForumRunner], capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = cli.main(["run-forum"])
+
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert [
+        (e["rule"], e["outcome"]) for e in sorted(report["entries"], key=lambda e: e["rule"])
+    ] == [
+        ("A", "kept"),
+        ("B", "dropped"),
+    ]
+    # Rule A's cross-domain call is Sonnet's, Rule B's post call haiku's.
+    assert len(forum_running["sonnet"].prompts) == 1
+    assert len(forum_running["haiku"].prompts) == 1
+    assert report["discourse_fetches"] == 4
+    assert report["polls_finalized"] == 1
+    assert [s["site_id"] for s in report["sites"]] == ["fx"]
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert forum_store.op_interest_kept(conn, "fx", 1) == 1
+        assert forum_store.is_post_seen(conn, "fx", 20)
+
+
+def test_run_forum_exits_non_zero_when_a_write_failure_stopped_it(
+    forum_running: dict[str, ForumRunner],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("feed_filter.forum_run.write_feed_note", refuse)
+
+    rc = cli.main(["run-forum"])
+
+    assert rc == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["stopped"] == "OSError: disk full"

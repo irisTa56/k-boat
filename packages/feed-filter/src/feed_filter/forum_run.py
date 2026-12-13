@@ -87,6 +87,7 @@ def run_forum(
     log_dir: Path,
     concurrency: int,
     site_status: Sequence[Mapping[str, Any]] = (),
+    discourse_fetches: int = 0,
 ) -> dict[str, Any]:
     """Judge every unit and write each disposition; return the run's report."""
     state = RunState()
@@ -131,7 +132,11 @@ def run_forum(
             _unwritten,
             complete=complete,
             outcomes=OUTCOMES,
-            extra={"polls_finalized": finalized, "sites": list(site_status)},
+            extra={
+                "polls_finalized": finalized,
+                "sites": list(site_status),
+                "discourse_fetches": discourse_fetches,
+            },
         )
     return report
 

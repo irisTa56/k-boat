@@ -45,6 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from itertools import zip_longest
+from pathlib import Path
 from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
@@ -93,6 +94,7 @@ from feed_filter.forum_replay import (
     latest_entries,
     replay_forum,
 )
+from feed_filter.forum_run import ForumUnit, Poll, run_forum
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
@@ -859,6 +861,22 @@ def cmd_replay_forum(args: argparse.Namespace) -> int:
     return 0
 
 
+def _probed_vault() -> Path | None:
+    """The vault, or ``None`` after reporting why no note could be written to it.
+
+    A code-driven run checks it before any judgment is paid for; by ``stat`` rather
+    than ``is_dir``, which reads a refused vault as an absent one.
+    """
+    vault = vault_path()
+    try:
+        if not stat.S_ISDIR(vault.stat().st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
+    except OSError as exc:
+        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
+        return None
+    return vault
+
+
 def cmd_run_articles(args: argparse.Namespace) -> int:
     """Run one article pass from code: gather, judge each entry, write its disposition.
 
@@ -870,17 +888,9 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
     a write failure that will recur, as ``remind`` exits 1 on, or a streak of failed
     judgments).
     """
-    vault = vault_path()
-    # Checked before any judgment is paid for, since no keep could be written; by
-    # ``stat`` rather than ``is_dir``, which reads a refused vault as an absent one.
-    try:
-        if not stat.S_ISDIR(vault.stat().st_mode):
-            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
-    except OSError as exc:
-        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
-        return 1
-    criteria = _criteria()
-    if criteria is None:
+    vault = _probed_vault()
+    criteria = _criteria() if vault is not None else None
+    if vault is None or criteria is None:
         return 1
     sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind != "forum"]
     require_playwright_if_needed(sites_path())
@@ -1481,6 +1491,73 @@ def cmd_forum_poll_done(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_forum(args: argparse.Namespace) -> int:
+    """Run one forum pass from code: gather, judge each candidate, write its disposition.
+
+    The gather is ``forum-new``'s; the dispositions are ``forum-remind``'s and
+    ``forum-mark-seen``'s, and each polled topic is advanced as ``forum-poll-done``
+    does, once every unit of it is written. A Rule-A opening post is judged on
+    ``TOPIC_MODEL`` and each Rule-B trigger post on ``POST_MODEL``. The report, also
+    written under the log dir, carries each unit's outcome with its SDK session, the
+    gather's per-site status and ``discourse_fetches``; the run summary is the
+    calling session's. Exits 1 when the run stopped, as ``run-articles`` does.
+    """
+    vault = _probed_vault()
+    criteria = _criteria() if vault is not None else None
+    if vault is None or criteria is None:
+        return 1
+    sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind == "forum"]
+    with contextlib.closing(open_db(db_path())) as conn:
+        with build_client() as client:
+            topics, polls, site_status, fetches = _gather_forum(
+                conn, sites, client, args.global_cap
+            )
+        report = run_forum(
+            conn,
+            _forum_units(topics),
+            [Poll(**p) for p in polls],
+            {s.id: s for s in sites},
+            criteria=criteria,
+            topic_runner=judge_runner(TOPIC_MODEL),
+            post_runner=judge_runner(POST_MODEL),
+            vault=vault,
+            today=args.today,
+            log_dir=log_dir(),
+            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            site_status=site_status,
+            discourse_fetches=fetches,
+        )
+    _emit(report)
+    return 1 if report["stopped"] is not None else 0
+
+
+def _forum_units(topics: list[dict[str, Any]]) -> list[ForumUnit]:
+    """One unit per judgment: a Rule-A candidate's opening post, each Rule-B trigger post."""
+    units: list[ForumUnit] = []
+    for t in topics:
+        common = {
+            "site_id": t["site_id"],
+            "topic_id": t["topic_id"],
+            "topic_url": t["topic_url"],
+            "title": t["title"],
+        }
+        if t["rule"] == "A":
+            units.append(ForumUnit(**common, rule="A", op_text=t["op_text"]))
+        else:
+            units.extend(
+                ForumUnit(
+                    **common,
+                    rule="B",
+                    post_id=p["post_id"],
+                    post_number=p["post_number"],
+                    like_count=p["like_count"],
+                    text=p["text"],
+                )
+                for p in t["trigger_posts"]
+            )
+    return units
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="feed-filter")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1666,6 +1743,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
     )
     p_forum_new.set_defaults(handler=cmd_forum_new)
+
+    p_run_forum = sub.add_parser(
+        "run-forum",
+        help="run one forum pass from code: gather, judge each candidate, write dispositions",
+    )
+    p_run_forum.add_argument(
+        "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
+    )
+    add_today_argument(p_run_forum, hidden=True)  # as in `remind`
+    p_run_forum.set_defaults(handler=cmd_run_forum)
 
     p_forum_remind = sub.add_parser(
         "forum-remind",
