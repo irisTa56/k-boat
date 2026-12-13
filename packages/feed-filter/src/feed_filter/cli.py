@@ -29,6 +29,9 @@ Ordering invariants enforced here, not in the skills:
   ``dismissed`` so the new activity has somewhere to surface (``vault.py``).
 - **forum-poll-done**: must be the **last** call for a topic in a run, after every
   candidate post has been dispositioned.
+- **run-forum**: ``forum-remind``'s write-then-record order for each keep, kept in
+  ``forum_run``, which also holds ``forum-poll-done``'s rule by advancing a topic
+  only once none of its units is left unwritten.
 """
 
 import argparse
@@ -45,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from itertools import zip_longest
+from pathlib import Path
 from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
@@ -93,6 +97,7 @@ from feed_filter.forum_replay import (
     latest_entries,
     replay_forum,
 )
+from feed_filter.forum_run import ForumUnit, Poll, run_forum
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
@@ -859,6 +864,22 @@ def cmd_replay_forum(args: argparse.Namespace) -> int:
     return 0
 
 
+def _probed_vault() -> Path | None:
+    """The vault, or ``None`` after reporting why no note could be written to it.
+
+    A code-driven run checks it before any judgment is paid for; by ``stat`` rather
+    than ``is_dir``, which reads a refused vault as an absent one.
+    """
+    vault = vault_path()
+    try:
+        if not stat.S_ISDIR(vault.stat().st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
+    except OSError as exc:
+        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
+        return None
+    return vault
+
+
 def cmd_run_articles(args: argparse.Namespace) -> int:
     """Run one article pass from code: gather, judge each entry, write its disposition.
 
@@ -870,17 +891,9 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
     a write failure that will recur, as ``remind`` exits 1 on, or a streak of failed
     judgments).
     """
-    vault = vault_path()
-    # Checked before any judgment is paid for, since no keep could be written; by
-    # ``stat`` rather than ``is_dir``, which reads a refused vault as an absent one.
-    try:
-        if not stat.S_ISDIR(vault.stat().st_mode):
-            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
-    except OSError as exc:
-        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
-        return 1
-    criteria = _criteria()
-    if criteria is None:
+    vault = _probed_vault()
+    criteria = _criteria() if vault is not None else None
+    if vault is None or criteria is None:
         return 1
     sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind != "forum"]
     require_playwright_if_needed(sites_path())
@@ -1185,6 +1198,121 @@ def _gather_or_absorb(
         )
 
 
+def _gather_forum(
+    conn: sqlite3.Connection,
+    sites: list[SiteConfig],
+    client: httpx.Client,
+    global_cap: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[SiteStatus], int]:
+    """``forum-new``'s gather: its ``topics``, ``polls``, ``sites`` and ``discourse_fetches``.
+
+    The rules each follows are ``cmd_forum_new``'s docstring's.
+    """
+    now = int(time.time())
+
+    groups: list[list[dict[str, Any]]] = []
+    # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
+    finalize_worklists: list[tuple[str, int, int]] = []
+    site_status: list[SiteStatus] = []
+    # Accumulated across sites; emitted as discourse_fetches (see cmd_forum_new's docstring).
+    tally = FetchTally()
+
+    for site in sites:
+        admit = _admit_or_absorb(conn, site, client=client, now=now, tally=tally)
+        gather = _gather_or_absorb(conn, site, client=client, now=now, tally=tally)
+        unexpected = admit.unexpected or gather.unexpected
+
+        # Serialize Rule-A candidates.
+        rule_a = [
+            {
+                "site_id": site.id,
+                "topic_id": c.topic_id,
+                "topic_url": c.topic_url,
+                "title": c.title,
+                "rule": "A",
+                "op_text": c.op_text,
+            }
+            for c in admit.candidates
+        ]
+
+        # Serialize Rule-B candidates.
+        rule_b = [
+            {
+                "site_id": site.id,
+                "topic_id": c.topic_id,
+                "topic_url": c.topic_url,
+                "title": c.title,
+                "rule": "B",
+                "effective_threshold": c.effective_threshold,
+                "trigger_posts": [
+                    {
+                        "post_id": p.post_id,
+                        "post_number": p.post_number,
+                        "like_count": p.like_count,
+                        "text": p.text,
+                    }
+                    for p in c.trigger_posts
+                ],
+            }
+            for c in gather.candidates
+        ]
+
+        # Interleave Rule-A and Rule-B within this site so neither starves
+        # the other; cross-site interleaving happens via _round_robin below.
+        groups.append(_round_robin([rule_a, rule_b]))
+
+        # Collect the finalize worklist from gather_forum for cap-safety check.
+        for pt in gather.polled_topics:
+            finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
+
+        # Site-health escalation (rule and rationale in cmd_forum_new's docstring). What
+        # matters here: this keys on the typed admit signal, never on the
+        # combined error string, so a dead-topic retirement or a partial feed
+        # failure cannot false-escalate a reachable site.
+        if not admit.reached:
+            failure_count = site_health.record_failure(conn, site.id)
+        else:
+            site_health.record_success(conn, site.id)
+            failure_count = 0
+
+        # Combine per-path errors into one status entry per site.
+        errors = [e for e in (admit.error, gather.error) if e is not None]
+        site_status.append(
+            {
+                "site_id": site.id,
+                "zero_links": admit.zero_links,
+                "error": "; ".join(errors) if errors else None,
+                "unexpected_error": unexpected,
+                "consecutive_failures": failure_count,
+                "persistent": site_health.is_persistent(
+                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                ),
+            }
+        )
+
+    # Round-robin interleave across sites, then apply the global cap.
+    all_candidates = _round_robin(groups)
+    topics = all_candidates[:global_cap]
+
+    # Cap-safety: emit a poll record for a topic iff every candidate entry bearing
+    # its (site_id, topic_id) key survived the cap (never-lost).
+    # Count candidates before and after the cap; a key is safe iff the counts match.
+    # Topics with zero candidates (short-circuited or no qualifying posts) have
+    # count_before == count_after == 0, so they are trivially safe.
+    before: Counter[tuple[str, int]] = Counter(
+        (c["site_id"], c["topic_id"]) for c in all_candidates
+    )
+    after: Counter[tuple[str, int]] = Counter((c["site_id"], c["topic_id"]) for c in topics)
+
+    polls: list[dict[str, Any]] = []
+    for site_id, topic_id, like_count in finalize_worklists:
+        key = (site_id, topic_id)
+        if after[key] == before[key]:
+            polls.append({"site_id": site_id, "topic_id": topic_id, "like_count": like_count})
+
+    return topics, polls, site_status, tally.count
+
+
 def cmd_forum_new(args: argparse.Namespace) -> int:
     """Gather Rule-A and Rule-B candidates for forum sites.
 
@@ -1242,115 +1370,14 @@ def cmd_forum_new(args: argparse.Namespace) -> int:
       The CLI never auto-disables; escalation is surfaced in the run summary.
     """
     sites = [s for s in _select_sites(args.site_id) if s.enabled and s.kind == "forum"]
-    now = int(time.time())
-
-    groups: list[list[dict[str, Any]]] = []
-    # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
-    finalize_worklists: list[tuple[str, int, int]] = []
-    site_status: list[SiteStatus] = []
-    # Accumulated across sites; emitted as discourse_fetches (see docstring).
-    tally = FetchTally()
-
     with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-        for site in sites:
-            admit = _admit_or_absorb(conn, site, client=client, now=now, tally=tally)
-            gather = _gather_or_absorb(conn, site, client=client, now=now, tally=tally)
-            unexpected = admit.unexpected or gather.unexpected
-
-            # Serialize Rule-A candidates.
-            rule_a = [
-                {
-                    "site_id": site.id,
-                    "topic_id": c.topic_id,
-                    "topic_url": c.topic_url,
-                    "title": c.title,
-                    "rule": "A",
-                    "op_text": c.op_text,
-                }
-                for c in admit.candidates
-            ]
-
-            # Serialize Rule-B candidates.
-            rule_b = [
-                {
-                    "site_id": site.id,
-                    "topic_id": c.topic_id,
-                    "topic_url": c.topic_url,
-                    "title": c.title,
-                    "rule": "B",
-                    "effective_threshold": c.effective_threshold,
-                    "trigger_posts": [
-                        {
-                            "post_id": p.post_id,
-                            "post_number": p.post_number,
-                            "like_count": p.like_count,
-                            "text": p.text,
-                        }
-                        for p in c.trigger_posts
-                    ],
-                }
-                for c in gather.candidates
-            ]
-
-            # Interleave Rule-A and Rule-B within this site so neither starves
-            # the other; cross-site interleaving happens via _round_robin below.
-            groups.append(_round_robin([rule_a, rule_b]))
-
-            # Collect the finalize worklist from gather_forum for cap-safety check.
-            for pt in gather.polled_topics:
-                finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
-
-            # Site-health escalation (rule and rationale in the docstring). What
-            # matters here: this keys on the typed admit signal, never on the
-            # combined error string, so a dead-topic retirement or a partial feed
-            # failure cannot false-escalate a reachable site.
-            if not admit.reached:
-                failure_count = site_health.record_failure(conn, site.id)
-            else:
-                site_health.record_success(conn, site.id)
-                failure_count = 0
-
-            # Combine per-path errors into one status entry per site.
-            errors = [e for e in (admit.error, gather.error) if e is not None]
-            site_status.append(
-                {
-                    "site_id": site.id,
-                    "zero_links": admit.zero_links,
-                    "error": "; ".join(errors) if errors else None,
-                    "unexpected_error": unexpected,
-                    "consecutive_failures": failure_count,
-                    "persistent": site_health.is_persistent(
-                        failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
-                    ),
-                }
-            )
-
-    # Round-robin interleave across sites, then apply the global cap.
-    all_candidates = _round_robin(groups)
-    topics = all_candidates[: args.global_cap]
-
-    # Cap-safety: emit a poll record for a topic iff every candidate entry bearing
-    # its (site_id, topic_id) key survived the cap (never-lost).
-    # Count candidates before and after the cap; a key is safe iff the counts match.
-    # Topics with zero candidates (short-circuited or no qualifying posts) have
-    # count_before == count_after == 0, so they are trivially safe.
-    before: Counter[tuple[str, int]] = Counter(
-        (c["site_id"], c["topic_id"]) for c in all_candidates
-    )
-    after: Counter[tuple[str, int]] = Counter((c["site_id"], c["topic_id"]) for c in topics)
-
-    polls: list[dict[str, Any]] = []
-    for site_id, topic_id, like_count in finalize_worklists:
-        key = (site_id, topic_id)
-        if after[key] == before[key]:
-            polls.append({"site_id": site_id, "topic_id": topic_id, "like_count": like_count})
-
+        topics, polls, site_status, fetches = _gather_forum(conn, sites, client, args.global_cap)
     _emit(
         {
             "topics": topics,
             "polls": polls,
             "sites": site_status,
-            "discourse_fetches": tally.count,
+            "discourse_fetches": fetches,
         }
     )
     return 0
@@ -1465,6 +1492,73 @@ def cmd_forum_poll_done(args: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+def cmd_run_forum(args: argparse.Namespace) -> int:
+    """Run one forum pass from code: gather, judge each candidate, write its disposition.
+
+    The gather is ``forum-new``'s; the dispositions are ``forum-remind``'s and
+    ``forum-mark-seen``'s, and each polled topic is advanced as ``forum-poll-done``
+    does, once every unit of it is written. A Rule-A opening post is judged on
+    ``TOPIC_MODEL`` and each Rule-B trigger post on ``POST_MODEL``. The report, also
+    written under the log dir, carries each unit's outcome with its SDK session, the
+    gather's per-site status and ``discourse_fetches``; the run summary is the
+    calling session's. Exits 1 when the run stopped, as ``run-articles`` does.
+    """
+    vault = _probed_vault()
+    criteria = _criteria() if vault is not None else None
+    if vault is None or criteria is None:
+        return 1
+    sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind == "forum"]
+    with contextlib.closing(open_db(db_path())) as conn:
+        with build_client() as client:
+            topics, polls, site_status, fetches = _gather_forum(
+                conn, sites, client, args.global_cap
+            )
+        report = run_forum(
+            conn,
+            _forum_units(topics),
+            [Poll(**p) for p in polls],
+            {s.id: s for s in sites},
+            criteria=criteria,
+            topic_runner=judge_runner(TOPIC_MODEL),
+            post_runner=judge_runner(POST_MODEL),
+            vault=vault,
+            today=args.today,
+            log_dir=log_dir(),
+            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            site_status=site_status,
+            discourse_fetches=fetches,
+        )
+    _emit(report)
+    return 1 if report["stopped"] is not None else 0
+
+
+def _forum_units(topics: list[dict[str, Any]]) -> list[ForumUnit]:
+    """One unit per judgment: a Rule-A candidate's opening post, each Rule-B trigger post."""
+    units: list[ForumUnit] = []
+    for t in topics:
+        common = {
+            "site_id": t["site_id"],
+            "topic_id": t["topic_id"],
+            "topic_url": t["topic_url"],
+            "title": t["title"],
+        }
+        if t["rule"] == "A":
+            units.append(ForumUnit(**common, rule="A", op_text=t["op_text"]))
+        else:
+            units.extend(
+                ForumUnit(
+                    **common,
+                    rule="B",
+                    post_id=p["post_id"],
+                    post_number=p["post_number"],
+                    like_count=p["like_count"],
+                    text=p["text"],
+                )
+                for p in t["trigger_posts"]
+            )
+    return units
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1652,6 +1746,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
     )
     p_forum_new.set_defaults(handler=cmd_forum_new)
+
+    p_run_forum = sub.add_parser(
+        "run-forum",
+        help="run one forum pass from code: gather, judge each candidate, write dispositions",
+    )
+    p_run_forum.add_argument(
+        "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
+    )
+    add_today_argument(p_run_forum, hidden=True)  # as in `remind`
+    p_run_forum.set_defaults(handler=cmd_run_forum)
 
     p_forum_remind = sub.add_parser(
         "forum-remind",

@@ -547,6 +547,8 @@ def _gather_topic(
       ``PolledTopic``: the poll must not advance for a topic whose fetch may yet
       succeed (never-lost).
 
+    A body that is no topic JSON is withheld as a transient failure is.
+
     Anything else propagates to the caller's per-topic boundary.
     """
     topic_id = row["topic_id"]
@@ -562,6 +564,12 @@ def _gather_topic(
         return _TopicOutcome(error=str(exc))
 
     topic, posts = parse_topic(json_bytes)
+    # ``parse_topic`` answers a body that is no topic (an HTML page served with 200)
+    # with an empty topic rather than raising; Discourse ids start at 1, so id 0 is
+    # that answer. Withheld like a transient failure: read as a topic with no posts,
+    # it would advance the poll past an offset at which nothing was judged.
+    if topic.id == 0:
+        return _TopicOutcome(error=f"topic {topic_id}'s JSON could not be read")
 
     # A poll record for every topic successfully fetched and parsed — including
     # short-circuited topics and topics with no qualifying posts.  The CLI uses it

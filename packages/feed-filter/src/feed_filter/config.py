@@ -31,16 +31,18 @@ DEFAULT_GLOBAL_CAP = 80
 # concurrent requests (crawler politeness) — concurrency is across hosts only.
 DEFAULT_GATHER_CONCURRENCY = 16
 
-# How many judgments ``run-articles`` has under way at once. Each is a model call
-# that runs a Claude Code process of its own, so a capful of entries must not start
+# How many judgments a code-driven run (``run-articles``, ``run-forum``) has under
+# way at once. Each is a model call that runs a Claude Code process of its own, so a
+# capful of candidates must not start
 # that many processes together, while judging one at a time makes a run as long as
 # every call added up, and the session that starts the run waits on it.
 DEFAULT_JUDGE_CONCURRENCY = 8
 
-# How many judgments failing in a row stop ``run-articles``. One failed judgment is
-# written for a human as "judging failed", but an outage (a usage limit, a broken
-# login) fails every call alike, and writing those would mark a whole run's entries
-# seen with no verdict; a streak stops the run with them left unseen instead.
+# How many judgments failing in a row stop a code-driven run (``run-articles``,
+# ``run-forum``). One failed judgment is written for a human as "judging failed", but
+# an outage (a usage limit, a broken login) fails every call alike, and writing those
+# would record a whole run's candidates with no verdict; a streak stops the run with
+# them left unrecorded instead.
 JUDGE_ERROR_STREAK = 3
 
 # Length of the body preview ``entry-body --preview`` serves to the judge (and of

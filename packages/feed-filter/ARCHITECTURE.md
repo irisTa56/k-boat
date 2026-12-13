@@ -13,7 +13,7 @@ A single `feed-filter <subcommand>` CLI emitting JSON on stdout is the **only** 
 Skills never reach into Python internals.
 The whole tool is synchronous: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary named below.
 The article-path gather (`new-entries`) fetches independent hosts concurrently with a bounded thread pool over the sync client — threads, not `asyncio`.
-`run-articles` likewise has a bounded pool of threads judging entries, each judgment running its own event loop inside `judge.SdkRunner`, while every write stays on the main thread.
+`run-articles` and `run-forum` likewise each have a bounded pool of threads judging candidates, each judgment running its own event loop inside `judge.SdkRunner`, while every write stays on the main thread.
 The one `asyncio` boundary is the code-driven judge's model call (`judge.SdkRunner`): the Claude Agent SDK's API is async, so each call runs its own event loop inside that class and nothing else in the package touches one.
 Same-host sites are serialized within one worker, and the seen-store filter stays on the main thread, so the concurrency collapses only the network wall-clock (see the gather-concurrency invariant below).
 
@@ -71,10 +71,11 @@ Side effects and orchestration:
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
-- `article_run.py` — the judge-and-write half of an article run driven from code: it judges each gathered entry through `judge.py` and writes the disposition `remind` or `mark-seen` would, under the same never-lost rules.
-  - A held vault defers that entry and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every entry not yet written unseen.
-  - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unseen.
-  - Its report, also written to a file under `FEED_FILTER_LOG_DIR`, gives each entry's `outcome` with the verdict and the SDK session behind it.
+- `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the same never-lost rules as the disposition commands.
+  - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.
+  - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unrecorded.
+  - Its report, also written to a file under `FEED_FILTER_LOG_DIR`, gives each unit's `outcome` with the verdict and the SDK session behind it.
+- `article_run.py` — an article run's units and dispositions: each gathered entry, judged through `judge.py`, gets the disposition `remind` or `mark-seen` would write.
 - `cli.py` + `__main__.py` — argparse subcommand dispatch tying it all together.
   - Each browser-using command (`new-entries`, `run-articles`, `add-site`, `heal-site`, `resnapshot-site`) gates on the Playwright install and tears the browser down in a `finally`.
 
@@ -91,6 +92,7 @@ New modules:
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
 - `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with the run skill's.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
+- `forum_run.py` — a forum run's units and dispositions, on `judged_run.py`'s loop: a Rule-A opening post is judged on Sonnet and each Rule-B trigger post on haiku, each disposition is written as `forum-remind` or `forum-mark-seen` would on its own rule's axis, and a polled topic is advanced as `forum-poll-done` does once every unit of it is written.
 
 State store (v2 migration in `seen.py`, colocated for shared `user_version`):
 
@@ -106,7 +108,7 @@ A topic first seen in `latest.rss` is upgraded to poll-eligible (one-directional
 Watch/poll schedule: each poll-eligible topic is polled only at `poll_offsets_days` (default `[0, 1, 7]`) from first-seen.
 A missed/offline run is caught up at the next run; several elapsed offsets collapse into one poll.
 A topic retires after its last offset (`completed_polls >= len(offsets)`).
-A topic whose JSON returns a permanent 404/410 (deleted/gone) advances its poll anyway, so a dead topic drains toward retirement instead of re-fetching every run; a transient error (throttle/5xx/transport) does not advance and re-polls next run.
+A topic whose JSON returns a permanent 404/410 (deleted/gone) advances its poll anyway, so a dead topic drains toward retirement instead of re-fetching every run; a transient error (throttle/5xx/transport) does not advance and re-polls next run, and neither does a body that is no topic JSON (a page served with 200), which would otherwise read as a topic with no posts.
 A momentary 404 advances only one offset and self-corrects on the next successful poll, so the default `[0, 1, 7]` schedule tolerates a transient blip; a single-offset schedule (`[0]`) has no such tolerance — one 404 retires the topic, and retirement is not reversible.
 
 The two rules:
@@ -148,6 +150,7 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `forum-remind` | write a kept forum topic as a `Feeds/` note and record the disposition (kept=1): `--post-id` → post-grain seen, `--is-op` → topic-grain verdict |
 | `forum-mark-seen` | record a dropped disposition (kept=0); no note written; same `--post-id`/`--is-op` axes |
 | `forum-poll-done` | advance the poll counter for one topic (call last, after all posts dispositioned) |
+| `run-forum` | run one forum pass from code: gather as `forum-new` does, judge each Rule-A opening post and Rule-B trigger post, write its disposition as `forum-remind` / `forum-mark-seen` would, and advance each polled topic once every unit of it is written (`{complete, log, stopped, entries, polls_finalized, sites, discourse_fetches, totals}`, each entry's `outcome` one of `forum_run.OUTCOMES`); exits non-zero when it stopped, as `run-articles` does. The run summary stays with the calling session |
 
 The four recording commands (`remind`, `mark-seen`, `forum-remind`, `forum-mark-seen`) take the page-derived text either as `--title` and `--summary` or, with `--fields-stdin`, as a JSON object of those keys on stdin.
 The stdin form exists for a run held by a check that reads a command's text, which denies a title spelling a word it watches for; a file redirected in keeps that text off the command line and records it unchanged.
@@ -183,6 +186,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - The only duplicate window is a crash in the gap between write and record — and the hash-named upsert makes even that re-run write idempotent, so nothing duplicates.
 - **Never-lost at post grain (forum).** `cmd_forum_remind` mirrors the above for forum posts: the note write *then* the DB write, only on success.
   - `cmd_forum_poll_done` must be the **last** call for a topic in a run, after every candidate is dispositioned — advancing the watch before disposition can cause a loss.
+    - `run-forum` holds to it by advancing a topic only once every unit of it has a recorded disposition, so a unit a stop or a held vault left unwritten keeps its topic due.
   - A crash before `forum-poll-done` costs at most one re-poll; `forum_post_seen` dedups the already-seen posts, and the hash-named upsert makes a re-written note idempotent, so no duplicate results.
 - **Two independent dedupe axes (forum).** Rule A and Rule B dedupe separately, and the OP may be taken up under both.
   - A Rule-A disposition writes only the **topic-grain** verdict `forum_watch.op_interest_kept` (via `--is-op`); a Rule-B disposition writes only the **post-grain** `forum_post_seen` (via `--post-id`).
