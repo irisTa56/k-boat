@@ -15,6 +15,8 @@ Ordering invariants enforced here, not in the skills:
   record only on a successful write — never records an entry whose note could
   not be written. The note is hash-named by the canonical URL, so writing it
   again is idempotent (no duplicate), which is why there is no dedupe window.
+- **run-articles**: ``remind``'s write-then-record order for each keep, kept in
+  ``article_run``, which this command drives after the ``new-entries`` gather.
 - **new-entries**: interleave entries round-robin across sites *before* the global
   cap so a noisy site can't starve the others; truncated entries are
   omitted and left unseen, so they reappear next run.
