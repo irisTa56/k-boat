@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from feed_filter.config import JUDGE_ERROR_STREAK
 from feed_filter.judge import JudgeResult, JudgeTask, Runner, judge
 from feed_filter.seen import record
 from feed_filter.sites import SiteConfig
@@ -63,43 +64,77 @@ def run_articles(
 ) -> dict[str, Any]:
     """Judge every candidate and write each disposition; return the run's report.
 
+    The run stops, leaving every candidate not yet written unseen, on a write
+    failure that will recur or on ``JUDGE_ERROR_STREAK`` judgments failing in a row;
+    ``stopped`` then names why.
+
     ``site_status`` is the gather's per-site status, carried into the report as
     ``sites`` so the log holds the whole run.
     """
     records: dict[int, dict[str, Any]] = {}
+    results: dict[int, JudgeResult] = {}
     stopped: str | None = None
     log_dir.mkdir(parents=True, exist_ok=True)
     log = log_dir / f"run-articles-{int(time.time())}.json"
     complete = False
+
+    def write(indices: list[int]) -> str | None:
+        """Write each disposition in turn; the error that stops the run, if one does."""
+        for i in indices:
+            records[i] = _act(conn, candidates[i], results[i], vault=vault, today=today)
+            if records[i]["outcome"] == "write_failed":
+                return records[i]["write"]["error"]
+        return None
+
     try:
-        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        pool = ThreadPoolExecutor(max_workers=concurrency)
+        try:
             futures = {
                 pool.submit(_judge, c, sites[c.site_id], criteria, runner): i
                 for i, c in enumerate(candidates)
             }
-            # Each disposition is written as its judgment arrives, on this thread,
-            # which owns the seen-store connection.
+            # Failed judgments wait here until a later one succeeds: a streak of them
+            # is an outage rather than trouble with those entries, and stops the run
+            # before a "judging failed" note marks each of them seen for good.
+            streak: list[int] = []
+            # Each disposition is written on this thread, which owns the seen-store
+            # connection, as its judgment arrives.
             for future in as_completed(futures):
                 i = futures[future]
-                entry = _act(conn, candidates[i], future.result(), vault=vault, today=today)
-                records[i] = entry
-                if entry["outcome"] == "write_failed":
-                    stopped = entry["write"]["error"]
-                    # The judgments not yet started are not paid for.
-                    pool.shutdown(wait=False, cancel_futures=True)
+                results[i] = future.result()
+                if results[i].verdict is None:
+                    streak.append(i)
+                    if len(streak) >= JUDGE_ERROR_STREAK:
+                        stopped = (
+                            f"{len(streak)} judgments failed in a row, the last with: "
+                            f"{results[i].error}"
+                        )
+                        break
+                    continue
+                stopped = write([*streak, i])
+                streak = []
+                if stopped is not None:
                     break
-        # Leaving the pool waited for the judgments already under way; theirs were
-        # paid for, so their records keep the verdict and the session.
+            else:
+                stopped = write(streak)
+        finally:
+            # On every way out, the judgments not yet started are not paid for; the
+            # ones under way are waited for, so their records can name their sessions.
+            pool.shutdown(wait=True, cancel_futures=True)
         for future, i in futures.items():
             if i not in records:
-                done = future.done() and not future.cancelled()
-                records[i] = _unwritten(candidates[i], future.result() if done else None)
+                if i not in results and future.done() and not future.cancelled():
+                    results[i] = future.result()
+                records[i] = _unwritten(candidates[i], results.get(i))
         complete = True
     finally:
         # Written even when the run is cut short, so the calls already paid for and
         # their session ids survive; ``complete`` says whether every candidate has a
         # record.
-        entries = [records[i] for i in sorted(records)]
+        entries = [
+            records[i] if i in records else _unwritten(candidates[i], results[i])
+            for i in sorted(records.keys() | results.keys())
+        ]
         report = {
             "complete": complete,
             "log": str(log),
@@ -144,7 +179,12 @@ def _judge(c: Candidate, site: SiteConfig, criteria: str, runner: Runner) -> Jud
         selection_override=site.selection,
         body=c.body,
     )
-    return judge(task, criteria=criteria, runner=runner)
+    try:
+        return judge(task, criteria=criteria, runner=runner)
+    except Exception as exc:  # noqa: BLE001 — the per-entry absorb boundary
+        # One entry's failure is that entry's error, not the run's; the type name
+        # matters, since an unexpected exception's str() is often empty.
+        return JudgeResult(None, f"{type(exc).__name__}: {exc}", None, None)
 
 
 def _act(

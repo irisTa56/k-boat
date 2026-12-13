@@ -37,6 +37,12 @@ DEFAULT_GATHER_CONCURRENCY = 16
 # every call added up, and the session that starts the run waits on it.
 DEFAULT_JUDGE_CONCURRENCY = 8
 
+# How many judgments failing in a row stop ``run-articles``. One failed judgment is
+# written for a human as "judging failed", but an outage (a usage limit, a broken
+# login) fails every call alike, and writing those would mark a whole run's entries
+# seen with no verdict; a streak stops the run with them left unseen instead.
+JUDGE_ERROR_STREAK = 3
+
 # Length of the body preview ``entry-body --preview`` serves to the judge (and of
 # a ``query-new`` entry's stdout ``summary``). The full body is cached
 # (``body_cache``) and pulled by the judge via ``entry-body`` so it never enters

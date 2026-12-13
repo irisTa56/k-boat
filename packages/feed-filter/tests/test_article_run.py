@@ -300,7 +300,7 @@ def test_a_run_cut_short_still_leaves_its_log_marked_incomplete(
     (log,) = (tmp_path / "logs").iterdir()
     written = json.loads(log.read_text())
     assert written["complete"] is False
-    assert written["entries"] == []
+    assert [(e["outcome"], e["session_id"]) for e in written["entries"]] == [("not_written", "s-1")]
 
 
 def test_the_judge_gets_the_feed_body_and_the_sites_own_selection(
@@ -325,3 +325,69 @@ def test_the_judge_gets_the_feed_body_and_the_sites_own_selection(
 
     assert runner.bodies == ["the whole body"]
     assert "Only maps." in runner.prompts[0]
+
+
+def posts(n: int) -> list[str]:
+    return [f"https://example.com/posts/p{i}" for i in range(n)]
+
+
+def test_an_outage_failing_every_judgment_records_nothing_and_stops_the_run(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # The model service being down says nothing about the entries, so none of them is
+    # handed to a human or marked seen: the next run gathers them all again.
+    urls = posts(6)
+    runner = FakeRunner(lambda _prompt: "service unavailable")
+
+    report = run(conn, vault, runner, [candidate(u) for u in urls], tmp_path)
+
+    recorded = [u for u in urls if kept(conn, u) is not None]
+    written = [u for u in urls if note(vault, u).exists()]
+    assert recorded == []
+    assert written == []
+    assert report["stopped"] is not None
+
+
+def test_a_runner_that_raises_for_one_entry_is_reported_and_the_others_are_dispositioned(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    boom_url, *others = posts(4)
+
+    def answer(prompt: str) -> dict[str, Any] | str:
+        if boom_url in prompt:
+            raise RuntimeError("boom")
+        return verdict(True)
+
+    report = run(
+        conn, vault, FakeRunner(answer), [candidate(u) for u in [boom_url, *others]], tmp_path
+    )
+
+    by = {e["url"]: e for e in report["entries"]}
+    assert set(by) == {boom_url, *others}
+    assert "boom" in by[boom_url]["error"]
+    for u in others:
+        assert by[u]["outcome"] == "kept"
+        assert note(vault, u).exists()
+        assert kept(conn, u) == 1
+
+
+def test_a_run_cut_short_by_an_exception_does_not_start_the_judgments_not_yet_begun(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def locked_db(*_a: Any, **_k: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(article_run, "record", locked_db)
+
+    def slow(_prompt: str) -> dict[str, Any]:
+        # Slow enough that the one worker has not drained the queue by the time the
+        # first write fails, as a real model call never would have.
+        time.sleep(0.05)
+        return verdict(True)
+
+    runner = FakeRunner(slow)
+
+    with pytest.raises(sqlite3.OperationalError):
+        run(conn, vault, runner, [candidate(u) for u in posts(6)], tmp_path, concurrency=1)
+
+    assert len(runner.prompts) <= 2

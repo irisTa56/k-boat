@@ -861,8 +861,9 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
     ``mark-seen``'s; the model is called only for each verdict (#275). The report,
     also written under the log dir, carries each entry's outcome with its SDK
     session and the gather's per-site status; the run summary and any self-heal
-    are the calling session's. Exits 1 when a write failure that will recur stopped
-    the run, as ``remind`` does on one.
+    are the calling session's. Exits 1 when the run stopped (``stopped`` says why:
+    a write failure that will recur, as ``remind`` exits 1 on, or a streak of failed
+    judgments).
     """
     vault = vault_path()
     if not vault.is_dir():
@@ -879,9 +880,7 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
             with build_client() as client:
                 gathered, site_status = _gather_articles(conn, sites, client, args.global_cap)
         finally:
-            # Playwright's sync API leaves an event loop on this thread, beside which
-            # a judge's SDK call cannot start its own.
-            close_browser()
+            close_browser()  # nothing after the gather uses it
         candidates = [
             Candidate(
                 site_id=d["site_id"],
