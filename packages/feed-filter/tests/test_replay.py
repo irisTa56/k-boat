@@ -297,12 +297,26 @@ def test_a_scrape_entry_is_not_shown_the_title_the_previous_judge_stored(tmp_pat
     assert "Stored Judge Title" not in runner.prompts[0]
 
 
-def test_a_feed_entry_is_shown_its_stored_feed_title(tmp_path: Path) -> None:
+def test_a_feed_entry_is_shown_the_title_its_feed_gives_not_the_stored_one(tmp_path: Path) -> None:
     db = tmp_path / "t.db"
     with contextlib.closing(open_db(db)) as conn:
-        record(conn, canonical_url(FIRST), "ex", "Stored Feed Title", 0)
+        record(conn, canonical_url(FIRST), "ex", "Stored Judge Title", 0)
     runner = FakeRunner(keep_urls=set())
 
     _replay(db, runner)
 
-    assert "Stored Feed Title" in runner.prompts[0]
+    assert len(runner.prompts) == 1
+    assert "- title: First Post" in runner.prompts[0]
+    assert "Stored Judge Title" not in runner.prompts[0]
+
+
+def test_a_feed_entry_with_no_stored_title_is_still_shown_its_feed_title(tmp_path: Path) -> None:
+    db = tmp_path / "t.db"
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", None, 0)
+    runner = FakeRunner(keep_urls=set())
+
+    _replay(db, runner)
+
+    assert len(runner.prompts) == 1
+    assert "- title: First Post" in runner.prompts[0]

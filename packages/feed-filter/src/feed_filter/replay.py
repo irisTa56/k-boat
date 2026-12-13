@@ -129,9 +129,12 @@ def replay(
     try:
         for url, site_id, title, kept in rows:
             site = by_id[site_id]
-            # A scrape entry's stored title is the earlier judge's output, and a run
-            # shows its judge none, so the replay withholds it to compare like for like.
-            shown_title = title if site.feed_url is not None else None
+            # The stored title is the earlier judge's output, while a run shows its
+            # judge the feed's title and a scrape entry none; the stored one stands in
+            # only for a feed entry that has since dropped off the feed.
+            shown_title = (
+                fed[url].title if url in fed else title if site.feed_url is not None else None
+            )
             entry = judge_entry(
                 site, url, shown_title, body=feed_body(fed, url), criteria=criteria, runner=runner
             )
