@@ -260,10 +260,10 @@ def _candidate_to_dict(c: DiscoveryCandidate) -> dict[str, Any]:
 
 def _site_to_dict(s: SiteConfig) -> dict[str, Any]:
     # list-sites is the JSON projection of the full model the skills read, so a
-    # forum site must be as faithfully represented as a feed/scrape one. The
-    # forum-run skill needs ``forum_subject`` to exclude the native subject from
-    # the Rule-A judgment; it reaches it here, never by reading
-    # sites.toml directly (the CLI is the only contract). The tuning fields are
+    # forum site must be as faithfully represented as a feed/scrape one, its
+    # ``forum_subject`` (the native subject Rule A excludes) among it: a skill
+    # reaches it here, never by reading sites.toml directly (the CLI is the only
+    # contract). The tuning fields are
     # included for the same faithful-projection reason (None when unset → the
     # config default applies at use time).
     return {
@@ -611,7 +611,7 @@ def cmd_query_new(args: argparse.Namespace) -> int:
     they can only ever return what a known publisher published; this one describes
     what is wanted and gets back pages whose meaning matches, which is how a page
     on a site nobody registered becomes reachable. Emits the same entry shape as
-    ``new-entries`` so the judging half of a run skill is identical.
+    ``new-entries`` so whoever judges them handles them as it does those entries.
 
     Queries run in the order given and each is independent: one that errors records
     nothing and is reported against itself, leaving the rest to emit — the

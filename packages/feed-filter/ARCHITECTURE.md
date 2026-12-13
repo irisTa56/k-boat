@@ -71,7 +71,7 @@ Side effects and orchestration:
 - `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
-- `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
+- `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with what that run decided on the same inputs; it writes nothing but its report.
 - `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the same never-lost rules as the disposition commands.
   - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.
   - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unrecorded.
@@ -91,7 +91,7 @@ New modules:
   - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
 - `forum_store.py` — the post-grain dedupe authority in its own two tables: `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`, and `judged_topics` / `seen_posts` reading a window's verdicts back for a replay.
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
-- `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with the run skill's.
+- `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with what that run decided.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
 - `forum_run.py` — a forum run's units and dispositions, on `judged_run.py`'s loop: a Rule-A opening post is judged on Sonnet and each Rule-B trigger post on haiku, each disposition is written as `forum-remind` or `forum-mark-seen` would on its own rule's axis, and a polled topic is advanced as `forum-poll-done` does once every unit of it is written.
 
@@ -182,7 +182,7 @@ These are the rules a multi-module change must preserve, each named with where i
 The user-facing narrative of the observable behavior is README's "Failure and self-heal behavior" — keep the two in sync.
 
 - **Never-lost over never-duplicated.** `cmd_remind` (`cli.py`) writes the note *then* records seen, recording only on success; `write_feed_note` raises `VaultError` on a write the writer refused, `VaultLockedError` when the vault lock's wait expires, `VaultLockUnavailableError` when that lock cannot be operated at all, and lets an `OSError` from the atomic write propagate (`vault.py`), so a failed write is never recorded as seen.
-  - `VaultLockedError` and `VaultRepeatedKeyError` are the two that do not recur for the run as a whole — the holder finishes, and a repeated key concerns one note — so `main` prints each as a `status` record on stdout, and the run skills leave that entry for a later run and carry on rather than stopping.
+  - `VaultLockedError` and `VaultRepeatedKeyError` are the two that do not recur for the run as a whole — the holder finishes, and a repeated key concerns one note — so `run-articles` and `run-forum` record each as the entry's `outcome` and carry on rather than stopping (`judged_run.guarded_write`), and `main` prints each as a `status` record on stdout for a caller of the per-step commands to do the same.
   - A judging error still writes the note (title or URL fallback) before recording.
   - The only duplicate window is a crash in the gap between write and record — and the hash-named upsert makes even that re-run write idempotent, so nothing duplicates.
 - **Never-lost at post grain (forum).** `cmd_forum_remind` mirrors the above for forum posts: the note write *then* the DB write, only on success.
@@ -225,7 +225,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
     - The two calls are guarded separately: an admission that raised must not also forfeit the Rule-B gather.
     - This level costs the site the whole path that raised.
     - `sites[].error` carries no marker of which boundary caught a failure: neither per-site catch adds one, and a per-feed `FetchError` carries none either.
-      - Two topic-level messages do name their topic — the unclassified absorber's `topic <id>:` prefix and the dead-topic notice's `retiring dead topic <id>:` — but they mean opposite things for the worklist (the retired topic completed and is in `polls`), so the run skill reads how much a site produced off its `topics` and `polls` rather than inferring scope from the message.
+      - Two topic-level messages do name their topic — the unclassified absorber's `topic <id>:` prefix and the dead-topic notice's `retiring dead topic <id>:` — but they mean opposite things for the worklist (the retired topic completed and is in `polls`), so the run skill reads how much a site produced off its `entries` rather than inferring scope from the message.
   - Every boundary re-raises `sqlite3.Error`, the forum counterpart of the article path's `MissingPlaywrightError` carve-out: a store error is scoped to a connection, table, or lock rather than to one site or topic, so absorbing it would report one store bug as N site outages — each with a rising failure counter that escalates healthy forums to `persistent`.
     - It cannot be left to the unguarded `site_health` write to surface, because a breakage scoped to the forum tables leaves that write working.
     - `main` reports one that `seen.is_environment_failure` accepts as `error: …` with exit 1, and lets any other reach a traceback as a store bug of ours (`cli.py`'s `main` docstring).
