@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from feed_filter.config import SUMMARY_PREVIEW_CHARS
+from feed_filter.json_text import display_text
 
 
 @dataclass(frozen=True)
@@ -199,7 +200,8 @@ def _parse_verdict(
     """The verdict ``structured`` holds under ``schema``, or why it holds none.
 
     A schema without ``wall`` answers for a candidate that cannot be walled, so its
-    verdict has ``wall`` false.
+    verdict has ``wall`` false. Its text fields are decoded JSON and reach a note, so
+    they are repaired here as ``json_text`` says display text is.
     """
     if structured is None:
         return None, "the call returned no structured output"
@@ -214,9 +216,9 @@ def _parse_verdict(
         Verdict(
             keep=structured["keep"],
             wall=structured.get("wall", False),
-            title=structured["title"],
-            summary=structured.get("summary", ""),
-            reason=structured["reason"],
+            title=display_text(structured["title"]),
+            summary=display_text(structured.get("summary", "")),
+            reason=display_text(structured["reason"]),
         ),
         None,
     )
@@ -457,7 +459,7 @@ class SdkRunner:
             return anyio.run(self._run, system_prompt, prompt, full_body, schema, web_fetch)
         except ClaudeSDKError as exc:
             # One failed call leaves its entry unjudged rather than ending the run.
-            return RunOutput(None, None, None, f"{type(exc).__name__}: {exc}")
+            return RunOutput(None, None, None, display_text(f"{type(exc).__name__}: {exc}"))
 
     async def _run(
         self,
@@ -505,7 +507,8 @@ class SdkRunner:
             return RunOutput(None, None, None, "the call ended without a result")
         error = None
         if result.is_error or result.subtype != "success":
-            error = f"{result.subtype}: {result.errors or result.result}"
+            # Decoded JSON too, and a failed judgment's error reaches its note.
+            error = display_text(f"{result.subtype}: {result.errors or result.result}")
         return RunOutput(
             structured=result.structured_output,
             session_id=result.session_id,

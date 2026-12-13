@@ -13,6 +13,7 @@ A single `feed-filter <subcommand>` CLI emitting JSON on stdout is the **only** 
 Skills never reach into Python internals.
 The whole tool is synchronous: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary named below.
 The article-path gather (`new-entries`) fetches independent hosts concurrently with a bounded thread pool over the sync client — threads, not `asyncio`.
+`run-articles` likewise has a bounded pool of threads judging entries, each judgment running its own event loop inside `judge.SdkRunner`, while every write stays on the main thread.
 The one `asyncio` boundary is the code-driven judge's model call (`judge.SdkRunner`): the Claude Agent SDK's API is async, so each call runs its own event loop inside that class and nothing else in the package touches one.
 Same-host sites are serialized within one worker, and the seen-store filter stays on the main thread, so the concurrency collapses only the network wall-clock (see the gather-concurrency invariant below).
 
@@ -65,13 +66,17 @@ Side effects and orchestration:
 - `pipeline.py` — the per-site gather, with `fetch_entries` branching to the httpx or browser transport on a site's `requires_browser` flag (seen-filter + per-site cap + the `zero_links` self-heal signal).
   - A feed URL answering with a body that holds no feed (a dropped feed redirecting to the home page) is a gather `error` through `parse_feed_strict`, since nothing else about that `200` says the feed is gone; a well-formed feed with no items is not one.
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
-  - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `cmd_new_entries` drives the two halves separately to fetch hosts concurrently.
+  - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `_gather_articles` (in `cli.py`, shared by `new-entries` and `run-articles`) drives the two halves separately to fetch hosts concurrently.
 - `judge.py` — the keep/drop judgment called from code rather than by a run skill's orchestrator ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
+- `article_run.py` — the judge-and-write half of an article run driven from code: it judges each gathered entry through `judge.py` and writes the disposition `remind` or `mark-seen` would, under the same never-lost rules.
+  - A held vault defers that entry and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every entry not yet written unseen.
+  - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unseen.
+  - Its report, also written to a file under `FEED_FILTER_LOG_DIR`, gives each entry's `outcome` with the verdict and the SDK session behind it.
 - `cli.py` + `__main__.py` — argparse subcommand dispatch tying it all together.
-  - Each browser-using command (`new-entries`, `add-site`, `heal-site`, `resnapshot-site`) gates on the Playwright install and tears the browser down in a `finally`.
+  - Each browser-using command (`new-entries`, `run-articles`, `add-site`, `heal-site`, `resnapshot-site`) gates on the Playwright install and tears the browser down in a `finally`.
 
 ## Discourse forum adapter (`src/feed_filter/`)
 
@@ -128,6 +133,7 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `new-entries` | gather new, unseen entries across non-forum sites (no body text on stdout; the full body is cached for `entry-body`) |
 | `query-new` | gather new, unseen pages by neural-searching one or more `--query` descriptions (Exa); the entry shape of `new-entries`, plus a `summary` preview (nothing caches a query entry's text) and `query` provenance. `queries[].new` counts pages that survived both dedupe layers, *before* the global cap, and `cost_dollars` is a floor (a request answered with an unparseable body reports nothing) |
 | `entry-body` | print one gathered entry's full cached body, or with `--preview` its first `SUMMARY_PREVIEW_CHARS`, for the judge (`{url, body}` with `url` canonicalized; `body` is `null` on a cache miss) |
+| `run-articles` | run one article pass from code: gather as `new-entries` does, judge each entry, and write its disposition as `remind` / `mark-seen` would (`{complete, log, stopped, entries, sites, totals}`, each entry's `outcome` one of `article_run.OUTCOMES`); exits non-zero when it stopped, on a write failure that will recur or a streak of failed judgments. Self-heal and the run summary stay with the calling session |
 | `judge-entry` | judge one article entry through the code-driven judge, recording nothing (`{site_id, url, verdict, body_source, error, session_id, cost_usd}`) |
 | `replay-judge` | judge again the article entries a finished run decided between two local times and compare with what it did; the report also goes to a file under `FEED_FILTER_LOG_DIR` (default `logs/`), which it names as `log` |
 | `judge-topic` | judge one forum topic's opening post under Rule A (Sonnet), or with `--post-id` that post under Rule B (haiku), through the code-driven judge, recording nothing (`{site_id, rule, topic_id, post_id, topic_url, source, verdict, error, session_id, cost_usd}`) |
@@ -189,7 +195,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - **Forum carve-out:** the forum adapter is a second, post-grain dedupe authority in `forum_store.py` / `forum_post_seen`.
     - Post-grain re-reminding is deliberate (a later post on a watched topic crosses the like bar); this suspends the "seen is final" invariant for forum sources only, leaving `seen.py` and every non-forum path untouched.
 - **A query gather offers, never records.**
-  - `cmd_query_new` (`cli.py`) reads the seen-store and writes nothing to it, exactly like `new-entries` — the disposition commands (`remind` / `mark-seen`) are the sole recorders.
+  - `cmd_query_new` (`cli.py`) reads the seen-store and writes nothing to it, exactly like `new-entries` — the disposition commands (`remind` / `mark-seen`, and `run-articles`, which records as they do) are the sole recorders.
   - Two dedupe layers run before the cap: the seen-store (a page already dispositioned (kept or dropped), or snapshotted at registration), then a within-run set (a page two queries both return, keeping the earlier query's copy).
   - A page truncated by the global cap stays unrecorded and reappears next run.
 - **A failed query loses only itself.**

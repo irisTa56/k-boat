@@ -15,6 +15,8 @@ Ordering invariants enforced here, not in the skills:
   record only on a successful write — never records an entry whose note could
   not be written. The note is hash-named by the canonical URL, so writing it
   again is idempotent (no duplicate), which is why there is no dedupe window.
+- **run-articles**: ``remind``'s write-then-record order for each keep, kept in
+  ``article_run``, which this command drives after the ``new-entries`` gather.
 - **new-entries**: interleave entries round-robin across sites *before* the global
   cap so a noisy site can't starve the others; truncated entries are
   omitted and left unseen, so they reappear next run.
@@ -31,8 +33,10 @@ Ordering invariants enforced here, not in the skills:
 
 import argparse
 import contextlib
+import errno
 import json
 import sqlite3
+import stat
 import sys
 import time
 from collections import Counter
@@ -47,6 +51,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from feed_filter import body_cache, site_health
+from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
     MissingPlaywrightError,
@@ -57,6 +62,7 @@ from feed_filter.browser import (
 from feed_filter.config import (
     DEFAULT_GATHER_CONCURRENCY,
     DEFAULT_GLOBAL_CAP,
+    DEFAULT_JUDGE_CONCURRENCY,
     DEFAULT_PERSISTENT_FAILURE_RUNS,
     DEFAULT_POLL_OFFSETS_DAYS,
     DEFAULT_QUERY_RESULTS,
@@ -109,6 +115,7 @@ from feed_filter.vault import (
 )
 from kboat.canonical import CanonicalUrl, canonical_url
 from kboat.cli import add_today_argument
+from kboat.io_utils import unread_dir
 from kboat.lock import VaultLockedError
 from kboat.write import BadInputError, WriteStatus
 
@@ -480,6 +487,59 @@ class SiteStatus(TypedDict):
     persistent: bool
 
 
+def _gather_articles(
+    conn: sqlite3.Connection, sites: list[SiteConfig], client: httpx.Client, global_cap: int
+) -> tuple[list[dict[str, Any]], list[SiteStatus]]:
+    """Gather ``sites``' unseen entries, interleaved and capped, with each site's status.
+
+    Each entry carries its feed body as ``summary`` (``None`` for a scrape entry).
+    The site-health counter is written here, once per site. The caller closes the
+    browser a ``requires_browser`` site may have launched.
+    """
+    groups: list[list[dict[str, Any]]] = []
+    site_status: list[SiteStatus] = []
+    outcomes = _fetch_all(sites, client=client)
+    for site in sites:
+        gathered = filter_gathered(conn, site, outcomes[site.id])
+        groups.append(
+            [
+                {
+                    "site_id": site.id,
+                    "url": str(e.canonical_url),
+                    "title": e.title,
+                    "summary": e.summary,
+                    "kind": e.kind,
+                }
+                for e in gathered.entries
+            ]
+        )
+        # Site-health escalation, the article-path mirror of cmd_forum_new. An
+        # article site fetches a single feed/index, so "unreachable this run" is
+        # simply a non-None gather error; a ``zero_links`` scrape (a broken pattern,
+        # not an outage) is a distinct condition and does NOT increment. Same store,
+        # keyed by site_id.
+        if gathered.error is not None:
+            failure_count = site_health.record_failure(conn, site.id)
+        else:
+            site_health.record_success(conn, site.id)
+            failure_count = 0
+        site_status.append(
+            {
+                "site_id": site.id,
+                "zero_links": gathered.zero_links,
+                "error": gathered.error,
+                "unexpected_error": gathered.unexpected,
+                "consecutive_failures": failure_count,
+                "persistent": site_health.is_persistent(
+                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                ),
+            }
+        )
+    # Interleave and clamp before the caller caches or judges, so only the emitted
+    # set is touched.
+    return _round_robin(groups)[:global_cap], site_status
+
+
 def cmd_new_entries(args: argparse.Namespace) -> int:
     """Gather new entries across non-forum sites, interleave, apply global cap.
 
@@ -522,58 +582,15 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     # Fail fast before any fetch if a registered site needs the browser but the
     # extra is missing, so a misconfigured run errors cleanly up front.
     require_playwright_if_needed(sites_path())
-    groups: list[list[dict[str, Any]]] = []
-    site_status: list[SiteStatus] = []
     entries: list[dict[str, Any]] = []
     try:
         with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-            outcomes = _fetch_all(sites, client=client)
-            for site in sites:
-                gathered = filter_gathered(conn, site, outcomes[site.id])
-                groups.append(
-                    [
-                        {
-                            "site_id": site.id,
-                            "url": str(e.canonical_url),
-                            "title": e.title,
-                            # Full body here; moved into the body cache after the
-                            # global clamp below, once the emitted set is known.
-                            "summary": e.summary,
-                            "kind": e.kind,
-                        }
-                        for e in gathered.entries
-                    ]
-                )
-                # Site-health escalation, the article-path mirror of
-                # cmd_forum_new. An article site fetches a single feed/index, so
-                # "unreachable this run" is simply a non-None gather error; a
-                # ``zero_links`` scrape (a broken pattern, not an outage) is a
-                # distinct condition and does NOT increment. Same store,
-                # keyed by site_id.
-                if gathered.error is not None:
-                    failure_count = site_health.record_failure(conn, site.id)
-                else:
-                    site_health.record_success(conn, site.id)
-                    failure_count = 0
-                site_status.append(
-                    {
-                        "site_id": site.id,
-                        "zero_links": gathered.zero_links,
-                        "error": gathered.error,
-                        "unexpected_error": gathered.unexpected,
-                        "consecutive_failures": failure_count,
-                        "persistent": site_health.is_persistent(
-                            failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
-                        ),
-                    }
-                )
-            # Interleave + global clamp *before* caching so only the
-            # emitted set is cached. Then stash each emitted feed entry's full body
-            # in the transient cache and drop it from stdout, so neither the body
-            # nor its preview reaches this run's orchestrator context: the judging
-            # haiku pulls both via ``entry-body``, and a large run would otherwise
-            # carry one preview per entry through every later orchestrator turn.
-            entries = _round_robin(groups)[: args.global_cap]
+            entries, site_status = _gather_articles(conn, sites, client, args.global_cap)
+            # Stash each emitted feed entry's full body in the transient cache and drop
+            # it from stdout, so neither the body nor its preview reaches this run's
+            # orchestrator context: the judging haiku pulls both via ``entry-body``,
+            # and a large run would otherwise carry one preview per entry through
+            # every later orchestrator turn.
             body_cache.replace(conn, [(d["url"], d["summary"]) for d in entries if d["summary"]])
             for d in entries:
                 del d["summary"]
@@ -840,6 +857,63 @@ def cmd_replay_forum(args: argparse.Namespace) -> int:
         )
     _emit(report)
     return 0
+
+
+def cmd_run_articles(args: argparse.Namespace) -> int:
+    """Run one article pass from code: gather, judge each entry, write its disposition.
+
+    The gather is ``new-entries``' and the dispositions are ``remind``'s and
+    ``mark-seen``'s; the model is called only for each verdict (#275). The report,
+    also written under the log dir, carries each entry's outcome with its SDK
+    session and the gather's per-site status; the run summary and any self-heal
+    are the calling session's. Exits 1 when the run stopped (``stopped`` says why:
+    a write failure that will recur, as ``remind`` exits 1 on, or a streak of failed
+    judgments).
+    """
+    vault = vault_path()
+    # Checked before any judgment is paid for, since no keep could be written; by
+    # ``stat`` rather than ``is_dir``, which reads a refused vault as an absent one.
+    try:
+        if not stat.S_ISDIR(vault.stat().st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
+    except OSError as exc:
+        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
+        return 1
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind != "forum"]
+    require_playwright_if_needed(sites_path())
+    with contextlib.closing(open_db(db_path())) as conn:
+        try:
+            with build_client() as client:
+                gathered, site_status = _gather_articles(conn, sites, client, args.global_cap)
+        finally:
+            close_browser()  # nothing after the gather uses it
+        candidates = [
+            Candidate(
+                site_id=d["site_id"],
+                url=d["url"],
+                title=d["title"],
+                kind=d["kind"],
+                body=d["summary"],
+            )
+            for d in gathered
+        ]
+        report = run_articles(
+            conn,
+            candidates,
+            {s.id: s for s in sites},
+            criteria=criteria,
+            runner=judge_runner(),
+            vault=vault,
+            today=args.today,
+            log_dir=log_dir(),
+            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            site_status=site_status,
+        )
+    _emit(report)
+    return 1 if report["stopped"] is not None else 0
 
 
 def cmd_remind(args: argparse.Namespace) -> int:
@@ -1450,6 +1524,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_body.add_argument("--url", required=True)
     p_body.add_argument("--preview", action="store_true", help="print only the body's first part")
     p_body.set_defaults(handler=cmd_entry_body)
+
+    p_run = sub.add_parser(
+        "run-articles",
+        help="run one article pass from code: gather, judge each entry, write dispositions",
+    )
+    p_run.add_argument("--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP)
+    add_today_argument(p_run, hidden=True)  # as in `remind`, below
+    p_run.set_defaults(handler=cmd_run_articles)
 
     p_replay = sub.add_parser(
         "replay-judge",
