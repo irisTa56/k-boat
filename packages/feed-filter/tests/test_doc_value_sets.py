@@ -23,6 +23,7 @@ from typing import get_args
 
 import pytest
 
+from feed_filter import article_run, forum_run
 from feed_filter.cli import SiteStatus
 from feed_filter.discover import RejectionReason
 
@@ -105,25 +106,25 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         _ADD_SITE,
         _bullets(_ADD_SITE, r"^- \*\*`rejection` is set\*\*"),
     ),
-    "article-site-keys-output": (
-        _SITE_KEYS,
-        _FEED_RUN,
-        _inline(_FEED_RUN, r"sites: \[\{([^}]*)\}\]"),
-    ),
     "article-site-keys-entry": (
         _SITE_KEYS,
         _FEED_RUN,
         _inline(_FEED_RUN, r"Each `sites` entry is `\{([^}]*)\}`"),
     ),
-    "forum-site-keys-output": (
-        _SITE_KEYS,
-        _FORUM_RUN,
-        _inline(_FORUM_RUN, r"sites: \[\{([^}]*)\}\]"),
-    ),
     "forum-site-keys-entry": (
         _SITE_KEYS,
         _FORUM_RUN,
         _inline(_FORUM_RUN, r"Each `sites` entry is `\{([^}]*)\}`"),
+    ),
+    "article-outcome-bullets": (
+        article_run.OUTCOMES,
+        _FEED_RUN,
+        _bullets(_FEED_RUN, r"^Each entry's `outcome` is one of:$"),
+    ),
+    "forum-outcome-bullets": (
+        forum_run.OUTCOMES,
+        _FORUM_RUN,
+        _bullets(_FORUM_RUN, r"^Each entry's `outcome` is one of:$"),
     ),
 }
 

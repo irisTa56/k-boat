@@ -1,10 +1,10 @@
-# Step 5: Surface errors
+# Step 2: Surface errors
 
 For each site in `sites` with a non-null `error`, part of that site's gather failed; nothing was recorded for what failed, so it retries naturally next run.
 
 - Report it in the summary — a broken forum is visible here, by design there is no backoff.
 - Report the `error` **verbatim** with the site id, and do not diagnose it beyond what the message says.
-  - The text is for reporting, not for deducing scope: it may join several failures with `; `, and how much the site still produced is already visible in its `topics` and `polls` — bearing in mind those are what survived the global cap (step 1), not everything the site gathered.
+  - The text is for reporting, not for deducing scope: it may join several failures with `; `, and how much the site still produced is already visible in its `entries` — bearing in mind those are what survived the global cap, not everything the site gathered.
   - Do not read a `retiring dead topic <id>` message as lost work — that is a routine retirement notice for a topic that completed, and it re-polls next run in the rare case the cap withheld it.
 - Two independent axes then decide what to write — the **kind** of failure, and how hard to **escalate** — and they are read separately, never collapsed into one verdict.
   - **Kind**, from `unexpected_error`:

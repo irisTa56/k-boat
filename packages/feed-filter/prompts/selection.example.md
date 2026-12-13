@@ -4,8 +4,8 @@ This is the version-controlled **template**.
 Copy it to `prompts/selection.md` (gitignored, your personal criteria) — that copy is what the run routine reads, so your interests never enter version control.
 Override the path with `FEED_FILTER_SELECTION` if you keep it elsewhere.
 
-This file is the keep/drop prompt each judging subagent reads before it judges.
-A subagent sees one candidate page at a time and decides whether it is worth keeping as a feed note in the vault.
+This file is the keep/drop prompt each judge is given whole before it judges.
+A judge sees one candidate page at a time and decides whether it is worth keeping as a feed note in the vault.
 Replace the placeholders below with your own interests; the routine reloads `prompts/selection.md` every run, so edits take effect on the next run with no code change.
 
 A per-site override may live in `sites.toml` (`selection = "..."` on a `[[site]]`); when present it replaces the **Topics** section below for that site only, while the **Output** and **Heuristics** sections still apply.
@@ -38,7 +38,7 @@ When in doubt, prefer to **keep** — a stray extra note is cheaper to dismiss t
 
 ## Forum posts (Rule A and Rule B)
 
-When judging a **forum candidate** (from the `kboat-forum-run` skill), two rules apply.
+When judging a **forum candidate** (from `feed-filter run-forum`), two rules apply.
 
 **Rule A** — cross-domain interest, judged on the topic OP:
 The forum's own native subject (`forum_subject`, e.g. "Erlang" for an Erlang forum) must be **excluded as a match reason**.

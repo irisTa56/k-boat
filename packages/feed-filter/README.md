@@ -2,7 +2,7 @@
 
 A simplified, Claude-Code-native reimplementation of [`loose-feeds`](https://github.com/irisTa56/loose-feeds), an archived project.
 
-A local Claude Code scheduled routine periodically discovers new pages from registered sites, filters them against a prompt using cheap subagents, and writes the survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
+A local Claude Code scheduled routine periodically discovers new pages from registered sites, filters them against a prompt using cheap model calls, and writes the survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
 A second routine does the same for registered Discourse forums, judging topics and popular posts on a sparse poll schedule and writing keeps as the same `Feeds/` notes.
 
 ## Design
@@ -101,13 +101,13 @@ The browser context rebuilds Playwright's default User-Agent without the `Headle
 That marker is what Cloudflare's first-line bot check matches to serve a challenge headless Chromium cannot solve, so removing it makes those checks skip the challenge — there is no cookie seeding and no manual login step.
 This covers the common first-line-bot-check class only; a site that still serves an interactive challenge after the User-Agent is normalized is unsupported, and surfaces as a recurring per-site error in run summaries rather than being worked around.
 
-One further limit applies at judging time: the per-article body is fetched by the run skill's subagent over plain HTTP (`WebFetch`), not through the browser.
+One further limit applies at judging time: the per-article body is fetched by the judge over plain HTTP (`WebFetch`), not through the browser.
 A body behind the same gate the browser gather passed is therefore unreadable to the judge, so such an entry is judged on its feed summary — or, when that is too thin, written as a feed note (flagged `wall`) for manual review rather than content-filtered.
 
 ### Run the filter
 
 Use the `kboat-feed-run` skill.
-One pass gathers new entries across every enabled non-forum site, judges each against `prompts/selection.md` with a cheap **haiku** subagent, writes the keeps as `Feeds/` notes in the vault, and records everything processed as seen.
+One pass gathers new entries across every enabled non-forum site, judges each against `prompts/selection.md` with a cheap **haiku** model call, writes the keeps as `Feeds/` notes in the vault, and records everything processed as seen.
 A run is bounded by a per-site cap (20) and a global cap (80) on entries judged.
 
 ### Search for pages by description
@@ -147,8 +147,8 @@ Unlike article sites (where a snapshot on registration prevents flooding the bac
 ### Run the forum filter
 
 Use the `kboat-forum-run` skill.
-One pass gathers Rule-A and Rule-B candidates from every enabled Discourse forum site, judges each with a subagent, writes the keeps as `Feeds/` notes in the vault, and advances each topic's poll counter.
-Judging is split by model — **Sonnet** for Rule A, **haiku** for Rule B — for the reason the `kboat-forum-run` skill gives.
+One pass gathers Rule-A and Rule-B candidates from every enabled Discourse forum site, judges each with a model call, writes the keeps as `Feeds/` notes in the vault, and advances each topic's poll counter.
+Judging is split by model — **Sonnet** for Rule A, **haiku** for Rule B — for the reason [ARCHITECTURE's skills section](ARCHITECTURE.md#skills-the-orchestration-layer) gives.
 
 - **Rule A** — the topic OP (first post) is judged once for cross-domain interest, with the forum's own subject (`--forum-subject`) excluded as a match reason. Judged from the RSS snippet; fetches the topic page only when the snippet is too thin to decide.
 - **Rule B** — any post whose like count meets the effective threshold is judged for "worth-reading information"; the native subject is not excluded.

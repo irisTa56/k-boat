@@ -1,4 +1,4 @@
-# Step 4: Self-heal flagged scrape sites
+# Step 2: Self-heal flagged scrape sites
 
 For each site in `sites` with `zero_links == true`, the gather read the index page without error and its stored `article_url_pattern` matched no link on it — not merely a quiet day.
 Usually the pattern no longer fits the live page, but one odd response can produce the same flag, and healing on it overwrites a pattern that still works.

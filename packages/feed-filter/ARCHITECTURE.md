@@ -30,7 +30,8 @@ Pure primitives:
 - `site_health.py` — the durable per-site consecutive-failure counter (`site_health` table, v4 migration in `seen.py`); source-kind-agnostic, keyed by `site_id`.
   - Operational telemetry, **not** dedupe/never-lost state (see the site-health invariant below).
 - `body_cache.py` — a transient per-run cache of full feed bodies (`entry_body` table, v5 migration in `seen.py`), rewritten wholesale each `new-entries`.
-  - It keeps the article off the run orchestrator's stdout/context: `new-entries` emits no body text and the judge pulls the body, or its preview, via `entry-body`.
+  - It keeps the article off `new-entries`' stdout: that command emits no body text, and `entry-body` prints the body, or its preview, for whoever judges the entry.
+  - `run-articles` neither writes nor reads it, since it holds each body in process for its judge.
   - Operational cache, **not** dedupe/never-lost state — a miss just falls the judge back to a `WebFetch`.
 - `sites.py` — `sites.toml` read/write (via `tomlkit`, preserving formatting).
 - `json_text.py` — the rule for a lone surrogate `json.loads` hands back, which every JSON reader (`discourse`, `exa`) applies to each string field at its read; the module docstring states the rule and its reasons.
@@ -41,7 +42,7 @@ Deterministic httpx ingestion:
 - `feeds.py` — feed parsing (`feedparser`).
   - The entry `summary` is the richest available body flattened to plain text (`html_to_text`) and capped at `MAX_BODY_CHARS` (50k): a full-text feed (WordPress/Medium/Substack, e.g. thenewstack.io) ships the whole article in `content:encoded` (exposed by feedparser as `entry.content`) while `<description>` (`entry.summary`) is a truncated excerpt, so `_entry_body` prefers `content:encoded` and falls back to `<description>`.
     - Handing the judge the full body lets it assess depth from the feed itself instead of forcing a per-article fetch that a gated site (Cloudflare) returns as a wall; the cap only guards against a pathological megabyte-scale body, never a normal article.
-    - That body reaches the judge through `body_cache` (not the run orchestrator's stdout, which carries none of it), so the full article lands only in the cheap judge's context.
+    - `run-articles` gives the judge that body's preview in its task and the whole body as a tool it calls only where the preview leaves the entry in scope.
   - The dedupe key is normally the resolved entry link, but a Medium item (`<guid>` of the form `medium.com/p/<hash>`) keys on that guid instead (`_dedupe_url`): Medium serves the same article under shifting link hosts (`medium.com/<pub>/` vs a publication custom domain like `netflixtechblog.com`), so the link forks the key and re-reminds when the host flips, while the `/p/<hash>` guid is invariant and 302-redirects to the live article.
     - The other historical fork, a `?source=` attribution param, is handled separately by `kboat.canonical`'s tracking-param stripping; the host shift is the residual cause the guid addresses.
 - `scrape.py` — index-page scraping (`selectolax`).
@@ -67,7 +68,7 @@ Side effects and orchestration:
   - A feed URL answering with a body that holds no feed (a dropped feed redirecting to the home page) is a gather `error` through `parse_feed_strict`, since nothing else about that `200` says the feed is gone; a well-formed feed with no items is not one.
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
   - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `_gather_articles` (in `cli.py`, shared by `new-entries` and `run-articles`) drives the two halves separately to fetch hosts concurrently.
-- `judge.py` — the keep/drop judgment called from code rather than by a run skill's orchestrator ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
+- `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
@@ -158,21 +159,21 @@ The stdin form exists for a run held by a check that reads a command's text, whi
 `new-entries` filters to `kind != "forum"` and `forum-new` filters to `kind == "forum"` — neither path ever sees the other's sites.
 Both filter on `enabled` as well, so a paused site reaches no gather at all and appears in no run's per-site report.
 `query-new` is registry-free: it belongs to no site, stamps every entry `site_id: "exa"`, and shares only the seen-store, so a page another gather already dispositioned (kept or dropped), or snapshotted at registration is dropped rather than re-offered.
-`new-entries` puts none of an entry's body on stdout and caches the full body (`body_cache`); the judge pulls a preview and then, if needed, the whole body with `entry-body`, so neither is loaded into the run orchestrator's context, only the cheap judging subagent's.
-Leaving the preview off stdout too matters because the orchestrator re-reads its context on every later turn of the run, and a full run's previews (~500 chars × the global cap) would ride along through all of them.
+`new-entries` puts none of an entry's body on stdout and caches the full body (`body_cache`) for `entry-body`.
+Leaving the preview off stdout too matters because a session reading that output re-reads it on every later turn, and a full gather's previews (~500 chars × the global cap) would ride along through all of them.
 
 ## Skills (the orchestration layer)
 
-Four skills in the repo-root `skills/` drive the CLI.
+Four skills in the repo-root `skills/` drive the CLI; the two run skills leave gathering, judging and writing to one command each and keep what needs judgement of their own: reading the report, self-heal, and the run summary.
 `query-new` has no skill behind it yet — it is a CLI a human runs by hand, and the scheduled routine does not call it.
-`prompts/selection.md` is the keep/drop prompt each judging subagent reads for itself, from the path `selection-path` prints.
+`prompts/selection.md` is the keep/drop prompt, which `judge.py` gives whole to each judge.
 
 - `kboat-add-feed-site` — main-model registration, one chain per source kind:
   - an article site: discover → pick cluster → `add-site`;
   - a Discourse forum: confirm the instance → infer `--forum-subject` → `add-forum`.
-- `kboat-feed-run` — the periodic article run: `new-entries` → haiku keep/drop → `remind`/`mark-seen` → self-heal.
+- `kboat-feed-run` — the periodic article run: `run-articles` (gather → haiku keep/drop → write) → self-heal → run summary.
 - `kboat-manage-feed-sites` — ad-hoc pause/resume via `disable-site`/`enable-site`, on/off status from `list-sites`, and the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command).
-- `kboat-forum-run` — the periodic forum run: `forum-new` → Rule-A (Sonnet) / Rule-B (haiku) judgment → `forum-remind`/`forum-mark-seen` → `forum-poll-done`.
+- `kboat-forum-run` — the periodic forum run: `run-forum` (gather → Rule-A (Sonnet) / Rule-B (haiku) judgment → write → poll advance) → run summary.
   - Rule A is on the stronger model because the cross-domain call (native subject excluded, ecosystem tooling is not cross-domain) proved too subtle for haiku in practice.
 
 ## Behavioral invariants
@@ -233,9 +234,9 @@ The user-facing narrative of the observable behavior is README's "Failure and se
 - **Operational notices never become notes.**
   - The `Feeds/` folder holds only user-facing page notes (`vault.py`); self-heal and per-site errors are reported in the run's summary, not as feed notes.
 - **Scrape self-heal.** The `zero_links` signal (`pipeline.py`) means the gather read the index without error and the stored `article_url_pattern` matched nothing on it.
-  - That is usually a pattern that no longer fits the live index, but one odd response looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 4).
+  - That is usually a pattern that no longer fits the live index, but one odd response looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 2).
   - `heal-site` (`cli.py`) re-scrapes under the new pattern and snapshots the matches as seen *before* rewriting `sites.toml` (snapshot-first / config-last, so a fetch failure never leaves a pattern with no snapshot under it).
-  - The run heals only where discovery read the page the gather reads and an article cluster can be named in what came back (`kboat-feed-run` step 4), so `cmd_discover`'s plain-HTTP fetch is part of this contract rather than an implementation detail.
+  - The run heals only where discovery read the page the gather reads and an article cluster can be named in what came back (`kboat-feed-run` step 2), so `cmd_discover`'s plain-HTTP fetch is part of this contract rather than an implementation detail.
   - Giving that command the browser transport would make a `requires_browser` site heal-able and falsify the condition wherever it is stated — in `kboat-feed-run`, in `kboat-add-feed-site`'s browser section, and in README's "Failure and self-heal behavior".
 - **A destructive scope is never selected by omission.**
   - `heal-site` rewrites a scrape pattern; `resnapshot-site` re-scrapes under the **stored** one and writes no config, which is the re-baseline a repointed site needs (`kboat-manage-feed-sites`).

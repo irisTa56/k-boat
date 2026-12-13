@@ -1,8 +1,7 @@
 """The article run's judge-and-write half, driven from code (issue #275).
 
 ``new-entries`` gathers; this module judges each gathered entry through the
-code-driven judge and writes its disposition, as the ``kboat-feed-run`` skill's
-orchestrator does with subagents and ``remind`` / ``mark-seen``.
+code-driven judge and writes its disposition, as ``remind`` / ``mark-seen`` do.
 """
 
 from __future__ import annotations

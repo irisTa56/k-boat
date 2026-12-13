@@ -380,11 +380,10 @@ def cmd_list_sites(_args: argparse.Namespace) -> int:
 
 
 def cmd_selection_path(_args: argparse.Namespace) -> int:
-    """Emit ``{path}``, the active keep/drop criteria file, for the judges to read.
+    """Emit ``{path}``, the active keep/drop criteria file.
 
-    Each judging subagent reads the file itself rather than taking the criteria
-    as restated in its task, so the run needs the path ``FEED_FILTER_SELECTION``
-    selects, and cannot assume the package default.
+    The path is the one ``FEED_FILTER_SELECTION`` selects, which a caller cannot
+    assume is the package default.
 
     A missing file exits 1 — a run must not judge with no criteria — and still
     emits the path, which is where the report says to create it.
@@ -676,7 +675,7 @@ def cmd_query_new(args: argparse.Namespace) -> int:
 
 
 def cmd_entry_body(args: argparse.Namespace) -> int:
-    """Emit one gathered entry's cached body, or its preview, for the judging subagent.
+    """Emit one gathered entry's cached body, or its preview, for whoever judges it.
 
     ``new-entries`` caches each emitted feed entry's full body and puts none of it
     on stdout; the judge fetches it here so it lands only in the cheap judge's
@@ -706,8 +705,10 @@ def judge_runner(model: str = "haiku") -> Runner:
     return SdkRunner(model=model)
 
 
-# The forum run's model split (the kboat-forum-run skill): the cross-domain call on
-# an opening post needs Sonnet, a post's local value call stays on haiku.
+# The forum run's model split: the cross-domain call on an opening post needs Sonnet,
+# since haiku misreads native ecosystem tooling (an Erlang JSON parser, say) as
+# cross-domain and no prompt wording fixed that; a post's local value call stays on
+# haiku.
 TOPIC_MODEL = "sonnet"
 POST_MODEL = "haiku"
 
@@ -1343,7 +1344,7 @@ def cmd_forum_new(args: argparse.Namespace) -> int:
 
     The emitted ``discourse_fetches`` is the total Discourse HTTP calls this run
     made (RSS feeds + topic JSON, summed across sites) — a coarse politeness
-    metric the skill reports; it excludes the judging subagents' ``WebFetch``.
+    metric the run summary reports; it excludes the judges' ``WebFetch``.
     It counts attempted requests, a failed one included, and one run-wide
     ``FetchTally`` holds the count, so a call the per-site boundary caught still
     reports the requests it had made.

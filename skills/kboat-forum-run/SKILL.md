@@ -1,177 +1,78 @@
 ---
 name: kboat-forum-run
-description: Run one forum-filter pass — gather Rule-A and Rule-B candidates from registered Discourse forums, judge each with a subagent (Sonnet for Rule A, haiku for Rule B), write keeps as Feeds/ notes in the Obsidian vault. Use for the scheduled forum routine or a manual forum run.
+description: Run one forum-filter pass — `feed-filter run-forum` gathers Rule-A and Rule-B candidates from registered Discourse forums, judges each against prompts/selection.md, writes keeps as Feeds/ notes in the Obsidian vault and advances each topic's poll counter; this skill reads its report and writes the run summary. Use for the scheduled forum routine or a manual forum run.
 ---
 
 # feed-filter forum periodic run
 
 One pass of the forum filter: gather due Rule-A and Rule-B candidates across every enabled Discourse forum site, judge each against `prompts/selection.md`, write the keeps into the vault, and advance each topic's poll counter.
-A paused site is not in that set — `forum-new` drops it before any fetch, so it raises no error and appears nowhere in the run's per-site report.
-Absence from that report is not itself a pause, though: more than one thing keeps a site out of it.
-Read the site's `enabled` field off the `list-sites` rows this run already reads; `kboat-manage-feed-sites` is where a paused site comes back on.
-Article sites are not this run's: `forum-new` skips them, and `kboat-feed-run` is the pass that judges their entries.
-This is the periodic half of the forum adapter.
-Judging is split by model: **Rule A** (the subtle cross-domain call) runs on a **Sonnet** subagent; **Rule B** (a local per-post value call) stays on **haiku**.
-Rule A needs the stronger model because haiku misreads native ecosystem tooling (e.g. an Erlang JSON parser) as cross-domain "data infrastructure" — a distinction no prompt wording reliably fixes on a model that cannot apply it.
-Rule B's local per-post value call is within haiku's reach.
-The global cap is the primary cost bound; a steady-state run judges only a handful of new topics, so the Sonnet cost is small except at cold start.
+`feed-filter run-forum` does all of that in one process, calling the model only for each verdict; what is left to this skill is reading its report and the run summary.
+A paused site is not in that set — the gather drops it before any fetch, so it raises no error and appears nowhere in the report's `sites`.
+Absence from `sites` is not itself a pause, though: more than one thing keeps a site out of it.
+Read the site's `enabled` field off `feed-filter list-sites`; `kboat-manage-feed-sites` is where a paused site comes back on.
+Article sites are not this run's: `run-forum` skips them, and `kboat-feed-run` is the pass that judges their entries.
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.
 The routine must run **locally** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
-Each subcommand emits one JSON document on stdout and exits non-zero on an operational failure; parse the JSON and check the exit code.
-
-## Prerequisites
-
-- `OBSIDIAN_VAULT_PATH` must be set (the session's environment carries it).
-  - A keep becomes a `Feeds/<slug>.md` note there.
-  - If the variable is unset, `forum-remind` exits non-zero — stop and report rather than judging candidates you cannot deliver.
-- Resolve the criteria file once with `feed-filter selection-path`, which prints `{path}`: `prompts/selection.md`, or wherever `FEED_FILTER_SELECTION` points.
-  - A non-zero exit means the file is absent (a fresh checkout): stop and report that it must be created at that `path` by copying `prompts/selection.example.md` — do not judge with no criteria.
-  - Each judge reads that file itself (step 2), so the run passes the `path` and has no need to read the criteria.
-- Honor a per-site `selection` override (from `feed-filter list-sites`, the `selection` field) when set — it replaces the Topics section for that site.
-  - `list-sites` prints a bare JSON array, one object per site, and names the site `id` — the value `forum-new` emits as `site_id`.
-  - The same `list-sites` row carries `forum_subject` for the Rule-A native-subject exclusion (step 2).
 
 ## Procedure
 
-### Step 1: Gather candidates
+### Step 1: Run the pass
 
-Run `feed-filter forum-new`.
+Run `feed-filter run-forum` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
+A capful of candidates, some judged from the fetched topic page, can outlast a foreground call's timeout, and a pass cut off there has written what it judged without printing its report.
 
-- The output is `{topics: [...], polls: [...], sites: [{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}], discourse_fetches: <int>}`.
-  - `topics` are Rule-A and Rule-B candidates, already round-robin-interleaved across sites (and Rule-A/B interleaved within each site) and clamped to the global cap.
-    - Candidates dropped by the cap are absent; they are re-derived next run without any loss.
-  - Each candidate entry has shape `{site_id, topic_id, topic_url, title, rule: "A"|"B", ...}`; Rule-A adds `op_text`; Rule-B adds `effective_threshold` and `trigger_posts: [{post_id, post_number, like_count, text}]`.
-  - `polls` is the finalize worklist: `[{site_id, topic_id, like_count}]`.
-    - Each entry represents a polled topic that is cap-safe — every candidate for that `(site_id, topic_id)` pair survived the cap.
-    - A topic is withheld for either of two reasons — the cap truncated it, or its gather did not complete — and re-polls next run in both cases.
-    - Zero-candidate topics (short-circuited by the like-count check, or no qualifying posts) are trivially cap-safe and also appear in `polls`.
-  - `discourse_fetches` is the count of Discourse HTTP calls this gather made — one per RSS feed (three per site) plus one per due topic's JSON.
-    - It is a coarse politeness/rate metric for the run summary; it does not include the judging subagents' `WebFetch` calls, which are not Discourse-API requests.
+- **Nothing on stdout, exit 1** — the pass failed before it had a report to print, and the `error: …` line on stderr says why.
+  - Where it names the vault (unset, absent, or refused) or the selection criteria (no file at the path it gives), nothing was judged: report the line and stop.
+    - For missing criteria, report that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
+  - Any other line, or a traceback, may have come after some candidates were written: report it verbatim, and name the newest `run-forum-*.json` under `packages/feed-filter/logs/`, which holds whatever the pass recorded before it failed.
+- **A report on stdout** — the exit is 0, or 1 where the report's `stopped` is set.
+  - The report is `{complete, log, stopped, entries, polls_finalized, sites, discourse_fetches, totals}`, and `log` is the file the same report was written to.
+  - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, or several judgments failing in a row.
+    - Either way every candidate not yet written was left unrecorded, and its topic was not advanced, so the next run gathers it again.
+  - Each item of `entries` is one judgment — a Rule-A topic's opening post, or one Rule-B trigger post — and carries `site_id`, `rule`, `topic_id`, `post_id` (`null` for Rule A), `topic_url`, its `outcome`, the judge's `verdict` (`{keep, title, summary, reason}`, or `null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - `polls_finalized` counts the topics whose poll counter the pass advanced: each polled topic none of whose judgments was left unwritten.
+    - Any other due topic re-polls next run — the global cap cut it, its gather did not complete, or one of its judgments was not written — and the report does not tell these apart, so report the count rather than inventing a breakdown.
+  - `discourse_fetches` is the count of Discourse HTTP calls the gather made, a coarse politeness metric; it does not include the judges' fetches of a topic page.
+  - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.
   - Each `sites` entry is `{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}`.
-    - `zero_links` means the forum's `latest.rss` answered, yet listed no topic (step 5).
+    - `zero_links` means the forum's `latest.rss` answered, yet listed no topic (step 2).
       - A quiet run is not this: `latest.rss` still lists the forum's newest topics when none of them is new.
-    - A site with a non-null `error` may still have emitted topics and polls: the gather contains a failure to the smallest unit it can, so a partly-failed site is the normal case, not an anomaly (step 5).
-    - `unexpected_error` means the CLI absorbed an exception it could not classify — the failure did not arrive as a fetch error — and nothing more about whose fault it is (step 5).
+    - A site with a non-null `error` may still have produced entries: the gather contains a failure to the smallest unit it can, so a partly-failed site is the normal case, not an anomaly (step 2).
+    - `unexpected_error` means the CLI absorbed an exception it could not classify — the failure did not arrive as a fetch error — and nothing more about whose fault it is (step 2).
     - `consecutive_failures` counts consecutive runs the site's Rule-A admission returned no reachability verdict — every discovery feed failed, or the admission raised and so returned none at all.
       - The count tracks that and nothing else, so a Rule-B gather failure never moves it however many runs it repeats on.
     - `persistent` is decided by the CLI and never re-judged here — a stateless run has no memory of prior runs, so the durable counter is what tells you a failure is chronic rather than a one-run blip.
-- Keep `polls` and `sites` aside for steps 3–4.
 
-### Step 2: Judge each candidate
+Each entry's `outcome` is one of:
 
-**Judge each candidate**.
+- `kept` — written as a `Feeds/` note and recorded.
+  - A topic kept under both rules has one note, which the second write updates.
+- `dropped` — recorded with no note.
+- `error_fallback` — judging failed, so it was written as a note whose summary says so, and recorded: handed to a human once rather than judged again or lost.
+- `locked` — a K-Boat run held the vault longer than the write waits (kboat-vault-conventions "Durability and the vault lock"), so nothing was written or recorded; the holder finishes, so the next run writes it.
+- `repeated_key` — the topic's note names each of `write.keys` on more than one line, so nothing was written or recorded (kboat-vault-conventions "The write contract"); it returns on every run until a human deletes the line not meant in the note at `write.path`.
+- `write_failed` — the write was refused for a reason that will recur, given in `write.error`, and the pass stopped on it.
+- `not_written` — the pass stopped before this judgment's disposition was written, so it was left unrecorded.
 
-- Use a **Sonnet** subagent for Rule A and a **haiku** subagent for Rule B (see the model split above).
-  - Launch either as the `kboat-feed-judge` agent type (`subagent_type: "kboat-feed-judge"`, passing that `model`), not a general-purpose one; [its definition](../../.claude/agents/kboat-feed-judge.md) says why.
-- Judging candidates in parallel is fine, but step 3 needs every result, so go on only once each judge has reported, whether its result came back from the launch or in a completion notification; act on the batch once it is complete, not on each notification.
-  - At most 20 judges run at once, the harness's concurrent-subagent limit, and a launch past it fails with "Concurrent subagent limit reached".
-  - When there are more candidates than that, launch the first 20 and the rest as judges finish, since step 3 still needs every result before acting.
-
-The judge reads its task and not this skill, and the task hands it the criteria by path rather than by content:
-
-- The criteria `path` from `selection-path`, with the instruction to Read the whole file before judging and to judge by it.
-  - Never restate the criteria in the task, in full or in part: a restatement is what the judge would then judge by, and restatements have come out abridged, dropping whole sections of the file.
-- The site's `selection` override word for word when it is set, stated as replacing the file's Topics section.
-- The candidate's fields, and what its rule's bullets below tell the judge to do.
-  - Pass each field verbatim, never summarised or shortened: the judge takes what it is given as the whole post, so a shortened `op_text` gives it no cue to fetch the page, and the drop it reaches is recorded for good.
-  - Where the harness saved `forum-new`'s output to a file, the task may instead name that file and a `jq` filter printing the one field, for the judge to run; where it did not, paste the field.
-
-**Rule A** (`rule == "A"`) — cross-domain interest judgment on the OP:
-
-- The forum's own subject (`forum_subject`) is **excluded as a match reason**.
-  - Read it from `feed-filter list-sites` (the `forum_subject` field on the site, alongside `selection`); pass it to the judge so it evaluates whether the topic would interest a reader from *outside* that forum's community.
-  - A topic about the forum's own native subject is not cross-domain and should be dropped; a topic interesting only because it is on-subject for this forum is not a keep.
-  - When a site has no `forum_subject` set (the field is `null`), there is no native subject to exclude — judge the OP on interest alone.
-- **Keep cross-domain value; judge the subject's domain, not the post's polish.**
-  - Keep a substantial OP, or a question or discussion the reader could contribute to, when its subject connects to a reader interest domain *other* than this forum's native subject.
-  - Being written in or for this forum's language does not make a topic cross-domain: ecosystem tooling (a parser, an HTTP library, a web-framework add-on, a test helper, a NIF binding) is native even with benchmarks, because it interests only this forum's own community — a library is cross-domain only when its *domain* is.
-  - Drop regardless of polish: a topic interesting only as the native subject; a talk or meetup announcement that is just a link and a blurb; a job, hiring, or freelance post; an off-topic or trivial question.
-- **Exception — Security**: a serious security vulnerability or advisory is kept even when it is on the forum's native subject (a native CVE is actionable, not on-subject noise); the native-subject exclusion does not apply to it.
-- **Two-stage judgment**: give the subagent the `title` and `op_text` first and let it decide from those; only when they are too thin to decide does it `WebFetch` the topic page (`topic_url`) for the full OP text.
-  - A `topic_url` fetch is the OP page, not the feed — fetching the feed for its item list is forbidden.
-- The subagent returns the JSON contract from `selection.md`'s **Output** section — `{keep, title, summary, reason}` — so the note convention is shared with the article path, not re-specified here: `summary` becomes the note's `summary` in whatever language `selection.md` mandates, and `reason` is the brief justification surfaced only in the run summary.
-  - The one forum-specific difference is the `wall` field: omit it (a public Discourse topic page is not gated behind a login or paywall, so a stage-2 `WebFetch` of `topic_url` returns the OP, not a wall).
-
-**Rule B** (`rule == "B"`) — "contains worth-reading information," judged per `trigger_posts`:
-
-- The native subject is **not** excluded for Rule B — a popular post in the forum's own domain may still be worth reading.
-- The candidate carries `trigger_posts`, each a `{post_id, post_number, like_count, text}`.
-  - Judge each trigger post independently.
-  - A `text` field contains plain text stripped from the post's rendered HTML; judge from it directly.
-  - No `WebFetch` is needed per trigger post — the `text` is already available.
-- Judge the post's *own* content for worth-reading information — a trigger post is often a reply, not the OP, so do not judge whether the OP is substantial.
-  - A popular, substantive post (an insightful answer, a benchmark, a design rationale) is a keep; a merely-popular promotional or social post (a release blurb, congratulations, a `+1`) is a drop — popularity is the gate, not the verdict.
-- The subagent returns the same `selection.md` Output JSON per trigger post (`summary` the note summary per `selection.md`'s language rule; `reason` the run-summary justification; no `wall`).
-
-### Step 3: Act on each judged candidate
-
-**Act on each judged candidate** — one `feed-filter` process per disposition.
-
-- The **never-lost ordering invariant** is the load-bearing contract this skill owns:
-  - **disposition all candidates for a topic before calling `forum-poll-done` for that topic.**
-    - Advancing the poll counter before everything is dispositioned can cause a loss if the run crashes after that point.
-
-The two rules write **independent** dedupe axes, so the two flags are orthogonal:
-
-- `--is-op` records the **topic-grain** Rule-A interest verdict (`op_interest_kept`).
-  - A Rule-A disposition carries `--is-op` and **no** `--post-id` — Rule A reads the OP from RSS and never holds its `post_id`, so it never fetches the topic JSON.
-- `--post-id` records the **post-grain** Rule-B seen (`forum_post_seen`).
-  - A Rule-B disposition carries `--post-id` (from the candidate's `trigger_posts`) and **no** `--is-op`, even when the trigger post is the OP — Rule B does not own the interest verdict.
-
-Because the axes are independent, the OP can be dispositioned under both rules.
-The two keeps resolve to the **same** topic URL, hence the same hash-named `Feeds/` note: the second `forum-remind` upserts that one note (an idempotent update — its `summary` is last-write-wins) while recording each axis independently.
-This is intended: one note per topic, both axes recorded — no duplicate to suppress.
-
-The topic URL, the title and the summary come off the forum or the judge, so shell-escape each rather than only wrapping it in the quotes shown — close and reopen around every embedded `'` (`'\''`).
-An apostrophe is ordinary in a topic title, and one left unescaped ends the quoting mid-value.
-A call denied for what its text spells is retried as [Denied text](../kboat-feed-run/references/denied-text.md) says.
-
-- **Keep** (Rule A) → `feed-filter forum-remind --site-id <id> --topic-id <topic_id> --url '<topic_url>' --title '<title>' --summary '<summary>' --is-op`.
-  - Writes the `Feeds/` note AND records the interest verdict (kept=1) in one process; vault write first, verdict only on success.
-  - A non-zero exit means the vault write failed.
-    - A `{"status": "locked", "holder": …}` record on stdout means a K-Boat run held the vault longer than the write waits (kboat-vault-conventions "Durability and the vault lock"): it does not recur, so leave this topic for the next run and carry on with the remaining keeps.
-    - A `{"status": "repeated_key", "slug": …, "path": …, "keys": …}` record means the topic's note names each of `keys` on more than one line (kboat-vault-conventions "The write contract"): it concerns this one note and returns on every run until a human deletes the line not meant, so carry on with the remaining keeps and report it by its `path` and `keys`, as needing a human.
-    - Any other non-zero exit will recur — surface it and stop reminding.
-- **Drop** (Rule A) → `feed-filter forum-mark-seen --site-id <id> --topic-id <topic_id> --url '<topic_url>' --title '<title>' --is-op`.
-  - Records the interest verdict (kept=0); no note, and **no** post-grain seen — so if the OP later gains likes, Rule B re-judges it.
-- **Keep** (Rule B, per trigger post) → `feed-filter forum-remind --site-id <id> --topic-id <topic_id> --post-id <post_id> --url '<topic_url>' --title '<title>' --summary '<summary>'`.
-  - Writes the note AND records the post seen (kept=1); do **not** pass `--is-op`.
-- **Drop** (Rule B, per trigger post) → `feed-filter forum-mark-seen --site-id <id> --topic-id <topic_id> --post-id <post_id> --url '<topic_url>' --title '<title>'`.
-  - Records the post seen (kept=0); no note.
-- **Subagent or fetch error** on a candidate → do not silently lose it (never-lost).
-  - On error, use `forum-remind` (never `forum-mark-seen`): remind with the available `title` (or `--title ""` for the URL fallback) and a `--summary` line saying judging failed: `feed-filter forum-remind --site-id <id> --topic-id <topic_id> --url '<topic_url>' --title '<title or empty>' --summary 'judging failed: <cause>' --is-op`.
-    - The closing flag names the axis and is what records the disposition — swap it for `--post-id <post_id>` on a Rule-B trigger post, and never leave it off: without one the note is written and the command exits 0 having recorded nothing.
-  - A successful remind records the disposition, so the candidate is handed off for manual review rather than dropped and is not re-judged next run — the same never-lost-over-never-duplicated bias as the article path.
-
-### Step 4: Advance the poll counter
-
-After all candidates for a topic are dispositioned, call `forum-poll-done` **once per topic in `polls`**:
-
-- `feed-filter forum-poll-done --site-id <site_id> --topic-id <topic_id> --like-count <like_count>`.
-  - The `like_count` comes from the `polls` worklist emitted by `forum-new`.
-  - **This must be the last call for a topic in a run** — never call it before every candidate for that topic is disposed.
-  - Topics not in `polls` are left un-finalized and re-poll next run automatically, whether the cap truncated them or their gather did not complete.
-  - Emit output is `{site_id, topic_id, like_count}`.
-  - A non-zero exit means the DB write failed; report it — the topic will re-poll and re-derive the same already-seen posts without a duplicate note.
-
-### Step 5: Surface errors
+### Step 2: Surface errors
 
 For each site in `sites` with a non-null `error` or with `zero_links == true`, read [Surface errors](references/surface-errors.md) and follow it: it says what to report about the site, and when the site is actionable.
 
 ## Run summary
 
-Emit a run summary as the run's text output — the pass's durable record.
-Lead with what is **actionable** and name the offending sites: a `persistent` site or a `zero_links` site (step 5), or an operational failure (a `forum-remind` or `forum-poll-done` non-zero exit).
+Emit a run summary as the run's text output — the pass's durable record beside the report's `log`.
+Lead with what is **actionable** and name the offending sites: a pass that failed or stopped, a `repeated_key` entry, or a `persistent` or `zero_links` site (step 2).
 A gather `error` on its own is reported, not led with.
 Routine keeps need no callout — they land in the `Feeds/` notes you'll see in the Feeds Base, and a no-op run is unremarkable too.
-A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 5's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
+A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 2's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
 Whether to escalate this summary to a desktop notification is the unattended routine's concern — it owns the notification's fixed-string set; a manual run just reads the summary.
 
-- Counts: sites gathered, topics with Rule-A candidates, topics with Rule-B candidates, posts kept (written), posts dropped, posts error-fallback written, and `discourse_fetches` (total Discourse HTTP calls this run made).
-- Poll advances: topics finalized (the `polls` entries you called `forum-poll-done` for).
-  - Any due topic not among them was withheld and re-polls next run — the cap cut it, or its gather did not complete — and the output does not distinguish the two, so report the count you finalized rather than inventing a breakdown.
-  - A gather that did not complete surfaces through its site's `error` in step 5.
-- Zero admission: each `zero_links` site, with the moved-URL check step 5 recommends.
-- Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), and any `forum-remind` or `forum-poll-done` non-zero exit.
+- Pass: `stopped` verbatim when it is set, or the stderr line when the pass printed no report, and the report's `log`.
+- Counts: sites gathered, topics with Rule-A judgments, topics with Rule-B judgments, each non-zero `totals` count by outcome with `cost_usd`, and `discourse_fetches`.
+- Poll advances: `polls_finalized`.
+- Deferred: how many judgments were `locked` or `not_written`, which the next run gathers again.
+- Needing a human: each `repeated_key` entry by its `write.path` and `write.keys`.
+- Zero admission: each `zero_links` site, with the moved-URL check step 2 recommends.
+- Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), and any `write_failed` entry's `write.error`.

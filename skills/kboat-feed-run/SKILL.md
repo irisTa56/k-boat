@@ -1,132 +1,62 @@
 ---
 name: kboat-feed-run
-description: Run one feed-filter pass — gather new entries from registered article sites (forums are the kboat-forum-run skill's), judge each against prompts/selection.md with cheap haiku subagents, write keeps as Feeds/ notes in the Obsidian vault, and self-heal broken scrape patterns. Use for the scheduled article routine or a manual article run.
+description: Run one feed-filter pass — `feed-filter run-articles` gathers new entries from registered article sites (forums are the kboat-forum-run skill's), judges each against prompts/selection.md and writes keeps as Feeds/ notes in the Obsidian vault; this skill reads its report, self-heals broken scrape patterns, and writes the run summary. Use for the scheduled article routine or a manual article run.
 ---
 
 # feed-filter article periodic run
 
 One pass of the filter: gather unseen entries across every enabled article site, judge each against `prompts/selection.md`, write the keeps into the vault, and record everything processed as seen.
-A paused site is not in that set — `new-entries` drops it before any fetch, so it raises no error and appears nowhere in the run's per-site report.
-Absence from that report is not itself a pause, though: more than one thing keeps a site out of it.
-Read the site's `enabled` field off the `list-sites` rows this run already reads; `kboat-manage-feed-sites` is where a paused site comes back on.
-Forums are not this run's: `new-entries` skips them, and `kboat-forum-run` is the pass that judges their topics.
-This is the periodic, cost-sensitive half of feed-filter's article path — the judging runs on **haiku** subagents, and the per-site/global caps, not subagent cleverness, are the primary cost bound.
+`feed-filter run-articles` does all of that in one process, calling the model only for each verdict; what is left to this skill is reading its report, healing a scrape pattern that stopped matching, and the run summary.
+A paused site is not in that set — the gather drops it before any fetch, so it raises no error and appears nowhere in the report's `sites`.
+Absence from `sites` is not itself a pause, though: more than one thing keeps a site out of it.
+Read the site's `enabled` field off `feed-filter list-sites`; `kboat-manage-feed-sites` is where a paused site comes back on.
+Forums are not this run's: `run-articles` skips them, and `kboat-forum-run` is the pass that judges their topics.
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.
 The routine must run **locally** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
-Each subcommand emits one JSON document on stdout and exits non-zero on an operational failure; parse the JSON and check the exit code.
-
-## Prerequisites
-
-- `OBSIDIAN_VAULT_PATH` must be set (the session's environment carries it).
-  - A keep becomes a `Feeds/<slug>.md` note there; the `Feeds/` folder is created on the first write.
-  - If the variable is unset, `remind` exits non-zero — stop and report rather than judging entries you cannot deliver.
-- Resolve the criteria file once with `feed-filter selection-path`, which prints `{path}`: `prompts/selection.md`, or wherever `FEED_FILTER_SELECTION` points.
-  - A non-zero exit means the file is absent (a fresh checkout): stop and report that it must be created at that `path` by copying `prompts/selection.example.md` — do not judge with no criteria.
-  - Each judge reads that file itself (step 2), so the run passes the `path` and has no need to read the criteria.
-- Honor a per-site `selection` override (from `feed-filter list-sites`, the `selection` field) when set — it replaces the Topics section for that site.
-  - `list-sites` prints a bare JSON array, one object per site, and names the site `id` — the value `new-entries` emits as `site_id`.
 
 ## Procedure
 
-### Step 1: Gather
+### Step 1: Run the pass
 
-Run `feed-filter new-entries`.
+Run `feed-filter run-articles` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
+A capful of entries, some judged from the fetched page, can outlast a foreground call's timeout, and a pass cut off there has written what it judged without printing its report.
 
-- The output is `{entries: [{site_id, url, title, kind}], sites: [{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}]}`.
-  - `entries` are the new, unseen items to judge, already round-robin-interleaved across sites and clamped to the global cap.
-    - Items dropped by the cap are simply absent and stay unseen — they reappear next run, so do not try to recover them here.
-  - An entry carries no body text: the feed body is cached, and the judge pulls it in step 2 with `feed-filter entry-body --url '<url>'`, adding `--preview` for its first ~500 chars only.
-    - This keeps both the article and its preview out of this orchestrating context, which would otherwise carry one preview per entry through every later turn of the run, and loads them only into the judging subagent's.
-  - `title` is `null` for `kind == "scrape"` (scrape entries carry no feed metadata).
+- **Nothing on stdout, exit 1** — the pass failed before it had a report to print, and the `error: …` line on stderr says why.
+  - Where it names the vault (unset, absent, or refused) or the selection criteria (no file at the path it gives), nothing was judged: report the line and stop.
+    - For missing criteria, report that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
+  - Any other line, or a traceback, may have come after some entries were written: report it verbatim, and name the newest `run-articles-*.json` under `packages/feed-filter/logs/`, which holds whatever the pass recorded before it failed.
+- **A report on stdout** — the exit is 0, or 1 where the report's `stopped` is set.
+  - The report is `{complete, log, stopped, entries, sites, totals}`, and `log` is the file the same report was written to.
+  - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, or several judgments failing in a row.
+    - Either way every entry not yet written was left unseen, so the next run gathers it again.
+  - Each item of `entries` carries the entry's `site_id` and `url`, its `outcome`, the judge's `verdict` (`{keep, wall, title, summary, reason}`, or `null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.
   - Each `sites` entry is `{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}`.
     - `consecutive_failures` is a durable per-site count of consecutive runs whose gather errored, reset to 0 the moment a run succeeds; `persistent` is the CLI's verdict that this count crossed the escalation threshold.
-    - `unexpected_error` means the CLI absorbed an exception it could not classify — the failure did not arrive as a fetch error — and nothing more about whose fault it is (step 5).
+    - `unexpected_error` means the CLI absorbed an exception it could not classify — the failure did not arrive as a fetch error — and nothing more about whose fault it is (step 3).
     - `persistent` is decided by the CLI, not re-judged here — a stateless run has no memory of prior runs, so the durable counter is what tells you a failure is chronic rather than a one-run blip.
-    - A `zero_links` scrape does not count as a failure — it is a pattern that matched nothing, not an outage, and step 4 says how to tell a broken pattern from a one-off and what to do when the run cannot heal it.
-  - Keep `sites` aside for steps 3–5.
+    - A `zero_links` scrape does not count as a failure — it is a pattern that matched nothing, not an outage, and step 2 says how to tell a broken pattern from a one-off and what to do when the run cannot heal it.
 
-### Step 2: Judge each entry
+Each entry's `outcome` is one of:
 
-**Judge each entry** with a **haiku** subagent.
-Launch it as the `kboat-feed-judge` agent type (`subagent_type: "kboat-feed-judge"`, `model: "haiku"`), not a general-purpose one; [its definition](../../.claude/agents/kboat-feed-judge.md) says why.
-The judge reads its task and not this skill, and the task hands it the criteria by path rather than by content:
+- `kept` — written as a `Feeds/` note and recorded seen.
+- `walled` — the page was a login wall or paywall rather than the article, so it was written as a note flagged `wall` for a human to read, and recorded seen.
+- `dropped` — recorded seen with no note.
+- `error_fallback` — judging failed, so it was written as a note whose summary says so, and recorded seen: handed to a human once rather than judged again or lost.
+- `locked` — a K-Boat run held the vault longer than the write waits (kboat-vault-conventions "Durability and the vault lock"), so nothing was written or recorded; the holder finishes, so the next run writes it.
+- `repeated_key` — the entry's note names each of `write.keys` on more than one line, so nothing was written or recorded (kboat-vault-conventions "The write contract"); it returns on every run until a human deletes the line not meant in the note at `write.path`.
+- `write_failed` — the write was refused for a reason that will recur, given in `write.error`, and the pass stopped on it.
+- `not_written` — the pass stopped before this entry's disposition was written, so it was left unseen.
 
-- The criteria `path` from `selection-path`, with the instruction to Read the whole file before judging and to judge by it.
-  - Never restate the criteria in the task, in full or in part: a restatement is what the judge would then judge by, and restatements have come out abridged, dropping whole sections of the file.
-- The site's `selection` override word for word when it is set, stated as replacing the file's Topics section.
-- The entry's `site_id`, `kind`, `url` and `title`.
-- What the bullets below tell the judge to do, including the `entry-body` statement under `wall == true`.
-
-The subagent returns `{keep, wall, title, summary, reason}` (see the criteria file's "Output").
-Judging the entries in parallel is fine, but step 3 needs every result, so go on only once each judge has reported, whether its result came back from the launch or in a completion notification; act on the batch once it is complete, not on each notification.
-At most 20 judges run at once, the harness's concurrent-subagent limit, and a launch past it fails with "Concurrent subagent limit reached".
-When there are more entries than that, launch the first 20 and the rest as judges finish, since step 3 still needs every result before acting.
-
-- **`kind == "feed"`** — staged to save cost: have the subagent run `feed-filter entry-body --url '<url>' --preview` first and judge from the `title` and that preview.
-  - If those already place the entry **outside the Topics**, drop it from the preview alone — no body fetch (prompts/selection.md "Walls and unreadable pages").
-  - Otherwise the entry is plausibly in scope, so have the subagent run `feed-filter entry-body --url '<url>'` without `--preview` to load the **full** feed body into its own context and judge depth from that.
-    - It falls back to a `WebFetch` of the page for the full text when `entry-body` returns `body: null` (a cache miss), or a body too thin to judge depth from — a teaser that stops at a "read more" link.
-- **`kind == "scrape"`** — there is no feed metadata (and no cached body), so the subagent goes straight to a full `WebFetch` of the `url`.
-  - The `title` it returns is authoritative — it is the **only** title source for the note.
-- **Either kind's `WebFetch`** — one whose result ends with a note that it read only part of the page has not shown the page yet: the subagent calls it again at the offset the note names, and only then decides whether the article is there.
-- Feeds **must not** be re-fetched with `WebFetch` for their item list — but `entry-body` (the cached body) and a `WebFetch` of an individual article page are exactly what the later stages are for.
-- **`wall == true`** — when a `WebFetch` returns a login wall / paywall / subscribe gate instead of the article, the subagent sets `wall = true` rather than guessing a keep/drop (prompts/selection.md "Walls and unreadable pages").
-  - Wall detection is tied to the `WebFetch`: an entry decided from its `title`+preview or from the cached `entry-body` body is never `WebFetch`ed, so it has no wall to flag — only scrape entries (always `WebFetch`ed) and a feed entry that needs its full body and gets none or a teaser from `entry-body` can surface a wall.
-  - The criteria file's "Walls and unreadable pages" section reaches the judge with the rest of the file, but that section cannot say what `entry-body` is, so the task states that `entry-body` returns the cached body rather than fetching the page, so a judge that decided from the preview or from that body returns `wall = false`.
-    - A wrong `wall` is not harmless: step 3 takes the Wall branch before the keep/drop check, so it writes a note even for an entry the judge would have dropped.
-  - This is distinct from a hard fetch error (the page would not load at all), handled in step 3.
-- **`requires_browser` site** (the `requires_browser` field from `feed-filter list-sites`) — the browser fetches only the *gather* feed/index, not the per-article body.
-  - The feed body it parsed is cached, so `entry-body` still serves the full article for a feed that ships one (e.g. `content:encoded`) with no per-article fetch.
-  - Only when the feed body is too thin and the subagent falls back to a `WebFetch` does that plain-HTTP fetch hit the same gate the browser gather passed (e.g. Cloudflare) and come back as a wall/error — such an entry is kept for manual review (step 3) rather than content-filtered.
-    - A per-article browser fetch is a planned follow-up; until it lands such bodies are handed off, never lost.
-  - Decide relevance from the preview first: an entry the preview already places out of scope is dropped — never fetched, so never walled.
-
-### Step 3: Act on each judged entry
-
-**Act on each judged entry** (one `feed-filter` process per entry — the write/record pair is atomic inside it).
-
-`remind` and `mark-seen` require `--title` (or `--fields-stdin`); `--summary` is optional.
-Pass `--title ""` to invoke the URL fallback when there is no real title, and pass `--summary '<gist>'` when the judge returned one.
-Omitting both is an argparse error (exit 2), not a fallback, and would lose the entry.
-The URL, the title and the summary come off the page or the judge, so shell-escape each rather than only wrapping it in the quotes shown — close and reopen around each embedded `'` (`'\''`).
-An apostrophe is ordinary in a title, and one left unescaped ends the quoting mid-value.
-A call denied for what its text spells is retried as [Denied text](references/denied-text.md) says.
-
-Before acting on a verdict, check that the judge reached it: a report that is not the verdict JSON, a drop whose `reason` says the body was a teaser and no `WebFetch` was made, or a drop decided from the preview alone on any ground but the entry lying outside the Topics, is unfinished.
-Continue that judge once with `SendMessage` to finish step 2 rather than recording the entry, since `mark-seen` makes the drop permanent; where what it returns is still unfinished, take the subagent-error branch below.
-
-- **Wall** (`wall == true`) → take this branch **before** the keep/drop check: the page was a login/paywall, not the article, so defer to the user instead of dropping it (prompts/selection.md "Walls and unreadable pages").
-  - Call `feed-filter remind --site-id <id> --url '<url>' --title '<title>' --summary '<gist>' --wall`.
-    - The `--wall` flag sets the note's `wall` boolean, which the Feeds Base surfaces as a 🔒 prefix on the card.
-    - **Prefer `--title ""`** (the URL fallback) unless the subagent extracted a genuine article title (e.g. from `og:title` left on the gate) — the visible page title on a wall is usually the gate's ("Sign in — …"), which is worse for manual review than the bare URL.
-    - This writes the note and records seen (kept=1) like any keep, so the walled page is handed off once and not judged again.
-- **Keep** → `feed-filter remind --site-id <id> --url '<url>' --title '<title>' --summary '<gist>'`.
-  - This writes the `Feeds/` note **and** records the entry seen (kept=1) in one process.
-  - Do **not** also call `mark-seen` — that would double-record.
-  - A non-zero exit means the vault write failed and the entry was **not** recorded seen.
-    - Three cases, and the stdout tells them apart:
-      - `{"status": "locked", "holder": …}` — a K-Boat run held the vault longer than the write waits (kboat-vault-conventions "Durability and the vault lock").
-        - This does **not** recur, because the holder finishes: leave this entry for the next run and **carry on** with the remaining keeps.
-        - Report how many were deferred this way.
-      - `{"status": "repeated_key", "slug": …, "path": …, "keys": …}` — the entry's note names each of `keys` on more than one line, so nothing was written (kboat-vault-conventions "The write contract").
-        - It concerns this one note, and returns on every run until a human deletes the line not meant: **carry on** with the remaining keeps.
-        - Report each by its `path` and `keys`, as needing a human.
-      - None of these records (a slug collision, an unset vault, a disk error) — surface it and stop reminding, since the failure will recur.
-- **Drop** → `feed-filter mark-seen --site-id <id> --url '<url>' --title '<title>'`.
-  - Records the entry seen (kept=0) with no note, so it is not judged again.
-- **Subagent or fetch error** on an entry → do not silently lose it.
-  - Call `feed-filter remind` anyway with the entry's `title` when it has one, otherwise `--title ""` so the CLI falls back to the URL, plus a `--summary` line saying judging failed: `feed-filter remind --site-id <id> --url '<url>' --title '<entry title or empty>' --summary 'judging failed: <cause>'`.
-  - This deliberately favors never-lost over never-duplicated.
-
-### Step 4: Self-heal flagged scrape sites
+### Step 2: Self-heal flagged scrape sites
 
 For each site in `sites` with `zero_links == true`, read [Self-heal flagged scrape sites](references/self-heal.md) and follow it: it says when the run heals the site and when it reports it instead.
 
-### Step 5: Surface errors
+### Step 3: Surface errors
 
-For each site in `sites` with a non-null `error`, that site's gather failed; the entry list was empty and nothing was recorded, so it retries naturally next run.
+For each site in `sites` with a non-null `error`, that site's gather failed; nothing was gathered from it, so it retries naturally next run.
 
 - Two independent fields decide what to write: `unexpected_error` says what **kind** of failure it was, and `persistent` says how hard to **escalate**.
   - **Kind — `unexpected_error == true`**: the CLI could not classify this failure — it did not arrive as a fetch error.
@@ -150,17 +80,20 @@ For each site in `sites` with a non-null `error`, that site's gather failed; the
 
 ## Run summary
 
-Emit a run summary as the run's text output — the pass's durable record, and the only channel for operational notices (none become feed notes, which are pages only).
-Lead with what is **actionable** — a gather `error`, an operational failure (a `remind` / `heal-site` non-zero exit, a missing-Playwright gate), or a flagged site the run could not heal — and name the offending sites so they can be fixed or paused.
+Emit a run summary as the run's text output — the pass's durable record beside the report's `log`, and the only channel for operational notices (none become feed notes, which are pages only).
+Lead with what is **actionable** — a pass that failed or stopped, a gather `error`, a `heal-site` non-zero exit, a `repeated_key` entry, or a flagged site the run could not heal — and name the offending sites so they can be fixed or paused.
 A self-heal is worth surfacing too, but as an informational record (the run repaired the scrape pattern itself), not an action.
 Routine keeps and walls need no callout — they land in the `Feeds/` notes you'll see in the Feeds Base, and a no-op run is unremarkable too.
-A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 5's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
+A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 3's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
 Whether to escalate this summary to a desktop notification is the unattended routine's concern — it owns the notification's fixed-string set; a manual run just reads the summary.
 
-- Counts: sites gathered, entries judged, kept (written), dropped, walled (written for manual review), error-fallback writes.
+- Pass: `stopped` verbatim when it is set, or the stderr line when the pass printed no report, and the report's `log`.
+- Counts: sites gathered, entries judged, and each non-zero `totals` count by outcome, with `cost_usd`.
+- Deferred: how many entries were `locked` or `not_written`, which the next run gathers again.
+- Needing a human: each `repeated_key` entry by its `write.path` and `write.keys`.
 - Self-heal: each site healed, with old → new pattern and how many URLs were re-snapshotted.
-- Transient: each flagged site whose re-gather in step 4 matched again, informational only, since the stored pattern still works.
-- Unhealed: each flagged site the run did not heal, with what discovery returned and which of step 4's two conditions failed, or the `error` its re-gather in step 4 reported.
+- Transient: each flagged site whose re-gather in step 2 matched again, informational only, since the stored pattern still works.
+- Unhealed: each flagged site the run did not heal, with what discovery returned and which of step 2's two conditions failed, or the `error` its re-gather in step 2 reported.
   - Where the transport was the one that failed, say the pattern is not one to apply — nothing else marks it, and it is the only thing between the reader and a `heal-site` that overwrites the stored pattern with it.
   - A `zero_links` site with no gather error takes the counter's success branch, so nothing escalates it and it keeps yielding nothing under a clean status.
-- Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), any `remind` non-zero exit, and any `heal-site` re-scrape failure, with its cause.
+- Errors: each site with a gather `error` (noting whether it is an `unexpected_error`, its `consecutive_failures`, and whether it is `persistent`), any `write_failed` entry's `write.error`, and any `heal-site` re-scrape failure, with its cause.

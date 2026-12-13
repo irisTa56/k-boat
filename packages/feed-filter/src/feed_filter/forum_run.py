@@ -1,8 +1,8 @@
 """The forum run's judge-and-write half, driven from code (issue #275).
 
 ``forum-new`` gathers; this module judges each gathered candidate through the
-code-driven judge and writes its disposition, as the ``kboat-forum-run`` skill's
-orchestrator does with subagents, ``forum-remind`` and ``forum-mark-seen``.
+code-driven judge and writes its disposition, as ``forum-remind`` and
+``forum-mark-seen`` do.
 """
 
 from __future__ import annotations
