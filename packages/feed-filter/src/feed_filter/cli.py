@@ -480,6 +480,59 @@ class SiteStatus(TypedDict):
     persistent: bool
 
 
+def _gather_articles(
+    conn: sqlite3.Connection, sites: list[SiteConfig], client: httpx.Client, global_cap: int
+) -> tuple[list[dict[str, Any]], list[SiteStatus]]:
+    """Gather ``sites``' unseen entries, interleaved and capped, with each site's status.
+
+    Each entry carries its feed body as ``summary`` (``None`` for a scrape entry).
+    The site-health counter is written here, once per site. The caller closes the
+    browser a ``requires_browser`` site may have launched.
+    """
+    groups: list[list[dict[str, Any]]] = []
+    site_status: list[SiteStatus] = []
+    outcomes = _fetch_all(sites, client=client)
+    for site in sites:
+        gathered = filter_gathered(conn, site, outcomes[site.id])
+        groups.append(
+            [
+                {
+                    "site_id": site.id,
+                    "url": str(e.canonical_url),
+                    "title": e.title,
+                    "summary": e.summary,
+                    "kind": e.kind,
+                }
+                for e in gathered.entries
+            ]
+        )
+        # Site-health escalation, the article-path mirror of cmd_forum_new. An
+        # article site fetches a single feed/index, so "unreachable this run" is
+        # simply a non-None gather error; a ``zero_links`` scrape (a broken pattern,
+        # not an outage) is a distinct condition and does NOT increment. Same store,
+        # keyed by site_id.
+        if gathered.error is not None:
+            failure_count = site_health.record_failure(conn, site.id)
+        else:
+            site_health.record_success(conn, site.id)
+            failure_count = 0
+        site_status.append(
+            {
+                "site_id": site.id,
+                "zero_links": gathered.zero_links,
+                "error": gathered.error,
+                "unexpected_error": gathered.unexpected,
+                "consecutive_failures": failure_count,
+                "persistent": site_health.is_persistent(
+                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                ),
+            }
+        )
+    # Interleave and clamp before the caller caches or judges, so only the emitted
+    # set is touched.
+    return _round_robin(groups)[:global_cap], site_status
+
+
 def cmd_new_entries(args: argparse.Namespace) -> int:
     """Gather new entries across non-forum sites, interleave, apply global cap.
 
@@ -522,58 +575,15 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     # Fail fast before any fetch if a registered site needs the browser but the
     # extra is missing, so a misconfigured run errors cleanly up front.
     require_playwright_if_needed(sites_path())
-    groups: list[list[dict[str, Any]]] = []
-    site_status: list[SiteStatus] = []
     entries: list[dict[str, Any]] = []
     try:
         with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-            outcomes = _fetch_all(sites, client=client)
-            for site in sites:
-                gathered = filter_gathered(conn, site, outcomes[site.id])
-                groups.append(
-                    [
-                        {
-                            "site_id": site.id,
-                            "url": str(e.canonical_url),
-                            "title": e.title,
-                            # Full body here; moved into the body cache after the
-                            # global clamp below, once the emitted set is known.
-                            "summary": e.summary,
-                            "kind": e.kind,
-                        }
-                        for e in gathered.entries
-                    ]
-                )
-                # Site-health escalation, the article-path mirror of
-                # cmd_forum_new. An article site fetches a single feed/index, so
-                # "unreachable this run" is simply a non-None gather error; a
-                # ``zero_links`` scrape (a broken pattern, not an outage) is a
-                # distinct condition and does NOT increment. Same store,
-                # keyed by site_id.
-                if gathered.error is not None:
-                    failure_count = site_health.record_failure(conn, site.id)
-                else:
-                    site_health.record_success(conn, site.id)
-                    failure_count = 0
-                site_status.append(
-                    {
-                        "site_id": site.id,
-                        "zero_links": gathered.zero_links,
-                        "error": gathered.error,
-                        "unexpected_error": gathered.unexpected,
-                        "consecutive_failures": failure_count,
-                        "persistent": site_health.is_persistent(
-                            failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
-                        ),
-                    }
-                )
-            # Interleave + global clamp *before* caching so only the
-            # emitted set is cached. Then stash each emitted feed entry's full body
-            # in the transient cache and drop it from stdout, so neither the body
-            # nor its preview reaches this run's orchestrator context: the judging
-            # haiku pulls both via ``entry-body``, and a large run would otherwise
-            # carry one preview per entry through every later orchestrator turn.
-            entries = _round_robin(groups)[: args.global_cap]
+            entries, site_status = _gather_articles(conn, sites, client, args.global_cap)
+            # Stash each emitted feed entry's full body in the transient cache and drop
+            # it from stdout, so neither the body nor its preview reaches this run's
+            # orchestrator context: the judging haiku pulls both via ``entry-body``,
+            # and a large run would otherwise carry one preview per entry through
+            # every later orchestrator turn.
             body_cache.replace(conn, [(d["url"], d["summary"]) for d in entries if d["summary"]])
             for d in entries:
                 del d["summary"]
