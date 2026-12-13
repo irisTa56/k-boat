@@ -43,8 +43,8 @@ def feed_entries(
 ) -> tuple[dict[str, Entry], dict[str, str]]:
     """Each feed site's current entries by canonical URL, and the sites that failed.
 
-    The run's body cache has been replaced by a later run, so the feed is fetched
-    again; an entry that has since dropped off it, a scrape site's entry, and every
+    No run keeps a feed's bodies, so the feed is fetched again; an entry that has
+    since dropped off it, a scrape site's entry, and every
     entry of a feed that fails to load are judged from their page instead.
     """
     entries: dict[str, Entry] = {}

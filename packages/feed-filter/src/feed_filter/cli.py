@@ -456,8 +456,8 @@ def _gather_articles(
                 ),
             }
         )
-    # Interleave and clamp before the caller caches or judges, so only the emitted
-    # set is touched.
+    # Interleave and clamp before the caller judges, so only the emitted set is
+    # judged.
     return _round_robin(groups)[:global_cap], site_status
 
 
@@ -622,7 +622,7 @@ def cmd_judge_entry(args: argparse.Namespace) -> int:
     """Judge one article entry through the code-driven judge, recording nothing.
 
     The unit a session calls to redo a single judgment: the body comes from the
-    site's feed fetched now, as ``new-entries`` would cache it, and an entry off the
+    site's feed fetched now, as a run's gather reads it, and an entry off the
     feed or on a scrape site is read from its page.
     """
     criteria = _criteria()

@@ -128,7 +128,7 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `discover` | find feed/scrape candidates for a URL |
 | `add-site` | register a site (snapshots seen, then writes config) |
 | `list-sites` | list registered sites (with enabled/disabled status) as a bare JSON array, one object per site, naming it `id` where the other commands emit `site_id` |
-| `new-entries` | gather new, unseen entries across non-forum sites, recording nothing (no body text on stdout) |
+| `new-entries` | gather new, unseen entries across non-forum sites, recording none of them seen (no body text on stdout) |
 | `query-new` | gather new, unseen pages by neural-searching one or more `--query` descriptions (Exa); the entry shape of `new-entries`, plus a `summary` preview and `query` provenance. `queries[].new` counts pages that survived both dedupe layers, *before* the global cap, and `cost_dollars` is a floor (a request answered with an unparseable body reports nothing) |
 | `run-articles` | run one article pass from code: gather as `new-entries` does, judge each entry, and write its disposition (`{complete, log, stopped, entries, sites, totals}`, each entry's `outcome` one of `article_run.OUTCOMES`); exits non-zero when it stopped, on a write failure that will recur or a streak of failed judgments. Self-heal and the run summary stay with the calling session |
 | `judge-entry` | judge one article entry through the code-driven judge, recording nothing (`{site_id, url, verdict, body_source, error, session_id, cost_usd}`) |
