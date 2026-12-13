@@ -27,6 +27,7 @@ FORUM = SiteConfig(
     name="Test Forum",
     forum_url="https://forum.example.com",
     forum_subject="the Example language",
+    selection="Only posts about distributed systems.",
 )
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -112,6 +113,8 @@ def test_a_topic_still_on_latest_is_judged_again_from_the_feeds_description(
     (call,) = op_runner.calls
     assert "OP text for topic one." in call["prompt"]
     assert "Latest Topic One" in call["prompt"]
+    assert "the Example language" in call["prompt"]
+    assert "Only posts about distributed systems." in call["prompt"]
     assert entry["rule"] == "A"
     assert entry["topic_url"] == "https://forum.example.com/t/latest-topic-one/101"
     assert entry["source"] == "feed"
@@ -173,6 +176,7 @@ def test_a_popular_post_is_judged_again_from_its_topic_json_by_the_post_judge(
     assert op_runner.calls == []
     assert "Another reply." in call["prompt"]
     assert call["web_fetch"] is False
+    assert "Only posts about distributed systems." in call["prompt"]
     assert entry["rule"] == "B"
     assert entry["post_id"] == 5003
     assert entry["topic_url"] == "https://forum.example.com/t/my-forum-topic/1234"
@@ -192,6 +196,49 @@ def test_a_post_missing_from_its_topic_json_is_left_unjudged(
     assert post_runner.calls == []
     assert entry["error"] == "post 7777 is not in topic 1234's JSON"
     assert entry["agree"] is None
+
+
+def _html_topic_json(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/t/1234.json":
+        return httpx.Response(200, text="<html><body>Please log in</body></html>")
+    return _forum(request)
+
+
+def test_a_topic_json_that_is_not_a_topic_leaves_a_rule_a_candidate_unjudged(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    _judged_op(conn, 1234, kept=1, at=int(time.time()))
+    op_runner = FakeRunner(keep=False)
+
+    report = _replay(conn, tmp_path, op_runner=op_runner, handler=_html_topic_json)
+
+    (entry,) = report["entries"]
+    assert op_runner.calls == []
+    assert entry["verdict"] is None
+    assert entry["agree"] is None
+    assert entry["error"] is not None and "JSON" in entry["error"]
+    assert report["totals"]["errors"] == 1
+
+
+def test_a_topic_json_that_is_not_a_topic_is_named_as_the_cause_for_a_rule_b_candidate(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    forum_store.record_post(conn, FORUM.id, 1234, 5003, kept=1)
+    post_runner = FakeRunner(keep=True)
+
+    report = _replay(
+        conn,
+        tmp_path,
+        op_runner=FakeRunner(keep=False),
+        post_runner=post_runner,
+        handler=_html_topic_json,
+    )
+
+    (entry,) = report["entries"]
+    assert post_runner.calls == []
+    assert entry["agree"] is None
+    assert entry["error"] is not None and "JSON" in entry["error"]
+    assert "is not in topic" not in entry["error"]
 
 
 def test_only_verdicts_inside_the_window_are_judged_again(

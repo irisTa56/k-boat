@@ -783,7 +783,13 @@ def cmd_judge_topic(args: argparse.Namespace) -> int:
     with build_client() as client:
         topics = TopicCache(client)
         if args.post_id is None:
-            latest, _error = latest_entries(site, client)
+            latest, error = latest_entries(site, client)
+            if error is not None:
+                # The topic is then read off its JSON, as one off the feed would be.
+                print(
+                    f"warning: latest.rss could not be read, so the topic JSON stands in: {error}",
+                    file=sys.stderr,
+                )
             record = judge_forum_topic(
                 site,
                 args.topic_id,

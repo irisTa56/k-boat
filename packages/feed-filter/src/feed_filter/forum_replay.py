@@ -51,7 +51,7 @@ def latest_entries(site: SiteConfig, client: httpx.Client) -> tuple[dict[int, En
 
 
 class TopicCache:
-    """Each topic's JSON, fetched at most once per replay, or why it could not be."""
+    """Each topic's JSON, fetched and read at most once per replay, or why it could not be."""
 
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
@@ -63,9 +63,18 @@ class TopicCache:
             assert site.forum_url is not None
             try:
                 result = fetch(topic_json_url(site.forum_url, topic_id), client=self._client)
-                self._got[key] = parse_topic(result.content)
             except FetchError as exc:
                 self._got[key] = str(exc)
+            else:
+                topic, posts = parse_topic(result.content)
+                # ``parse_topic`` answers a body that is no topic (an HTML page served
+                # with 200) with an empty topic rather than raising; Discourse ids
+                # start at 1, so id 0 is that answer.
+                self._got[key] = (
+                    (topic, posts)
+                    if topic.id != 0
+                    else f"topic {topic_id}'s JSON could not be read"
+                )
         return self._got[key]
 
 

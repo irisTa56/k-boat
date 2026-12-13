@@ -1,6 +1,6 @@
-"""The code-driven keep/drop judgment for one article entry.
+"""The code-driven keep/drop judgment for one article entry or forum candidate.
 
-The run skill's orchestrator hands each entry to a judging subagent; this module is
+A run skill's orchestrator hands each candidate to a judging subagent; this module is
 the same judgment called from code, so a run's control flow can live in Python and
 the model is called only for the verdict (issue #275).
 The call itself goes through a ``Runner``, the one boundary to the model.

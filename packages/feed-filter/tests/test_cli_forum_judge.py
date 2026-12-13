@@ -94,6 +94,30 @@ def test_judge_topic_judges_an_opening_post_on_sonnet_and_records_nothing(
         assert conn.execute("SELECT count(*) FROM forum_watch").fetchone() == (0,)
 
 
+def test_judge_topic_tells_the_caller_when_latest_rss_could_not_be_fetched(
+    runners: dict[str, FakeRunner],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def forum_down(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/latest.rss":
+            return httpx.Response(503, text="down")
+        return _forum(request)
+
+    monkeypatch.setattr(
+        cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(forum_down))
+    )
+
+    code = cli.main(["judge-topic", "--site-id", "fo", "--topic-id", "1234"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "503" in captured.err
+    assert "latest.rss" in captured.err
+    out = json.loads(captured.out)
+    assert out["source"] == "topic_json"
+
+
 def test_judge_topic_with_a_post_judges_that_post_on_haiku(
     runners: dict[str, FakeRunner], capsys: pytest.CaptureFixture[str]
 ) -> None:
