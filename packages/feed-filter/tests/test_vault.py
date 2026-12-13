@@ -63,7 +63,7 @@ def test_create_writes_a_feed_note_with_defaults(tmp_path: Path) -> None:
 
 
 def test_blank_title_falls_back_to_url(tmp_path: Path) -> None:
-    # `remind --title ""` (the skills' wall / judging-error path) must still write
+    # A blank title (a wall or a judging error) must still write
     # a note whose required `title` is non-empty — the URL is the fallback.
     for i, blank in enumerate(("", "   ")):
         v = tmp_path / f"v{i}"
@@ -118,7 +118,7 @@ def test_rewrite_resurfaces_hidden_cards_preserves_shelved(tmp_path: Path) -> No
         .replace("dismissed: false", "dismissed: true"),
         encoding="utf-8",
     )
-    # A re-remind (a later qualifying forum post) upserts the same note.
+    # A second keep of the same URL (a later qualifying forum post) upserts the same note.
     result = write_feed_note(
         tmp_path,
         CU,

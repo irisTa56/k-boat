@@ -118,7 +118,7 @@ The query gather takes one or more natural-language descriptions instead of a si
 feed-filter query-new --query "personal write-ups about building your own map rendering or GPS trace tooling"
 ```
 
-It emits the entry shape of `new-entries` plus the `query` that found each page and a `summary` preview on stdout, since a query entry has no cached body: `entry-body` always misses for one and the judge fetches the page, exactly as it does for a scrape entry.
+It emits the entry shape of `new-entries` plus the `query` that found each page and a `summary` preview on stdout; a judge reads past the preview by fetching the page, as it does for a scrape entry.
 Pages already dispositioned (kept or dropped), or snapshotted at registration are dropped against the shared seen-store, so a query overlapping a registered feed costs no *judging*; the Exa request itself is already paid for by then, since the search precedes the dedupe.
 Exa bills once per request, covering the first ten results; a result beyond ten is billed on top, so raising `--num-results` raises the per-query price.
 A failed query is reported against itself and retried on the next run, leaving the others' results intact.
@@ -187,7 +187,7 @@ The design favors **never-lost over never-duplicated**:
   - An error the CLI could not classify is flagged as such, so the run summary reports it verbatim instead of narrating it as an unreachable site.
 - The seen-store is the dedupe authority for article sources at gather time. The write-then-record pair runs in one process; a crash in the sub-millisecond gap between them re-runs the write next time, but the hash-named upsert makes that write idempotent — so even the crash window duplicates nothing.
 - Forum sources keep a second dedupe authority scoped to individual posts, independent of the article seen-store, so a topic can re-write its feed note as later posts cross the like threshold (see [ARCHITECTURE.md](ARCHITECTURE.md) for the schema).
-- The `forum-poll-done` step advances a topic's poll counter and must run **last**, after every candidate post is dispositioned — a crash before it costs at most one re-poll, never a lost post.
+- A forum run advances a topic's poll counter **last**, after every candidate post is dispositioned — a crash before it costs at most one re-poll, never a lost post.
 
 When a **scrape** site's index page yields zero pattern matches with no fetch error, it is usually because the stored `article_url_pattern` no longer matches the live page, not merely a quiet day.
 One odd response can produce the same flag, so the run first gathers that site once more and, where the pattern matches again, reports the flag as transient and changes nothing.

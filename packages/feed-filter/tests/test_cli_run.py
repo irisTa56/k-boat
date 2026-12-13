@@ -105,6 +105,20 @@ def test_run_articles_gathers_judges_and_writes_every_new_entry(
     assert _kept(SECOND) == 0
 
 
+def test_run_articles_stamps_a_today_the_note_can_hold(
+    running: FakeRunner, state_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # `--today` is stamped into a Feeds/ note, so it goes through the same validation
+    # as every other CLI reaching that writer. `20260719` is a date `fromisoformat`
+    # reads and a vault date property is not, so it lands canonicalised rather than
+    # as itself.
+    rc = cli.main(["run-articles", "--today", "20260719"])
+
+    assert rc == 0
+    (written,) = (state_dir / "vault" / "Feeds").glob("*.md")
+    assert "added_date: 2026-07-19" in written.read_text()
+
+
 def _gathered_anything() -> bool:
     with contextlib.closing(open_db(db_path())) as conn:
         health = conn.execute("SELECT COUNT(*) FROM site_health").fetchone()[0]
@@ -148,7 +162,7 @@ def test_run_articles_without_criteria_judges_nothing(
 def test_run_articles_exits_non_zero_when_a_write_failure_stopped_it(
     running: FakeRunner, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The scheduled task notifies on this exit, as on `remind`'s.
+    # The scheduled task notifies on this exit.
     def refuse(*_a: Any, **_k: Any) -> None:
         raise OSError("disk full")
 
@@ -337,6 +351,16 @@ def test_run_forum_dates_a_note_by_today(
     assert rc == 0
     (written,) = (state_dir / "vault" / "Feeds").glob("*.md")
     assert "added_date: 2026-01-02" in written.read_text()
+
+
+def test_run_forum_stamps_a_today_the_note_can_hold(
+    forum_running: dict[str, ForumRunner], state_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = cli.main(["run-forum", "--today", "20260719"])
+
+    assert rc == 0
+    (written,) = (state_dir / "vault" / "Feeds").glob("*.md")
+    assert "added_date: 2026-07-19" in written.read_text()
 
 
 def test_run_forum_without_a_vault_judges_nothing(

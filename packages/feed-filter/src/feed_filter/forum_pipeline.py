@@ -116,7 +116,7 @@ class TriggerPost:
     """A single post that crossed the effective like threshold.
 
     Carried inside ``RuleBCandidate``; each post is judged and recorded on its
-    own (``run-forum``, or ``forum-remind`` / ``forum-mark-seen``).
+    own by ``run-forum``.
     """
 
     post_id: int
@@ -254,7 +254,7 @@ def admit_from_feeds(
     text.
 
     Calls ``forum_store.admit_topic`` for each topic in the union; this is the
-    **only** write in the ``forum-new`` path.  A topic is admitted
+    **only** write in the forum gather.  A topic is admitted
     ``poll_eligible`` iff it was surfaced by a top feed (daily or weekly): only
     those are JSON-polled for Rule B, so a ``latest.rss``-only topic is judged
     once under Rule A but never enters the poll sweep (this bounds the
@@ -440,8 +440,7 @@ def gather_forum(
 
     Writes nothing to the DB.  Its caller records each post and advances a
     topic's poll only after all of that topic's candidates are dispositioned
-    (``run-forum``, or ``forum-remind`` / ``forum-mark-seen`` then
-    ``forum-poll-done``).
+    (``run-forum``).
     """
     assert site.forum_url is not None, "gather_forum requires a forum site"
     forum_url = site.forum_url

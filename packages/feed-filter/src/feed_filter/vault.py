@@ -59,9 +59,9 @@ class VaultRepeatedKeyError(VaultError):
 
     A refusal like any other `VaultError` — nothing written, nothing recorded seen.
     It waits on a human deleting the line not meant, but it concerns this one note
-    rather than the vault, so the CLI prints `record` — `upsert`'s own
-    `repeated_key` result — for a caller of `remind` to carry on past it rather
-    than stop reminding; the run commands do the same in `judged_run.guarded_write`.
+    rather than the vault, so it carries `record` — `upsert`'s own `repeated_key`
+    result — for a run to report and carry on past rather than stop
+    (`judged_run.guarded_write`).
     """
 
     def __init__(self, record: dict[str, object]) -> None:

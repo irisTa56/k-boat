@@ -8,7 +8,7 @@ sources and the scheduling oracle for the sparse-poll watch set.
 Design constraints honoured here:
 - No existing ``seen`` table or non-forum paths are touched.
 - ``admit_topic`` is the only idempotent write in the
-  ``forum-new`` path; ``forum_post_seen`` and ``completed_polls`` are written
+  forum gather; ``forum_post_seen`` and ``completed_polls`` are written
   only by ``record_post`` / ``finalize_poll`` (the record path).
 - ``last_like_count`` enables a short-circuit that skips a JSON
   fetch when the topic-level count is unchanged since the last poll.

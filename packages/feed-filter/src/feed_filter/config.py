@@ -45,11 +45,9 @@ DEFAULT_JUDGE_CONCURRENCY = 8
 # them left unrecorded instead.
 JUDGE_ERROR_STREAK = 3
 
-# Length of the body preview ``entry-body --preview`` serves to the judge (and of
-# a ``query-new`` entry's stdout ``summary``). The full body is cached
-# (``body_cache``) and pulled by the judge via ``entry-body`` so it never enters
-# the run orchestrator's context; the preview is enough to drop a clearly
-# out-of-scope entry from title+preview without reading the body.
+# Length of the body preview the judge's prompt carries (and of a ``query-new``
+# entry's stdout ``summary``): enough to drop a clearly out-of-scope entry from
+# title and preview without reading the body.
 SUMMARY_PREVIEW_CHARS = 500
 
 # Query gather (``query-new``). Exa's neural search endpoint, and how many results

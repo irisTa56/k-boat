@@ -123,6 +123,43 @@ def test_v4_migration_applies_over_v3_without_touching_existing_tables(tmp_path:
         conn.close()
 
 
+def _tables(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def test_an_existing_db_loses_the_body_cache_table_and_keeps_its_seen_rows(
+    tmp_path: Path,
+) -> None:
+    """A DB at v5 still holds the ``entry_body`` table nothing reads any more.
+
+    Built by hand, with the table as v5 created it, since the migration list no
+    longer creates it.
+    """
+    path = tmp_path / "v5.db"
+    raw = sqlite3.connect(path)
+    _apply(raw, 5)
+    raw.execute("CREATE TABLE entry_body (canonical_url TEXT PRIMARY KEY, body TEXT NOT NULL)")
+    raw.execute("INSERT INTO entry_body VALUES ('https://example.com/a', 'body')")
+    raw.execute("INSERT INTO seen (canonical_url, kept) VALUES ('https://example.com/a', 1)")
+    raw.commit()
+    raw.close()
+
+    conn = seen.open_db(path)
+    try:
+        assert "entry_body" not in _tables(conn)
+        assert seen.is_seen(conn, _url("https://example.com/a"))
+    finally:
+        conn.close()
+
+
+def test_a_fresh_db_has_no_body_cache_table(tmp_path: Path) -> None:
+    conn = seen.open_db(tmp_path / "fresh.db")
+    try:
+        assert "entry_body" not in _tables(conn)
+    finally:
+        conn.close()
+
+
 def test_migration_stamps_user_version(tmp_path: Path) -> None:
     # open_db must advance user_version so future migrations are gated, not
     # silently skipped against an existing DB.

@@ -2,13 +2,11 @@
 
 Network is monkeypatched at the ``cli`` module boundary; the
 seen-store, ``sites.toml``, and the output vault are real tmp files (``state_dir`` fixture) so the
-ordering invariants — snapshot-before-config, remind-then-record, snapshot the
-exact healed URLs, forum record-then-poll — are asserted against actual persisted
-state.
+ordering invariants — snapshot-before-config, snapshot the exact healed URLs — are
+asserted against actual persisted state.
 """
 
 import contextlib
-import io
 import json
 import sqlite3
 import threading
@@ -19,8 +17,8 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from _forum_gather import gather_forums
 
-import kboat.lock
 from feed_filter import browser, cli, forum_pipeline, seen
 from feed_filter.browser import BrowserFetchError, MissingPlaywrightError
 from feed_filter.config import (
@@ -29,7 +27,6 @@ from feed_filter.config import (
     SUMMARY_PREVIEW_CHARS,
     db_path,
     sites_path,
-    vault_path,
 )
 from feed_filter.discover import DiscoveryCandidate, DiscoveryRejection, DiscoveryResult
 from feed_filter.exa import ExaError, QueryHit, QueryOutcome
@@ -47,17 +44,7 @@ from feed_filter.forum_pipeline import (
 from feed_filter.pipeline import FetchOutcome
 from feed_filter.seen import count, is_seen, open_db
 from feed_filter.sites import SiteConfig, add_site, load_sites
-from feed_filter.vault import VaultError
 from kboat.canonical import CanonicalUrl, canonical_url
-from kboat.frontmatter import Value, parse_frontmatter
-from kboat.lock import vault_lock
-from kboat.naming import url_slug
-
-
-def _feed_note_fm(url: str) -> dict[str, Value]:
-    """Parse the frontmatter of the Feeds note written for ``url``."""
-    note = vault_path() / "Feeds" / f"{url_slug(str(canonical_url(url)))}.md"
-    return parse_frontmatter(note.read_text(encoding="utf-8"))
 
 
 def _no_client(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -71,12 +58,6 @@ def _entry(url: str, title: str | None = None, kind: EntryKind = "feed") -> Entr
 
 def _out(capsys: pytest.CaptureFixture[str]) -> Any:
     return json.loads(capsys.readouterr().out)
-
-
-def _remind_args(command: str) -> list[str]:
-    """What a note-writing subcommand requires, for a test about another flag."""
-    topic = ["--topic-id", "1234"] if command == "forum-remind" else []
-    return ["--site-id", "f1", "--title", "T", *topic]
 
 
 # --- discover -------------------------------------------------------------
@@ -298,11 +279,31 @@ def test_seen_store_busy_error_on_open_db_surfaces_as_clean_exit(
     assert "error: database is locked" in capsys.readouterr().err
 
 
+def _heal_a_scrape_site(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Register a scrape site and return ``heal-site``'s argv, which writes the seen-store."""
+    _no_client(monkeypatch)
+    add_site(
+        sites_path(),
+        SiteConfig(
+            id="s1",
+            name="Scrape",
+            index_url="https://e.example.com/blog",
+            article_url_pattern=r"^/old/[^/]+/?$",
+        ),
+    )
+    monkeypatch.setattr(
+        cli,
+        "fetch_entries",
+        lambda site, *, client: [_entry("https://e.example.com/posts/a", kind="scrape")],
+    )
+    return ["heal-site", "--site-id", "s1", "--pattern", r"^/posts/[^/]+/?$"]
+
+
 def test_seen_store_busy_error_on_an_ordinary_write_surfaces_as_clean_exit(
     state_dir: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A real lock timeout on an ordinary write, not the migration, reports too."""
-    add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
+    argv = _heal_a_scrape_site(monkeypatch)
     with contextlib.closing(open_db(db_path())):
         pass  # fully migrate the store first, so the race below hits a write, not a migration
 
@@ -318,9 +319,7 @@ def test_seen_store_busy_error_on_an_ordinary_write_surfaces_as_clean_exit(
     monkeypatch.setattr(seen.sqlite3, "connect", fast_timeout_connect)
 
     try:
-        rc = cli.main(
-            ["mark-seen", "--site-id", "a", "--url", "https://a.example.com/x", "--title", "T"]
-        )
+        rc = cli.main(argv)
         assert rc == 1
         assert "error: database is locked" in capsys.readouterr().err
     finally:
@@ -329,15 +328,13 @@ def test_seen_store_busy_error_on_an_ordinary_write_surfaces_as_clean_exit(
 
 
 def test_a_corrupt_seen_store_file_surfaces_as_clean_exit(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
+    state_dir: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A seen-store file that is not a database reports, rather than tracebacks."""
+    argv = _heal_a_scrape_site(monkeypatch)
     db_path().write_bytes(b"not a sqlite database")
-    add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
 
-    rc = cli.main(
-        ["mark-seen", "--site-id", "a", "--url", "https://a.example.com/x", "--title", "T"]
-    )
+    rc = cli.main(argv)
     assert rc == 1
     assert "error:" in capsys.readouterr().err
 
@@ -478,57 +475,51 @@ def test_a_writer_over_invalid_sites_toml_surfaces_as_clean_exit(
     assert "error:" in capsys.readouterr().err
 
 
-def test_remind_with_unset_vault_path_surfaces_as_clean_exit(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize("command", ["run-articles", "run-forum"])
+def test_an_unset_vault_path_surfaces_as_clean_exit(
+    command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An unset ``OBSIDIAN_VAULT_PATH`` renders through ``cli.main``.
 
     Takes no ``state_dir``, which would set the variable this test needs unset.
     """
-    rc = cli.main(["remind", "--site-id", "s1", "--url", "https://example.com/a", "--title", "T"])
+    rc = cli.main([command])
     assert rc == 1
     assert "OBSIDIAN_VAULT_PATH" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        pytest.param(["entry-body"], id="entry-body"),
-        pytest.param(["remind", "--site-id", "s1", "--title", "T"], id="remind"),
-        pytest.param(["mark-seen", "--site-id", "s1", "--title", "T"], id="mark-seen"),
-        pytest.param(
-            ["forum-remind", "--site-id", "s1", "--topic-id", "1", "--title", "T"],
-            id="forum-remind",
-        ),
-    ],
-)
+def _judge_entry_argv(*extra: str) -> list[str]:
+    """``judge-entry`` for a registered feed site, which reads a criteria file first."""
+    return ["judge-entry", "--site-id", "s1", "--url", "https://example.com/a", *extra]
+
+
+@pytest.fixture
+def judge_entry_env(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    add_site(sites_path(), SiteConfig(id="s1", name="S", feed_url="https://example.com/f.xml"))
+    criteria = state_dir / "selection.md"
+    criteria.write_text("# criteria\n")
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
+
+
+@pytest.mark.usefixtures("judge_entry_env")
 def test_an_unparseable_url_argument_surfaces_as_clean_exit(
-    argv: list[str], capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A ``--url`` ``canonical_url`` cannot parse renders through ``cli.main``."""
-    rc = cli.main([*argv, "--url", "https://example.com:99999/a"])
+    rc = cli.main(["judge-entry", "--site-id", "s1", "--url", "https://example.com:99999/a"])
     assert rc == 1
     assert "error: --url is not a usable URL" in capsys.readouterr().err
 
 
-def test_mark_seen_with_undecodable_argv_text_surfaces_as_clean_exit(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.usefixtures("judge_entry_env")
+def test_undecodable_argv_text_surfaces_as_clean_exit(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A ``--title`` holding a byte argv could not decode renders through ``cli.main``.
 
     The lone surrogate is how ``surrogateescape`` hands such a byte to ``argv``.
     """
-    rc = cli.main(
-        [
-            "mark-seen",
-            "--site-id",
-            "s1",
-            "--url",
-            "https://example.com/a",
-            "--title",
-            "caf\udcc3",
-        ]
-    )
+    rc = cli.main(_judge_entry_argv("--title", "caf\udcc3"))
     assert rc == 1
     assert "error: --title is not valid text" in capsys.readouterr().err
 
@@ -634,46 +625,6 @@ def test_list_sites_surfaces_requires_browser(
     assert _out(capsys)[0]["requires_browser"] is True
 
 
-# --- selection-path -------------------------------------------------------
-
-
-def test_selection_path_emits_the_overridden_criteria_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The judge reads the file this names, so it must be the one the env selects."""
-    criteria = tmp_path / "elsewhere-selection.md"
-    criteria.write_text("# Selection criteria\n", encoding="utf-8")
-    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
-
-    assert cli.main(["selection-path"]) == 0
-    assert _out(capsys) == {"path": str(criteria)}
-
-
-def test_selection_path_resolves_a_relative_override_to_an_absolute_path(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The judge's Read takes only an absolute path, whatever the env holds."""
-    (tmp_path / "selection.md").write_text("# Selection criteria\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("FEED_FILTER_SELECTION", "selection.md")
-
-    assert cli.main(["selection-path"]) == 0
-    assert _out(capsys) == {"path": str(tmp_path / "selection.md")}
-
-
-def test_selection_path_without_the_file_exits_nonzero_naming_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A run must not judge with no criteria, and the report needs where to put them."""
-    criteria = tmp_path / "selection.md"
-    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
-
-    assert cli.main(["selection-path"]) == 1
-    captured = capsys.readouterr()
-    assert json.loads(captured.out) == {"path": str(criteria)}
-    assert "error:" in captured.err
-
-
 # --- enable / disable -----------------------------------------------------
 
 
@@ -772,16 +723,17 @@ def test_new_entries_round_robin_truncation_leaves_later_sites_unseen(
         assert count(conn) == 0
 
 
-def test_new_entries_caches_full_body_and_emits_no_body_text(
+def test_new_entries_emits_no_body_text(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The full feed body is stashed in the body cache and stdout carries no body
-    text at all: the judge pulls a bounded preview via ``entry-body --preview`` and
-    the full body via ``entry-body``, so neither enters the run orchestrator's
-    context however many entries the run gathers."""
+    """stdout carries no body text, however long the feed's body is.
+
+    The entry holds its URL, title and kind, so a long body never enters the context
+    of the session reading the report.
+    """
     _no_client(monkeypatch)
     add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
-    body = "Full article body. " + "x" * 1000  # longer than SUMMARY_PREVIEW_CHARS
+    body = "Full article body. " + "x" * 1000
     url = "https://a.example.com/deep"
 
     def fake_fetch(site: SiteConfig, *, client: object) -> FetchOutcome:
@@ -793,118 +745,6 @@ def test_new_entries_caches_full_body_and_emits_no_body_text(
     assert cli.main(["new-entries"]) == 0
     entry = _out(capsys)["entries"][0]
     assert entry == {"site_id": "a", "url": url, "title": "Deep", "kind": "feed"}
-
-    # entry-body --preview gives the judge a bounded preview (with an ellipsis).
-    assert cli.main(["entry-body", "--url", url, "--preview"]) == 0
-    preview = body[:SUMMARY_PREVIEW_CHARS] + "…"
-    assert _out(capsys) == {"url": url, "body": preview}
-
-    # entry-body pulls the full body back from the cache for the judge.
-    assert cli.main(["entry-body", "--url", url]) == 0
-    assert _out(capsys) == {"url": url, "body": body}
-
-
-def test_entry_body_cache_miss_returns_null(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A url not cached by ``new-entries`` (a scrape entry, or a stale/interrupted
-    run) returns ``body: null``, so the judge falls back to a WebFetch."""
-    url = "https://x.example.com/gone"
-    assert cli.main(["entry-body", "--url", url]) == 0
-    assert _out(capsys) == {"url": url, "body": None}
-    assert cli.main(["entry-body", "--url", url, "--preview"]) == 0
-    assert _out(capsys) == {"url": url, "body": None}
-
-
-def test_entry_body_canonicalizes_the_lookup_url(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A non-canonical variant of a cached entry's URL still hits the cache.
-
-    The cache is keyed by the canonical URL ``new-entries`` emitted, so a caller
-    holding a tracking-tagged or fragment-bearing variant of it — the same page —
-    must be normalized to that key, matching ``remind`` and ``mark-seen``, rather
-    than reported as a miss and re-fetched in full.
-    """
-    _no_client(monkeypatch)
-    add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
-    body = "Full article body."
-
-    def fake_fetch(site: SiteConfig, *, client: object) -> FetchOutcome:
-        url = canonical_url("https://a.example.com/deep")
-        return FetchOutcome(entries=[Entry(url, "Deep", body, None, "feed")], error=None)
-
-    monkeypatch.setattr(cli, "fetch_site", fake_fetch)
-
-    assert cli.main(["new-entries"]) == 0
-    cached = _out(capsys)["entries"][0]["url"]
-
-    variant = "https://a.example.com/deep?utm_source=rss#intro"
-    assert str(canonical_url(variant)) == cached, "premise: the variant is the same page"
-    assert cli.main(["entry-body", "--url", variant]) == 0
-    # The emitted url is the canonical key the body was found under, not the input.
-    assert _out(capsys) == {"url": cached, "body": body}
-
-
-def test_new_entries_caches_duplicate_canonical_url_without_crashing(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Two feeds carrying the same article emit two entries with one canonical URL;
-    the body cache must tolerate the duplicate (keeping the longer body; equal length
-    keeps the first), not wedge the run on the PRIMARY KEY — nothing is recorded seen
-    during ``new-entries`` to collapse them, and the never-lost bias keeps both on
-    stdout (dedupe is downstream)."""
-    _no_client(monkeypatch)
-    add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
-    add_site(sites_path(), SiteConfig(id="b", name="B", feed_url="https://b.example.com/f.xml"))
-
-    def fake_fetch(site: SiteConfig, *, client: object) -> FetchOutcome:
-        ents = [
-            Entry(
-                canonical_url("https://shared.example.com/post"),
-                "Shared",
-                f"body {site.id}",
-                None,
-                "feed",
-            )
-        ]
-        return FetchOutcome(entries=ents, error=None)
-
-    monkeypatch.setattr(cli, "fetch_site", fake_fetch)
-
-    assert cli.main(["new-entries"]) == 0
-    urls = [e["url"] for e in _out(capsys)["entries"]]
-    assert len(urls) == 2 and len(set(urls)) == 1  # both emitted, one canonical URL
-
-    assert cli.main(["entry-body", "--url", urls[0]]) == 0
-    assert _out(capsys)["body"] in {"body a", "body b"}
-
-
-def test_new_entries_does_not_cache_capped_entries(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Only the emitted (post global-cap) set is cached; an entry truncated by the
-    cap has no cached body, so ``entry-body`` misses and the judge would WebFetch."""
-    _no_client(monkeypatch)
-    add_site(sites_path(), SiteConfig(id="a", name="A", feed_url="https://a.example.com/f.xml"))
-
-    def fake_fetch(site: SiteConfig, *, client: object) -> FetchOutcome:
-        ents = [
-            Entry(canonical_url(f"https://a.example.com/{i}"), f"T{i}", f"body {i}", None, "feed")
-            for i in range(3)
-        ]
-        return FetchOutcome(entries=ents, error=None)
-
-    monkeypatch.setattr(cli, "fetch_site", fake_fetch)
-
-    assert cli.main(["new-entries", "--global-cap", "2"]) == 0
-    emitted = [e["url"] for e in _out(capsys)["entries"]]
-    assert len(emitted) == 2
-    dropped = str(canonical_url("https://a.example.com/2"))
-    assert dropped not in emitted
-
-    assert cli.main(["entry-body", "--url", dropped]) == 0
-    assert _out(capsys)["body"] is None
 
 
 def test_new_entries_counts_a_feed_url_serving_a_page_as_a_failure(
@@ -1121,354 +961,6 @@ def test_new_entries_unknown_site_id_exits_nonzero(
 ) -> None:
     assert cli.main(["new-entries", "--site-id", "nope"]) == 1
     assert "error:" in capsys.readouterr().err
-
-
-# --- remind / mark-seen ---------------------------------------------------
-
-
-def test_remind_against_a_broken_existing_note_surfaces_as_clean_exit(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A re-remind that reads a hand-broken existing note reports, not tracebacks."""
-    url = "https://e.example.com/a"
-    feeds_dir = vault_path() / "Feeds"
-    feeds_dir.mkdir(parents=True, exist_ok=True)
-    note_path = feeds_dir / f"{url_slug(str(canonical_url(url)))}.md"
-    note_path.write_text("no fence here\njust text\n", encoding="utf-8")
-
-    rc = cli.main(["remind", "--site-id", "f1", "--url", url, "--title", "T"])
-    assert rc == 1
-    err = capsys.readouterr().err
-    assert "error:" in err
-    assert "repair it by hand" in err
-
-
-def test_remind_against_a_non_utf8_existing_note_surfaces_as_clean_exit(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A re-remind against a non-UTF-8 existing note reports, not tracebacks."""
-    url = "https://e.example.com/a"
-    feeds_dir = vault_path() / "Feeds"
-    feeds_dir.mkdir(parents=True, exist_ok=True)
-    note_path = feeds_dir / f"{url_slug(str(canonical_url(url)))}.md"
-    note_path.write_bytes(b"---\ntitle: \xff\xfe not utf-8\n---\nbody\n")
-
-    rc = cli.main(["remind", "--site-id", "f1", "--url", url, "--title", "T"])
-    assert rc == 1
-    err = capsys.readouterr().err
-    assert "error:" in err
-    assert "repair it by hand" in err
-
-
-def test_remind_writes_then_records_atomically(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    events: list[str] = []
-    real_write = cli.write_feed_note
-    real_record = cli.record
-
-    def spy_write(*a: Any, **k: Any) -> dict[str, object]:
-        events.append("write")
-        return real_write(*a, **k)
-
-    def spy_record(
-        conn: sqlite3.Connection,
-        url: CanonicalUrl,
-        site_id: str,
-        title: str | None,
-        kept: int | None,
-    ) -> None:
-        events.append("record")
-        real_record(conn, url, site_id, title, kept)
-
-    monkeypatch.setattr(cli, "write_feed_note", spy_write)
-    monkeypatch.setattr(cli, "record", spy_record)
-
-    url = "https://e.example.com/a"
-    rc = cli.main(
-        [
-            "remind",
-            "--site-id",
-            "f1",
-            "--url",
-            url,
-            "--title",
-            "T",
-            "--summary",
-            "N",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    assert rc == 0
-    assert events == ["write", "record"]  # vault write first, seen record second
-    out = _out(capsys)
-    assert out == {
-        "slug": url_slug(str(canonical_url(url))),
-        "url": url,
-        "kept": True,
-        "status": "created",
-    }
-    assert _feed_note_fm(url)["feed_kind"] == "article"  # the article path
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert is_seen(conn, canonical_url(url))
-
-
-def test_remind_writes_wall_and_summary(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # The --wall flag marks the note behind a login/paywall; --summary lands as
-    # the note's summary. Both are new to the vault sink.
-    url = "https://e.example.com/walled"
-    rc = cli.main(
-        [
-            "remind",
-            "--site-id",
-            "f1",
-            "--url",
-            url,
-            "--title",
-            "T",
-            "--summary",
-            "gist",
-            "--wall",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    assert rc == 0
-    fm = _feed_note_fm(url)
-    assert fm["wall"] is True
-    assert fm["summary"] == "gist"
-
-
-def test_remind_does_not_record_when_write_fails(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def boom(*_a: object, **_k: object) -> dict[str, object]:
-        raise VaultError("slug collision")
-
-    monkeypatch.setattr(cli, "write_feed_note", boom)
-    rc = cli.main(["remind", "--site-id", "f1", "--url", "https://e.example.com/a", "--title", "T"])
-    assert rc == 1
-    # The write failed, so the entry must stay unseen and retry next run.
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/a"))
-        assert count(conn) == 0
-
-
-def test_remind_reports_a_vault_it_could_not_lock_and_records_nothing(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # A K-Boat run holds the vault past the wait: the note is not written, so
-    # the entry stays unseen and the next run retries it.
-    monkeypatch.setattr(kboat.lock, "DEFAULT_WAIT_S", 0.1)
-    with vault_lock(state_dir / "vault"):
-        rc = cli.main(
-            ["remind", "--site-id", "f1", "--url", "https://e.example.com/a", "--title", "T"]
-        )
-    assert rc == 1
-    captured = capsys.readouterr()
-    assert "error: vault is locked" in captured.err
-    # A `locked` marker on stdout, because this is the one write failure that does
-    # not recur: the run skill has to tell it from a refused write or a disk error
-    # so it leaves this entry for the next run instead of stopping the whole pass.
-    assert json.loads(captured.out)["status"] == "locked"
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/a"))
-
-
-def _repeat_a_key(url: str) -> Path:
-    """Put a feed note at ``url``'s slug that names ``shelved`` on two lines."""
-    cu = canonical_url(url)
-    feeds = vault_path() / "Feeds"
-    feeds.mkdir(parents=True, exist_ok=True)
-    note = feeds / f"{url_slug(str(cu))}.md"
-    note.write_text(
-        f"---\ntype: feed\ntitle: T\nurl: {cu}\n"
-        "read: false\nshelved: true\nshelved: false\ndismissed: false\nwall: false\n"
-        "feed_kind: article\nsite_id: f1\nsummary:\nadded_date: 2026-07-01\n---\n",
-        encoding="utf-8",
-    )
-    return note
-
-
-def test_remind_reports_a_note_naming_a_key_twice_and_records_nothing(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # The note is left for a human to say which line they meant, so it is not
-    # written and the entry stays unseen. A `repeated_key` record on stdout, like
-    # `locked`, because it concerns this one note: the run skill carries on past it.
-    url = "https://e.example.com/a"
-    note = _repeat_a_key(url)
-    before = note.read_bytes()
-
-    rc = cli.main(["remind", "--site-id", "f1", "--url", url, "--title", "T"])
-
-    assert rc == 1
-    captured = capsys.readouterr()
-    slug = url_slug(str(canonical_url(url)))
-    assert json.loads(captured.out) == {
-        "status": "repeated_key",
-        "slug": slug,
-        "path": f"Feeds/{slug}.md",
-        "keys": ["shelved"],
-    }
-    assert "error:" in captured.err
-    assert note.read_bytes() == before
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url(url))
-
-
-def test_remind_reports_a_vault_that_does_not_exist_and_records_nothing(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # A misconfigured `OBSIDIAN_VAULT_PATH` is reported, not provisioned: a note
-    # written into a directory Obsidian does not read is a lost note that looks
-    # filed. never-lost then carries the entry — nothing is recorded seen.
-    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(state_dir / "typo-vault"))
-    rc = cli.main(["remind", "--site-id", "f1", "--url", "https://e.example.com/a", "--title", "T"])
-    assert rc == 1
-    captured = capsys.readouterr()
-    assert "error:" in captured.err
-    assert not (state_dir / "typo-vault").exists()
-    # And no `locked` marker: this failure recurs, so a run skill must stop rather
-    # than carry on the way it does past a locked vault.
-    assert captured.out == ""
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/a"))
-
-
-def test_mark_seen_records_drop(state_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc = cli.main(
-        ["mark-seen", "--site-id", "f1", "--url", "https://e.example.com/a", "--title", "T"]
-    )
-    assert rc == 0
-    out = _out(capsys)
-    assert out == {"url": "https://e.example.com/a", "kept": False}
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert is_seen(conn, canonical_url("https://e.example.com/a"))
-        row = conn.execute(
-            "SELECT kept FROM seen WHERE canonical_url = ?", ("https://e.example.com/a",)
-        ).fetchone()
-        assert row[0] == 0
-
-
-def _stdin(monkeypatch: pytest.MonkeyPatch, data: bytes) -> None:
-    """Feed ``data`` to the CLI as its stdin bytes."""
-    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(data), encoding="utf-8"))
-
-
-def test_mark_seen_takes_its_title_from_stdin(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A title a command-text check would deny reaches the record unchanged."""
-    title = "Secure your repository with gh secure"
-    _stdin(monkeypatch, json.dumps({"title": title}).encode())
-    rc = cli.main(
-        ["mark-seen", "--site-id", "f1", "--url", "https://e.example.com/a", "--fields-stdin"]
-    )
-    assert rc == 0
-    assert _out(capsys) == {"url": "https://e.example.com/a", "kept": False}
-    with contextlib.closing(open_db(db_path())) as conn:
-        row = conn.execute(
-            "SELECT title FROM seen WHERE canonical_url = ?", ("https://e.example.com/a",)
-        ).fetchone()
-    assert row[0] == title
-
-
-@pytest.mark.parametrize(
-    "data",
-    [
-        pytest.param(b"\xff", id="not-utf8"),
-        pytest.param(b"{", id="not-json"),
-        pytest.param(b'["T"]', id="not-an-object"),
-        pytest.param(b"{}", id="no-title"),
-        pytest.param(b'{"title": 1}', id="title-not-text"),
-        pytest.param(b'{"title": "T", "summary": null}', id="summary-not-text"),
-        pytest.param(b'{"title": "T", "titel": "T"}', id="unknown-key"),
-    ],
-)
-def test_unusable_stdin_fields_surface_as_clean_exit_and_record_nothing(
-    state_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    data: bytes,
-) -> None:
-    _stdin(monkeypatch, data)
-    rc = cli.main(
-        ["remind", "--site-id", "f1", "--url", "https://e.example.com/c", "--fields-stdin"]
-    )
-    assert rc == 1
-    assert "error: stdin" in capsys.readouterr().err
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/c"))
-
-
-@pytest.mark.parametrize(
-    "flags",
-    [
-        pytest.param(["--title", "T"], id="title"),
-        pytest.param(["--summary", "S"], id="summary"),
-    ],
-)
-def test_fields_stdin_refuses_a_text_flag_beside_it(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str]
-) -> None:
-    """Text given both ways is a usage error, not one source quietly winning."""
-    _stdin(monkeypatch, b'{"title": "T"}')
-    with pytest.raises(SystemExit) as exc:
-        cli.main(
-            [
-                "remind",
-                "--site-id",
-                "f1",
-                "--url",
-                "https://e.example.com/d",
-                "--fields-stdin",
-                *flags,
-            ]
-        )
-    assert exc.value.code == 2
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/d"))
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        pytest.param(["remind", "--site-id", "f1"], id="remind"),
-        pytest.param(["mark-seen", "--site-id", "f1"], id="mark-seen"),
-        pytest.param(["forum-remind", "--site-id", "f1", "--topic-id", "1"], id="forum-remind"),
-        pytest.param(
-            ["forum-mark-seen", "--site-id", "f1", "--topic-id", "1"], id="forum-mark-seen"
-        ),
-    ],
-)
-def test_a_recording_command_without_its_title_is_a_usage_error(
-    state_dir: Path, argv: list[str]
-) -> None:
-    """With neither --title nor --fields-stdin, nothing falls back to recording the entry."""
-    with pytest.raises(SystemExit) as exc:
-        cli.main([*argv, "--url", "https://e.example.com/e"])
-    assert exc.value.code == 2
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert not is_seen(conn, canonical_url("https://e.example.com/e"))
-
-
-def test_remind_takes_its_title_and_summary_from_stdin(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    url = "https://e.example.com/b"
-    fields = {"title": "Ship it with gh release", "summary": "how gh release works"}
-    _stdin(monkeypatch, json.dumps(fields).encode())
-    rc = cli.main(
-        ["remind", "--site-id", "f1", "--url", url, "--fields-stdin", "--today", "2026-12-11"]
-    )
-    assert rc == 0
-    fm = _feed_note_fm(url)
-    assert fm["title"] == fields["title"]
-    assert fm["summary"] == fields["summary"]
 
 
 # --- heal-site ------------------------------------------------------------
@@ -2025,28 +1517,15 @@ def test_no_subcommand_errors() -> None:
     assert excinfo.value.code == 2  # argparse: required subcommand missing
 
 
-@pytest.mark.parametrize("command", ["remind", "forum-remind"])
-def test_the_today_hook_stamps_a_date_the_note_can_hold(
-    command: str, state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # `--today` is stamped into a Feeds/ note verbatim, so it goes through the
-    # same validation as every other CLI reaching that writer. `20260719` is a
-    # date `fromisoformat` reads and a vault date property is not, so it lands
-    # canonicalised rather than as itself.
-    url = f"https://e.example.com/canon-{command}"
-    assert cli.main([command, *_remind_args(command), "--url", url, "--today", "20260719"]) == 0
-    capsys.readouterr()
-    assert _feed_note_fm(url)["added_date"] == "2026-07-19"
-
-
-@pytest.mark.parametrize("command", ["remind", "forum-remind"])
+@pytest.mark.parametrize("command", ["run-articles", "run-forum"])
 def test_the_today_hook_refuses_what_is_no_date(
     command: str, state_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # And a value that is no date at all fails at parse time — with a vault to
-    # write into, so what stops the run is the flag rather than the sandbox.
+    # `--today` is stamped into a Feeds/ note verbatim, so a value that is no date
+    # fails at parse time — with a vault to write into, so what stops the run is the
+    # flag rather than the sandbox.
     with pytest.raises(SystemExit) as excinfo:
-        cli.main([command, *_remind_args(command), "--url", "https://e.x/a", "--today", "soon"])
+        cli.main([command, "--today", "soon"])
     assert excinfo.value.code == 2
     assert "YYYY-MM-DD" in capsys.readouterr().err
 
@@ -2151,7 +1630,7 @@ def test_add_forum_reserved_id_exits_nonzero(
     assert "reserved" in capsys.readouterr().err
 
 
-# --- forum-new ---------------------------------------------------------------
+# --- forum gather ------------------------------------------------------------
 
 
 def _fake_admit_result(
@@ -2215,10 +1694,32 @@ def _rule_b(topic_id: int, *, site_id: str = FORUM_SITE_ID) -> RuleBCandidate:
     )
 
 
-def test_forum_new_emits_topics_and_polls(
+@pytest.fixture
+def forum_run_env(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``run-forum`` needs short of candidates: a criteria file and no real network or judge.
+
+    The runner is built regardless, so a judgment fails at its ``run``.
+    """
+    criteria = state_dir / "selection.md"
+    criteria.write_text("# criteria\n")
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
+    monkeypatch.setenv("FEED_FILTER_LOG_DIR", str(state_dir / "logs"))
+    _no_client(monkeypatch)
+
+    class NoJudge:
+        def run(self, **_kwargs: Any) -> None:
+            raise AssertionError("no candidate should be judged")
+
+    def no_judge(model: str = "haiku") -> object:
+        return NoJudge()
+
+    monkeypatch.setattr(cli, "judge_runner", no_judge)
+
+
+def test_forum_gather_emits_topics_and_polls(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """forum-new emits both Rule-A and Rule-B candidates, plus polls worklist."""
+    """The gather emits both Rule-A and Rule-B candidates, plus polls worklist."""
     _no_client(monkeypatch)
     _add_forum_site()
 
@@ -2235,9 +1736,7 @@ def test_forum_new_emits_topics_and_polls(
         _fetching(_fake_gather_result(candidates=[rule_b_cand], polled=polled), fetches=1),
     )
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     # discourse_fetches counts both paths' requests (3 RSS + 1 JSON).
     assert out["discourse_fetches"] == 4
@@ -2278,11 +1777,10 @@ def test_forum_new_emits_topics_and_polls(
     ]
 
 
-def test_forum_new_skips_disabled_site(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_run_forum_never_admits_a_paused_forum(
+    forum_run_env: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A paused forum is never admitted and is absent from the status, as with new-entries."""
-    _no_client(monkeypatch)
     _add_forum_site()  # id "ef"
     _add_forum_site(site_id="off")
     assert cli.main(["disable-site", "--site-id", "off"]) == 0
@@ -2301,13 +1799,13 @@ def test_forum_new_skips_disabled_site(
         cli, "gather_forum", lambda conn, site, *, client, now, tally: _fake_gather_result()
     )
 
-    assert cli.main(["forum-new"]) == 0
+    assert cli.main(["run-forum"]) == 0
     out = _out(capsys)
     assert admitted_ids == [FORUM_SITE_ID]  # the disabled forum is never gathered
     assert [s["site_id"] for s in out["sites"]] == [FORUM_SITE_ID]  # nor in the status
 
 
-def test_forum_new_sums_discourse_fetches_across_sites(
+def test_forum_gather_sums_discourse_fetches_across_sites(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """discourse_fetches accumulates across every forum site, not reset per-site."""
@@ -2325,19 +1823,17 @@ def test_forum_new_sums_discourse_fetches_across_sites(
 
     monkeypatch.setattr(cli, "gather_forum", gather)
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     # Both sites processed: ef → admit 3 + gather 1, ef2 → admit 3 + gather 2 ⇒ 9.
     assert {s["site_id"] for s in out["sites"]} == {FORUM_SITE_ID, "ef2"}
     assert out["discourse_fetches"] == 9
 
 
-def test_forum_new_absorbs_per_site_errors(
+def test_forum_gather_absorbs_per_site_errors(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """forum-new absorbs errors from admit_from_feeds and gather_forum into site status."""
+    """The gather absorbs errors from admit_from_feeds and gather_forum into site status."""
     _no_client(monkeypatch)
     _add_forum_site()
 
@@ -2352,9 +1848,7 @@ def test_forum_new_absorbs_per_site_errors(
         lambda conn, site, *, client, now, tally: _fake_gather_result(error="json fetch failed"),
     )
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums()
     status = out["sites"][0]
     assert status["site_id"] == FORUM_SITE_ID
     # Both errors joined.
@@ -2364,7 +1858,7 @@ def test_forum_new_absorbs_per_site_errors(
     assert status["unexpected_error"] is False
 
 
-def test_forum_new_unexpected_site_exception_is_isolated_to_its_site(
+def test_forum_gather_unexpected_site_exception_is_isolated_to_its_site(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An unclassified exception escaping a site's gather costs only that site.
@@ -2392,9 +1886,7 @@ def test_forum_new_unexpected_site_exception_is_isolated_to_its_site(
 
     monkeypatch.setattr(cli, "gather_forum", gather)
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     # The surviving site's Rule-B candidate and its poll record both emitted.
     assert any(t["rule"] == "B" and t["site_id"] == "ef2" for t in out["topics"])
@@ -2412,7 +1904,7 @@ def test_forum_new_unexpected_site_exception_is_isolated_to_its_site(
     assert status[FORUM_SITE_ID]["consecutive_failures"] == 0
 
 
-def test_forum_new_admit_exception_does_not_forfeit_the_rule_b_gather(
+def test_forum_gather_admit_exception_does_not_forfeit_the_rule_b_gather(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Each path is guarded on its own: a raising admission still leaves Rule B to run.
@@ -2439,9 +1931,7 @@ def test_forum_new_admit_exception_does_not_forfeit_the_rule_b_gather(
         ),
     )
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     assert [t["topic_id"] for t in out["topics"]] == [201]
     assert out["polls"] == [{"site_id": FORUM_SITE_ID, "topic_id": 201, "like_count": 15}]
@@ -2451,7 +1941,7 @@ def test_forum_new_admit_exception_does_not_forfeit_the_rule_b_gather(
     assert status["consecutive_failures"] == 1
 
 
-def test_forum_new_carries_gather_unexpected_flag(
+def test_forum_gather_carries_gather_unexpected_flag(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A per-topic absorption inside ``gather_forum`` reaches ``sites[]`` as a flag.
@@ -2476,15 +1966,13 @@ def test_forum_new_carries_gather_unexpected_flag(
         ),
     )
 
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    status = _out(capsys)["sites"][0]
+    status = gather_forums()["sites"][0]
     assert status["error"] == "topic 7: RuntimeError: boom"
     assert status["unexpected_error"] is True
 
 
 @pytest.mark.parametrize("raising_call", ["admit_from_feeds", "gather_forum"])
-def test_forum_new_per_site_boundary_does_not_absorb_base_exception(
+def test_forum_gather_per_site_boundary_does_not_absorb_base_exception(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, raising_call: str
 ) -> None:
     """Either per-site handler lets a ``BaseException`` through.
@@ -2510,12 +1998,12 @@ def test_forum_new_per_site_boundary_does_not_absorb_base_exception(
     monkeypatch.setattr(cli, raising_call, interrupted)
 
     with pytest.raises(KeyboardInterrupt):
-        cli.main(["forum-new"])
+        gather_forums()
 
 
 @pytest.mark.parametrize("raising_call", ["admit_from_feeds", "gather_forum"])
-def test_forum_new_store_bug_fails_the_run_not_the_site(
-    state_dir: Path,
+def test_forum_gather_store_bug_fails_the_run_not_the_site(
+    forum_run_env: None,
     monkeypatch: pytest.MonkeyPatch,
     raising_call: str,
 ) -> None:
@@ -2524,9 +2012,9 @@ def test_forum_new_store_bug_fails_the_run_not_the_site(
     ``site_health`` is left intact here on purpose: a breakage scoped to the forum
     tables leaves that write working, so the unguarded write cannot be relied on to
     surface it and the guards must re-raise themselves. Bad SQL is not an environment
-    failure, so ``cli.main`` lets it reach a traceback too.
+    failure, so ``cli.main`` lets it reach a traceback too, which is why this goes
+    through ``run-forum``.
     """
-    _no_client(monkeypatch)
     _add_forum_site()
     _add_forum_site(site_id="ef2")
 
@@ -2542,10 +2030,10 @@ def test_forum_new_store_bug_fails_the_run_not_the_site(
     monkeypatch.setattr(cli, raising_call, broken_forum_table)
 
     with pytest.raises(sqlite3.OperationalError, match="no such column"):
-        cli.main(["forum-new"])
+        cli.main(["run-forum"])
 
 
-def test_forum_new_gather_guard_catches_a_real_due_topics_failure(
+def test_forum_gather_guard_catches_a_real_due_topics_failure(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The per-site gather guard is reached without stubbing ``gather_forum``.
@@ -2568,8 +2056,7 @@ def test_forum_new_gather_guard_catches_a_real_due_topics_failure(
 
     monkeypatch.setattr(forum_pipeline.forum_store, "due_topics", buggy_due_topics)
 
-    assert cli.main(["forum-new"]) == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     assert [t["topic_id"] for t in out["topics"]] == [101], "Rule A is guarded separately"
     assert out["polls"] == []
@@ -2580,7 +2067,7 @@ def test_forum_new_gather_guard_catches_a_real_due_topics_failure(
     assert status["consecutive_failures"] == 0, "the admission reached the site"
 
 
-def test_forum_new_gather_failure_still_resets_a_running_streak(
+def test_forum_gather_gather_failure_still_resets_a_running_streak(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A reachable admission resets the streak even when the Rule-B gather fails.
@@ -2608,8 +2095,7 @@ def test_forum_new_gather_failure_still_resets_a_running_streak(
 
     # Two unreachable runs build the streak up to 2.
     for expected in (1, 2):
-        assert cli.main(["forum-new"]) == 0
-        assert _out(capsys)["sites"][0]["consecutive_failures"] == expected
+        assert gather_forums()["sites"][0]["consecutive_failures"] == expected
 
     # Now the feeds answer but the Rule-B gather raises: the streak resets, and
     # the flag says the failure was unclassified.
@@ -2622,13 +2108,12 @@ def test_forum_new_gather_failure_still_resets_a_running_streak(
 
     monkeypatch.setattr(cli, "gather_forum", gather)
 
-    assert cli.main(["forum-new"]) == 0
-    status = _out(capsys)["sites"][0]
+    status = gather_forums()["sites"][0]
     assert status["consecutive_failures"] == 0
     assert status["unexpected_error"] is True
 
 
-def test_forum_new_unreachable_site_and_gather_failure_report_together(
+def test_forum_gather_unreachable_site_and_gather_failure_report_together(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An unreachable admission and an unclassified gather failure can co-occur.
@@ -2656,15 +2141,14 @@ def test_forum_new_unreachable_site_and_gather_failure_report_together(
         ),
     )
 
-    assert cli.main(["forum-new"]) == 0
-    status = _out(capsys)["sites"][0]
+    status = gather_forums()["sites"][0]
     assert status["consecutive_failures"] == 1, "the admission reached nothing"
     assert status["unexpected_error"] is True, "but the unclassified failure was the gather's"
     assert "every feed failed" in status["error"]
     assert "topic 7" in status["error"]
 
 
-def test_forum_new_both_paths_raising_loses_the_whole_site_but_no_other(
+def test_forum_gather_both_paths_raising_loses_the_whole_site_but_no_other(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """When both per-site guards fire, the site emits nothing and the rest still do.
@@ -2694,8 +2178,7 @@ def test_forum_new_both_paths_raising_loses_the_whole_site_but_no_other(
     monkeypatch.setattr(cli, "admit_from_feeds", admit)
     monkeypatch.setattr(cli, "gather_forum", gather)
 
-    assert cli.main(["forum-new"]) == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     assert {t["site_id"] for t in out["topics"]} == {"ef2"}
     assert out["polls"] == [{"site_id": "ef2", "topic_id": 201, "like_count": 15}]
@@ -2709,7 +2192,7 @@ def test_forum_new_both_paths_raising_loses_the_whole_site_but_no_other(
     assert status["ef2"]["error"] is None
 
 
-def test_forum_new_repeated_admit_exception_escalates_to_persistent(
+def test_forum_gather_repeated_admit_exception_escalates_to_persistent(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An admission that raises every run escalates like any unreachable site.
@@ -2736,23 +2219,20 @@ def test_forum_new_repeated_admit_exception_escalates_to_persistent(
     )
 
     for expected_count in (1, 2, 3):
-        assert cli.main(["forum-new"]) == 0
-        status = _out(capsys)["sites"][0]
+        status = gather_forums()["sites"][0]
         assert status["consecutive_failures"] == expected_count
         assert status["persistent"] is (expected_count >= 3)
 
     raising = False
-    assert cli.main(["forum-new"]) == 0
-    status = _out(capsys)["sites"][0]
+    status = gather_forums()["sites"][0]
     assert status["consecutive_failures"] == 0
     assert status["persistent"] is False
 
 
-def test_forum_new_excludes_article_sites(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_run_forum_excludes_article_sites(
+    forum_run_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """forum-new ignores article (feed/scrape) sites."""
-    _no_client(monkeypatch)
+    """run-forum ignores article (feed/scrape) sites."""
     # Register an article site and a forum site.
     add_site(
         sites_path(), SiteConfig(id="art", name="Art", feed_url="https://art.example.com/f.xml")
@@ -2775,7 +2255,7 @@ def test_forum_new_excludes_article_sites(
     monkeypatch.setattr(cli, "admit_from_feeds", fake_admit)
     monkeypatch.setattr(cli, "gather_forum", lambda *a, **k: _fake_gather_result())
 
-    cli.main(["forum-new"])
+    assert cli.main(["run-forum"]) == 0
     # Only the forum site was gathered.
     assert gathered_ids == [FORUM_SITE_ID]
 
@@ -2803,7 +2283,7 @@ def test_new_entries_excludes_forum_sites(
     assert gathered_ids == ["art"]
 
 
-def test_forum_new_cap_safety_withholds_truncated_topic(
+def test_forum_gather_cap_safety_withholds_truncated_topic(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A topic whose candidate is truncated by the global cap is excluded from polls.
@@ -2828,9 +2308,7 @@ def test_forum_new_cap_safety_withholds_truncated_topic(
         lambda *a, **k: _fake_gather_result(candidates=[b1, b2], polled=polled),
     )
 
-    rc = cli.main(["forum-new", "--global-cap", "1"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums(global_cap=1)
 
     # Only one topic survived the cap.
     assert len(out["topics"]) == 1
@@ -2842,7 +2320,7 @@ def test_forum_new_cap_safety_withholds_truncated_topic(
     assert other_topic_id not in poll_topic_ids
 
 
-def test_forum_new_cap_safety_includes_zero_candidate_topics(
+def test_forum_gather_cap_safety_includes_zero_candidate_topics(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A short-circuited / no-qualifying-post topic (zero candidates) IS included in polls.
@@ -2864,9 +2342,7 @@ def test_forum_new_cap_safety_includes_zero_candidate_topics(
         lambda *a, **k: _fake_gather_result(candidates=[], polled=polled),
     )
 
-    rc = cli.main(["forum-new", "--global-cap", "1"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums(global_cap=1)
 
     # No topics (no candidates).
     assert out["topics"] == []
@@ -2874,7 +2350,7 @@ def test_forum_new_cap_safety_includes_zero_candidate_topics(
     assert out["polls"] == [{"site_id": FORUM_SITE_ID, "topic_id": 999, "like_count": 3}]
 
 
-def test_forum_new_cap_safety_withholds_topic_split_between_rule_a_and_b(
+def test_forum_gather_cap_safety_withholds_topic_split_between_rule_a_and_b(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A single topic yielding BOTH a Rule-A and a Rule-B candidate is withheld from
@@ -2907,445 +2383,13 @@ def test_forum_new_cap_safety_withholds_topic_split_between_rule_a_and_b(
         lambda *a_, **k: _fake_gather_result(candidates=[b], polled=polled),
     )
 
-    rc = cli.main(["forum-new", "--global-cap", "1"])
-    assert rc == 0
-    out = _out(capsys)
+    out = gather_forums(global_cap=1)
 
     # The cap kept exactly one of the topic's two candidates...
     assert len(out["topics"]) == 1
     assert out["topics"][0]["topic_id"] == 201
     # ...so the topic is NOT finalize-safe and must be withheld from polls.
     assert out["polls"] == []
-
-
-# --- forum-remind ------------------------------------------------------------
-
-
-def test_forum_remind_writes_then_records(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """forum-remind writes a feed_kind=forum note and records the post seen."""
-    _add_forum_site()
-    url = f"{FORUM_URL}/t/topic/1234"
-
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            url,
-            "--title",
-            "My Topic",
-            "--summary",
-            "Great post",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    assert rc == 0
-    out = _out(capsys)
-    assert out["kept"] is True
-    assert out["post_id"] == 5001
-    assert out["slug"] == url_slug(str(canonical_url(url)))
-    assert out["status"] == "created"
-    assert _feed_note_fm(url)["feed_kind"] == "forum"
-
-    # Post is recorded seen in forum_post_seen; the topic-grain interest verdict
-    # is NOT touched (a Rule-B keep carries no --is-op; the two axes are independent).
-    with contextlib.closing(open_db(db_path())) as conn:
-        from feed_filter.forum_store import is_post_seen, op_interest_kept
-
-        assert is_post_seen(conn, FORUM_SITE_ID, 5001)
-        assert op_interest_kept(conn, FORUM_SITE_ID, 1234) is None
-
-
-def test_forum_remind_reremind_upserts_same_note(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The former open-reminder suppression case: the same topic taken up twice
-    (both rules, or a cross-run re-remind as a post crosses the like threshold)
-    resolves to one hash-named note. The second keep upserts that SAME note — an
-    idempotent update, not a duplicate — and records each disposition."""
-    from feed_filter.forum_store import admit_topic, is_post_seen, op_interest_kept
-
-    _add_forum_site()
-    url = f"{FORUM_URL}/t/topic/1234"
-    with contextlib.closing(open_db(db_path())) as conn:
-        admit_topic(conn, FORUM_SITE_ID, 1234, first_seen_at=0)
-
-    # Rule-A keep of the OP.
-    rc1 = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--url",
-            url,
-            "--title",
-            "My Topic",
-            "--is-op",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    capsys.readouterr()  # clear the first emit
-    # Rule-B keep of a later post in the same topic.
-    rc2 = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            url,
-            "--title",
-            "My Topic",
-            "--summary",
-            "hot",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    assert rc1 == 0 and rc2 == 0
-    assert _out(capsys)["status"] == "updated"  # the second write updated the note
-
-    # Exactly one note (the same slug), written twice.
-    notes = list((vault_path() / "Feeds").glob("*.md"))
-    assert [n.name for n in notes] == [f"{url_slug(str(canonical_url(url)))}.md"]
-    # Both axes recorded independently.
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert op_interest_kept(conn, FORUM_SITE_ID, 1234) == 1
-        assert is_post_seen(conn, FORUM_SITE_ID, 5001)
-
-
-def test_forum_remind_rule_a_keep_records_verdict_only(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A Rule-A keep is ``--is-op`` with no ``--post-id``: it records the
-    topic-grain interest verdict but writes NO post-grain seen, so a later
-    Rule-B pass can still re-judge the OP (the two axes are independent).
-    """
-    from feed_filter.forum_store import admit_topic, is_post_seen, op_interest_kept
-
-    _add_forum_site()
-    with contextlib.closing(open_db(db_path())) as conn:
-        admit_topic(conn, FORUM_SITE_ID, 1234, first_seen_at=0)
-
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--url",
-            f"{FORUM_URL}/t/topic/1234",
-            "--title",
-            "My Topic",
-            "--is-op",
-            "--today",
-            "2026-07-19",
-        ]
-    )
-    assert rc == 0
-    assert _out(capsys)["post_id"] is None  # no post-grain key on a Rule-A keep
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert op_interest_kept(conn, FORUM_SITE_ID, 1234) == 1
-        # No post-grain seen written: the OP id is not even known to Rule A.
-        assert not is_post_seen(conn, FORUM_SITE_ID, 5001)
-
-
-def test_forum_remind_does_not_record_when_write_fails(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """forum-remind: if the vault write fails, the post must stay unseen."""
-    _add_forum_site()
-
-    def boom(*_a: object, **_k: object) -> dict[str, object]:
-        raise VaultError("slug collision")
-
-    monkeypatch.setattr(cli, "write_feed_note", boom)
-
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            f"{FORUM_URL}/t/topic/1234",
-            "--title",
-            "T",
-        ]
-    )
-    assert rc == 1
-    with contextlib.closing(open_db(db_path())) as conn:
-        from feed_filter.forum_store import is_post_seen
-
-        assert not is_post_seen(conn, FORUM_SITE_ID, 5001)
-
-
-def test_forum_remind_reports_a_note_naming_a_key_twice_and_records_nothing(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """forum-remind: a note naming a key twice is not written, so neither axis is recorded."""
-    _add_forum_site()
-    url = f"{FORUM_URL}/t/topic/1234"
-    note = _repeat_a_key(url)
-    before = note.read_bytes()
-
-    for axis in (["--post-id", "5001"], ["--is-op"]):
-        rc = cli.main(
-            [
-                "forum-remind",
-                "--site-id",
-                FORUM_SITE_ID,
-                "--topic-id",
-                "1234",
-                *axis,
-                "--url",
-                url,
-                "--title",
-                "T",
-            ]
-        )
-        assert rc == 1
-        assert json.loads(capsys.readouterr().out)["status"] == "repeated_key"
-
-    assert note.read_bytes() == before
-    with contextlib.closing(open_db(db_path())) as conn:
-        from feed_filter.forum_store import is_post_seen, op_interest_kept
-
-        assert not is_post_seen(conn, FORUM_SITE_ID, 5001)
-        assert op_interest_kept(conn, FORUM_SITE_ID, 1234) is None
-
-
-# --- forum-mark-seen ---------------------------------------------------------
-
-
-def test_forum_mark_seen_records_drop(state_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """forum-mark-seen records kept=0 for the post; no note."""
-    _add_forum_site()
-
-    rc = cli.main(
-        [
-            "forum-mark-seen",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            f"{FORUM_URL}/t/topic/1234",
-            "--title",
-            "T",
-        ]
-    )
-    assert rc == 0
-    out = _out(capsys)
-    assert out["kept"] is False
-    assert out["post_id"] == 5001
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        from feed_filter.forum_store import is_post_seen
-
-        assert is_post_seen(conn, FORUM_SITE_ID, 5001)
-
-
-def test_forum_remind_takes_its_title_and_summary_from_stdin(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _add_forum_site()
-    url = f"{FORUM_URL}/t/topic/1234"
-    fields = {"title": "Using gh auth in CI", "summary": "a gh auth walkthrough"}
-    _stdin(monkeypatch, json.dumps(fields).encode())
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            url,
-            "--fields-stdin",
-            "--today",
-            "2026-12-11",
-        ]
-    )
-    assert rc == 0
-    fm = _feed_note_fm(url)
-    assert fm["title"] == fields["title"]
-    assert fm["summary"] == fields["summary"]
-
-
-def test_forum_mark_seen_takes_its_title_from_stdin(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _add_forum_site()
-    _stdin(monkeypatch, json.dumps({"title": "Using gh auth in CI"}).encode())
-    rc = cli.main(
-        [
-            "forum-mark-seen",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            f"{FORUM_URL}/t/topic/1234",
-            "--fields-stdin",
-        ]
-    )
-    assert rc == 0
-    with contextlib.closing(open_db(db_path())) as conn:
-        from feed_filter.forum_store import is_post_seen
-
-        assert is_post_seen(conn, FORUM_SITE_ID, 5001)
-
-
-def test_forum_mark_seen_rule_a_drop_records_verdict_only(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A Rule-A drop is ``--is-op`` with no ``--post-id``: it records the
-    interest verdict (kept=0) but writes NO post-grain seen, so if the OP later
-    gains likes Rule B re-judges it (the user-confirmed behaviour).
-    """
-    from feed_filter.forum_store import admit_topic, is_post_seen, op_interest_kept
-
-    _add_forum_site()
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        admit_topic(conn, FORUM_SITE_ID, 1234, first_seen_at=0)
-
-    rc = cli.main(
-        [
-            "forum-mark-seen",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--url",
-            f"{FORUM_URL}/t/topic/1234",
-            "--title",
-            "T",
-            "--is-op",
-        ]
-    )
-    assert rc == 0
-    assert _out(capsys)["post_id"] is None
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        assert op_interest_kept(conn, FORUM_SITE_ID, 1234) == 0
-        assert not is_post_seen(conn, FORUM_SITE_ID, 5001)  # OP not seen at post grain
-
-
-# --- forum-poll-done ---------------------------------------------------------
-
-
-def test_forum_poll_done_advances_counter(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """forum-poll-done increments completed_polls and stores like_count."""
-    from feed_filter.forum_store import admit_topic
-
-    _add_forum_site()
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        admit_topic(conn, FORUM_SITE_ID, 1234, first_seen_at=0)
-
-    rc = cli.main(
-        [
-            "forum-poll-done",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--like-count",
-            "15",
-        ]
-    )
-    assert rc == 0
-    out = _out(capsys)
-    assert out["site_id"] == FORUM_SITE_ID
-    assert out["topic_id"] == 1234
-    assert out["like_count"] == 15
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        row = conn.execute(
-            "SELECT completed_polls, last_like_count, retired FROM forum_watch "
-            "WHERE site_id = ? AND topic_id = ?",
-            (FORUM_SITE_ID, 1234),
-        ).fetchone()
-    assert row[0] == 1  # completed_polls advanced
-    assert row[1] == 15  # like_count stored
-
-
-def test_forum_poll_done_retires_at_last_offset(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """forum-poll-done sets retired=1 when all offsets are consumed."""
-    from feed_filter.forum_store import admit_topic
-
-    # Register with a single-offset schedule so one poll retires the topic.
-    add_site(
-        sites_path(),
-        SiteConfig(
-            id=FORUM_SITE_ID,
-            name="F",
-            forum_url=FORUM_URL,
-            poll_offsets_days=(0,),
-        ),
-    )
-    with contextlib.closing(open_db(db_path())) as conn:
-        admit_topic(conn, FORUM_SITE_ID, 1234, first_seen_at=0)
-
-    rc = cli.main(
-        [
-            "forum-poll-done",
-            "--site-id",
-            FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--like-count",
-            "10",
-        ]
-    )
-    assert rc == 0
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        row = conn.execute(
-            "SELECT retired FROM forum_watch WHERE site_id = ? AND topic_id = ?",
-            (FORUM_SITE_ID, 1234),
-        ).fetchone()
-    assert row[0] == 1  # retired after last offset
-
-
-def test_forum_poll_done_unknown_site_exits_nonzero(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """forum-poll-done exits non-zero when the site id is not registered."""
-    rc = cli.main(["forum-poll-done", "--site-id", "nope", "--topic-id", "1", "--like-count", "0"])
-    assert rc == 1
-    assert "error:" in capsys.readouterr().err
 
 
 # --- query-new ------------------------------------------------------------
@@ -3488,7 +2532,7 @@ def test_query_new_missing_key_is_reported_per_query_not_a_crash(
 def test_query_new_records_nothing_seen(
     state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Like the other gathers, query-new only offers — remind/mark-seen record."""
+    """Like the other gathers, query-new only offers, and records nothing seen."""
     _query_stub(monkeypatch, {"q": _outcome("q", ["https://a.example/p"])})
 
     assert cli.main(["query-new", "--query", "q"]) == 0

@@ -14,7 +14,7 @@ The table is **operational telemetry, not dedupe / never-lost state**:
 it is carved out of the never-lost authority. A crash
 after a write costs at most one extra increment on a failure that would recur
 anyway — never a lost post. The store is source-kind-agnostic (keyed by
-``site_id``), so both the forum path (``cmd_forum_new``) and the article path
+``site_id``), so both the forum path (``gather_forums``) and the article path
 (``cmd_new_entries``) share it verbatim.
 
 The caller must supply a ``sqlite3.Connection`` opened via ``seen.open_db`` (the
