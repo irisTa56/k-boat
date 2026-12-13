@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from feed_filter.browser import close_browser
 from feed_filter.judge import JudgeTask, Runner, judge
 from feed_filter.pipeline import fetch_site
 from feed_filter.sites import SiteConfig
@@ -47,15 +48,21 @@ def feed_bodies(
     """
     bodies: dict[str, str] = {}
     errors: dict[str, str] = {}
-    for site in sites:
-        if site.feed_url is None:
-            continue
-        outcome = fetch_site(site, client=client)
-        if outcome.error is not None:
-            errors[site.id] = outcome.error
-        for entry in outcome.entries:
-            if entry.summary:
-                bodies[str(entry.canonical_url)] = entry.summary
+    try:
+        for site in sites:
+            if site.feed_url is None:
+                continue
+            outcome = fetch_site(site, client=client)
+            if outcome.error is not None:
+                errors[site.id] = outcome.error
+            for entry in outcome.entries:
+                if entry.summary:
+                    bodies[str(entry.canonical_url)] = entry.summary
+    finally:
+        # A ``requires_browser`` fetch leaves Playwright's sync API running an event
+        # loop on this thread until the browser closes, and the judge's SDK call
+        # cannot start its own beside it, so the browser is shut before any judging.
+        close_browser()
     return bodies, errors
 
 

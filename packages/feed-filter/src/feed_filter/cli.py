@@ -707,10 +707,7 @@ def cmd_judge_entry(args: argparse.Namespace) -> int:
     (site,) = _select_sites(args.site_id)
     url = str(_url_arg(args.url))
     with build_client() as client:
-        try:
-            bodies, _errors = feed_bodies([site], client)
-        finally:
-            close_browser()
+        bodies, _errors = feed_bodies([site], client)
     _emit(
         judge_entry(
             site, url, args.title, body=bodies.get(url), criteria=criteria, runner=judge_runner()
@@ -730,19 +727,16 @@ def cmd_replay_judge(args: argparse.Namespace) -> int:
         return 1
     sites = load_sites(sites_path())
     with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-        try:
-            report = replay(
-                conn,
-                sites,
-                since=args.since,
-                until=args.until,
-                criteria=criteria,
-                runner=judge_runner(),
-                client=client,
-                log_dir=log_dir(),
-            )
-        finally:
-            close_browser()
+        report = replay(
+            conn,
+            sites,
+            since=args.since,
+            until=args.until,
+            criteria=criteria,
+            runner=judge_runner(),
+            client=client,
+            log_dir=log_dir(),
+        )
     _emit(report)
     return 0
 

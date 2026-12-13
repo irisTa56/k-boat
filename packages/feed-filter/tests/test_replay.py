@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
+from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
 
+from feed_filter import browser
 from feed_filter.judge import RunOutput
 from feed_filter.replay import replay
 from feed_filter.seen import open_db, record, snapshot
@@ -160,3 +163,48 @@ def test_the_report_is_logged_and_names_its_log(tmp_path: Path) -> None:
     log = Path(report["log"])
     assert log.parent == tmp_path / "logs"
     assert json.loads(log.read_text()) == report
+
+
+def test_the_browser_is_shut_before_any_judgment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Playwright's sync API runs an event loop on this thread while the browser is
+    # up, and the SDK runner cannot start its own beside it.
+    db = tmp_path / "t.db"
+    site = SiteConfig(
+        id="ex", name="Example", feed_url="https://example.com/feed.xml", requires_browser=True
+    )
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", "First Post", 0)
+    feed = (FIXTURES / "rss.xml").read_text()
+    handles = install_fake_playwright(
+        monkeypatch,
+        context=FakeContext(
+            html=feed,
+            response=FakeResponse(
+                status=200, url="https://example.com/feed.xml", body=feed.encode()
+            ),
+        ),
+    )
+    monkeypatch.setattr(browser, "_bundle", None)
+    stopped_at_judgment: list[bool] = []
+
+    class Runner(FakeRunner):
+        def run(self, **kw: Any) -> RunOutput:
+            stopped_at_judgment.append(handles.playwright.stopped)
+            return super().run(**kw)
+
+    now = int(time.time())
+    with contextlib.closing(open_db(db)) as conn, _client() as client:
+        replay(
+            conn,
+            [site],
+            since=now - 60,
+            until=now + 60,
+            criteria="# criteria",
+            runner=Runner(keep_urls=set()),
+            client=client,
+            log_dir=tmp_path / "logs",
+        )
+
+    assert stopped_at_judgment == [True]

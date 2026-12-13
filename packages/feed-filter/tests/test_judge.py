@@ -240,3 +240,19 @@ def test_the_sdk_runner_reports_a_call_that_ends_without_a_result(
     out = SdkRunner().run(system_prompt="sys", prompt="p", full_body=None)
 
     assert out.error == "the call ended without a result"
+
+
+def test_the_sdk_runner_reports_a_call_that_raises_as_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # One failed call must leave its entry unjudged rather than end the whole run.
+    async def query(*, prompt: str, options: Any) -> AsyncIterator[Any]:
+        raise claude_agent_sdk.CLIConnectionError("the CLI process exited")
+        yield  # pragma: no cover - makes this an async generator
+
+    monkeypatch.setattr(claude_agent_sdk, "query", query)
+
+    out = SdkRunner().run(system_prompt="sys", prompt="p", full_body=None)
+
+    assert out.structured is None
+    assert out.error is not None and "the CLI process exited" in out.error

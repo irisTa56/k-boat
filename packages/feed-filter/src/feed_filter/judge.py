@@ -221,8 +221,13 @@ class SdkRunner:
 
     def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
         import anyio
+        from claude_agent_sdk import ClaudeSDKError
 
-        return anyio.run(self._run, system_prompt, prompt, full_body)
+        try:
+            return anyio.run(self._run, system_prompt, prompt, full_body)
+        except ClaudeSDKError as exc:
+            # One failed call leaves its entry unjudged rather than ending the run.
+            return RunOutput(None, None, None, f"{type(exc).__name__}: {exc}")
 
     async def _run(self, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
         from claude_agent_sdk import (
