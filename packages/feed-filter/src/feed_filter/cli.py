@@ -31,8 +31,10 @@ Ordering invariants enforced here, not in the skills:
 
 import argparse
 import contextlib
+import errno
 import json
 import sqlite3
+import stat
 import sys
 import time
 from collections import Counter
@@ -111,6 +113,7 @@ from feed_filter.vault import (
 )
 from kboat.canonical import CanonicalUrl, canonical_url
 from kboat.cli import add_today_argument
+from kboat.io_utils import unread_dir
 from kboat.lock import VaultLockedError
 from kboat.write import BadInputError, WriteStatus
 
@@ -866,9 +869,13 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
     judgments).
     """
     vault = vault_path()
-    if not vault.is_dir():
-        # Checked before any judgment is paid for: no keep could be written.
-        print(f"error: no vault at {vault}", file=sys.stderr)
+    # Checked before any judgment is paid for, since no keep could be written; by
+    # ``stat`` rather than ``is_dir``, which reads a refused vault as an absent one.
+    try:
+        if not stat.S_ISDIR(vault.stat().st_mode):
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(vault))
+    except OSError as exc:
+        print(f"error: vault {unread_dir(exc)}", file=sys.stderr)
         return 1
     criteria = _criteria()
     if criteria is None:

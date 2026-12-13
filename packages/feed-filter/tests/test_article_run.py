@@ -419,3 +419,26 @@ def test_failed_judgments_short_of_a_streak_are_each_handed_to_a_human(
     for u in failing:
         assert "judging failed" in note(vault, u).read_text()
         assert kept(conn, u) == 1
+
+
+def test_a_verdict_text_holding_a_lone_surrogate_does_not_break_the_run(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # JSON decodes a "\ud83d" escape to a lone surrogate, which UTF-8 cannot encode.
+    # It must not reach the note write, the record, or the log as a codec error.
+    runner = FakeRunner(
+        by_url(
+            KEEP=verdict(True, title="half \ud83d emoji", summary="gist \ud83d cut"),
+            DROP=verdict(True),
+        )
+    )
+
+    report = run(conn, vault, runner, [candidate(KEEP), candidate(DROP)], tmp_path)
+
+    assert {e["url"]: e["outcome"] for e in report["entries"]} == {KEEP: "kept", DROP: "kept"}
+    assert note(vault, KEEP).is_file()
+    assert note(vault, DROP).is_file()
+    assert kept(conn, KEEP) == 1
+    assert kept(conn, DROP) == 1
+    log = Path(report["log"])
+    assert isinstance(json.loads(log.read_text(encoding="utf-8")), dict)

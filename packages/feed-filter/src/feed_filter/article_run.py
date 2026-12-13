@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from feed_filter.config import JUDGE_ERROR_STREAK
+from feed_filter.json_text import display_text
 from feed_filter.judge import JudgeResult, JudgeTask, Runner, judge
 from feed_filter.seen import record
 from feed_filter.sites import SiteConfig
@@ -184,7 +185,7 @@ def _judge(c: Candidate, site: SiteConfig, criteria: str, runner: Runner) -> Jud
     except Exception as exc:  # noqa: BLE001 — the per-entry absorb boundary
         # One entry's failure is that entry's error, not the run's; the type name
         # matters, since an unexpected exception's str() is often empty.
-        return JudgeResult(None, f"{type(exc).__name__}: {exc}", None, None)
+        return JudgeResult(None, display_text(f"{type(exc).__name__}: {exc}"), None, None)
 
 
 def _act(

@@ -115,7 +115,7 @@ def test_run_articles_without_a_vault_judges_nothing(
     rc = cli.main(["run-articles"])
 
     assert rc == 1
-    assert "no vault" in capsys.readouterr().err
+    assert "absent" in capsys.readouterr().err
     assert running.prompts == []
     assert not _gathered_anything()
 
@@ -150,3 +150,30 @@ def test_run_articles_exits_non_zero_when_a_write_failure_stopped_it(
     assert rc == 1
     report = json.loads(capsys.readouterr().out)
     assert report["stopped"] == "OSError: disk full"
+
+
+def test_run_articles_with_a_vault_the_os_refuses_to_stat_says_refused_not_absent(
+    running: FakeRunner,
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A vault that cannot be read is not a vault that is absent: the two need
+    # different actions from a human.
+    parent = state_dir / "locked-parent"
+    parent.mkdir()
+    vault = parent / "vault"
+    vault.mkdir()
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(vault))
+    parent.chmod(0o000)
+    try:
+        rc = cli.main(["run-articles"])
+        err = capsys.readouterr().err
+    finally:
+        parent.chmod(0o700)
+
+    assert rc == 1
+    assert "refused" in err
+    assert "no vault" not in err
+    assert running.prompts == []
+    assert not _gathered_anything()
