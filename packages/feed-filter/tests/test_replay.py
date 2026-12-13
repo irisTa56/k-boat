@@ -109,6 +109,9 @@ def test_the_body_comes_from_the_site_feed_fetched_again(tmp_path: Path) -> None
     with contextlib.closing(open_db(db)) as conn:
         record(conn, canonical_url(FIRST), "ex", "First Post", 0)
         record(conn, canonical_url(gone), "ex", "Gone", 0)
+        # One second for both, which two calls can straddle.
+        conn.execute("UPDATE seen SET seen_at = ?", (int(time.time()),))
+        conn.commit()
     runner = FakeRunner(keep_urls=set())
 
     report = _replay(db, runner)
