@@ -442,3 +442,36 @@ def test_a_verdict_text_holding_a_lone_surrogate_does_not_break_the_run(
     assert kept(conn, DROP) == 1
     log = Path(report["log"])
     assert isinstance(json.loads(log.read_text(encoding="utf-8")), dict)
+
+
+def test_a_run_cut_short_by_an_exception_logs_the_judgment_still_under_way(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first write fails while the second judgment is still running; that call was
+    # paid for, so the log still holds its entry and session.
+    def locked_db(*_a: Any, **_k: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(article_run, "record", locked_db)
+
+    def answer(prompt: str) -> dict[str, Any]:
+        if DROP in prompt:
+            time.sleep(0.2)
+        return verdict(False)
+
+    with pytest.raises(sqlite3.OperationalError):
+        run(
+            conn,
+            vault,
+            FakeRunner(answer),
+            [candidate(KEEP), candidate(DROP)],
+            tmp_path,
+            concurrency=2,
+        )
+
+    (log,) = (tmp_path / "logs").iterdir()
+    written = json.loads(log.read_text())
+    assert written["complete"] is False
+    by = {e["url"]: e for e in written["entries"]}
+    assert set(by) == {KEEP, DROP}
+    assert all(e["session_id"] is not None for e in by.values())

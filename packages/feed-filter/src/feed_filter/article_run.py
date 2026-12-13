@@ -11,7 +11,7 @@ import json
 import sqlite3
 import time
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -89,6 +89,7 @@ def run_articles(
 
     try:
         pool = ThreadPoolExecutor(max_workers=concurrency)
+        futures: dict[Future[JudgeResult], int] = {}
         try:
             futures = {
                 pool.submit(_judge, c, sites[c.site_id], criteria, runner): i
@@ -122,11 +123,12 @@ def run_articles(
             # On every way out, the judgments not yet started are not paid for; the
             # ones under way are waited for, so their records can name their sessions.
             pool.shutdown(wait=True, cancel_futures=True)
-        for future, i in futures.items():
-            if i not in records:
+            for future, i in futures.items():
                 if i not in results and future.done() and not future.cancelled():
                     results[i] = future.result()
-                records[i] = _unwritten(candidates[i], results.get(i))
+        for i, c in enumerate(candidates):
+            if i not in records:
+                records[i] = _unwritten(c, results.get(i))
         complete = True
     finally:
         # Written even when the run is cut short, so the calls already paid for and
