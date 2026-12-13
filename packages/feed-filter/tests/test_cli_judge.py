@@ -130,3 +130,13 @@ def test_judge_entry_refuses_a_forum_site(
     assert code != 0
     assert capsys.readouterr().err != ""
     assert judging.prompts == []
+
+
+def test_judge_entry_without_a_title_shows_the_judge_the_feed_entrys_title(
+    judging: FakeRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["judge-entry", "--site-id", "ex", "--url", FIRST])
+
+    assert code == 0
+    capsys.readouterr()
+    assert "First Post" in judging.prompts[0]

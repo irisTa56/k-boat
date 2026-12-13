@@ -20,7 +20,7 @@ Same-host sites are serialized within one worker, and the seen-store filter stay
 
 Pure primitives:
 
-- `config.py` — constants and env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`), plus `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`.
+- `config.py` — constants and env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`, `FEED_FILTER_LOG_DIR`), plus `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`.
 - `kboat.canonical` (in the `kboat` package, not this one) — URL canonicalization.
   - **Always dedupe on `canonical_url`, never the raw URL.**
   - It lives there because the vault's note slug is the hash of the same canonical form, so a second copy would let a `Feeds/` note and the seen-store that gates it disagree about what one page is.

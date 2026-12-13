@@ -83,7 +83,7 @@ from feed_filter.forum_pipeline import (
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
-from feed_filter.replay import feed_bodies, judge_entry, replay
+from feed_filter.replay import feed_body, feed_entries, judge_entry, replay
 from feed_filter.seen import is_environment_failure, is_seen, open_db, record, snapshot
 from feed_filter.sites import (
     SiteConfig,
@@ -710,10 +710,14 @@ def cmd_judge_entry(args: argparse.Namespace) -> int:
         return 1
     url = str(_url_arg(args.url))
     with build_client() as client:
-        bodies, _errors = feed_bodies([site], client)
+        fed, _errors = feed_entries([site], client)
+    # Without ``--title`` a feed entry is shown the title its feed gives, as a run shows it.
+    title = args.title
+    if title is None and url in fed:
+        title = fed[url].title
     _emit(
         judge_entry(
-            site, url, args.title, body=bodies.get(url), criteria=criteria, runner=judge_runner()
+            site, url, title, body=feed_body(fed, url), criteria=criteria, runner=judge_runner()
         )
     )
     return 0
@@ -1366,7 +1370,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_judge.add_argument("--site-id", required=True)
     p_judge.add_argument("--url", required=True)
-    p_judge.add_argument("--title", default=None)
+    p_judge.add_argument(
+        "--title",
+        default=None,
+        help="title to judge by (default: the feed's, where it lists the entry)",
+    )
     p_judge.set_defaults(handler=cmd_judge_entry)
 
     p_remind = sub.add_parser(

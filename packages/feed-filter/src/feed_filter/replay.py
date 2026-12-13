@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from feed_filter.browser import close_browser
+from feed_filter.feeds import Entry
 from feed_filter.judge import JudgeTask, Runner, judge
 from feed_filter.pipeline import fetch_site
 from feed_filter.sites import SiteConfig
@@ -37,16 +38,16 @@ def _decided_rows(
     ).fetchall()
 
 
-def feed_bodies(
+def feed_entries(
     sites: list[SiteConfig], client: httpx.Client
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Each feed site's current bodies by canonical URL, and the sites that failed.
+) -> tuple[dict[str, Entry], dict[str, str]]:
+    """Each feed site's current entries by canonical URL, and the sites that failed.
 
     The run's body cache has been replaced by a later run, so the feed is fetched
     again; an entry that has since dropped off it, a scrape site's entry, and every
     entry of a feed that fails to load are judged from their page instead.
     """
-    bodies: dict[str, str] = {}
+    entries: dict[str, Entry] = {}
     errors: dict[str, str] = {}
     try:
         for site in sites:
@@ -56,14 +57,19 @@ def feed_bodies(
             if outcome.error is not None:
                 errors[site.id] = outcome.error
             for entry in outcome.entries:
-                if entry.summary:
-                    bodies[str(entry.canonical_url)] = entry.summary
+                entries[str(entry.canonical_url)] = entry
     finally:
         # A ``requires_browser`` fetch leaves Playwright's sync API running an event
         # loop on this thread until the browser closes, and the judge's SDK call
         # cannot start its own beside it, so the browser is shut before any judging.
         close_browser()
-    return bodies, errors
+    return entries, errors
+
+
+def feed_body(entries: dict[str, Entry], url: str) -> str | None:
+    """The body the feed gives ``url``, or None where the judge must read the page."""
+    entry = entries.get(url)
+    return entry.summary if entry is not None and entry.summary else None
 
 
 def judge_entry(
@@ -115,7 +121,7 @@ def replay(
     """
     by_id = {s.id: s for s in sites if s.kind != "forum"}
     rows = _decided_rows(conn, list(by_id), since, until)
-    bodies, feed_errors = feed_bodies([by_id[i] for i in sorted({r[1] for r in rows})], client)
+    fed, feed_errors = feed_entries([by_id[i] for i in sorted({r[1] for r in rows})], client)
     entries: list[dict[str, Any]] = []
     log_dir.mkdir(parents=True, exist_ok=True)
     log = log_dir / f"replay-{since}-{until}-{int(time.time())}.json"
@@ -127,7 +133,7 @@ def replay(
             # shows its judge none, so the replay withholds it to compare like for like.
             shown_title = title if site.feed_url is not None else None
             entry = judge_entry(
-                site, url, shown_title, body=bodies.get(url), criteria=criteria, runner=runner
+                site, url, shown_title, body=feed_body(fed, url), criteria=criteria, runner=runner
             )
             production_kept = kept == 1
             verdict = entry["verdict"]
