@@ -110,37 +110,49 @@ def replay(
     """Judge again every article entry a run decided between ``since`` and ``until``.
 
     The report is also written to a file under ``log_dir``, which it names as ``log``,
-    so a session reading it later finds the whole record, the SDK session ids included.
+    so a session reading it later finds the whole record, the SDK session ids included;
+    a replay cut short still writes what it judged, with ``complete`` false.
     """
     by_id = {s.id: s for s in sites if s.kind != "forum"}
     rows = _decided_rows(conn, list(by_id), since, until)
     bodies, feed_errors = feed_bodies([by_id[i] for i in sorted({r[1] for r in rows})], client)
     entries: list[dict[str, Any]] = []
-    for url, site_id, title, kept in rows:
-        entry = judge_entry(
-            by_id[site_id], url, title, body=bodies.get(url), criteria=criteria, runner=runner
-        )
-        production_kept = kept == 1
-        verdict = entry["verdict"]
-        entry["production_kept"] = production_kept
-        entry["agree"] = (
-            None if verdict is None else (verdict["keep"] or verdict["wall"]) == production_kept
-        )
-        entries.append(entry)
     log_dir.mkdir(parents=True, exist_ok=True)
     log = log_dir / f"replay-{since}-{until}-{int(time.time())}.json"
-    report = {
-        "window": {"since": since, "until": until},
-        "log": str(log),
-        "entries": entries,
-        "feed_errors": feed_errors,
-        "totals": {
-            "entries": len(entries),
-            "agreed": sum(1 for e in entries if e["agree"] is True),
-            "disagreed": sum(1 for e in entries if e["agree"] is False),
-            "errors": sum(1 for e in entries if e["error"] is not None),
-            "cost_usd": round(sum(e["cost_usd"] or 0.0 for e in entries), 6),
-        },
-    }
-    log.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    complete = False
+    try:
+        for url, site_id, title, kept in rows:
+            site = by_id[site_id]
+            # A scrape entry's stored title is the earlier judge's output, and a run
+            # shows its judge none, so the replay withholds it to compare like for like.
+            shown_title = title if site.feed_url is not None else None
+            entry = judge_entry(
+                site, url, shown_title, body=bodies.get(url), criteria=criteria, runner=runner
+            )
+            production_kept = kept == 1
+            verdict = entry["verdict"]
+            entry["production_kept"] = production_kept
+            entry["agree"] = (
+                None if verdict is None else (verdict["keep"] or verdict["wall"]) == production_kept
+            )
+            entries.append(entry)
+        complete = True
+    finally:
+        # Written even when judging is cut short, so the calls already paid for and
+        # their session ids survive; ``complete`` says whether the window was finished.
+        report = {
+            "window": {"since": since, "until": until},
+            "complete": complete,
+            "log": str(log),
+            "entries": entries,
+            "feed_errors": feed_errors,
+            "totals": {
+                "entries": len(entries),
+                "agreed": sum(1 for e in entries if e["agree"] is True),
+                "disagreed": sum(1 for e in entries if e["agree"] is False),
+                "errors": sum(1 for e in entries if e["error"] is not None),
+                "cost_usd": round(sum(e["cost_usd"] or 0.0 for e in entries), 6),
+            },
+        }
+        log.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report

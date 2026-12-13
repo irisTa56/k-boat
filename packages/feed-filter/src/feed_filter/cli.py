@@ -705,6 +705,9 @@ def cmd_judge_entry(args: argparse.Namespace) -> int:
     if criteria is None:
         return 1
     (site,) = _select_sites(args.site_id)
+    if site.kind == "forum":
+        print(f"error: {site.id} is a forum; judge-entry judges article entries", file=sys.stderr)
+        return 1
     url = str(_url_arg(args.url))
     with build_client() as client:
         bodies, _errors = feed_bodies([site], client)

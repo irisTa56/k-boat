@@ -118,3 +118,15 @@ def test_without_criteria_nothing_is_judged(
     assert code == 1
     assert judging.prompts == []
     assert "no selection criteria" in capsys.readouterr().err
+
+
+def test_judge_entry_refuses_a_forum_site(
+    judging: FakeRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_site(sites_path(), SiteConfig(id="fo", name="Forum", forum_url="https://forum.example.com"))
+
+    code = cli.main(["judge-entry", "--site-id", "fo", "--url", FIRST])
+
+    assert code != 0
+    assert capsys.readouterr().err != ""
+    assert judging.prompts == []

@@ -208,3 +208,101 @@ def test_the_browser_is_shut_before_any_judgment(
         )
 
     assert stopped_at_judgment == [True]
+
+
+class _InterruptingRunner(FakeRunner):
+    def __init__(self, exc: BaseException) -> None:
+        super().__init__(keep_urls=set())
+        self.exc = exc
+
+    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+        if self.prompts:
+            raise self.exc
+        return super().run(system_prompt=system_prompt, prompt=prompt, full_body=full_body)
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), RuntimeError("boom")])
+def test_judgments_made_before_a_failure_are_logged_as_incomplete(
+    tmp_path: Path, exc: BaseException
+) -> None:
+    db = tmp_path / "t.db"
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", "First Post", 1)
+        record(conn, canonical_url(SECOND), "ex", "Second Post", 0)
+
+    with pytest.raises(type(exc)):
+        _replay(db, _InterruptingRunner(exc))
+
+    (log,) = (db.parent / "logs").glob("replay-*.json")
+    saved = json.loads(log.read_text())
+    assert saved["complete"] is False
+    assert [e["url"] for e in saved["entries"]] == [FIRST]
+
+
+def test_a_finished_replay_is_logged_as_complete(tmp_path: Path) -> None:
+    db = tmp_path / "t.db"
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", "First Post", 1)
+
+    report = _replay(db, FakeRunner(keep_urls=set()))
+
+    assert report["complete"] is True
+    assert json.loads(Path(report["log"]).read_text())["complete"] is True
+
+
+def test_a_wall_verdict_agrees_with_production_having_kept_the_entry(tmp_path: Path) -> None:
+    db = tmp_path / "t.db"
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", "First Post", 1)
+
+    class WallRunner(FakeRunner):
+        def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+            return RunOutput(
+                structured={"keep": False, "wall": True, "title": "t", "reason": "r"},
+                session_id="s-1",
+                cost_usd=0.01,
+                error=None,
+            )
+
+    report = _replay(db, WallRunner(keep_urls=set()))
+
+    (entry,) = report["entries"]
+    assert entry["production_kept"] is True
+    assert entry["agree"] is True
+
+
+def test_a_scrape_entry_is_not_shown_the_title_the_previous_judge_stored(tmp_path: Path) -> None:
+    db = tmp_path / "t.db"
+    scrape = SiteConfig(
+        id="sc", name="Scrape", index_url="https://example.com/", article_url_pattern=r"/posts/.+"
+    )
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "sc", "Stored Judge Title", 0)
+    runner = FakeRunner(keep_urls=set())
+    now = int(time.time())
+
+    with contextlib.closing(open_db(db)) as conn, _client() as client:
+        replay(
+            conn,
+            [scrape],
+            since=now - 60,
+            until=now + 60,
+            criteria="# criteria",
+            runner=runner,
+            client=client,
+            log_dir=tmp_path / "logs",
+        )
+
+    assert len(runner.prompts) == 1
+    assert "Stored Judge Title" not in runner.prompts[0]
+
+
+def test_a_feed_entry_is_shown_its_stored_feed_title(tmp_path: Path) -> None:
+    db = tmp_path / "t.db"
+    with contextlib.closing(open_db(db)) as conn:
+        record(conn, canonical_url(FIRST), "ex", "Stored Feed Title", 0)
+    runner = FakeRunner(keep_urls=set())
+
+    _replay(db, runner)
+
+    assert "Stored Feed Title" in runner.prompts[0]
