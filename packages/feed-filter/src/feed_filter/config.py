@@ -31,6 +31,12 @@ DEFAULT_GLOBAL_CAP = 80
 # concurrent requests (crawler politeness) — concurrency is across hosts only.
 DEFAULT_GATHER_CONCURRENCY = 16
 
+# How many judgments ``run-articles`` has under way at once. Each is a model call
+# that runs a Claude Code process of its own, so a capful of entries must not start
+# that many processes together, while judging one at a time makes a run as long as
+# every call added up, and the session that starts the run waits on it.
+DEFAULT_JUDGE_CONCURRENCY = 8
+
 # Length of the body preview ``entry-body --preview`` serves to the judge (and of
 # a ``query-new`` entry's stdout ``summary``). The full body is cached
 # (``body_cache``) and pulled by the judge via ``entry-body`` so it never enters
@@ -105,7 +111,7 @@ def selection_path() -> Path:
 
 
 def log_dir() -> Path:
-    """Where the replay commands write their reports. Overridable via ``FEED_FILTER_LOG_DIR``."""
+    """Where the code-driven run and replay commands write their reports. Overridable via ``FEED_FILTER_LOG_DIR``."""
     override = os.environ.get(ENV_LOG_DIR)
     return Path(override) if override else PACKAGE_ROOT / "logs"
 

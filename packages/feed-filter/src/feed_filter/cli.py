@@ -47,6 +47,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from feed_filter import body_cache, site_health
+from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
     MissingPlaywrightError,
@@ -57,6 +58,7 @@ from feed_filter.browser import (
 from feed_filter.config import (
     DEFAULT_GATHER_CONCURRENCY,
     DEFAULT_GLOBAL_CAP,
+    DEFAULT_JUDGE_CONCURRENCY,
     DEFAULT_PERSISTENT_FAILURE_RUNS,
     DEFAULT_POLL_OFFSETS_DAYS,
     DEFAULT_QUERY_RESULTS,
@@ -852,6 +854,60 @@ def cmd_replay_forum(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_articles(args: argparse.Namespace) -> int:
+    """Run one article pass from code: gather, judge each entry, write its disposition.
+
+    The gather is ``new-entries``' and the dispositions are ``remind``'s and
+    ``mark-seen``'s; the model is called only for each verdict (#275). The report,
+    also written under the log dir, carries each entry's outcome with its SDK
+    session and the gather's per-site status; the run summary and any self-heal
+    are the calling session's. Exits 1 when a write failure that will recur stopped
+    the run, as ``remind`` does on one.
+    """
+    vault = vault_path()
+    if not vault.is_dir():
+        # Checked before any judgment is paid for: no keep could be written.
+        print(f"error: no vault at {vault}", file=sys.stderr)
+        return 1
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind != "forum"]
+    require_playwright_if_needed(sites_path())
+    with contextlib.closing(open_db(db_path())) as conn:
+        try:
+            with build_client() as client:
+                gathered, site_status = _gather_articles(conn, sites, client, args.global_cap)
+        finally:
+            # Playwright's sync API leaves an event loop on this thread, beside which
+            # a judge's SDK call cannot start its own.
+            close_browser()
+        candidates = [
+            Candidate(
+                site_id=d["site_id"],
+                url=d["url"],
+                title=d["title"],
+                kind=d["kind"],
+                body=d["summary"],
+            )
+            for d in gathered
+        ]
+        report = run_articles(
+            conn,
+            candidates,
+            {s.id: s for s in sites},
+            criteria=criteria,
+            runner=judge_runner(),
+            vault=vault,
+            today=args.today,
+            log_dir=log_dir(),
+            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            site_status=site_status,
+        )
+    _emit(report)
+    return 1 if report["stopped"] is not None else 0
+
+
 def cmd_remind(args: argparse.Namespace) -> int:
     """Write the kept entry as a ``Feeds/`` note, then record seen (kept=1).
 
@@ -1460,6 +1516,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_body.add_argument("--url", required=True)
     p_body.add_argument("--preview", action="store_true", help="print only the body's first part")
     p_body.set_defaults(handler=cmd_entry_body)
+
+    p_run = sub.add_parser(
+        "run-articles",
+        help="run one article pass from code: gather, judge each entry, write dispositions",
+    )
+    p_run.add_argument("--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP)
+    add_today_argument(p_run, hidden=True)  # as in `remind`, below
+    p_run.set_defaults(handler=cmd_run_articles)
 
     p_replay = sub.add_parser(
         "replay-judge",
