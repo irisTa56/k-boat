@@ -372,3 +372,24 @@ def test_a_site_s_own_poll_offsets_decide_when_its_topic_retires(
         "SELECT retired FROM forum_watch WHERE site_id = ? AND topic_id = 1", (FORUM.id,)
     ).fetchone()[0]
     assert retired == 1
+
+
+def test_a_topic_advances_after_a_keep_and_after_a_judging_failed_note(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # Both record the disposition, so neither leaves anything for the topic's next poll.
+    runner = FakeRunner(keyed({"keep-post": verdict(True), "fail-post": "rate limited"}))
+
+    report = run(
+        conn,
+        vault,
+        tmp_path,
+        [rule_b(1, URL_1, 101, text="keep-post"), rule_b(2, URL_2, 201, text="fail-post")],
+        topic_runner=runner,
+        polls=[Poll(FORUM.id, 1, 30), Poll(FORUM.id, 2, 4)],
+        concurrency=1,
+    )
+
+    assert [e["outcome"] for e in report["entries"]] == ["kept", "error_fallback"]
+    assert watch(conn, 1) == (1, 30)
+    assert watch(conn, 2) == (1, 4)
