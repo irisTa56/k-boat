@@ -299,3 +299,41 @@ def test_run_forum_exits_non_zero_when_a_write_failure_stopped_it(
     assert rc == 1
     report = json.loads(capsys.readouterr().out)
     assert report["stopped"] == "OSError: disk full"
+
+
+def test_run_forum_skips_a_paused_forum(
+    forum_running: dict[str, ForumRunner], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["disable-site", "--site-id", "fx"]) == 0
+    capsys.readouterr()
+
+    rc = cli.main(["run-forum"])
+
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["entries"] == []
+    assert report["sites"] == []
+    assert all(not r.prompts for r in forum_running.values())
+
+
+def test_run_forum_judges_only_what_the_global_cap_admits(
+    forum_running: dict[str, ForumRunner], capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The cap cuts the Rule-B topic, so it is neither judged nor advanced.
+    rc = cli.main(["run-forum", "--global-cap", "1"])
+
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert [e["rule"] for e in report["entries"]] == ["A"]
+    assert forum_running["haiku"].prompts == []
+    assert report["polls_finalized"] == 0
+
+
+def test_run_forum_dates_a_note_by_today(
+    forum_running: dict[str, ForumRunner], state_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = cli.main(["run-forum", "--today", "2026-01-02"])
+
+    assert rc == 0
+    (written,) = (state_dir / "vault" / "Feeds").glob("*.md")
+    assert "added_date: 2026-01-02" in written.read_text()

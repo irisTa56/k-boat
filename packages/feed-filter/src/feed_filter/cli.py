@@ -1211,7 +1211,7 @@ def _gather_forum(
     # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
     finalize_worklists: list[tuple[str, int, int]] = []
     site_status: list[SiteStatus] = []
-    # Accumulated across sites; emitted as discourse_fetches (see docstring).
+    # Accumulated across sites; emitted as discourse_fetches (see cmd_forum_new's docstring).
     tally = FetchTally()
 
     for site in sites:
@@ -1262,7 +1262,7 @@ def _gather_forum(
         for pt in gather.polled_topics:
             finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
 
-        # Site-health escalation (rule and rationale in the docstring). What
+        # Site-health escalation (rule and rationale in cmd_forum_new's docstring). What
         # matters here: this keys on the typed admit signal, never on the
         # combined error string, so a dead-topic retirement or a partial feed
         # failure cannot false-escalate a reachable site.

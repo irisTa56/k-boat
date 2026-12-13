@@ -153,7 +153,10 @@ def test_a_rule_a_keep_is_written_and_recorded_and_a_drop_only_recorded(
         (1, "kept"),
         (2, "dropped"),
     ]
-    assert "feed_kind: forum" in note(vault, URL_1).read_text()
+    written = note(vault, URL_1).read_text()
+    assert "feed_kind: forum" in written
+    assert "summary: gist" in written
+    assert "wall: false" in written
     assert not note(vault, URL_2).exists()
     assert forum_store.op_interest_kept(conn, FORUM.id, 1) == 1
     assert forum_store.op_interest_kept(conn, FORUM.id, 2) == 0
@@ -342,3 +345,30 @@ def test_the_report_is_logged_with_each_session_and_the_totals(
     assert report["totals"]["kept"] == 1
     assert report["totals"]["dropped"] == 1
     assert report["totals"]["cost_usd"] == 0.02
+
+
+def test_a_site_s_own_poll_offsets_decide_when_its_topic_retires(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    one_poll = SiteConfig(
+        id=FORUM.id, name="Forum", forum_url=FORUM.forum_url, poll_offsets_days=(0,)
+    )
+
+    run_forum(
+        conn,
+        [],
+        [Poll(FORUM.id, 1, 30)],
+        {FORUM.id: one_poll},
+        criteria="# criteria",
+        topic_runner=FakeRunner(lambda _: verdict(False)),
+        post_runner=FakeRunner(lambda _: verdict(False)),
+        vault=vault,
+        today="2026-12-14",
+        log_dir=tmp_path / "logs",
+        concurrency=1,
+    )
+
+    retired = conn.execute(
+        "SELECT retired FROM forum_watch WHERE site_id = ? AND topic_id = 1", (FORUM.id,)
+    ).fetchone()[0]
+    assert retired == 1
