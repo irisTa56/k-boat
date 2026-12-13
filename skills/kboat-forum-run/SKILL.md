@@ -24,14 +24,16 @@ Run `feed-filter run-forum` as a background Bash command (`run_in_background: tr
 A capful of candidates, some judged from the fetched topic page, can outlast a foreground call's timeout, and a pass cut off there has written what it judged without printing its report.
 
 - **Nothing on stdout, exit 1** — the pass failed before it had a report to print, and the `error: …` line on stderr says why.
-  - Where it names the vault (unset, absent, or refused) or the selection criteria (no file at the path it gives), nothing was judged: report the line and stop.
-    - For missing criteria, report that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
-  - Any other line, or a traceback, may have come after some candidates were written: report it verbatim, and name the newest `run-forum-*.json` under `packages/feed-filter/logs/`, which holds whatever the pass recorded before it failed.
+  - Report the line, or the traceback, verbatim.
+    - Where it names the selection criteria (no file at the path it gives), add that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
+  - The pass writes its log, `packages/feed-filter/logs/run-forum-<epoch>.json`, only once its gather has finished, and fills it in even when it fails partway.
+    - Where one is stamped after this pass started, the pass failed partway and the log holds what it wrote: name it.
+    - Where none is, the pass failed before judging anything, and nothing was written.
 - **A report on stdout** — the exit is 0, or 1 where the report's `stopped` is set.
-  - The report is `{complete, log, stopped, entries, polls_finalized, sites, discourse_fetches, totals}`, and `log` is the file the same report was written to.
+  - `log` names the file the same report was written to.
   - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, or several judgments failing in a row.
     - Either way every candidate not yet written was left unrecorded, and its topic was not advanced, so the next run gathers it again.
-  - Each item of `entries` is one judgment — a Rule-A topic's opening post, or one Rule-B trigger post — and carries `site_id`, `rule`, `topic_id`, `post_id` (`null` for Rule A), `topic_url`, its `outcome`, the judge's `verdict` (`{keep, title, summary, reason}`, or `null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - Each item of `entries` is one judgment — a Rule-A topic's opening post, or one Rule-B trigger post — and carries `site_id`, `rule`, `topic_id`, `post_id` (`null` for Rule A), `topic_url`, its `outcome`, the judge's `verdict` (`null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
   - `polls_finalized` counts the topics whose poll counter the pass advanced: each polled topic none of whose judgments was left unwritten.
     - Any other due topic re-polls next run — the global cap cut it, its gather did not complete, or one of its judgments was not written — and the report does not tell these apart, so report the count rather than inventing a breakdown.
   - `discourse_fetches` is the count of Discourse HTTP calls the gather made, a coarse politeness metric; it does not include the judges' fetches of a topic page.

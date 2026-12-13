@@ -6,7 +6,6 @@ Usually the pattern no longer fits the live page, but one odd response can produ
 - First re-run the gather for that site alone, `feed-filter new-entries --site-id <id>`, and read the site's `zero_links` in its output.
   - Where it is now `false`, the flag was transient: run neither discovery nor `heal-site`, and report the site as transient rather than unhealed.
     - Leave whatever `entries` it lists unjudged: nothing was recorded for them, so the next run gathers them again.
-    - The re-run replaces the body cache, which is harmless only because judging is over by this step.
   - Where the re-run reports an `error` for the site, it settled nothing: run neither discovery nor `heal-site`, and report the site as unhealed with that `error`, leaving the next run to try again.
   - Only where it is still `true`, go on below.
 - Heal it where the condition below holds, and report it where it does not:

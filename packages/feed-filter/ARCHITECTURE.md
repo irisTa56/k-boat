@@ -210,7 +210,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - The forum gather is a sequential loop, not a pool drain, so isolation is placed at the grain the never-lost invariant is stated at: the per-topic loop in `gather_forum` absorbs an unclassified exception exactly where it already absorbs a `FetchError`, and a partially-gathered site emits the topics it finished.
   - A topic that did not complete contributes only an error message.
     - Each topic's whole contribution is assembled by `_gather_topic` and committed to the result only once it is complete, so a topic that raised cannot reach `polled_topics` and have its poll advanced past posts nobody dispositioned — it re-polls next run, having recorded nothing.
-    - This is the property the design turns on, because `polls` is what the run skill feeds to `forum-poll-done`.
+    - This is the property the design turns on, because `polls` is the worklist of topics a run advances (`run-forum`, or a caller of `forum-poll-done`).
     - Withholding an incomplete topic is accepted rather than bounded, and the cost is site-wide, not per topic.
       - Bounding it would take a durable per-topic failure count, and retiring a topic after N failures would discard it over what is usually our own bug.
     - `finalize_poll` is the only writer of `completed_polls`/`retired`, so a topic that never completes stays due forever — and an unclassified failure is usually a code bug, which hits *every* due topic.

@@ -24,14 +24,16 @@ Run `feed-filter run-articles` as a background Bash command (`run_in_background:
 A capful of entries, some judged from the fetched page, can outlast a foreground call's timeout, and a pass cut off there has written what it judged without printing its report.
 
 - **Nothing on stdout, exit 1** — the pass failed before it had a report to print, and the `error: …` line on stderr says why.
-  - Where it names the vault (unset, absent, or refused) or the selection criteria (no file at the path it gives), nothing was judged: report the line and stop.
-    - For missing criteria, report that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
-  - Any other line, or a traceback, may have come after some entries were written: report it verbatim, and name the newest `run-articles-*.json` under `packages/feed-filter/logs/`, which holds whatever the pass recorded before it failed.
+  - Report the line, or the traceback, verbatim.
+    - Where it names the selection criteria (no file at the path it gives), add that the file must be created at that path by copying `prompts/selection.example.md` — never judge with no criteria.
+  - The pass writes its log, `packages/feed-filter/logs/run-articles-<epoch>.json`, only once its gather has finished, and fills it in even when it fails partway.
+    - Where one is stamped after this pass started, the pass failed partway and the log holds what it wrote: name it.
+    - Where none is, the pass failed before judging anything, and nothing was written.
 - **A report on stdout** — the exit is 0, or 1 where the report's `stopped` is set.
-  - The report is `{complete, log, stopped, entries, sites, totals}`, and `log` is the file the same report was written to.
+  - `log` names the file the same report was written to.
   - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, or several judgments failing in a row.
     - Either way every entry not yet written was left unseen, so the next run gathers it again.
-  - Each item of `entries` carries the entry's `site_id` and `url`, its `outcome`, the judge's `verdict` (`{keep, wall, title, summary, reason}`, or `null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - Each item of `entries` carries the entry's `site_id` and `url`, its `outcome`, the judge's `verdict` (`null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
   - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.
   - Each `sites` entry is `{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}`.
     - `consecutive_failures` is a durable per-site count of consecutive runs whose gather errored, reset to 0 the moment a run succeeds; `persistent` is the CLI's verdict that this count crossed the escalation threshold.

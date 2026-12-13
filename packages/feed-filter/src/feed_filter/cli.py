@@ -1825,13 +1825,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     - ``VaultLockedError`` — a K-Boat run held the vault for longer than the write was
       willing to wait, so the note was not written and the entry stays unseen. This
       one also prints ``{"status": "locked", …}`` on stdout, because it will *not*
-      recur: the holder finishes. A run skill needs to tell it apart from a refused
+      recur: the holder finishes. A caller needs to tell it apart from a refused
       write or a disk error, which recur and mean stop, so it can leave this entry
       for the next run and keep reminding;
     - ``VaultRepeatedKeyError`` — the ``VaultError`` for a note naming a key on more
       than one line, which prints ``{"status": "repeated_key", "slug", "path",
       "keys"}`` on stdout: it clears only once a human deletes the line not meant,
-      but it concerns this one note, so a run skill keeps reminding the others;
+      but it concerns this one note, so a caller keeps reminding the others;
     - ``BadInputError`` — the shared writer refused the record itself. Nothing
       feed-filter assembles can trip it (its slug is a URL hash and its field
       names are literals), so this is the writer's contract being honoured here
