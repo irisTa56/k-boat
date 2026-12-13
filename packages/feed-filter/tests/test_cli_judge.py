@@ -29,7 +29,15 @@ FIRST = "https://example.com/posts/first"
 class FakeRunner:
     prompts: list[str] = field(default_factory=list)
 
-    def run(self, *, system_prompt: str, prompt: str, full_body: str | None) -> RunOutput:
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
         self.prompts.append(prompt)
         return RunOutput(
             structured={"keep": True, "wall": False, "title": "t", "reason": "r"},

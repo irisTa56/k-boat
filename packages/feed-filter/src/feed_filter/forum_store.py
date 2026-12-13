@@ -307,3 +307,38 @@ def op_interest_kept(
     if row is None:
         return None
     return row[0]  # may be None if op_interest_kept column is NULL
+
+
+# ---------------------------------------------------------------------------
+# Read-back for a replay
+# ---------------------------------------------------------------------------
+
+
+def judged_topics(
+    conn: sqlite3.Connection, site_ids: list[str], since: int, until: int
+) -> list[tuple[str, int, int]]:
+    """``(site_id, topic_id, op_interest_kept)`` for each Rule-A verdict in the window.
+
+    No judging time is stored, so a topic is placed by ``first_seen_at``: a topic is
+    judged in the run that admits it unless the global cap defers it.
+    """
+    marks = ",".join("?" * len(site_ids))
+    return conn.execute(
+        f"SELECT site_id, topic_id, op_interest_kept FROM forum_watch "
+        f"WHERE op_interest_kept IS NOT NULL AND first_seen_at BETWEEN ? AND ? "
+        f"AND site_id IN ({marks}) ORDER BY first_seen_at, site_id, topic_id",
+        (since, until, *site_ids),
+    ).fetchall()
+
+
+def seen_posts(
+    conn: sqlite3.Connection, site_ids: list[str], since: int, until: int
+) -> list[tuple[str, int, int, int]]:
+    """``(site_id, topic_id, post_id, kept)`` for each Rule-B verdict in the window."""
+    marks = ",".join("?" * len(site_ids))
+    return conn.execute(
+        f"SELECT site_id, topic_id, post_id, kept FROM forum_post_seen "
+        f"WHERE seen_at BETWEEN ? AND ? AND site_id IN ({marks}) "
+        f"ORDER BY seen_at, site_id, post_id",
+        (since, until, *site_ids),
+    ).fetchall()

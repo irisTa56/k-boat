@@ -67,7 +67,8 @@ Side effects and orchestration:
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
   - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `cmd_new_entries` drives the two halves separately to fetch hosts concurrently.
 - `judge.py` — the keep/drop judgment called from code rather than by a run skill's orchestrator ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
-  - The judge gets WebFetch and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
+  - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
+  - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
 - `cli.py` + `__main__.py` — argparse subcommand dispatch tying it all together.
   - Each browser-using command (`new-entries`, `add-site`, `heal-site`, `resnapshot-site`) gates on the Playwright install and tears the browser down in a `finally`.
@@ -81,8 +82,10 @@ New modules:
 
 - `discourse.py` — URL derivation (`latest_feed_url`, `top_feed_url`, `topic_json_url`), topic-id extraction (`topic_id_from_url`), and JSON parsing (`parse_topic` → `ForumTopic` + `list[ForumPost]`, reading `post_stream.posts` and taking each post's like count from `actions_summary id==2`).
   - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
-- `forum_store.py` — the post-grain dedupe authority in its own two tables: `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`.
+- `forum_store.py` — the post-grain dedupe authority in its own two tables: `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`, and `judged_topics` / `seen_posts` reading a window's verdicts back for a replay.
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
+- `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with the run skill's.
+  - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
 
 State store (v2 migration in `seen.py`, colocated for shared `user_version`):
 
@@ -127,6 +130,8 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `entry-body` | print one gathered entry's full cached body, or with `--preview` its first `SUMMARY_PREVIEW_CHARS`, for the judge (`{url, body}` with `url` canonicalized; `body` is `null` on a cache miss) |
 | `judge-entry` | judge one article entry through the code-driven judge, recording nothing (`{site_id, url, verdict, body_source, error, session_id, cost_usd}`) |
 | `replay-judge` | judge again the article entries a finished run decided between two local times and compare with what it did; the report also goes to a file under `FEED_FILTER_LOG_DIR` (default `logs/`), which it names as `log` |
+| `judge-topic` | judge one forum topic's opening post under Rule A (Sonnet), or with `--post-id` that post under Rule B (haiku), through the code-driven judge, recording nothing (`{site_id, rule, topic_id, post_id, topic_url, source, verdict, error, session_id, cost_usd}`) |
+| `replay-forum` | judge again the forum verdicts a finished run recorded between two local times and compare with what it did; the report goes to a file as `replay-judge`'s does |
 | `remind` | write a kept entry as a `Feeds/` note and record it seen (`--wall` flags a login/paywall page, `--summary` optional) |
 | `mark-seen` | record a dropped entry seen (`kept=0`) |
 | `heal-site` | rewrite a scrape pattern and re-snapshot |
