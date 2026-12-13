@@ -788,6 +788,29 @@ def test_gather_forum_json_error_absorbed(conn: sqlite3.Connection) -> None:
     assert result.unexpected is False, "a 503 is classified; flagging it would escalate a throttle"
 
 
+def test_gather_forum_topic_json_that_is_not_a_topic_does_not_advance_the_poll(
+    conn: sqlite3.Connection,
+) -> None:
+    """A 200 whose body is no topic (an HTML page) is withheld like a transient error.
+
+    Read as a topic it would have no posts and no likes, so the poll would advance
+    past an offset at which nothing was judged.
+    """
+    site = _forum_site(poll_offsets_days=(0,), like_threshold=5)
+
+    _admit_and_make_due(conn, 1234)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html><body>Just a moment...</body></html>")
+
+    with _client_from_handler(handler) as client:
+        result = gather_forum(conn, site, client=client, now=NOW, tally=FetchTally())
+
+    assert result.polled_topics == []
+    assert result.candidates == []
+    assert result.error is not None and "1234" in result.error
+
+
 def test_gather_forum_permanent_404_advances_poll_for_retirement(
     conn: sqlite3.Connection,
 ) -> None:

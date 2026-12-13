@@ -1027,7 +1027,10 @@ def test_forum_new_flags_a_site_that_admits_nothing_every_run(
         assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
         status = _forum_status(_out(capsys))
         assert status["zero_links"] is True
-        assert status["error"] is None
+        # The topic admitted while the forum still served answers with a page that
+        # is no topic JSON, so it is withheld rather than advanced; the counter is
+        # keyed on the admission alone, so that does not move it.
+        assert status["error"] == "topic 1234's JSON could not be read"
         assert status["consecutive_failures"] == 0
         assert status["persistent"] is False
 
