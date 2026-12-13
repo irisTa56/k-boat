@@ -19,6 +19,9 @@ from typing import Any
 from feed_filter.config import JUDGE_ERROR_STREAK
 from feed_filter.json_text import display_text
 from feed_filter.judge import JudgeResult
+from feed_filter.vault import VaultError, VaultRepeatedKeyError
+from kboat.lock import VaultLockedError
+from kboat.write import BadInputError
 
 
 @dataclass
@@ -101,6 +104,29 @@ def _absorbed[U](judge: Callable[[U], JudgeResult], unit: U) -> JudgeResult:
         # One unit's failure is that unit's error, not the run's; the type name
         # matters, since an unexpected exception's str() is often empty.
         return JudgeResult(None, display_text(f"{type(exc).__name__}: {exc}"), None, None)
+
+
+def guarded_write(entry: dict[str, Any], write: Callable[[], object]) -> bool:
+    """Run one note write; on a refusal, set ``entry``'s outcome and return False.
+
+    The unit is then left unrecorded, for the next run to gather again.
+    """
+    try:
+        write()
+    except VaultLockedError:
+        # The holder finishes, so the next run's write goes through.
+        entry["outcome"] = "locked"
+    except VaultRepeatedKeyError as exc:
+        # It concerns this one note and waits on a human deleting the line not meant.
+        entry["outcome"] = "repeated_key"
+        entry["write"] = {"path": exc.record["path"], "keys": exc.record["keys"]}
+    except (VaultError, OSError, BadInputError) as exc:
+        # Any other refusal, or the disk, fails the next write the same way.
+        entry["outcome"] = "write_failed"
+        entry["write"] = {"error": f"{type(exc).__name__}: {exc}"}
+    else:
+        return True
+    return False
 
 
 def new_log(log_dir: Path, name: str) -> Path:

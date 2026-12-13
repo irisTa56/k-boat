@@ -14,13 +14,17 @@ from pathlib import Path
 from typing import Any
 
 from feed_filter.judge import JudgeResult, JudgeTask, Runner, judge
-from feed_filter.judged_run import RunState, judge_and_write, new_log, write_report
+from feed_filter.judged_run import (
+    RunState,
+    guarded_write,
+    judge_and_write,
+    new_log,
+    write_report,
+)
 from feed_filter.seen import record
 from feed_filter.sites import SiteConfig
-from feed_filter.vault import VaultError, VaultRepeatedKeyError, write_feed_note
+from feed_filter.vault import write_feed_note
 from kboat.canonical import canonical_url
-from kboat.lock import VaultLockedError
-from kboat.write import BadInputError
 
 # What became of a candidate, in the order the report's totals count them.
 OUTCOMES = (
@@ -152,8 +156,9 @@ def _act(
         title, summary, wall, outcome = "", v.summary, True, "walled"
     else:
         title, summary, wall, outcome = v.title, v.summary, False, "kept"
-    try:
-        write_feed_note(
+    if not guarded_write(
+        entry,
+        lambda: write_feed_note(
             vault,
             cu,
             title=title,
@@ -162,20 +167,8 @@ def _act(
             summary=summary,
             wall=wall,
             today=today,
-        )
-    except VaultLockedError:
-        # The holder finishes: the entry stays unseen for the next run to gather again.
-        entry["outcome"] = "locked"
-        return entry
-    except VaultRepeatedKeyError as exc:
-        # It concerns this one note and waits on a human deleting the line not meant.
-        entry["outcome"] = "repeated_key"
-        entry["write"] = {"path": exc.record["path"], "keys": exc.record["keys"]}
-        return entry
-    except (VaultError, OSError, BadInputError) as exc:
-        # Any other refusal, or the disk, fails the next write the same way.
-        entry["outcome"] = "write_failed"
-        entry["write"] = {"error": f"{type(exc).__name__}: {exc}"}
+        ),
+    ):
         return entry
     # Recorded only once the note landed, so an entry whose note was not written is
     # gathered again rather than lost.
