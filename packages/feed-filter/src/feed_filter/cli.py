@@ -39,6 +39,7 @@ from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from itertools import zip_longest
 from typing import Any, TypedDict
 from urllib.parse import urlsplit
@@ -63,6 +64,7 @@ from feed_filter.config import (
     SUMMARY_PREVIEW_CHARS,
     MissingEnvError,
     db_path,
+    log_dir,
     selection_path,
     sites_path,
     vault_path,
@@ -79,7 +81,9 @@ from feed_filter.forum_pipeline import (
     gather_forum,
 )
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
+from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
+from feed_filter.replay import feed_bodies, judge_entry, replay
 from feed_filter.seen import is_environment_failure, is_seen, open_db, record, snapshot
 from feed_filter.sites import (
     SiteConfig,
@@ -665,6 +669,81 @@ def cmd_entry_body(args: argparse.Namespace) -> int:
     if args.preview:
         body = _preview(body, SUMMARY_PREVIEW_CHARS)
     _emit({"url": str(cu), "body": body})
+    return 0
+
+
+def judge_runner() -> Runner:
+    """The model boundary the judge commands call through (a test replaces it)."""
+    return SdkRunner()
+
+
+def _criteria() -> str | None:
+    """The active criteria file's text, or ``None`` after reporting it absent."""
+    path = selection_path().absolute()
+    if not path.is_file():
+        print(f"error: no selection criteria at {path}", file=sys.stderr)
+        return None
+    return path.read_text(encoding="utf-8")
+
+
+def _local_time(text: str) -> int:
+    """A local wall-clock time (``YYYY-MM-DD HH:MM[:SS]``) as epoch seconds."""
+    try:
+        return int(datetime.fromisoformat(text).timestamp())
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not a local time: {text!r}") from exc
+
+
+def cmd_judge_entry(args: argparse.Namespace) -> int:
+    """Judge one article entry through the code-driven judge, recording nothing.
+
+    The unit a session calls to redo a single judgment: the body comes from the
+    site's feed fetched now, as ``new-entries`` would cache it, and an entry off the
+    feed or on a scrape site is read from its page.
+    """
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    (site,) = _select_sites(args.site_id)
+    url = str(_url_arg(args.url))
+    with build_client() as client:
+        try:
+            bodies, _errors = feed_bodies([site], client)
+        finally:
+            close_browser()
+    _emit(
+        judge_entry(
+            site, url, args.title, body=bodies.get(url), criteria=criteria, runner=judge_runner()
+        )
+    )
+    return 0
+
+
+def cmd_replay_judge(args: argparse.Namespace) -> int:
+    """Judge again the article entries a finished run decided, and compare (#275).
+
+    Reads the seen-store and the registry and writes neither, nor the site-health
+    counter or the vault; the report goes to stdout and to a file under the log dir.
+    """
+    criteria = _criteria()
+    if criteria is None:
+        return 1
+    sites = load_sites(sites_path())
+    with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
+        try:
+            report = replay(
+                conn,
+                sites,
+                since=args.since,
+                until=args.until,
+                criteria=criteria,
+                runner=judge_runner(),
+                client=client,
+                log_dir=log_dir(),
+            )
+        finally:
+            close_browser()
+    _emit(report)
     return 0
 
 
@@ -1276,6 +1355,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_body.add_argument("--url", required=True)
     p_body.add_argument("--preview", action="store_true", help="print only the body's first part")
     p_body.set_defaults(handler=cmd_entry_body)
+
+    p_replay = sub.add_parser(
+        "replay-judge",
+        help="judge a finished run's article entries again through the code-driven judge",
+    )
+    p_replay.add_argument("--since", required=True, type=_local_time, help="local time")
+    p_replay.add_argument("--until", required=True, type=_local_time, help="local time")
+    p_replay.set_defaults(handler=cmd_replay_judge)
+
+    p_judge = sub.add_parser(
+        "judge-entry", help="judge one article entry through the code-driven judge (no writes)"
+    )
+    p_judge.add_argument("--site-id", required=True)
+    p_judge.add_argument("--url", required=True)
+    p_judge.add_argument("--title", default=None)
+    p_judge.set_defaults(handler=cmd_judge_entry)
 
     p_remind = sub.add_parser(
         "remind", help="write a kept entry as a Feeds/ note and record it seen"

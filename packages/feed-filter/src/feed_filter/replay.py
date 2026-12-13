@@ -1,0 +1,139 @@
+"""Replay a finished run's article judgments through the code-driven judge.
+
+Each production run records every entry it judged in the seen-store with its
+outcome (``kept``), so a run's inputs and verdicts can be read back afterwards and
+judged again here, to compare the two on the same inputs (issue #275). A replay
+writes nothing to the seen-store, the registry, the site-health counter or the
+vault, so it never competes with a production run for an entry.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from feed_filter.judge import JudgeTask, Runner, judge
+from feed_filter.pipeline import fetch_site
+from feed_filter.sites import SiteConfig
+
+
+def _decided_rows(
+    conn: sqlite3.Connection, site_ids: list[str], since: int, until: int
+) -> list[tuple[str, str, str | None, int]]:
+    """The window's decided rows: a snapshot (``kept`` NULL) was never judged."""
+    marks = ",".join("?" * len(site_ids))
+    return conn.execute(
+        f"SELECT canonical_url, site_id, title, kept FROM seen "
+        f"WHERE kept IS NOT NULL AND seen_at BETWEEN ? AND ? AND site_id IN ({marks}) "
+        f"ORDER BY seen_at, canonical_url",
+        (since, until, *site_ids),
+    ).fetchall()
+
+
+def feed_bodies(
+    sites: list[SiteConfig], client: httpx.Client
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Each feed site's current bodies by canonical URL, and the sites that failed.
+
+    The run's body cache has been replaced by a later run, so the feed is fetched
+    again; an entry that has since dropped off it, a scrape site's entry, and every
+    entry of a feed that fails to load are judged from their page instead.
+    """
+    bodies: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    for site in sites:
+        if site.feed_url is None:
+            continue
+        outcome = fetch_site(site, client=client)
+        if outcome.error is not None:
+            errors[site.id] = outcome.error
+        for entry in outcome.entries:
+            if entry.summary:
+                bodies[str(entry.canonical_url)] = entry.summary
+    return bodies, errors
+
+
+def judge_entry(
+    site: SiteConfig,
+    url: str,
+    title: str | None,
+    *,
+    body: str | None,
+    criteria: str,
+    runner: Runner,
+) -> dict[str, Any]:
+    """Judge one entry of ``site`` and return its record; nothing is written."""
+    task = JudgeTask(
+        site_id=site.id,
+        url=url,
+        title=title,
+        kind="feed" if site.feed_url is not None else "scrape",
+        selection_override=site.selection,
+        body=body,
+    )
+    result = judge(task, criteria=criteria, runner=runner)
+    return {
+        "site_id": site.id,
+        "url": url,
+        "verdict": asdict(result.verdict) if result.verdict is not None else None,
+        "body_source": "feed" if body is not None else "page",
+        "error": result.error,
+        "session_id": result.session_id,
+        "cost_usd": result.cost_usd,
+    }
+
+
+def replay(
+    conn: sqlite3.Connection,
+    sites: list[SiteConfig],
+    *,
+    since: int,
+    until: int,
+    criteria: str,
+    runner: Runner,
+    client: httpx.Client,
+    log_dir: Path,
+) -> dict[str, Any]:
+    """Judge again every article entry a run decided between ``since`` and ``until``.
+
+    The report is also written to a file under ``log_dir``, which it names as ``log``,
+    so a session reading it later finds the whole record, the SDK session ids included.
+    """
+    by_id = {s.id: s for s in sites if s.kind != "forum"}
+    rows = _decided_rows(conn, list(by_id), since, until)
+    bodies, feed_errors = feed_bodies([by_id[i] for i in sorted({r[1] for r in rows})], client)
+    entries: list[dict[str, Any]] = []
+    for url, site_id, title, kept in rows:
+        entry = judge_entry(
+            by_id[site_id], url, title, body=bodies.get(url), criteria=criteria, runner=runner
+        )
+        production_kept = kept == 1
+        verdict = entry["verdict"]
+        entry["production_kept"] = production_kept
+        entry["agree"] = (
+            None if verdict is None else (verdict["keep"] or verdict["wall"]) == production_kept
+        )
+        entries.append(entry)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log = log_dir / f"replay-{since}-{until}-{int(time.time())}.json"
+    report = {
+        "window": {"since": since, "until": until},
+        "log": str(log),
+        "entries": entries,
+        "feed_errors": feed_errors,
+        "totals": {
+            "entries": len(entries),
+            "agreed": sum(1 for e in entries if e["agree"] is True),
+            "disagreed": sum(1 for e in entries if e["agree"] is False),
+            "errors": sum(1 for e in entries if e["error"] is not None),
+            "cost_usd": round(sum(e["cost_usd"] or 0.0 for e in entries), 6),
+        },
+    }
+    log.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    return report

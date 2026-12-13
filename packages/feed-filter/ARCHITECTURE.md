@@ -11,8 +11,9 @@ The LLM owns only the genuinely fuzzy judgments, among them picking what to regi
 
 A single `feed-filter <subcommand>` CLI emitting JSON on stdout is the **only** contract between the Python core and the Claude Code skills.
 Skills never reach into Python internals.
-The whole tool is synchronous: a sequential CLI batch over a sync `httpx.Client`, no `asyncio`.
-The one exception is the article-path gather (`new-entries`), which fetches independent hosts concurrently with a bounded thread pool over the sync client — threads, not `asyncio`, and still no `asyncio` boundary anywhere.
+The whole tool is synchronous: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary named below.
+The article-path gather (`new-entries`) fetches independent hosts concurrently with a bounded thread pool over the sync client — threads, not `asyncio`.
+The one `asyncio` boundary is the code-driven judge's model call (`judge.SdkRunner`): the Claude Agent SDK's API is async, so each call runs its own event loop inside that class and nothing else in the package touches one.
 Same-host sites are serialized within one worker, and the seen-store filter stays on the main thread, so the concurrency collapses only the network wall-clock (see the gather-concurrency invariant below).
 
 ## Python core (`src/feed_filter/`)
@@ -65,6 +66,9 @@ Side effects and orchestration:
   - A feed URL answering with a body that holds no feed (a dropped feed redirecting to the home page) is a gather `error` through `parse_feed_strict`, since nothing else about that `200` says the feed is gone; a well-formed feed with no items is not one.
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
   - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `cmd_new_entries` drives the two halves separately to fetch hosts concurrently.
+- `judge.py` — the keep/drop judgment called from code rather than by a run skill's orchestrator ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
+  - The judge gets WebFetch and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
+- `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with the run skill's on the same inputs; it writes nothing but its report.
 - `cli.py` + `__main__.py` — argparse subcommand dispatch tying it all together.
   - Each browser-using command (`new-entries`, `add-site`, `heal-site`, `resnapshot-site`) gates on the Playwright install and tears the browser down in a `finally`.
 
@@ -121,6 +125,8 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `new-entries` | gather new, unseen entries across non-forum sites (no body text on stdout; the full body is cached for `entry-body`) |
 | `query-new` | gather new, unseen pages by neural-searching one or more `--query` descriptions (Exa); the entry shape of `new-entries`, plus a `summary` preview (nothing caches a query entry's text) and `query` provenance. `queries[].new` counts pages that survived both dedupe layers, *before* the global cap, and `cost_dollars` is a floor (a request answered with an unparseable body reports nothing) |
 | `entry-body` | print one gathered entry's full cached body, or with `--preview` its first `SUMMARY_PREVIEW_CHARS`, for the judge (`{url, body}` with `url` canonicalized; `body` is `null` on a cache miss) |
+| `judge-entry` | judge one article entry through the code-driven judge, recording nothing (`{site_id, url, verdict, body_source, error, session_id, cost_usd}`) |
+| `replay-judge` | judge again the article entries a finished run decided between two local times and compare with what it did; the report also goes to a file under `FEED_FILTER_LOG_DIR` (default `logs/`), which it names as `log` |
 | `remind` | write a kept entry as a `Feeds/` note and record it seen (`--wall` flags a login/paywall page, `--summary` optional) |
 | `mark-seen` | record a dropped entry seen (`kept=0`) |
 | `heal-site` | rewrite a scrape pattern and re-snapshot |

@@ -71,6 +71,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 ENV_DB = "FEED_FILTER_DB"
 ENV_SITES = "FEED_FILTER_SITES"
 ENV_SELECTION = "FEED_FILTER_SELECTION"
+ENV_LOG_DIR = "FEED_FILTER_LOG_DIR"
 
 # Exa API key for the query gather — a secret, never written to sites.toml or any
 # emitted JSON. How it is supplied is the root CLAUDE.md's "Environment".
@@ -101,6 +102,12 @@ def selection_path() -> Path:
     """
     override = os.environ.get(ENV_SELECTION)
     return Path(override) if override else PACKAGE_ROOT / "prompts" / "selection.md"
+
+
+def log_dir() -> Path:
+    """Where ``replay-judge`` writes its reports. Overridable via ``FEED_FILTER_LOG_DIR``."""
+    override = os.environ.get(ENV_LOG_DIR)
+    return Path(override) if override else PACKAGE_ROOT / "logs"
 
 
 def db_path() -> Path:
