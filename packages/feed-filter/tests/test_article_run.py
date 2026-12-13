@@ -212,6 +212,25 @@ def test_a_note_naming_a_key_twice_is_reported_and_the_run_carries_on(
     assert second["outcome"] == "kept"
 
 
+def test_a_note_the_writer_refuses_stops_the_run_with_the_entry_unseen(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # A hand-broken note at the entry's slug (no frontmatter fence) is a refusal the
+    # writer raises rather than a disk failure; it waits on a human repairing it.
+    feeds = vault / "Feeds"
+    feeds.mkdir()
+    note(vault, KEEP).write_text("no frontmatter here\n", encoding="utf-8")
+    runner = FakeRunner(by_url(KEEP=verdict(True)))
+
+    report = run(conn, vault, runner, [candidate(KEEP)], tmp_path)
+
+    (entry,) = report["entries"]
+    assert entry["outcome"] == "write_failed"
+    assert entry["write"]["error"].startswith("VaultError")
+    assert report["stopped"] == entry["write"]["error"]
+    assert kept(conn, KEEP) is None
+
+
 def test_a_write_failure_that_will_recur_stops_the_run_and_leaves_the_rest_unseen(
     conn: sqlite3.Connection, tmp_path: Path
 ) -> None:

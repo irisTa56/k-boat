@@ -144,25 +144,11 @@ _MIGRATIONS: list[tuple[str, ...]] = [
         );
         """,
     ),
-    # v5: transient per-run cache of full feed bodies. ``new-entries`` stores each
-    # emitted feed entry's full body here and puts none of it on stdout,
-    # so the body reaches only the judging haiku (via the ``entry-body`` subcommand),
-    # never the run orchestrator's context. Rewritten wholesale each
-    # ``new-entries`` run, so it holds at most one run's bodies.
-    #
-    # Like ``site_health``, this is **operational cache, not dedupe / never-lost
-    # state**: a miss (interrupted run, or a row evicted by a later ``new-entries``)
-    # simply falls the judge back to a full-page WebFetch, costing at most a
-    # redundant fetch — never a lost entry. All queries live in ``body_cache.py``,
-    # keeping ``seen.py`` the authority only for the ``seen`` table.
-    (
-        """
-        CREATE TABLE IF NOT EXISTS entry_body (
-            canonical_url TEXT PRIMARY KEY,
-            body          TEXT NOT NULL
-        );
-        """,
-    ),
+    # v5 created a per-run cache of feed bodies that nothing reads now. A fresh
+    # database skips it; v6 drops it from one that has it.
+    (),
+    # v6: drop that cache.
+    ("DROP TABLE IF EXISTS entry_body;",),
 ]
 
 

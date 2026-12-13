@@ -8,27 +8,30 @@ fixture, so the cross-process invariants hold against persisted state:
 
 - ``add-site`` snapshots the back-catalog seen *before* writing config,
   so ``new-entries`` returns only entries that appeared *after* registration;
-- ``remind`` writes the ``Feeds/`` note *and* records seen in one process,
-  so a second ``new-entries`` no longer yields the reminded entry — no duplicate.
-- Forum: ``forum-remind`` / ``forum-mark-seen`` record posts, ``forum-poll-done``
-  finalizes per-topic; re-running ``forum-new`` after partial disposition still
-  finds the already-seen posts and produces no duplicates.
+- ``run-articles`` writes the ``Feeds/`` note *and* records seen in one process,
+  so a second ``new-entries`` no longer yields the kept entry — no duplicate.
+- Forum: ``run-forum`` records each post and advances each topic's poll last;
+  re-running it after an interrupted run still finds the already-seen posts and
+  produces no duplicates.
 """
 
 import contextlib
 import json
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
+from _forum_gather import gather_forums
 
-from feed_filter import browser, cli, forum_store
+from feed_filter import browser, cli, forum_run, forum_store
 from feed_filter.config import db_path, sites_path, vault_path
 from feed_filter.forum_store import is_post_seen, op_interest_kept
+from feed_filter.judge import RunOutput
 from feed_filter.seen import is_seen, open_db
 from feed_filter.sites import load_sites
 from kboat.canonical import canonical_url
@@ -92,6 +95,48 @@ def _seen(url: str) -> bool:
         return is_seen(conn, canonical_url(url))
 
 
+@dataclass
+class _Judge:
+    """A model that answers every call with ``keep``, recording each prompt."""
+
+    keep: bool
+    prompts: list[str] = field(default_factory=list)
+
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        full_body: str | None,
+        schema: Any = None,
+        web_fetch: bool = True,
+    ) -> RunOutput:
+        self.prompts.append(prompt)
+        verdict = {"keep": self.keep, "wall": False, "title": "T", "summary": "g", "reason": "r"}
+        return RunOutput(verdict, f"s-{len(self.prompts)}", 0.01, None)
+
+
+def _judges(
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    topic_keep: bool = True,
+    post_keep: bool = True,
+) -> dict[str, _Judge]:
+    """Put a fake model behind the run commands, with a criteria file and a log dir.
+
+    A forum run judges a Rule-A opening post on ``sonnet`` and a Rule-B post on
+    ``haiku``; an article run judges on ``haiku``.
+    """
+    criteria = state_dir / "selection.md"
+    criteria.write_text("# criteria\n")
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
+    monkeypatch.setenv("FEED_FILTER_LOG_DIR", str(state_dir / "logs"))
+    judges = {"sonnet": _Judge(topic_keep), "haiku": _Judge(post_keep)}
+    monkeypatch.setattr(cli, "judge_runner", lambda model="haiku": judges[model])
+    return judges
+
+
 FEED_URL = "https://example.com/feed.xml"
 A = ("A", "https://example.com/a")
 B = ("B", "https://example.com/b")
@@ -129,14 +174,11 @@ def test_add_site_then_run_has_no_duplicate(
         }
     ]
 
-    # --- remind C: writes the Feeds note AND records it seen, atomically ------
-    assert (
-        cli.main(["remind", "--site-id", "ex", "--url", C[1], "--title", "C", "--summary", "note"])
-        == 0
-    )
-    reminded = _out(capsys)
-    assert reminded["kept"] is True
-    assert reminded["status"] == "created"
+    # --- run C through run-articles: writes the Feeds note AND records it seen ----
+    _judges(state_dir, monkeypatch)
+    assert cli.main(["run-articles"]) == 0
+    report = _out(capsys)
+    assert [(e["url"], e["outcome"]) for e in report["entries"]] == [(C[1], "kept")]
     assert _feed_note_written(C[1])  # the Feeds/ note landed
     assert _seen(C[1])  # recorded in the same process as the write
 
@@ -505,148 +547,81 @@ def _forum_transport() -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
+def _poll_row(topic_id: int = 1234) -> tuple[int, int, int]:
+    """``completed_polls``, ``last_like_count`` and ``retired`` of a forum topic's watch."""
+    with contextlib.closing(open_db(db_path())) as conn:
+        return conn.execute(
+            "SELECT completed_polls, last_like_count, retired FROM forum_watch "
+            "WHERE site_id = ? AND topic_id = ?",
+            (_FORUM_SITE_ID, topic_id),
+        ).fetchone()
+
+
+def _units(report: dict[str, Any], rule: str) -> list[dict[str, Any]]:
+    return [e for e in report["entries"] if e["rule"] == rule]
+
+
 def test_forum_end_to_end(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Full forum run: add-forum → forum-new → Rule-A keep of the OP (verdict
-    only) + Rule-B keep of the same OP (post-grain seen) → forum-poll-done.
+    """Full forum run: add-forum → run-forum cut to the Rule-A keep of the OP (verdict
+    only) → run-forum again for the Rule-B keep of the same OP (post-grain seen).
     Asserts the two dedupe axes are written independently, and that the same
     topic taken up under both rules resolves to one hash-named Feeds note (the
     second keep upserts it) — no duplicate, both axes recorded.
     """
     monkeypatch.setattr(cli, "build_client", _forum_transport)
+    judges = _judges(state_dir, monkeypatch)
 
     # --- Step 1: register the forum site (config only, no snapshot) -----------
-    rc = cli.main(
-        [
-            "add-forum",
-            "--id",
-            _FORUM_SITE_ID,
-            "--name",
-            "Test Forum",
-            "--forum-url",
-            _FORUM_URL,
-            "--poll-offsets-days",
-            "0",
-            "7",
-        ]
-    )
-    assert rc == 0
+    _register_forum()
     _out(capsys)
 
-    # --- Step 2: forum-new → topic 1234 admitted, Rule-A candidate emitted ----
-    rc = cli.main(["forum-new", "--site-id", _FORUM_SITE_ID])
-    assert rc == 0
-    new_out = _out(capsys)
-
-    topics = new_out["topics"]
-    # Rule-A candidate for topic 1234 should appear (op_interest_kept=NULL).
-    rule_a_topics = [t for t in topics if t["rule"] == "A"]
-    assert any(t["topic_id"] == 1234 for t in rule_a_topics)
-
-    # Rule-B: topic 1234 is due (offset 0 elapsed) and post 5001 qualifies (10 likes ≥ 6).
-    rule_b_topics = [t for t in topics if t["rule"] == "B"]
-    assert any(t["topic_id"] == 1234 for t in rule_b_topics)
-
-    # Polls worklist contains topic 1234.
-    polls = new_out["polls"]
-    assert any(p["topic_id"] == 1234 for p in polls)
-    poll = next(p for p in polls if p["topic_id"] == 1234)
-
+    # --- Step 2: run-forum, cut to the first candidate: the Rule-A keep of the OP.
+    # Topic 1234 is admitted (Rule A) and due with a qualifying post 5001 (10 likes
+    # >= 6, Rule B); the cap of 1 leaves only the Rule-A candidate to be judged.
+    assert cli.main(["run-forum", "--global-cap", "1"]) == 0
+    first = _out(capsys)
     # discourse_fetches: 3 RSS feeds + one topic-JSON for the single due topic 1234.
-    assert new_out["discourse_fetches"] == 4
-
+    assert first["discourse_fetches"] == 4
+    assert [(e["rule"], e["topic_id"], e["outcome"]) for e in first["entries"]] == [
+        ("A", 1234, "kept")
+    ]
+    assert first["polls_finalized"] == 0, "the topic's Rule-B candidate was cut, so it stays due"
     topic_url = f"{_FORUM_URL}/t/my-topic/1234"
-
-    # --- Step 3: Rule-A keep of the OP — `--is-op`, NO `--post-id` ------------
-    # Rule A holds no OP post_id (it reads RSS); it records only the
-    # topic-grain interest verdict and never touches the post-grain seen store.
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            _FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--url",
-            topic_url,
-            "--title",
-            "My Forum Topic",
-            "--summary",
-            "Cross-domain",
-            "--is-op",
-        ]
-    )
-    assert rc == 0
-    a_out = _out(capsys)
-    assert a_out["status"] == "created"  # first write for this topic → the note is created
     assert _feed_note_written(topic_url)
+    assert len(judges["sonnet"].prompts) == 1 and judges["haiku"].prompts == []
 
     with contextlib.closing(open_db(db_path())) as conn:
         assert op_interest_kept(conn, _FORUM_SITE_ID, 1234) == 1  # Rule-A kept
         # Rule A wrote no post-grain seen: the OP stays re-judgeable by Rule B.
         assert not is_post_seen(conn, _FORUM_SITE_ID, 5001)
 
-    # --- Step 4: Rule-B keep of the same OP (trigger post 5001) ---------------
-    # The OP is also a Rule-B trigger (10 likes ≥ 6).  Independent axis: pass
-    # `--post-id`, NO `--is-op`.  The topic URL already has a note (Step 3), so
-    # this keep UPSERTS that same hash-named note — no duplicate — while still
-    # recording the post-grain seen: both axes written.
-    rc = cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            _FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            topic_url,
-            "--title",
-            "My Forum Topic",
-            "--summary",
-            "Popular",
-        ]
-    )
-    assert rc == 0
-    b_out = _out(capsys)
-    assert b_out["status"] == "updated"  # same URL → same note, upserted (not a duplicate)
+    # --- Step 3: run-forum again: the OP is also a Rule-B trigger ------------
+    # The topic URL already has a note (Step 2), so this keep UPSERTS that same
+    # hash-named note — no duplicate — while recording the post-grain seen, and the
+    # topic's poll advances last.
+    assert cli.main(["run-forum"]) == 0
+    second = _out(capsys)
+    assert [(e["rule"], e["post_id"], e["outcome"]) for e in second["entries"]] == [
+        ("B", 5001, "kept")
+    ], "the Rule-A verdict is recorded, so the OP is not judged under Rule A again"
+    assert second["polls_finalized"] == 1
     # Exactly one Feeds note for this topic across both keeps.
     assert [n.name for n in _feeds_dir().glob("*.md")] == [
         f"{url_slug(str(canonical_url(topic_url)))}.md"
     ]
-
     with contextlib.closing(open_db(db_path())) as conn:
         # Post-grain seen IS recorded on the Rule-B keep.
         assert is_post_seen(conn, _FORUM_SITE_ID, 5001)
 
-    # --- Step 5: forum-poll-done (last call for topic 1234) -------------------
-    rc = cli.main(
-        [
-            "forum-poll-done",
-            "--site-id",
-            _FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--like-count",
-            str(poll["like_count"]),
-        ]
-    )
-    assert rc == 0
-
-    with contextlib.closing(open_db(db_path())) as conn:
-        row = conn.execute(
-            "SELECT completed_polls, last_like_count, retired FROM forum_watch "
-            "WHERE site_id = ? AND topic_id = ?",
-            (_FORUM_SITE_ID, 1234),
-        ).fetchone()
-    assert row[0] == 1  # completed_polls advanced
-    assert row[1] == poll["like_count"]  # like_count stored
+    completed_polls, last_like_count, retired = _poll_row()
+    assert completed_polls == 1  # completed_polls advanced
+    assert last_like_count == 15  # the topic's like_count stored
     # Not retired yet (has offset 7 remaining).
-    assert row[2] == 0
+    assert retired == 0
 
 
 def test_forum_never_lost_ordering_reruns_find_seen_posts(
@@ -655,101 +630,45 @@ def test_forum_never_lost_ordering_reruns_find_seen_posts(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Never-lost ordering: a run that disposes posts but is interrupted before
-    forum-poll-done can re-run forum-new and re-derive the same posts as
-    already-seen.  No duplicate remind; after poll-done the topic advances cleanly.
+    advancing the topic's poll can be re-run and re-derive the same posts as
+    already-seen.  No duplicate judgment; after the re-run the topic advances cleanly.
     """
     monkeypatch.setattr(cli, "build_client", _forum_transport)
-
-    # Register the forum site.
-    rc = cli.main(
-        [
-            "add-forum",
-            "--id",
-            _FORUM_SITE_ID,
-            "--name",
-            "Test Forum",
-            "--forum-url",
-            _FORUM_URL,
-            "--poll-offsets-days",
-            "0",
-        ]
-    )
-    assert rc == 0
+    judges = _judges(state_dir, monkeypatch)
+    _register_forum(offsets=("0",))
     _out(capsys)
 
-    # --- Run 1: forum-new → remind post 5001 → CRASH (poll-done never called) -
-    cli.main(["forum-new", "--site-id", _FORUM_SITE_ID])
-    _out(capsys)
+    # --- Run 1: post 5001 is judged and recorded, then the run is interrupted ----
+    real_finalize = forum_run.finalize_poll
 
-    # Disposition the OP as a Rule-B trigger (post-grain seen; no --is-op).
-    cli.main(
-        [
-            "forum-remind",
-            "--site-id",
-            _FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--post-id",
-            "5001",
-            "--url",
-            f"{_FORUM_URL}/t/my-topic/1234",
-            "--title",
-            "My Forum Topic",
-            "--summary",
-            "first",
-        ]
-    )
-    _out(capsys)
+    def interrupted(*_args: Any, **_kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(forum_run, "finalize_poll", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["run-forum"])
+    capsys.readouterr()
     with contextlib.closing(open_db(db_path())) as conn:
-        assert is_post_seen(conn, _FORUM_SITE_ID, 5001)  # recorded seen before the crash
+        assert is_post_seen(conn, _FORUM_SITE_ID, 5001)  # recorded seen before the interrupt
+    assert _poll_row()[0] == 0  # poll not advanced
+    judged_before = len(judges["haiku"].prompts)
+    assert judged_before == 1
 
-    # poll-done is NOT called (simulated crash).
-    with contextlib.closing(open_db(db_path())) as conn:
-        row = conn.execute(
-            "SELECT completed_polls FROM forum_watch WHERE site_id = ? AND topic_id = ?",
-            (_FORUM_SITE_ID, 1234),
-        ).fetchone()
-    assert row[0] == 0  # poll not advanced
+    # --- Run 2: post 5001 is already seen, so it is not judged again ------------
+    monkeypatch.setattr(forum_run, "finalize_poll", real_finalize)
+    assert cli.main(["run-forum"]) == 0
+    report = _out(capsys)
+    assert _units(report, "B") == [], (
+        "post 5001 is already seen; it must not be judged as a trigger post again"
+    )
+    assert len(judges["haiku"].prompts) == judged_before
 
-    # --- Run 2: forum-new again — post 5001 is already seen, no new Rule-B candidate ----
-    cli.main(["forum-new", "--site-id", _FORUM_SITE_ID])
-    new2 = _out(capsys)
-
-    # Post 5001 is already seen, so Rule-B produces no trigger_posts for it.
-    rule_b_topics = [t for t in new2["topics"] if t["rule"] == "B"]
-    # If a Rule-B candidate exists for topic 1234, it must not include post 5001.
-    for t in rule_b_topics:
-        if t["topic_id"] == 1234:
-            assert not any(p["post_id"] == 5001 for p in t["trigger_posts"]), (
-                "post 5001 is already seen; it must not appear as a trigger post again"
-            )
-
-    # --- After re-run, complete the cycle with forum-poll-done ---------------
-    polls2 = new2["polls"]
-    if polls2:
-        poll = polls2[0]
-        cli.main(
-            [
-                "forum-poll-done",
-                "--site-id",
-                _FORUM_SITE_ID,
-                "--topic-id",
-                str(poll["topic_id"]),
-                "--like-count",
-                str(poll["like_count"]),
-            ]
-        )
-        _out(capsys)
-
-        with contextlib.closing(open_db(db_path())) as conn:
-            row = conn.execute(
-                "SELECT completed_polls, retired FROM forum_watch "
-                "WHERE site_id = ? AND topic_id = ?",
-                (_FORUM_SITE_ID, 1234),
-            ).fetchone()
-        # With poll_offsets_days=(0,), one poll retires the topic.
-        assert row[0] == 1
-        assert row[1] == 1  # retired
+    # --- The re-run completes the cycle ---------------------------------------
+    assert report["polls_finalized"] == 1
+    completed_polls, _likes, retired = _poll_row()
+    # With poll_offsets_days=(0,), one poll retires the topic.
+    assert completed_polls == 1
+    assert retired == 1
 
 
 def test_forum_rule_a_drop_resurfaces_under_rule_b(
@@ -764,46 +683,15 @@ def test_forum_rule_a_drop_resurfaces_under_rule_b(
     *seen* post does NOT resurface).
     """
     monkeypatch.setattr(cli, "build_client", _forum_transport)
-
-    # Register with offsets=(0,) so the topic stays due each run until poll-done.
-    rc = cli.main(
-        [
-            "add-forum",
-            "--id",
-            _FORUM_SITE_ID,
-            "--name",
-            "Test Forum",
-            "--forum-url",
-            _FORUM_URL,
-            "--poll-offsets-days",
-            "0",
-        ]
-    )
-    assert rc == 0
+    judges = _judges(state_dir, monkeypatch, topic_keep=False)
+    # Offsets (0,) keep the topic due each run until its poll advances.
+    _register_forum(offsets=("0",))
     _out(capsys)
 
-    # Run 1: forum-new admits topic 1234 and emits its Rule-A candidate.
-    cli.main(["forum-new", "--site-id", _FORUM_SITE_ID])
-    _out(capsys)
-
-    # Drop the OP under Rule A: --is-op, NO --post-id (verdict only).
-    rc = cli.main(
-        [
-            "forum-mark-seen",
-            "--site-id",
-            _FORUM_SITE_ID,
-            "--topic-id",
-            "1234",
-            "--url",
-            f"{_FORUM_URL}/t/my-topic/1234",
-            "--title",
-            "My Forum Topic",
-            "--is-op",
-        ]
-    )
-    assert rc == 0
-    _out(capsys)  # drain the mark-seen output
-
+    # Run 1, cut to the first candidate: the Rule-A drop of the OP.
+    assert cli.main(["run-forum", "--global-cap", "1"]) == 0
+    first = _out(capsys)
+    assert [(e["rule"], e["outcome"]) for e in first["entries"]] == [("A", "dropped")]
     with contextlib.closing(open_db(db_path())) as conn:
         assert op_interest_kept(conn, _FORUM_SITE_ID, 1234) == 0  # Rule-A dropped
         # The OP was NOT marked post-grain seen — that is what lets Rule B reopen it.
@@ -811,13 +699,12 @@ def test_forum_rule_a_drop_resurfaces_under_rule_b(
 
     # Run 2: the OP (post 5001, 10 likes ≥ threshold) still surfaces under Rule B,
     # because the Rule-A drop did not record it seen at post grain.
-    cli.main(["forum-new", "--site-id", _FORUM_SITE_ID])
-    new2 = _out(capsys)
-    rule_b_for_topic = [t for t in new2["topics"] if t["rule"] == "B" and t["topic_id"] == 1234]
-    assert rule_b_for_topic, "a dropped-by-A OP must remain eligible for Rule B"
-    assert any(p["post_id"] == 5001 for t in rule_b_for_topic for p in t["trigger_posts"]), (
-        "the A-dropped OP (post 5001) must resurface as a Rule-B trigger"
+    assert cli.main(["run-forum"]) == 0
+    second = _out(capsys)
+    assert [(e["rule"], e["post_id"]) for e in second["entries"]] == [("B", 5001)], (
+        "a dropped-by-A OP must remain eligible for Rule B, and not be judged under A again"
     )
+    assert len(judges["haiku"].prompts) == 1
 
 
 def test_forum_site_excluded_from_new_entries_and_vice_versa(
@@ -825,7 +712,7 @@ def test_forum_site_excluded_from_new_entries_and_vice_versa(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Forum sites never enter new-entries; article sites never enter forum-new.
+    """Forum sites never enter new-entries; article sites never enter the forum gather.
 
     Verified end-to-end with real transport stubs.
     """
@@ -852,19 +739,16 @@ def test_forum_site_excluded_from_new_entries_and_vice_versa(
     assert "art" in site_ids
     assert "foru" not in site_ids
 
-    # forum-new: only the forum site should be gathered.
+    # The forum gather: only the forum site should be gathered.
     # We need a transport that answers forum requests.
     monkeypatch.setattr(cli, "build_client", _forum_transport)
-    rc = cli.main(["forum-new"])
-    assert rc == 0
-    fn_out = _out(capsys)
-    forum_site_ids = {s["site_id"] for s in fn_out["sites"]}
+    forum_site_ids = {s["site_id"] for s in gather_forums()["sites"]}
     assert "foru" in forum_site_ids
     assert "art" not in forum_site_ids
 
 
 # ---------------------------------------------------------------------------
-# Site-health escalation: forum-new increments the durable
+# Site-health escalation: the forum gather increments the durable
 # consecutive-failure counter on whole-site unreachability, resets on a
 # reachable run, and never increments on a dead-topic retirement alone.
 # ---------------------------------------------------------------------------
@@ -932,11 +816,11 @@ def _register_forum(offsets: tuple[str, ...] = ("0", "7")) -> None:
 
 
 def _forum_status(out: dict[str, Any]) -> dict[str, Any]:
-    """The single forum site's status entry from a forum-new output."""
+    """The single forum site's status entry from a forum gather's output."""
     return next(s for s in out["sites"] if s["site_id"] == _FORUM_SITE_ID)
 
 
-def test_forum_new_escalates_persistent_then_resets(
+def test_forum_gather_escalates_persistent_then_resets(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -953,22 +837,20 @@ def test_forum_new_escalates_persistent_then_resets(
     # Three consecutive wholly-unreachable runs → count 1, 2, 3; persistent at 3.
     monkeypatch.setattr(cli, "build_client", _all_feeds_fail_transport)
     for expected_count in (1, 2, 3):
-        assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-        status = _forum_status(_out(capsys))
+        status = _forum_status(gather_forums())
         assert status["error"] is not None, "an unreachable site must report an error"
         assert status["consecutive_failures"] == expected_count
         assert status["persistent"] is (expected_count >= 3)
 
     # A reachable run resets the streak: count back to 0, persistent cleared.
     monkeypatch.setattr(cli, "build_client", _forum_transport)
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    status = _forum_status(_out(capsys))
+    status = _forum_status(gather_forums())
     assert status["error"] is None
     assert status["consecutive_failures"] == 0
     assert status["persistent"] is False
 
 
-def test_forum_new_dead_topic_retirement_does_not_increment(
+def test_forum_gather_dead_topic_retirement_does_not_increment(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -981,8 +863,7 @@ def test_forum_new_dead_topic_retirement_does_not_increment(
     capsys.readouterr()
 
     monkeypatch.setattr(cli, "build_client", _dead_topic_transport)
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    status = _forum_status(_out(capsys))
+    status = _forum_status(gather_forums())
 
     # The gather surfaced the benign retirement error, but the site was reachable.
     assert status["error"] is not None
@@ -1004,7 +885,7 @@ def _moved_forum_transport() -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def test_forum_new_flags_a_site_that_admits_nothing_every_run(
+def test_forum_gather_flags_a_site_that_admits_nothing_every_run(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1019,13 +900,11 @@ def test_forum_new_flags_a_site_that_admits_nothing_every_run(
     capsys.readouterr()
 
     monkeypatch.setattr(cli, "build_client", _forum_transport)
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    assert _forum_status(_out(capsys))["zero_links"] is False, "a serving forum is not flagged"
+    assert _forum_status(gather_forums())["zero_links"] is False, "a serving forum is not flagged"
 
     monkeypatch.setattr(cli, "build_client", _moved_forum_transport)
     for _ in range(3):
-        assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-        status = _forum_status(_out(capsys))
+        status = _forum_status(gather_forums())
         assert status["zero_links"] is True
         # The topic admitted while the forum still served answers with a page that
         # is no topic JSON, so it is withheld rather than advanced; the counter is
@@ -1106,7 +985,7 @@ def _two_topic_transport() -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def test_forum_new_topic_that_never_completed_stays_out_of_polls(
+def test_forum_gather_topic_that_never_completed_stays_out_of_polls(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1114,7 +993,7 @@ def test_forum_new_topic_that_never_completed_stays_out_of_polls(
     """A topic whose gather raised is withheld from ``polls`` and re-polls next run.
 
     This is the load-bearing property of per-topic isolation: ``polls`` is what
-    the run skill feeds to ``forum-poll-done``, so a topic that reached it without
+    the run advances each topic by, so a topic that reached it without
     completing would have its poll advanced past posts nobody dispositioned. The
     other due topic must still emit — a partially-gathered site emits the topics
     it finished.
@@ -1135,11 +1014,10 @@ def test_forum_new_topic_that_never_completed_stays_out_of_polls(
 
     monkeypatch.setattr(forum_store, "is_post_seen", flaky_is_post_seen)
 
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    out = _out(capsys)
+    out = gather_forums()
 
     assert [p["topic_id"] for p in out["polls"]] == [1234], (
-        "the topic that raised must not be offered for forum-poll-done"
+        "the topic that raised must not be offered for its poll to advance"
     )
     # Admission is a separate path, so both topics still have Rule-A candidates;
     # only 1235's Rule-B work was lost.
@@ -1155,8 +1033,7 @@ def test_forum_new_topic_that_never_completed_stays_out_of_polls(
     # Nothing was recorded for 1235, so the next run re-polls it and re-derives
     # the same post — never-lost.
     failing_posts.clear()
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    out2 = _out(capsys)
+    out2 = gather_forums()
     assert 1235 in {p["topic_id"] for p in out2["polls"]}
     assert 6001 in {
         p["post_id"]
@@ -1167,7 +1044,7 @@ def test_forum_new_topic_that_never_completed_stays_out_of_polls(
     assert _forum_status(out2)["unexpected_error"] is False
 
 
-def test_forum_new_persisting_topic_failure_re_surfaces_next_run(
+def test_forum_gather_persisting_topic_failure_re_surfaces_next_run(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1190,12 +1067,10 @@ def test_forum_new_persisting_topic_failure_re_surfaces_next_run(
 
     monkeypatch.setattr(forum_store, "is_post_seen", always_failing)
 
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    first = _out(capsys)
+    first = gather_forums()
     assert first["polls"] == [], "neither topic completed"
 
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    second = _out(capsys)
+    second = gather_forums()
     assert second["polls"] == []
     # Both topics are still due, so the run pays their topic-JSON calls again
     # rather than dropping them: same cost repeated, never amortized away.
@@ -1204,7 +1079,7 @@ def test_forum_new_persisting_topic_failure_re_surfaces_next_run(
     assert "topic 1235" in _forum_status(second)["error"]
 
 
-def test_forum_new_admission_raising_mid_loop_re_emits_rule_a_next_run(
+def test_forum_gather_admission_raising_mid_loop_re_emits_rule_a_next_run(
     state_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1246,8 +1121,7 @@ def test_forum_new_admission_raising_mid_loop_re_emits_rule_a_next_run(
 
     monkeypatch.setattr(forum_store, "admit_topic", flaky_admit_topic)
 
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    out = _out(capsys)
+    out = gather_forums()
     # The admission fetched all three feeds before raising, and the gather fetched
     # the one due topic: the requests a caught call made still count.
     assert out["discourse_fetches"] == 4
@@ -1264,8 +1138,7 @@ def test_forum_new_admission_raising_mid_loop_re_emits_rule_a_next_run(
     # Next run, with the fault cleared: both topics are judged, including the one
     # already written to forum_watch before the raise.
     monkeypatch.setattr(forum_store, "admit_topic", real_admit_topic)
-    assert cli.main(["forum-new", "--site-id", _FORUM_SITE_ID]) == 0
-    out2 = _out(capsys)
+    out2 = gather_forums()
     assert {t["topic_id"] for t in out2["topics"] if t["rule"] == "A"} == {1234, 1235}
     assert _forum_status(out2)["consecutive_failures"] == 0
 

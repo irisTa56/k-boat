@@ -1,8 +1,7 @@
 """The forum run's judge-and-write half, driven from code (issue #275).
 
-``forum-new`` gathers; this module judges each gathered candidate through the
-code-driven judge and writes its disposition, as ``forum-remind`` and
-``forum-mark-seen`` do.
+``cli.gather_forums`` gathers; this module judges each gathered candidate through
+the code-driven judge and writes its disposition.
 """
 
 from __future__ import annotations
@@ -66,7 +65,7 @@ class ForumUnit:
 
 @dataclass(frozen=True)
 class Poll:
-    """A polled topic's entry in ``forum-new``'s ``polls`` worklist."""
+    """A polled topic's entry in ``gather_forums``' ``polls`` worklist."""
 
     site_id: str
     topic_id: int

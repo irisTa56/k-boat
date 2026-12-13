@@ -11,27 +11,22 @@ Ordering invariants enforced here, not in the skills:
 - **add-site**: snapshot the back-catalog as seen *first* (durable), write
   ``sites.toml`` *last* — a site in config without a snapshot would
   flood the back-catalog on its first run.
-- **remind**: write the ``Feeds/`` note *then* ``seen.record`` in one process,
-  record only on a successful write — never records an entry whose note could
-  not be written. The note is hash-named by the canonical URL, so writing it
-  again is idempotent (no duplicate), which is why there is no dedupe window.
-- **run-articles**: ``remind``'s write-then-record order for each keep, kept in
-  ``article_run``, which this command drives after the ``new-entries`` gather.
+- **run-articles**: for each keep, write the ``Feeds/`` note *then*
+  ``seen.record``, recording only on a successful write — never an entry whose
+  note could not be written (``article_run``). The note is hash-named by the
+  canonical URL, so writing it again is idempotent (no duplicate), which is why
+  there is no dedupe window.
 - **new-entries**: interleave entries round-robin across sites *before* the global
   cap so a noisy site can't starve the others; truncated entries are
   omitted and left unseen, so they reappear next run.
-- **forum-new**: only forum sites (``kind == "forum"``); **new-entries** only
-  non-forum sites — neither path ever sees the other's sites.
-- **forum-remind**: write the ``Feeds/`` note *then* ``record_post`` (and
-  ``set_op_verdict`` for the OP), record only on a successful write. A
-  re-reminded topic upserts the *same* hash-named note, so no suppression is
-  needed: the re-write preserves the human's ``shelved`` and clears ``read`` and
-  ``dismissed`` so the new activity has somewhere to surface (``vault.py``).
-- **forum-poll-done**: must be the **last** call for a topic in a run, after every
-  candidate post has been dispositioned.
-- **run-forum**: ``forum-remind``'s write-then-record order for each keep, kept in
-  ``forum_run``, which also holds ``forum-poll-done``'s rule by advancing a topic
-  only once none of its units is left unwritten.
+- **run-forum**: only forum sites (``kind == "forum"``); **new-entries** and
+  **run-articles** only non-forum sites — neither path ever sees the other's sites.
+  For each keep it writes the ``Feeds/`` note *then* the disposition, recording
+  only on a successful write (``forum_run``). A topic kept again upserts the
+  *same* hash-named note, so no suppression is needed: the re-write preserves the
+  human's ``shelved`` and clears ``read`` and ``dismissed`` so the new activity
+  has somewhere to surface (``vault.py``). A polled topic's counter advances
+  last, only once none of its units is left unwritten.
 """
 
 import argparse
@@ -54,7 +49,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from feed_filter import body_cache, site_health
+from feed_filter import site_health
 from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
@@ -68,7 +63,6 @@ from feed_filter.config import (
     DEFAULT_GLOBAL_CAP,
     DEFAULT_JUDGE_CONCURRENCY,
     DEFAULT_PERSISTENT_FAILURE_RUNS,
-    DEFAULT_POLL_OFFSETS_DAYS,
     DEFAULT_QUERY_RESULTS,
     QUERY_SITE_ID,
     SUMMARY_PREVIEW_CHARS,
@@ -98,11 +92,10 @@ from feed_filter.forum_replay import (
     replay_forum,
 )
 from feed_filter.forum_run import ForumUnit, Poll, run_forum
-from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
 from feed_filter.replay import feed_body, feed_entries, judge_entry, replay
-from feed_filter.seen import is_environment_failure, is_seen, open_db, record, snapshot
+from feed_filter.seen import is_environment_failure, is_seen, open_db, snapshot
 from feed_filter.sites import (
     SiteConfig,
     SiteConfigError,
@@ -113,16 +106,9 @@ from feed_filter.sites import (
     update_pattern,
     validate_article_url_pattern,
 )
-from feed_filter.vault import (
-    VaultError,
-    VaultRepeatedKeyError,
-    write_feed_note,
-)
 from kboat.canonical import CanonicalUrl, canonical_url
 from kboat.cli import add_today_argument
 from kboat.io_utils import unread_dir
-from kboat.lock import VaultLockedError
-from kboat.write import BadInputError, WriteStatus
 
 
 class BadUrlError(ValueError):
@@ -166,57 +152,6 @@ def _reject_unencodable_args(args: argparse.Namespace) -> None:
                 raise BadArgvError(f"{arg} is not valid text: {exc}") from exc
 
 
-def _add_page_text(parser: argparse.ArgumentParser, *, summary: bool = False) -> None:
-    """Add the page-derived text a recording command takes, as a flag or on stdin.
-
-    A run held by a check that reads a command's text is denied a title that
-    spells a word the check watches for; ``--fields-stdin`` lets the run put the
-    text in a file and redirect it in, so the command line holds none of it.
-    """
-    text = parser.add_mutually_exclusive_group(required=True)
-    text.add_argument("--title")
-    text.add_argument(
-        "--fields-stdin",
-        dest="fields_stdin",
-        action="store_true",
-        help="read the text fields from a JSON object on stdin",
-    )
-    if summary:
-        # None, not "", so main can tell a --summary given beside --fields-stdin.
-        parser.add_argument(
-            "--summary", default=None, help="short summary/snippet for the note (optional)"
-        )
-
-
-class BadStdinError(ValueError):
-    """The text fields on stdin are not a JSON object this command can take."""
-
-
-def _read_stdin_fields(args: argparse.Namespace) -> None:
-    """Set ``args``' text fields from the JSON object on stdin.
-
-    The object takes ``title``, and ``summary`` where the command has one; any
-    other key is refused, so a misspelt one cannot leave a field silently unset.
-    """
-    try:
-        fields = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-    except UnicodeDecodeError as exc:
-        raise BadStdinError(f"stdin is not valid UTF-8: {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise BadStdinError(f"stdin is not valid JSON: {exc}") from exc
-    if not isinstance(fields, dict):
-        raise BadStdinError("stdin is not a JSON object")
-    allowed = {"title", "summary"} if hasattr(args, "summary") else {"title"}
-    if unknown := sorted(set(fields) - allowed):
-        raise BadStdinError(f"stdin has keys this command does not take: {unknown}")
-    if "title" not in fields:
-        raise BadStdinError("stdin has no title")
-    for key, value in fields.items():
-        if not isinstance(value, str):
-            raise BadStdinError(f"stdin's {key} is not a string")
-        setattr(args, key, value)
-
-
 def _positive_int(value: str) -> int:
     """argparse type for a count that must be at least one.
 
@@ -239,9 +174,8 @@ def _emit(obj: Any) -> None:
 
 def _preview(text: str | None, limit: int) -> str | None:
     """First ``limit`` chars of ``text`` with an ellipsis when truncated, else
-    ``text`` unchanged (``None`` passes through). What ``entry-body --preview``
-    serves from a cached feed body, and the stdout ``summary`` of a ``query-new``
-    entry, which nothing caches."""
+    ``text`` unchanged (``None`` passes through): the stdout ``summary`` of a
+    ``query-new`` entry."""
     if text is None or len(text) <= limit:
         return text
     return text[:limit] + "…"
@@ -379,23 +313,6 @@ def cmd_list_sites(_args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_selection_path(_args: argparse.Namespace) -> int:
-    """Emit ``{path}``, the active keep/drop criteria file.
-
-    The path is the one ``FEED_FILTER_SELECTION`` selects, which a caller cannot
-    assume is the package default.
-
-    A missing file exits 1 — a run must not judge with no criteria — and still
-    emits the path, which is where the report says to create it.
-    """
-    path = selection_path().absolute()
-    _emit({"path": str(path)})
-    if not path.is_file():
-        print(f"error: no selection criteria at {path}", file=sys.stderr)
-        return 1
-    return 0
-
-
 def _gather_host_key(site: SiteConfig) -> str:
     """The network host a gather fetch targets (``feed_url`` or ``index_url`` host).
 
@@ -480,7 +397,7 @@ class SiteStatus(TypedDict):
     Declared rather than composed as a dict literal at each gather, so the two
     gathers and the doc-sync gate over the run skills' enumerations of this key
     set all read one declaration. What each key means is on the command that
-    emits it: ``cmd_new_entries`` and ``cmd_forum_new``.
+    emits it: ``cmd_new_entries`` and ``gather_forums``.
     """
 
     site_id: str
@@ -517,7 +434,7 @@ def _gather_articles(
                 for e in gathered.entries
             ]
         )
-        # Site-health escalation, the article-path mirror of cmd_forum_new. An
+        # Site-health escalation, the article-path mirror of gather_forums. An
         # article site fetches a single feed/index, so "unreachable this run" is
         # simply a non-None gather error; a ``zero_links`` scrape (a broken pattern,
         # not an outage) is a distinct condition and does NOT increment. Same store,
@@ -539,8 +456,8 @@ def _gather_articles(
                 ),
             }
         )
-    # Interleave and clamp before the caller caches or judges, so only the emitted
-    # set is touched.
+    # Interleave and clamp before the caller judges, so only the emitted set is
+    # judged.
     return _round_robin(groups)[:global_cap], site_status
 
 
@@ -571,7 +488,7 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     It also carries ``consecutive_failures`` (the durable
     per-site count from ``site_health``) and ``persistent`` (that count has
     reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``), the article-path mirror of
-    ``cmd_forum_new``. The count increments only when the site's gather errored
+    ``gather_forums``. The count increments only when the site's gather errored
     this run (``gathered.error is not None``) and resets otherwise, so a stateless
     run can escalate a persistent outage at the threshold instead of re-deriving
     "transient" every run. A ``zero_links`` scrape does not increment
@@ -581,7 +498,7 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     """
     # Skip disabled sites entirely (no fetch, no error, no notification) — they stay in the
     # registry with their seen-store intact for a later enable-site.
-    # Exclude forum sites: their gather path is ``cmd_forum_new``.
+    # Exclude forum sites: their gather path is ``gather_forums``.
     sites = [s for s in _select_sites(args.site_id) if s.enabled and s.kind != "forum"]
     # Fail fast before any fetch if a registered site needs the browser but the
     # extra is missing, so a misconfigured run errors cleanly up front.
@@ -590,12 +507,9 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     try:
         with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
             entries, site_status = _gather_articles(conn, sites, client, args.global_cap)
-            # Stash each emitted feed entry's full body in the transient cache and drop
-            # it from stdout, so neither the body nor its preview reaches this run's
-            # orchestrator context: the judging haiku pulls both via ``entry-body``,
-            # and a large run would otherwise carry one preview per entry through
-            # every later orchestrator turn.
-            body_cache.replace(conn, [(d["url"], d["summary"]) for d in entries if d["summary"]])
+            # Drop each entry's body from stdout: nothing that reads this command
+            # judges what it lists (that is ``run-articles``' own gather), so a body
+            # would only fill the caller's context.
             for d in entries:
                 del d["summary"]
     finally:
@@ -674,32 +588,6 @@ def cmd_query_new(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_entry_body(args: argparse.Namespace) -> int:
-    """Emit one gathered entry's cached body, or its preview, for whoever judges it.
-
-    ``new-entries`` caches each emitted feed entry's full body and puts none of it
-    on stdout; the judge fetches it here so it lands only in the cheap judge's
-    context. ``--preview`` caps ``body`` to ``SUMMARY_PREVIEW_CHARS``, the first
-    stage of a staged judgment that reads the full body only for an entry the
-    preview leaves in scope. Output is ``{url, body}``; ``body`` is
-    ``null`` on a cache miss — a non-feed entry (scrape entries carry no body), an
-    interrupted run, or a body evicted by a later ``new-entries`` — and the judge
-    falls back to a full-page WebFetch, so never-lost holds.
-
-    The lookup canonicalizes first, like ``remind`` and ``mark-seen``: the cache is
-    keyed by the canonical URL ``new-entries`` emitted, so a caller holding a
-    variant of that URL would otherwise miss a body that is cached. The emitted
-    ``url`` is the canonical form the body was found under.
-    """
-    cu = _url_arg(args.url)
-    with contextlib.closing(open_db(db_path())) as conn:
-        body = body_cache.get(conn, cu)
-    if args.preview:
-        body = _preview(body, SUMMARY_PREVIEW_CHARS)
-    _emit({"url": str(cu), "body": body})
-    return 0
-
-
 def judge_runner(model: str = "haiku") -> Runner:
     """The model boundary the judge commands call through (a test replaces it)."""
     return SdkRunner(model=model)
@@ -734,7 +622,7 @@ def cmd_judge_entry(args: argparse.Namespace) -> int:
     """Judge one article entry through the code-driven judge, recording nothing.
 
     The unit a session calls to redo a single judgment: the body comes from the
-    site's feed fetched now, as ``new-entries`` would cache it, and an entry off the
+    site's feed fetched now, as a run's gather reads it, and an entry off the
     feed or on a scrape site is read from its page.
     """
     criteria = _criteria()
@@ -884,12 +772,12 @@ def _probed_vault() -> Path | None:
 def cmd_run_articles(args: argparse.Namespace) -> int:
     """Run one article pass from code: gather, judge each entry, write its disposition.
 
-    The gather is ``new-entries``' and the dispositions are ``remind``'s and
-    ``mark-seen``'s; the model is called only for each verdict (#275). The report,
+    The gather is ``new-entries``'; the model is called only for each verdict
+    (#275), and each disposition is written by ``article_run``. The report,
     also written under the log dir, carries each entry's outcome with its SDK
     session and the gather's per-site status; the run summary and any self-heal
     are the calling session's. Exits 1 when the run stopped (``stopped`` says why:
-    a write failure that will recur, as ``remind`` exits 1 on, or a streak of failed
+    a write failure that will recur, or a streak of failed
     judgments).
     """
     vault = _probed_vault()
@@ -928,41 +816,6 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
         )
     _emit(report)
     return 1 if report["stopped"] is not None else 0
-
-
-def cmd_remind(args: argparse.Namespace) -> int:
-    """Write the kept entry as a ``Feeds/`` note, then record seen (kept=1).
-
-    Vault write **first**, seen-record only on success: a ``VaultError`` (a write
-    the writer refused) or ``OSError`` (the atomic write) raises before the record,
-    so an entry whose note could not be written stays unseen for the next run to retry
-    — the never-lost half. ``write_feed_note`` falls the note's ``title`` back to
-    the URL when blank, so a ``--title ""`` still writes a valid note.
-    """
-    cu = _url_arg(args.url)
-    result = write_feed_note(
-        vault_path(),
-        cu,
-        title=args.title,
-        feed_kind="article",
-        site_id=args.site_id,
-        summary=args.summary or "",
-        wall=args.wall,
-        today=args.today,
-    )  # any write failure → exit 1, no record
-    with contextlib.closing(open_db(db_path())) as conn:
-        record(conn, cu, args.site_id, args.title or None, kept=1)
-    _emit({"slug": result["slug"], "url": str(cu), "kept": True, "status": result["status"]})
-    return 0
-
-
-def cmd_mark_seen(args: argparse.Namespace) -> int:
-    """Record a dropped entry seen (kept=0); no note."""
-    cu = _url_arg(args.url)
-    with contextlib.closing(open_db(db_path())) as conn:
-        record(conn, cu, args.site_id, args.title or None, kept=0)
-    _emit({"url": str(cu), "kept": False})
-    return 0
 
 
 def _scrape_site_for(site_id: str, verb: str) -> SiteConfig:
@@ -1199,15 +1052,67 @@ def _gather_or_absorb(
         )
 
 
-def _gather_forum(
+def gather_forums(
     conn: sqlite3.Connection,
     sites: list[SiteConfig],
     client: httpx.Client,
     global_cap: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[SiteStatus], int]:
-    """``forum-new``'s gather: its ``topics``, ``polls``, ``sites`` and ``discourse_fetches``.
+    """Gather Rule-A and Rule-B candidates across ``sites``: ``run-forum``'s gather.
 
-    The rules each follows are ``cmd_forum_new``'s docstring's.
+    Returns ``(topics, polls, sites, discourse_fetches)``. The caller passes only
+    enabled forum sites (``kind == "forum"``), so an article site never reaches
+    ``admit_from_feeds`` / ``gather_forum``.
+
+    For each site:
+    - ``admit_from_feeds``: fetch the three RSS feeds, admit topics, emit Rule-A
+      candidates for topics whose OP has not yet been judged (the only write is
+      an idempotent INSERT-OR-IGNORE into ``forum_watch``).
+    - ``gather_forum``: for each due topic, fetch its JSON, assemble Rule-B
+      candidates from qualifying unseen posts.  Performs no writes.
+
+    Candidates from all sites are interleaved round-robin before the global cap
+    (reusing ``_round_robin``).  After capping, the ``polls`` worklist
+    is emitted for every polled topic that is cap-safe — i.e. every candidate
+    for that ``(site_id, topic_id)`` pair survived the cap.  A topic truncated
+    by the cap is withheld from ``polls`` so it re-polls next run and no post
+    is finalized before it is dispositioned (never-lost).
+
+    A failure is contained at two levels: per topic inside ``gather_forum``, so a
+    partially-gathered site emits the topics it finished; and per path here, via
+    ``_admit_or_absorb`` / ``_gather_or_absorb``, for what the pipeline cannot
+    absorb itself. The second costs the whole path that raised — an admission
+    failure forfeits the site's Rule-A candidates, a gather failure its Rule-B
+    candidates and polls. Both grains and their costs: ARCHITECTURE's forum
+    failure-isolation bullet.
+
+    The emitted ``discourse_fetches`` is the total Discourse HTTP calls this run
+    made (RSS feeds + topic JSON, summed across sites) — a coarse politeness
+    metric the run summary reports; it excludes the judges' ``WebFetch``.
+    It counts attempted requests, a failed one included, and one run-wide
+    ``FetchTally`` holds the count, so a call the per-site boundary caught still
+    reports the requests it had made.
+
+    Each ``sites[]`` entry carries four fields beyond ``error``:
+
+    - ``zero_links`` — the site's ``latest.rss`` answered, yet listed no topic
+      (``AdmitResult.zero_links``), which a quiet run does not produce. As on
+      the article path it does not increment the
+      counter: the site answered, so it resets as for any reached site, and the
+      run summary rather than the counter is what surfaces it.
+    - ``unexpected_error`` — an absorbed exception the run could not classify,
+      the same typed flag the article path emits. It asserts only that the
+      failure did not arrive as a ``FetchError``, so the skill reports the
+      message verbatim rather than narrating an unreachable site.
+    - ``consecutive_failures`` — the durable per-site count from ``site_health``.
+      It increments when the admission found the site wholly unreachable
+      (``AdmitResult.all_feeds_failed``) or itself raised, and resets on any run
+      whose admission reported the site reachable, so a stateless run can
+      distinguish a persistent failure from a one-run blip. It is keyed on the
+      admission alone — that call is the site's reachability probe — with the
+      reasoning in ARCHITECTURE's site-health bullet.
+    - ``persistent`` — that count has reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``.
+      The CLI never auto-disables; escalation is surfaced in the run summary.
     """
     now = int(time.time())
 
@@ -1215,7 +1120,7 @@ def _gather_forum(
     # Finalize worklists: list of (site_id, topic_id, like_count) from gather_forum.
     finalize_worklists: list[tuple[str, int, int]] = []
     site_status: list[SiteStatus] = []
-    # Accumulated across sites; emitted as discourse_fetches (see cmd_forum_new's docstring).
+    # Accumulated across sites; emitted as discourse_fetches (see this docstring).
     tally = FetchTally()
 
     for site in sites:
@@ -1266,7 +1171,7 @@ def _gather_forum(
         for pt in gather.polled_topics:
             finalize_worklists.append((site.id, pt.topic_id, pt.like_count))
 
-        # Site-health escalation (rule and rationale in cmd_forum_new's docstring). What
+        # Site-health escalation (rule and rationale in this docstring). What
         # matters here: this keys on the typed admit signal, never on the
         # combined error string, so a dead-topic retirement or a partial feed
         # failure cannot false-escalate a reachable site.
@@ -1314,193 +1219,11 @@ def _gather_forum(
     return topics, polls, site_status, tally.count
 
 
-def cmd_forum_new(args: argparse.Namespace) -> int:
-    """Gather Rule-A and Rule-B candidates for forum sites.
-
-    Filters to ``kind == "forum"`` sites so article sites are never passed to
-    ``admit_from_feeds`` / ``gather_forum``.
-
-    For each enabled forum site:
-    - ``admit_from_feeds``: fetch the three RSS feeds, admit topics, emit Rule-A
-      candidates for topics whose OP has not yet been judged (the only write is
-      an idempotent INSERT-OR-IGNORE into ``forum_watch``).
-    - ``gather_forum``: for each due topic, fetch its JSON, assemble Rule-B
-      candidates from qualifying unseen posts.  Performs no writes.
-
-    Candidates from all sites are interleaved round-robin before the global cap
-    (reusing ``_round_robin``).  After capping, the ``polls`` worklist
-    is emitted for every polled topic that is cap-safe — i.e. every candidate
-    for that ``(site_id, topic_id)`` pair survived the cap.  A topic truncated
-    by the cap is withheld from ``polls`` so it re-polls next run and no post
-    is finalized before it is dispositioned (never-lost).
-
-    A failure is contained at two levels: per topic inside ``gather_forum``, so a
-    partially-gathered site emits the topics it finished; and per path here, via
-    ``_admit_or_absorb`` / ``_gather_or_absorb``, for what the pipeline cannot
-    absorb itself. The second costs the whole path that raised — an admission
-    failure forfeits the site's Rule-A candidates, a gather failure its Rule-B
-    candidates and polls. Both grains and their costs: ARCHITECTURE's forum
-    failure-isolation bullet.
-
-    The emitted ``discourse_fetches`` is the total Discourse HTTP calls this run
-    made (RSS feeds + topic JSON, summed across sites) — a coarse politeness
-    metric the run summary reports; it excludes the judges' ``WebFetch``.
-    It counts attempted requests, a failed one included, and one run-wide
-    ``FetchTally`` holds the count, so a call the per-site boundary caught still
-    reports the requests it had made.
-
-    Each ``sites[]`` entry carries four fields beyond ``error``:
-
-    - ``zero_links`` — the site's ``latest.rss`` answered, yet listed no topic
-      (``AdmitResult.zero_links``), which a quiet run does not produce. As on
-      the article path it does not increment the
-      counter: the site answered, so it resets as for any reached site, and the
-      run summary rather than the counter is what surfaces it.
-    - ``unexpected_error`` — an absorbed exception the run could not classify,
-      the same typed flag the article path emits. It asserts only that the
-      failure did not arrive as a ``FetchError``, so the skill reports the
-      message verbatim rather than narrating an unreachable site.
-    - ``consecutive_failures`` — the durable per-site count from ``site_health``.
-      It increments when the admission found the site wholly unreachable
-      (``AdmitResult.all_feeds_failed``) or itself raised, and resets on any run
-      whose admission reported the site reachable, so a stateless run can
-      distinguish a persistent failure from a one-run blip. It is keyed on the
-      admission alone — that call is the site's reachability probe — with the
-      reasoning in ARCHITECTURE's site-health bullet.
-    - ``persistent`` — that count has reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``.
-      The CLI never auto-disables; escalation is surfaced in the run summary.
-    """
-    sites = [s for s in _select_sites(args.site_id) if s.enabled and s.kind == "forum"]
-    with contextlib.closing(open_db(db_path())) as conn, build_client() as client:
-        topics, polls, site_status, fetches = _gather_forum(conn, sites, client, args.global_cap)
-    _emit(
-        {
-            "topics": topics,
-            "polls": polls,
-            "sites": site_status,
-            "discourse_fetches": fetches,
-        }
-    )
-    return 0
-
-
-def cmd_forum_remind(args: argparse.Namespace) -> int:
-    """Write the kept forum topic as a ``Feeds/`` note, then record the disposition.
-
-    Mirrors the article path's ``cmd_remind`` ordering: the vault write **first**,
-    the DB writes only on success. The note carries ``feed_kind: forum``.
-
-    The two dedupe axes are written independently (the two rules
-    dedupe per axis; the OP may be taken up under both A and B):
-
-    - ``--post-id`` present (a Rule-B disposition) → ``record_post(kept=1)``
-      marks that post seen in the post-grain store (``forum_post_seen``).
-    - ``--is-op`` present (the Rule-A OP disposition) → ``set_op_verdict(kept=1)``
-      records the topic-grain interest verdict (``forum_watch.op_interest_kept``).
-
-    A Rule-A keep carries ``--is-op`` and **no** ``--post-id``: Rule A reads the
-    OP from RSS and never holds its ``post_id``, so it writes only the
-    topic-grain verdict and never touches the post-grain seen store. This keeps
-    Rule A fetch-free and lets a later Rule-B pass re-judge the OP if it gains
-    likes.
-
-    **No cross-run URL suppression.** A forum reminder targets the topic top, so
-    the same topic taken up twice (the two-axis A/B case, or a cross-run
-    re-remind as a later post crosses the like threshold) resolves to the same
-    URL, hence the same hash-named note: the second write is an idempotent
-    ``upsert`` of that note, not a duplicate, so the disposition is recorded on
-    every keep without tracking which URLs are already open.
-    """
-    cu = _url_arg(args.url)
-    result = write_feed_note(
-        vault_path(),
-        cu,
-        title=args.title,
-        feed_kind="forum",
-        site_id=args.site_id,
-        summary=args.summary or "",
-        wall=False,
-        today=args.today,
-    )  # any write failure → exit 1, no record
-    with contextlib.closing(open_db(db_path())) as conn:
-        if args.post_id is not None:
-            record_post(conn, args.site_id, args.topic_id, args.post_id, kept=1)
-        if args.is_op:
-            set_op_verdict(conn, args.site_id, args.topic_id, kept=1)
-    _emit(
-        {
-            "slug": result["slug"],
-            "url": str(cu),
-            "site_id": args.site_id,
-            "topic_id": args.topic_id,
-            "post_id": args.post_id,
-            "kept": True,
-            "status": result["status"],
-        }
-    )
-    return 0
-
-
-def cmd_forum_mark_seen(args: argparse.Namespace) -> int:
-    """Record a dropped forum disposition (kept=0); no note.
-
-    The two dedupe axes are written independently, exactly as in
-    ``cmd_forum_remind`` but writing no vault note:
-
-    - ``--post-id`` present (a Rule-B drop) → ``record_post(kept=0)`` marks the
-      post seen so it is not re-judged.
-    - ``--is-op`` present (a Rule-A OP drop) → ``set_op_verdict(kept=0)`` records
-      the topic-grain interest verdict; it writes **no** post-grain seen, so a
-      later Rule-B pass can still re-judge the OP if it gains likes.
-
-    A Rule-A drop therefore carries ``--is-op`` and no ``--post-id`` (Rule A holds
-    no OP ``post_id``), and never marks the OP seen at post grain.
-    """
-    with contextlib.closing(open_db(db_path())) as conn:
-        if args.post_id is not None:
-            record_post(conn, args.site_id, args.topic_id, args.post_id, kept=0)
-        if args.is_op:
-            set_op_verdict(conn, args.site_id, args.topic_id, kept=0)
-    _emit(
-        {
-            "site_id": args.site_id,
-            "topic_id": args.topic_id,
-            "post_id": args.post_id,
-            "kept": False,
-        }
-    )
-    return 0
-
-
-def cmd_forum_poll_done(args: argparse.Namespace) -> int:
-    """Advance the poll counter for one topic after all its posts are dispositioned.
-
-    This is the **last** call for a topic in a run.
-    Resolves ``poll_offsets_days`` from the site config (per-site override else
-    the config default loaded by ``SiteConfig`` at construction time).
-    """
-    site = _select_sites(args.site_id)[0]  # UnknownSiteError if absent — before any side effect
-    offsets = (
-        site.poll_offsets_days if site.poll_offsets_days is not None else DEFAULT_POLL_OFFSETS_DAYS
-    )
-    with contextlib.closing(open_db(db_path())) as conn:
-        finalize_poll(conn, args.site_id, args.topic_id, args.like_count, offsets)
-    _emit(
-        {
-            "site_id": args.site_id,
-            "topic_id": args.topic_id,
-            "like_count": args.like_count,
-        }
-    )
-    return 0
-
-
 def cmd_run_forum(args: argparse.Namespace) -> int:
     """Run one forum pass from code: gather, judge each candidate, write its disposition.
 
-    The gather is ``forum-new``'s; the dispositions are ``forum-remind``'s and
-    ``forum-mark-seen``'s, and each polled topic is advanced as ``forum-poll-done``
-    does, once every unit of it is written. A Rule-A opening post is judged on
+    The gather is ``gather_forums``; each disposition is written by ``forum_run``,
+    which advances each polled topic once every unit of it is written. A Rule-A opening post is judged on
     ``TOPIC_MODEL`` and each Rule-B trigger post on ``POST_MODEL``. The report, also
     written under the log dir, carries each unit's outcome with its SDK session, the
     gather's per-site status and ``discourse_fetches``; the run summary is the
@@ -1513,7 +1236,7 @@ def cmd_run_forum(args: argparse.Namespace) -> int:
     sites = [s for s in load_sites(sites_path()) if s.enabled and s.kind == "forum"]
     with contextlib.closing(open_db(db_path())) as conn:
         with build_client() as client:
-            topics, polls, site_status, fetches = _gather_forum(
+            topics, polls, site_status, fetches = gather_forums(
                 conn, sites, client, args.global_cap
             )
         report = run_forum(
@@ -1588,11 +1311,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_list = sub.add_parser("list-sites", help="list registered sites")
     p_list.set_defaults(handler=cmd_list_sites)
 
-    p_selection = sub.add_parser(
-        "selection-path", help="print the active keep/drop criteria file (for the judges)"
-    )
-    p_selection.set_defaults(handler=cmd_selection_path)
-
     p_new = sub.add_parser("new-entries", help="gather new, unseen entries across sites")
     p_new.add_argument("--site-id", dest="site_id")
     p_new.add_argument("--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP)
@@ -1613,19 +1331,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_query.add_argument("--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP)
     p_query.set_defaults(handler=cmd_query_new)
 
-    p_body = sub.add_parser(
-        "entry-body", help="print one gathered entry's full cached body (for the judge)"
-    )
-    p_body.add_argument("--url", required=True)
-    p_body.add_argument("--preview", action="store_true", help="print only the body's first part")
-    p_body.set_defaults(handler=cmd_entry_body)
-
     p_run = sub.add_parser(
         "run-articles",
         help="run one article pass from code: gather, judge each entry, write dispositions",
     )
     p_run.add_argument("--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP)
-    add_today_argument(p_run, hidden=True)  # as in `remind`, below
+    # A test hook, not part of the CLI's documented surface — but it stamps a
+    # note through the shared writer, so it takes the shared flag's validation.
+    add_today_argument(p_run, hidden=True)
     p_run.set_defaults(handler=cmd_run_articles)
 
     p_replay = sub.add_parser(
@@ -1670,28 +1383,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="judge this post under Rule B (default: the opening post under Rule A)",
     )
     p_topic.set_defaults(handler=cmd_judge_topic)
-
-    p_remind = sub.add_parser(
-        "remind", help="write a kept entry as a Feeds/ note and record it seen"
-    )
-    p_remind.add_argument("--site-id", dest="site_id", required=True)
-    p_remind.add_argument("--url", required=True)
-    _add_page_text(p_remind, summary=True)
-    p_remind.add_argument(
-        "--wall",
-        action="store_true",
-        help="the page is behind a login/paywall (judged on its summary alone)",
-    )
-    # A test hook, not part of the CLI's documented surface — but it stamps a
-    # note through the shared writer, so it takes the shared flag's validation.
-    add_today_argument(p_remind, hidden=True)
-    p_remind.set_defaults(handler=cmd_remind)
-
-    p_mark = sub.add_parser("mark-seen", help="record a dropped entry seen (kept=0)")
-    p_mark.add_argument("--site-id", dest="site_id", required=True)
-    p_mark.add_argument("--url", required=True)
-    _add_page_text(p_mark)
-    p_mark.set_defaults(handler=cmd_mark_seen)
 
     p_heal = sub.add_parser("heal-site", help="rewrite a scrape pattern and re-snapshot")
     p_heal.add_argument("--site-id", dest="site_id", required=True)
@@ -1738,16 +1429,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_add_forum.set_defaults(handler=cmd_add_forum)
 
-    p_forum_new = sub.add_parser(
-        "forum-new",
-        help="gather Rule-A and Rule-B forum candidates across forum sites",
-    )
-    p_forum_new.add_argument("--site-id", dest="site_id")
-    p_forum_new.add_argument(
-        "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
-    )
-    p_forum_new.set_defaults(handler=cmd_forum_new)
-
     p_run_forum = sub.add_parser(
         "run-forum",
         help="run one forum pass from code: gather, judge each candidate, write dispositions",
@@ -1755,57 +1436,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run_forum.add_argument(
         "--global-cap", dest="global_cap", type=int, default=DEFAULT_GLOBAL_CAP
     )
-    add_today_argument(p_run_forum, hidden=True)  # as in `remind`
+    add_today_argument(p_run_forum, hidden=True)  # as in `run-articles`
     p_run_forum.set_defaults(handler=cmd_run_forum)
-
-    p_forum_remind = sub.add_parser(
-        "forum-remind",
-        help="write a kept forum topic as a Feeds/ note and record the post seen (kept=1)",
-    )
-    p_forum_remind.add_argument("--site-id", dest="site_id", required=True)
-    p_forum_remind.add_argument("--topic-id", dest="topic_id", type=int, required=True)
-    # --post-id is optional: a Rule-B disposition passes it (records the post at
-    # post grain); a Rule-A OP disposition omits it (records only the topic-grain
-    # verdict via --is-op, since Rule A holds no OP post_id).
-    p_forum_remind.add_argument("--post-id", dest="post_id", type=int, default=None)
-    p_forum_remind.add_argument("--url", required=True)
-    _add_page_text(p_forum_remind, summary=True)
-    p_forum_remind.add_argument(
-        "--is-op",
-        dest="is_op",
-        action="store_true",
-        help="this is the Rule-A OP disposition; records the topic-grain interest verdict",
-    )
-    add_today_argument(p_forum_remind, hidden=True)  # as in `remind`, above
-    p_forum_remind.set_defaults(handler=cmd_forum_remind)
-
-    p_forum_mark = sub.add_parser(
-        "forum-mark-seen",
-        help="record a dropped forum post seen (kept=0); no note written",
-    )
-    p_forum_mark.add_argument("--site-id", dest="site_id", required=True)
-    p_forum_mark.add_argument("--topic-id", dest="topic_id", type=int, required=True)
-    # --post-id optional, mirroring forum-remind: a Rule-B drop passes it; a
-    # Rule-A OP drop omits it and records only the topic-grain verdict (--is-op).
-    p_forum_mark.add_argument("--post-id", dest="post_id", type=int, default=None)
-    p_forum_mark.add_argument("--url", required=True)
-    _add_page_text(p_forum_mark)
-    p_forum_mark.add_argument(
-        "--is-op",
-        dest="is_op",
-        action="store_true",
-        help="this is the Rule-A OP disposition; records the topic-grain drop verdict",
-    )
-    p_forum_mark.set_defaults(handler=cmd_forum_mark_seen)
-
-    p_forum_poll_done = sub.add_parser(
-        "forum-poll-done",
-        help="advance the poll counter for one topic (call LAST, after all posts are dispositioned)",
-    )
-    p_forum_poll_done.add_argument("--site-id", dest="site_id", required=True)
-    p_forum_poll_done.add_argument("--topic-id", dest="topic_id", type=int, required=True)
-    p_forum_poll_done.add_argument("--like-count", dest="like_count", type=int, required=True)
-    p_forum_poll_done.set_defaults(handler=cmd_forum_poll_done)
 
     return parser
 
@@ -1821,25 +1453,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     raised one would be reported as a user error.
 
     - ``FetchError`` — network / discover transport failure;
-    - ``VaultError`` — a feed note could not be written (the writer refused it);
-    - ``VaultLockedError`` — a K-Boat run held the vault for longer than the write was
-      willing to wait, so the note was not written and the entry stays unseen. This
-      one also prints ``{"status": "locked", …}`` on stdout, because it will *not*
-      recur: the holder finishes. A caller needs to tell it apart from a refused
-      write or a disk error, which recur and mean stop, so it can leave this entry
-      for the next run and keep reminding;
-    - ``VaultRepeatedKeyError`` — the ``VaultError`` for a note naming a key on more
-      than one line, which prints ``{"status": "repeated_key", "slug", "path",
-      "keys"}`` on stdout: it clears only once a human deletes the line not meant,
-      but it concerns this one note, so a caller keeps reminding the others;
-    - ``BadInputError`` — the shared writer refused the record itself. Nothing
-      feed-filter assembles can trip it (its slug is a URL hash and its field
-      names are literals), so this is the writer's contract being honoured here
-      rather than a case that arises: an exception it can raise is one this CLI
-      reports, or the ``error: …`` promise holds only for the failures foreseen;
     - ``BadArgvError`` — an argument's text is not valid UTF-8;
-    - ``BadStdinError`` — ``--fields-stdin``'s input is not a JSON object of the
-      text fields the command takes;
     - ``BadUrlError`` — a ``--url`` argument is not a URL ``canonical_url`` can parse;
     - ``SiteConfigError`` — a ``sites.toml`` entry or a site argument fails validation;
     - ``UnknownSiteError`` — ``--site-id`` names no registered site;
@@ -1862,21 +1476,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = build_parser()
     args = parser.parse_args(argv)
-    if getattr(args, "fields_stdin", False) and getattr(args, "summary", None) is not None:
-        parser.error("argument --summary: not allowed with argument --fields-stdin")
     try:
-        if getattr(args, "fields_stdin", False):
-            _read_stdin_fields(args)
         _reject_unencodable_args(args)
         exit_code: int = args.handler(args)
-    except VaultLockedError as exc:
-        _emit({"status": WriteStatus.LOCKED, "holder": exc.holder})
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-    except VaultRepeatedKeyError as exc:
-        _emit(exc.record)
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
     except sqlite3.Error as exc:
         if not is_environment_failure(exc):
             raise
@@ -1886,10 +1488,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         FetchError,
         BrowserFetchError,
         NotAFeedError,
-        VaultError,
-        BadInputError,
         BadArgvError,
-        BadStdinError,
         BadUrlError,
         SiteConfigError,
         UnknownSiteError,

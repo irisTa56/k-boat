@@ -39,8 +39,8 @@ The load-bearing rules:
   - query authoring for `query-new` — ad hoc, no skill drives it yet;
   - keep/drop at run time.
 - Three gather kinds share one seen-store and one vault sink:
-  - `new-entries` — registered article sites, polling a known place;
-  - `forum-new` — registered Discourse forums, polling a known place;
+  - the article gather (`new-entries`, and inside `run-articles`) — registered article sites, polling a known place;
+  - the forum gather inside `run-forum` — registered Discourse forums, polling a known place;
   - `query-new` — Exa neural search, registry-free, so it reaches a page on a site nobody registered.
 - Synchronous throughout: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary below.
   - The `new-entries` gather fetches independent hosts concurrently via a bounded thread pool over the sync client (same-host requests stay serialized, the seen-filter stays on the main thread) — threads, not `asyncio`.
@@ -51,7 +51,7 @@ The load-bearing rules:
   - A judging error writes-then-records anyway.
   - A gather failure records nothing so the next run retries.
 - Forum posts use a second, post-grain dedupe authority (`forum_store.py`).
-- `forum-poll-done` must be the **last** call for a topic in a run, after all posts are dispositioned.
+- A forum run advances a topic's poll **last**, after all its posts are dispositioned.
 - Site-health escalation (`site_health.py`) is a durable per-site consecutive-failure counter both gather paths write.
   - It is telemetry **outside** the never-lost authority.
   - A `persistent` site is surfaced for a human to investigate — the CLI never auto-disables.

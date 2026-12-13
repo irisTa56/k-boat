@@ -54,7 +54,7 @@ def isolate_env_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never let a test see the real ``OBSIDIAN_VAULT_PATH`` or ``EXA_API_KEY``.
 
     mise exports it (the iCloud vault) into the
-    environment the test suite runs under, so without this a ``remind`` test
+    environment the test suite runs under, so without this a test that writes a note
     would write feed notes into the real vault. Clear it by default; a test that
     needs a vault sets it to a tmp dir (``state_dir`` does), and ``vault_path()``
     otherwise raises, surfacing a test that forgot to.

@@ -26,9 +26,8 @@ from feed_filter.json_text import display_text, identity_text
 #
 # The cap is not about cost — text for the first ten results rides on the request
 # price, and raising ``maxCharacters`` tenfold leaves the reported cost unchanged
-# (measured). It is about reach: a query entry has no ``body_cache`` behind it the
-# way a feed entry does, so anything past the preview the CLI emits is bytes
-# nobody can read. Text rather than an AI summary because a summary is a
+# (measured). It is about reach: the CLI emits a query entry's text only as its
+# preview, so anything past it is bytes nobody can read. Text rather than an AI summary because a summary is a
 # separately-billed content type and paraphrases besides, and the judge is
 # assessing the page's own depth.
 _CONTENTS = {"text": {"maxCharacters": SUMMARY_PREVIEW_CHARS}}
