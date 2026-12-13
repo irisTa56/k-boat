@@ -337,3 +337,36 @@ def test_run_forum_dates_a_note_by_today(
     assert rc == 0
     (written,) = (state_dir / "vault" / "Feeds").glob("*.md")
     assert "added_date: 2026-01-02" in written.read_text()
+
+
+def test_run_forum_without_a_vault_judges_nothing(
+    forum_running: dict[str, ForumRunner],
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(state_dir / "typo-vault"))
+
+    rc = cli.main(["run-forum"])
+
+    assert rc == 1
+    assert "absent" in capsys.readouterr().err
+    assert all(not r.prompts for r in forum_running.values())
+    assert not _gathered_anything()
+
+
+def test_run_forum_without_criteria_judges_nothing(
+    forum_running: dict[str, ForumRunner],
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Judged with no criteria, a drop would be recorded for good.
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(state_dir / "absent.md"))
+
+    rc = cli.main(["run-forum"])
+
+    assert rc == 1
+    assert "no selection criteria" in capsys.readouterr().err
+    assert all(not r.prompts for r in forum_running.values())
+    assert not _gathered_anything()
