@@ -42,8 +42,9 @@ The load-bearing rules:
   - `new-entries` — registered article sites, polling a known place;
   - `forum-new` — registered Discourse forums, polling a known place;
   - `query-new` — Exa neural search, registry-free, so it reaches a page on a site nobody registered.
-- Synchronous throughout: a sequential CLI batch over a sync `httpx.Client`, no `asyncio`.
-  - The one exception is the `new-entries` gather, which fetches independent hosts concurrently via a bounded thread pool over the sync client (same-host requests stay serialized, the seen-filter stays on the main thread) — threads, not `asyncio`.
+- Synchronous throughout: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary below.
+  - The `new-entries` gather fetches independent hosts concurrently via a bounded thread pool over the sync client (same-host requests stay serialized, the seen-filter stays on the main thread) — threads, not `asyncio`.
+  - The one `asyncio` boundary is the code-driven judge's model call, confined to `judge.SdkRunner`, since the Claude Agent SDK's API is async.
 - Always dedupe on `canonical_url`, never the raw URL.
 - Design bias is **never-lost over never-duplicated**.
   - A judging error writes-then-records anyway.

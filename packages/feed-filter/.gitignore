@@ -16,3 +16,6 @@ sites.toml
 
 # Personal selection prompt — local, not committed (copy of prompts/selection.example.md).
 prompts/selection.md
+
+# Reports of the code-driven judge commands (replay-judge), one JSON file each.
+logs/
