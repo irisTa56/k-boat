@@ -11,7 +11,7 @@ The Repo Base section's prose and its block also name different view sets, which
 
 ## Sources Base
 
-A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives seven views over all sources: a **Today** view (the daily-pick shortlist plus what you are mid-read), three to-read inboxes — a **Web** view, an **All** view, and a **PDF** view — a **Holding** view of every filed source, an **Ambiguous** view of contradictory dispositions, and a **DLQ** view of sources ingest could not complete.
+A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives eight views over all sources: a **Today** view (the daily-pick shortlist plus what you are mid-read), three to-read inboxes — a **Web** view, an **All** view, and a **PDF** view — a **Shelf** view of the read-later sources, a **Holding** view of every filed source, an **Ambiguous** view of contradictory dispositions, and a **DLQ** view of sources ingest could not complete.
 The **Today** view is listed first so it is the default Obsidian opens (a Base shows its first view on open, as the [Kindle Base](#kindle-base) notes).
 The Today view is the reading entry point, mobile included: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
 Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the two picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).
@@ -21,13 +21,17 @@ The Web and PDF inboxes (`source_type ==`) are focused subsets, since web pages 
 Do not replace All with a `source_type !=` catch-all: Obsidian Bases excludes a missing property from a `!=` filter, so a source lacking `source_type` would vanish.
 The Holding view (`(distill || keep || dismiss)` and `blocked != true`) is where every filed source lives: the read-later shelf (`keep`), the cooldown window for `distill`/`dismiss` (change the disposition here before the routine processes it), and the processed/terminal states.
 It leads with the three disposition checkboxes plus `reading`, and carries `summary` for browsing along with `filed_date`/`distilled_date`/`notebooklm_id`, so each lifecycle state is legible from its columns.
-It is deliberately one view — the disposition booleans in the columns distinguish the states, so separate Shelf and Processed views are unnecessary.
+It is one view for every resting state, since the disposition booleans in the columns distinguish them.
+The Shelf view (`keep && dismiss != true && blocked != true`) is where you find a source to come back to.
+Holding also keeps every processed source, a set that only grows, so kept sources get lost there; a kept source appears in both views, and Shelf leaves out the contradictory `keep` + `dismiss` ones, as the Feeds Base's Shelf leaves out a dismissed card.
+It carries `distill` so a source distilled with its notebook retained can be told from one only shelved.
 The Ambiguous view (`dismiss && (keep || distill)`, and `blocked != true`) lists the contradictory sources the routine refuses to process, so they can be fixed.
 It is kept separate from Holding because it is an error state, not a resting one; like every non-DLQ view it excludes `blocked`, so a blocked source never leaks out of the DLQ.
 The DLQ view (`blocked`) lists the sources ingest could not complete, with their `file.name` (the URL-hash slug) as the first column so it is easy to copy into `kboat-rescue`, plus the `url`; the failure is implied by their presence here.
 Rescuing one clears `blocked`, moving it out of the DLQ.
 Every filter here is a plain boolean (`distill`, `keep`, `dismiss`, `blocked`) or an `==`/`!=` over an always-present property (`source_type` and the disposition booleans), per the Base-authoring discipline in `kboat-vault-conventions`; those booleans are written on every source at creation, so the views stay complete.
-The to-read and Holding views lead with the disposition checkboxes and sort by `added_date`.
+The Holding and Ambiguous views lead with the disposition checkboxes; the Today and to-read views carry none of them, since they exclude every disposition and the columns could only show unticked boxes, so a disposition is ticked on the note itself.
+The Today, to-read, Shelf, and Holding views sort by `added_date`.
 The Web and PDF inboxes are single-type, so they omit the `source_type` column that the All and Holding views keep.
 
 Because the filename is an opaque URL hash, the readable title is shown through a `title_link` formula — `file.asLink(note.title)` renders the `title` as text but links to the note, so a click opens the (hash-named) file.
@@ -53,9 +57,6 @@ views:
             - reading == true
     order:
       - reading
-      - distill
-      - keep
-      - dismiss
       - formula.title_link
       - summary
       - source_type
@@ -74,9 +75,6 @@ views:
         - source_type == "web_page"
     order:
       - reading
-      - distill
-      - keep
-      - dismiss
       - formula.title_link
       - added_date
     sort:
@@ -92,9 +90,6 @@ views:
         - blocked != true
     order:
       - reading
-      - distill
-      - keep
-      - dismiss
       - formula.title_link
       - source_type
       - added_date
@@ -112,10 +107,24 @@ views:
         - source_type == "pdf"
     order:
       - reading
-      - distill
-      - keep
-      - dismiss
       - formula.title_link
+      - added_date
+    sort:
+      - property: added_date
+        direction: DESC
+  - type: table
+    name: Shelf
+    filters:
+      and:
+        - keep
+        - dismiss != true
+        - blocked != true
+    order:
+      - reading
+      - distill
+      - formula.title_link
+      - summary
+      - source_type
       - added_date
     sort:
       - property: added_date
