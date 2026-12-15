@@ -48,7 +48,7 @@ class FakeRunner:
         self.bodies.append(full_body)
         keep = any(u in prompt for u in self.keep_urls)
         return RunOutput(
-            structured={"keep": keep, "wall": False, "title": "t", "reason": "r"},
+            structured={"keep": keep, "wall": False, "title": "t", "summary": "s", "reason": "r"},
             session_id=f"s-{len(self.prompts)}",
             cost_usd=0.01,
             error=None,
@@ -285,7 +285,13 @@ def test_a_wall_verdict_agrees_with_production_having_kept_the_entry(tmp_path: P
             web_fetch: bool = True,
         ) -> RunOutput:
             return RunOutput(
-                structured={"keep": False, "wall": True, "title": "t", "reason": "r"},
+                structured={
+                    "keep": False,
+                    "wall": True,
+                    "title": "t",
+                    "summary": "s",
+                    "reason": "r",
+                },
                 session_id="s-1",
                 cost_usd=0.01,
                 error=None,

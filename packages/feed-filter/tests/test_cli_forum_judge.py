@@ -39,7 +39,7 @@ class FakeRunner:
     ) -> RunOutput:
         self.prompts.append(prompt)
         return RunOutput(
-            structured={"keep": True, "title": "t", "reason": "r"},
+            structured={"keep": True, "title": "t", "summary": "s", "reason": "r"},
             session_id="s-1",
             cost_usd=0.01,
             error=None,

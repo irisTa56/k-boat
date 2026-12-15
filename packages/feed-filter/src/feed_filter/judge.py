@@ -179,7 +179,9 @@ def judge(task: JudgeTask, *, criteria: str, runner: Runner) -> JudgeResult:
     return _result(out, VERDICT_SCHEMA)
 
 
-# The criteria file's "Output" section: ``summary`` may be left out on a drop.
+# The criteria file's "Output" section. ``summary`` is required although a drop leaves
+# it empty, since a model may leave out an optional field on a keep too, writing a
+# card with nothing to triage it by.
 VERDICT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -189,7 +191,7 @@ VERDICT_SCHEMA: dict[str, Any] = {
         "summary": {"type": "string"},
         "reason": {"type": "string"},
     },
-    "required": ["keep", "wall", "title", "reason"],
+    "required": ["keep", "wall", "title", "summary", "reason"],
     "additionalProperties": False,
 }
 
@@ -217,7 +219,7 @@ def _parse_verdict(
             keep=structured["keep"],
             wall=structured.get("wall", False),
             title=display_text(structured["title"]),
-            summary=display_text(structured.get("summary", "")),
+            summary=display_text(structured["summary"]),
             reason=display_text(structured["reason"]),
         ),
         None,
