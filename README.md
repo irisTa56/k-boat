@@ -41,7 +41,8 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - `Sources.base`:
     - a Today view of the day's picks and what you are mid-read, shown by default;
     - to-read views — all-unread, plus web and PDF subsets;
-    - a Holding view of every filed source (read-later shelf plus lifecycle state);
+    - a Shelf view of the read-later sources;
+    - a Holding view of every filed source and its lifecycle state;
     - an Ambiguous view of contradictory dispositions;
     - a DLQ view of unfetched sources.
   - `Kindles.base` — over the Kindle books: a Reading-list view (books not yet finished, shown by default), an All catalogue, and a To-distill view.
