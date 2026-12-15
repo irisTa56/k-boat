@@ -149,6 +149,16 @@ def test_an_answer_missing_a_field_is_an_error_rather_than_a_verdict() -> None:
     assert result.error is not None and "wall" in result.error
 
 
+def test_a_keep_without_a_summary_is_an_error_rather_than_a_verdict() -> None:
+    answer = {k: v for k, v in VERDICT.items() if k != "summary"}
+    runner = FakeRunner(_ok(answer))
+
+    result = judge(_feed_task("b"), criteria=CRITERIA, runner=runner)
+
+    assert result.verdict is None
+    assert result.error is not None and "summary" in result.error
+
+
 def test_the_criteria_reach_the_judge_whole_as_its_instructions() -> None:
     runner = FakeRunner(_ok())
 
@@ -294,7 +304,7 @@ def test_the_sdk_runner_can_withhold_webfetch_and_ask_for_another_schema(
 # Forum candidates: Rule A judges a topic's opening post for cross-domain interest,
 # Rule B one popular post for worth-reading content.
 
-FORUM_VERDICT = {"keep": False, "title": "t", "reason": "native tooling"}
+FORUM_VERDICT = {"keep": False, "title": "t", "summary": "", "reason": "native tooling"}
 
 
 @dataclass
@@ -333,6 +343,15 @@ def test_a_topic_is_judged_from_its_whole_opening_post_with_the_forum_subject_ex
     assert result.verdict is not None
     assert result.verdict.keep is False
     assert result.verdict.wall is False
+
+
+def test_a_topic_keep_without_a_summary_is_an_error_rather_than_a_verdict() -> None:
+    runner = ForumRunner(_ok({"keep": True, "title": "t", "reason": "cross-domain"}))
+
+    result = judge_topic(_topic_task(), criteria=CRITERIA, runner=runner)
+
+    assert result.verdict is None
+    assert result.error is not None and "summary" in result.error
 
 
 def test_a_forum_without_a_subject_of_its_own_is_judged_on_interest_alone() -> None:

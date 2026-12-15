@@ -48,7 +48,7 @@ class FakeRunner:
     ) -> RunOutput:
         self.calls.append({"prompt": prompt, "web_fetch": web_fetch})
         return RunOutput(
-            structured={"keep": self.keep, "title": "t", "reason": "r"},
+            structured={"keep": self.keep, "title": "t", "summary": "s", "reason": "r"},
             session_id=f"s-{len(self.calls)}",
             cost_usd=0.01,
             error=None,
