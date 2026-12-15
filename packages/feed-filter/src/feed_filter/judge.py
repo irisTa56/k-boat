@@ -179,9 +179,9 @@ def judge(task: JudgeTask, *, criteria: str, runner: Runner) -> JudgeResult:
     return _result(out, VERDICT_SCHEMA)
 
 
-# The criteria file's "Output" section. ``summary`` is required although a drop leaves
-# it empty, since a model may leave out an optional field on a keep too, writing a
-# card with nothing to triage it by.
+# The criteria file's "Output" section. ``summary`` is required although a drop that
+# is not a wall leaves it empty, since a model may leave out an optional field where a
+# note is written too, giving a card with nothing to triage it by.
 VERDICT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

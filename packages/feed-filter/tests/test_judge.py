@@ -345,6 +345,15 @@ def test_a_topic_is_judged_from_its_whole_opening_post_with_the_forum_subject_ex
     assert result.verdict.wall is False
 
 
+def test_a_topic_keep_without_a_summary_is_an_error_rather_than_a_verdict() -> None:
+    runner = ForumRunner(_ok({"keep": True, "title": "t", "reason": "cross-domain"}))
+
+    result = judge_topic(_topic_task(), criteria=CRITERIA, runner=runner)
+
+    assert result.verdict is None
+    assert result.error is not None and "summary" in result.error
+
+
 def test_a_forum_without_a_subject_of_its_own_is_judged_on_interest_alone() -> None:
     runner = ForumRunner(_ok(FORUM_VERDICT))
 
