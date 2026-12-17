@@ -39,12 +39,15 @@ def notification(articles: PassResult, forum: PassResult) -> str | None:
 def _anomalous(report: dict[str, Any] | None) -> bool:
     """Whether a pass that finished left something no later run will clear by itself.
 
-    A ``persistent`` site has failed run after run; a ``zero_links`` one answered
-    and listed nothing, which only a person can tell from a pattern that broke; a
-    ``repeated_key`` entry comes back every run until a person fixes its note.
+    A ``persistent`` site has failed run after run; an ``unexpected_error`` one
+    failed in a way the gather could not classify, which a forum's Rule-B gather
+    can do every run without its site ever turning ``persistent``; a
+    ``zero_links`` one answered and listed nothing, which only a person can tell
+    from a pattern that broke; a ``repeated_key`` entry comes back every run until
+    a person fixes its note.
     """
     if report is None:
         return False
-    if any(s["persistent"] or s["zero_links"] for s in report["sites"]):
+    if any(s["persistent"] or s["unexpected_error"] or s["zero_links"] for s in report["sites"]):
         return True
     return any(e["outcome"] == "repeated_key" for e in report["entries"])

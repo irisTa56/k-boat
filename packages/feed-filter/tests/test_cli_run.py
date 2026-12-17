@@ -488,3 +488,50 @@ def test_run_scheduled_runs_the_forum_pass_after_an_article_pass_that_crashed(
     assert "RuntimeError: bug" in captured.err
     with contextlib.closing(open_db(db_path())) as conn:
         assert forum_store.op_interest_kept(conn, "fx", 1) == 1
+
+
+def test_run_scheduled_carries_on_when_a_pass_wrote_something_else_to_stdout(
+    forum_running: dict[str, ForumRunner],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    real_load_sites = cli.load_sites
+    calls: list[int] = []
+
+    def noisy(path: Path) -> Any:
+        if not calls:
+            print("stray non-JSON line")
+        calls.append(1)
+        return real_load_sites(path)
+
+    monkeypatch.setattr(cli, "load_sites", noisy)
+
+    rc = cli.main(["run-scheduled"])
+
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "run-articles failed — entries left unwritten\n"
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert forum_store.op_interest_kept(conn, "fx", 1) == 1
+
+
+def test_run_scheduled_with_an_unreadable_criteria_file_names_the_setup_and_runs_no_pass(
+    running: FakeRunner,
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    criteria = state_dir / "unreadable.md"
+    criteria.write_text("# criteria\n")
+    monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
+    criteria.chmod(0o000)
+    try:
+        rc = cli.main(["run-scheduled"])
+        out = capsys.readouterr().out
+    finally:
+        criteria.chmod(0o600)
+
+    assert rc == 0
+    assert out == "setup broken — fix env or vault path\n"
+    assert running.prompts == []
+    assert not _gathered_anything()
