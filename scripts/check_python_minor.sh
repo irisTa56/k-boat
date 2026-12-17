@@ -25,9 +25,9 @@ trap 'rm -rf "$empty_dir" "$latest_install_dir" "$venv_dir"' EXIT
 # A fresh install dir: a bare `uv python install` does nothing once any
 # interpreter is installed, so a reused dir keeps reporting that one.
 latest=$(
-  cd "$empty_dir" &&
-    UV_PYTHON_INSTALL_DIR="$latest_install_dir" uv python install --no-bin -q &&
-    UV_PYTHON_INSTALL_DIR="$latest_install_dir" uv run --no-project python -c 'import sys; print(sys.version_info[1])'
+  cd "$empty_dir" \
+    && UV_PYTHON_INSTALL_DIR="$latest_install_dir" uv python install --no-bin -q \
+    && UV_PYTHON_INSTALL_DIR="$latest_install_dir" uv run --no-project python -c 'import sys; print(sys.version_info[1])'
 )
 
 # Outside `.venv`, so the checkout's own environment is left alone; `uv venv`
