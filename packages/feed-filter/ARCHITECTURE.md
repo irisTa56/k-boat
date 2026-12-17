@@ -67,6 +67,10 @@ Side effects and orchestration:
 - `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
+  - The judge runs in one fixed directory under `/tmp` (`judge.JUDGE_CWD`), outside any repository, rather than in the caller's.
+    - Claude Code keys [auto memory](https://code.claude.com/docs/en/memory#storage-location) by the git repository of the working directory, so from inside this repository the judge's context would carry this project's memory index.
+    - A session in a temporary directory is one a transcript reviewer can tell apart from interactive work and skip.
+    - One fixed directory rather than one per call, since Claude Code files transcripts under a directory named after the working directory.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with what that run decided on the same inputs; it writes nothing but its report.
 - `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the never-lost rules below.
   - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.
