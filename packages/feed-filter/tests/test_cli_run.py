@@ -76,7 +76,7 @@ def running(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> FakeRunner:
         cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(serve_feed))
     )
     runner = FakeRunner(keep={FIRST})
-    monkeypatch.setattr(cli, "judge_runner", lambda: runner)
+    monkeypatch.setattr(cli, "judge_runner", lambda _model=None: runner)
     return runner
 
 
@@ -394,3 +394,97 @@ def test_run_forum_without_criteria_judges_nothing(
     assert "no selection criteria" in capsys.readouterr().err
     assert all(not r.prompts for r in forum_running.values())
     assert not _gathered_anything()
+
+
+# --- run-scheduled ------------------------------------------------------------
+
+
+def test_run_scheduled_runs_both_passes_and_prints_nothing_when_nothing_needs_a_human(
+    running: FakeRunner, state_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = cli.main(["run-scheduled"])
+
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == ""
+    assert _kept(FIRST) == 1
+    # Where to look once a notification sends someone to the reports.
+    logs = sorted((state_dir / "logs").glob("run-*.json"))
+    assert [p.name.split("-1")[0] for p in logs] == ["run-articles", "run-forum"]
+    assert all(str(p) in captured.err for p in logs)
+
+
+@pytest.mark.parametrize("broken", ["unset", "vault", "criteria"])
+def test_run_scheduled_without_its_setup_names_the_setup_and_runs_no_pass(
+    running: FakeRunner,
+    state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: str,
+) -> None:
+    if broken == "unset":
+        monkeypatch.delenv("OBSIDIAN_VAULT_PATH")
+    elif broken == "vault":
+        monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(state_dir / "typo-vault"))
+    else:
+        monkeypatch.setenv("FEED_FILTER_SELECTION", str(state_dir / "absent.md"))
+
+    rc = cli.main(["run-scheduled"])
+
+    assert rc == 0
+    assert capsys.readouterr().out == "setup broken — fix env or vault path\n"
+    assert running.prompts == []
+    assert not _gathered_anything()
+
+
+def test_run_scheduled_names_a_stopped_article_pass(
+    running: FakeRunner, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("feed_filter.article_run.write_feed_note", refuse)
+
+    rc = cli.main(["run-scheduled"])
+
+    assert rc == 0
+    assert capsys.readouterr().out == "run-articles failed — entries left unwritten\n"
+
+
+def test_run_scheduled_names_a_stopped_forum_pass(
+    forum_running: dict[str, ForumRunner],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("feed_filter.forum_run.write_feed_note", refuse)
+
+    rc = cli.main(["run-scheduled"])
+
+    assert rc == 0
+    assert capsys.readouterr().out == "run-forum failed — candidates left unwritten\n"
+
+
+def test_run_scheduled_runs_the_forum_pass_after_an_article_pass_that_crashed(
+    forum_running: dict[str, ForumRunner],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A bug in one pass is not a reason to leave the other's candidates for later.
+    def crash() -> httpx.Client:
+        raise RuntimeError("bug")
+
+    real_build_client = cli.build_client
+    calls = iter([crash, real_build_client])
+    monkeypatch.setattr(cli, "build_client", lambda: next(calls)())
+
+    rc = cli.main(["run-scheduled"])
+
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert captured.out == "run-articles failed — entries left unwritten\n"
+    assert "RuntimeError: bug" in captured.err
+    with contextlib.closing(open_db(db_path())) as conn:
+        assert forum_store.op_interest_kept(conn, "fx", 1) == 1

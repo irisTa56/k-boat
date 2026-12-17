@@ -32,11 +32,13 @@ Ordering invariants enforced here, not in the skills:
 import argparse
 import contextlib
 import errno
+import io
 import json
 import sqlite3
 import stat
 import sys
 import time
+import traceback
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -49,7 +51,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from feed_filter import site_health
+from feed_filter import scheduled, site_health
 from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
@@ -1258,6 +1260,51 @@ def cmd_run_forum(args: argparse.Namespace) -> int:
     return 1 if report["stopped"] is not None else 0
 
 
+def _run_pass(argv: list[str]) -> scheduled.PassResult:
+    """Run one pass in-process as its own command would, keeping its exit and report.
+
+    A bug that escapes the pass is printed to stderr and taken as a failed pass,
+    so it neither keeps the other pass from running nor goes unnotified.
+    """
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            rc = main(argv)
+    except Exception:  # noqa: BLE001 — the per-pass isolation boundary
+        traceback.print_exc()
+        return scheduled.PassResult(1, None)
+    text = out.getvalue()
+    return scheduled.PassResult(rc, json.loads(text) if text else None)
+
+
+def cmd_run_scheduled(args: argparse.Namespace) -> int:
+    """Run the article pass, then the forum pass, as an unattended run's one command.
+
+    Stdout is at most one line, the notification ``scheduled.notification`` picks,
+    for the scheduler to show; each pass's report goes to the log dir as it does
+    when run alone, and stderr names each pass's exit and report. A setup no pass
+    could run under is reported before either runs. Exits 0 whatever the passes
+    did, so a non-zero exit means this command itself failed.
+    """
+    try:
+        ready = _probed_vault() is not None and _criteria() is not None
+    except MissingEnvError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        ready = False
+    if not ready:
+        print(scheduled.SETUP_BROKEN)
+        return 0
+    articles = _run_pass(["run-articles"])
+    forum = _run_pass(["run-forum"])
+    for name, result in (("run-articles", articles), ("run-forum", forum)):
+        log = result.report["log"] if result.report is not None else "no report"
+        print(f"{name}: exit {result.exit_code}, {log}", file=sys.stderr)
+    message = scheduled.notification(articles, forum)
+    if message is not None:
+        print(message)
+    return 0
+
+
 def _forum_units(topics: list[dict[str, Any]]) -> list[ForumUnit]:
     """One unit per judgment: a Rule-A candidate's opening post, each Rule-B trigger post."""
     units: list[ForumUnit] = []
@@ -1438,6 +1485,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_today_argument(p_run_forum, hidden=True)  # as in `run-articles`
     p_run_forum.set_defaults(handler=cmd_run_forum)
+
+    p_scheduled = sub.add_parser(
+        "run-scheduled",
+        help="run the article pass then the forum pass; print a notification only when one is due",
+    )
+    p_scheduled.set_defaults(handler=cmd_run_scheduled)
 
     return parser
 
