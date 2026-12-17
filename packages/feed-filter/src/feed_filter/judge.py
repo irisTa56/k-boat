@@ -8,6 +8,7 @@ The call itself goes through a ``Runner``, the one boundary to the model.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from feed_filter.config import SUMMARY_PREVIEW_CHARS
@@ -422,6 +423,11 @@ def _result(out: RunOutput, schema: dict[str, Any]) -> JudgeResult:
 
 _TOOL_SERVER = "feed_filter"
 
+# One fixed directory rather than one per call: Claude Code files each session's
+# transcript under a directory named after its working directory, so a fresh one per
+# call would leave a directory per judgment.
+JUDGE_CWD = Path("/tmp/feed-filter-judge")
+
 
 class SdkRunner:
     """A ``Runner`` that calls the model through the Claude Agent SDK.
@@ -431,11 +437,18 @@ class SdkRunner:
     judge gets WebFetch unless the call withholds it and, when the gather found a feed
     body, an in-process tool serving it; no setting source, MCP server or write tool
     reaches it.
+
+    It runs in ``cwd``, a temporary directory outside any repository, rather than in
+    the caller's. Claude Code keys auto memory by the git repository the working
+    directory belongs to, so from inside this repository the judge's context would carry this
+    project's memory index; and a session whose working directory is temporary is one
+    a transcript reviewer can tell apart from interactive work and skip.
     """
 
-    def __init__(self, *, model: str = "haiku", max_turns: int = 8) -> None:
+    def __init__(self, *, model: str = "haiku", max_turns: int = 8, cwd: Path = JUDGE_CWD) -> None:
         self.model = model
         self.max_turns = max_turns
+        self.cwd = cwd
 
     def run(
         self,
@@ -482,7 +495,10 @@ class SdkRunner:
 
             mcp_servers[_TOOL_SERVER] = create_sdk_mcp_server(_TOOL_SERVER, tools=[serve_body])
             allowed.append(f"mcp__{_TOOL_SERVER}__{FULL_BODY_TOOL}")
+        # /tmp empties on reboot, so make sure the directory is there every call.
+        self.cwd.mkdir(parents=True, exist_ok=True)
         options = ClaudeAgentOptions(
+            cwd=self.cwd,
             system_prompt=system_prompt,
             model=self.model,
             max_turns=self.max_turns,

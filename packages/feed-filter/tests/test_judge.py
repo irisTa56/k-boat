@@ -6,6 +6,7 @@ the Agent SDK and records what each judgment hands it.
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import claude_agent_sdk
@@ -407,3 +408,17 @@ def test_a_popular_post_is_judged_on_its_own_text_without_fetching() -> None:
     assert call["web_fetch"] is False
     assert "wall" not in call["schema"]["properties"]
     assert result.verdict is not None and result.verdict.keep is True
+
+
+def test_the_sdk_runner_runs_the_judge_in_its_own_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # /tmp empties on reboot, so the runner makes the directory on every call.
+    seen: list[Any] = []
+    _fake_query(monkeypatch, [_result()], seen)
+    workdir = tmp_path / "judge"
+
+    SdkRunner(cwd=workdir).run(system_prompt="sys", prompt="p", full_body=None)
+
+    assert seen[0].cwd == workdir
+    assert workdir.is_dir()
