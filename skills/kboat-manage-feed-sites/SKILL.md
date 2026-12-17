@@ -6,7 +6,7 @@ description: Pause or resume a feed-filter site (disable/enable), point a site t
 # Manage feed-filter sites (pause / resume / move / status)
 
 Turn an individual site's gathering off or on without losing it, point one at a new URL after it moves, and report which sites are currently paused.
-This is the ad-hoc, user-driven half of site management — registration lives in the `kboat-add-feed-site` skill, the periodic run in `kboat-feed-run` for article sites and in `kboat-forum-run` for forums.
+This is the ad-hoc, user-driven half of site management — registration lives in the `kboat-add-feed-site` skill, the periodic run is `feed-filter run-scheduled`, and a manual run is `kboat-feed-run` for article sites and `kboat-forum-run` for forums.
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.

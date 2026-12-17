@@ -6,13 +6,13 @@ Shared conventions (git workflow, markdown rules) are in the [root CLAUDE.md](..
 ## What this repo is
 
 feed-filter is a simplified reimplementation of the archived project `loose-feeds`.
-A local Claude Code scheduled routine periodically discovers new pages from registered sites, filters them against `prompts/selection.md` using model calls, and writes survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
-A second routine does the same for registered Discourse forums, writing keeps as the same `Feeds/` notes (post-grain, re-writes the note as new posts cross a like threshold).
+A local scheduler periodically runs `feed-filter run-scheduled`, whose article pass discovers new pages from registered sites, filters them against `prompts/selection.md` using model calls, and writes survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
+Its forum pass does the same for registered Discourse forums, writing keeps as the same `Feeds/` notes (post-grain, re-writes the note as new posts cross a like threshold).
 Deterministic logic (fetch, parse, discover, canonicalize, seen-store, vault writer) lives in plain Python behind a single `feed-filter` CLI; what is left to the LLM is under Architecture below.
 
 ## Environment gotchas
 
-- The routine MUST run locally. The vault is the local iCloud folder, so cloud routines cannot be used; the Mac must be awake and the Claude runtime idle at fire time.
+- The run MUST be local. The vault is the local iCloud folder, so a cloud runner cannot be used, and the Mac must be awake at fire time.
 - `OBSIDIAN_VAULT_PATH` must be set (by the workspace environment; root CLAUDE.md, "Environment"); kept entries become `Feeds/` notes under it, and an unset vault path fails a write loudly rather than silently dropping it.
 - `feed-filter.db` (seen-store), `sites.toml` (the personal subscription list), and `prompts/selection.md` (the personal keep/drop criteria) are **gitignored local state** — personal config, never commit them. Only `prompts/selection.example.md` (an English template, overridable via `FEED_FILTER_SELECTION`) is version-controlled.
 - `EXA_API_KEY` powers the `query-new` query gather.
