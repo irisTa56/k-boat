@@ -1,9 +1,9 @@
 ---
 name: kboat-forum-run
-description: Run one forum-filter pass — `feed-filter run-forum` gathers Rule-A and Rule-B candidates from registered Discourse forums, judges each against prompts/selection.md, writes keeps as Feeds/ notes in the Obsidian vault and advances each topic's poll counter; this skill reads its report and writes the run summary. Use for the scheduled forum routine or a manual forum run.
+description: Run one forum-filter pass — `feed-filter run-forum` gathers Rule-A and Rule-B candidates from registered Discourse forums, judges each against prompts/selection.md, writes keeps as Feeds/ notes in the Obsidian vault and advances each topic's poll counter; this skill reads its report and writes the run summary. Use for a manual forum run (the scheduled run is `feed-filter run-scheduled`, with no skill).
 ---
 
-# feed-filter forum periodic run
+# feed-filter forum run
 
 One pass of the forum filter: gather due Rule-A and Rule-B candidates across every enabled Discourse forum site, judge each against `prompts/selection.md`, write the keeps into the vault, and advance each topic's poll counter.
 `feed-filter run-forum` does all of that in one process, calling the model only for each verdict; what is left to this skill is reading its report and the run summary.
@@ -14,7 +14,7 @@ Article sites are not this run's: `run-forum` skips them, and `kboat-feed-run` i
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.
-The routine must run **locally** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
+The run must be **local** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
 
 ## Procedure
 
@@ -69,7 +69,7 @@ Lead with what is **actionable** and name the offending sites: a pass that faile
 A gather `error` on its own is reported, not led with.
 Routine keeps need no callout — they land in the `Feeds/` notes you'll see in the Feeds Base, and a no-op run is unremarkable too.
 A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 2's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
-Whether to escalate this summary to a desktop notification is the unattended routine's concern — it owns the notification's fixed-string set; a manual run just reads the summary.
+A manual run sends no desktop notification; an unattended run notifies through `feed-filter run-scheduled` instead, which reads the report itself and uses no skill.
 
 - Pass: `stopped` verbatim when it is set, or the stderr line when the pass printed no report, and the report's `log`.
 - Counts: sites gathered, topics with Rule-A judgments, topics with Rule-B judgments, each non-zero `totals` count by outcome with `cost_usd`, and `discourse_fetches`.

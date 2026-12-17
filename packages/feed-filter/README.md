@@ -2,8 +2,8 @@
 
 A simplified, Claude-Code-native reimplementation of [`loose-feeds`](https://github.com/irisTa56/loose-feeds), an archived project.
 
-A local Claude Code scheduled routine periodically discovers new pages from registered sites, filters them against a prompt using cheap model calls, and writes the survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
-A second routine does the same for registered Discourse forums, judging topics and popular posts on a sparse poll schedule and writing keeps as the same `Feeds/` notes.
+A local scheduler periodically runs `feed-filter run-scheduled`, whose article pass discovers new pages from registered sites, filters them against a prompt using cheap model calls, and writes the survivors as `type: feed` notes in the Obsidian vault's `Feeds/` folder.
+Its forum pass does the same for registered Discourse forums, judging topics and popular posts on a sparse poll schedule and writing keeps as the same `Feeds/` notes.
 
 ## Design
 
@@ -161,17 +161,19 @@ A re-reminded topic upserts the *same* `Feeds/` note (hash-named by the topic UR
 
 ## Scheduling
 
-The run **must execute locally** — the vault is the local iCloud folder, so a cloud routine cannot write the notes.
-The Mac must be awake and the Claude runtime idle when the task fires.
+The run **must execute locally** — the vault is the local iCloud folder, so a cloud runner cannot write the notes.
+The Mac must be awake when the run is due.
 
-Create a scheduled task (a `~/.claude/scheduled-tasks/<id>/SKILL.md`) whose prompt invokes the relevant run skill against this repo: `kboat-feed-run` for the article sites, `kboat-forum-run` for the Discourse forums.
-The two are independent routines; register whichever you use, on whatever schedule you choose.
+Have a local scheduler (cron, launchd, or a supervisor that runs jobs on a schedule) run `feed-filter run-scheduled` from the repository root, with the workspace environment loaded (`eval "$(mise env)"`, or `mise exec --`), so `OBSIDIAN_VAULT_PATH` and the workspace venv are there.
+It runs the article pass and then the forum pass, and the model calls inside them authenticate through the Claude Code CLI's stored login, so that login must be current.
 Guidance:
 
-- Schedule it on an **off-:00 minute** (e.g. `17 * * * *` or a few times a day) to avoid the top-of-hour congestion when many routines fire at once.
-- The task starts fresh each run with no memory of prior runs; the seen-store (`feed-filter.db`) is what carries state across runs, so the prompt only needs to point at this repo and the run skill.
-- Ensure `OBSIDIAN_VAULT_PATH` is set in the task's environment (the project's SessionStart hook loads it into the task's session; see the root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"); an unset vault path surfaces as a non-zero exit, not a silent drop.
-- A scheduled task runs only while the Claude app is open; if the app was closed when the task was due, it runs on next launch.
+- Schedule it on an **off-:00 minute** (e.g. `30 4,8,12,16,20 * * *`) to avoid the top-of-hour congestion when many jobs fire at once.
+- The command starts fresh each run with no memory of prior runs; the seen-store (`feed-filter.db`) is what carries state across runs.
+- Show what it prints on stdout as a desktop notification: at most one line, always one of the fixed strings in [`scheduled.py`](src/feed_filter/scheduled.py), and nothing when no one needs to act.
+  - The details are in each pass's report under `logs/`, whose paths it prints on stderr.
+- Treat a non-zero exit as the command itself failing, which no line on stdout reports.
+- It heals no scrape site: a site whose pattern stopped matching is reported as an anomaly, and a manual `kboat-feed-run` heals it.
 
 ## Failure and self-heal behavior
 

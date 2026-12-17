@@ -7,7 +7,7 @@ description: Register a new site in feed-filter from its URL alone. For an artic
 
 Add one site to the feed-filter registry so the periodic run starts watching it.
 The user supplies only a URL; deterministic discovery decides whether it is a feed or a scrape site, and you pick the right article cluster when discovery offers more than one.
-This is the infrequent, main-model half of feed-filter — the periodic keep/drop half lives in the `kboat-feed-run` skill for article sites and in the `kboat-forum-run` skill for forums.
+This is the infrequent, main-model half of feed-filter — the periodic keep/drop half is `feed-filter run-scheduled`, which a manual `kboat-feed-run` (article sites) or `kboat-forum-run` (forums) runs one pass of.
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.

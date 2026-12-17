@@ -32,11 +32,13 @@ Ordering invariants enforced here, not in the skills:
 import argparse
 import contextlib
 import errno
+import io
 import json
 import sqlite3
 import stat
 import sys
 import time
+import traceback
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -49,7 +51,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from feed_filter import site_health
+from feed_filter import scheduled, site_health
 from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
@@ -480,8 +482,8 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     network wall-clock, it does not reorder results.
 
     Each ``sites[]`` entry also carries ``unexpected_error`` — the error came from
-    an exception the gather could not classify, so the run summary reports what it
-    is instead of narrating it as an unreachable site. It does not attribute the
+    an exception the gather could not classify, so a reader reports what it is
+    instead of narrating it as an unreachable site. It does not attribute the
     fault: an unclassified exception is usually feed-filter's own, but a page can
     also feed the parser something it rejects.
 
@@ -492,9 +494,9 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     this run (``gathered.error is not None``) and resets otherwise, so a stateless
     run can escalate a persistent outage at the threshold instead of re-deriving
     "transient" every run. A ``zero_links`` scrape does not increment
-    — it is a broken pattern, not an outage, and where the run cannot heal it
-    the run summary rather than this counter is what surfaces it. The CLI never
-    auto-disables — escalation is surfaced in the run summary.
+    — it is a broken pattern, not an outage, and the flag itself rather than this
+    counter is what surfaces it. The CLI never auto-disables; escalation is the
+    report's reader's (``run-scheduled``'s notification, or a run skill's summary).
     """
     # Skip disabled sites entirely (no fetch, no error, no notification) — they stay in the
     # registry with their seen-store intact for a later enable-site.
@@ -1099,10 +1101,10 @@ def gather_forums(
       (``AdmitResult.zero_links``), which a quiet run does not produce. As on
       the article path it does not increment the
       counter: the site answered, so it resets as for any reached site, and the
-      run summary rather than the counter is what surfaces it.
+      flag itself rather than the counter is what surfaces it.
     - ``unexpected_error`` — an absorbed exception the run could not classify,
       the same typed flag the article path emits. It asserts only that the
-      failure did not arrive as a ``FetchError``, so the skill reports the
+      failure did not arrive as a ``FetchError``, so a reader reports the
       message verbatim rather than narrating an unreachable site.
     - ``consecutive_failures`` — the durable per-site count from ``site_health``.
       It increments when the admission found the site wholly unreachable
@@ -1112,7 +1114,8 @@ def gather_forums(
       admission alone — that call is the site's reachability probe — with the
       reasoning in ARCHITECTURE's site-health bullet.
     - ``persistent`` — that count has reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``.
-      The CLI never auto-disables; escalation is surfaced in the run summary.
+      The CLI never auto-disables; escalation is the report's reader's, as on
+      the article path.
     """
     now = int(time.time())
 
@@ -1256,6 +1259,52 @@ def cmd_run_forum(args: argparse.Namespace) -> int:
         )
     _emit(report)
     return 1 if report["stopped"] is not None else 0
+
+
+def _run_pass(argv: list[str]) -> scheduled.PassResult:
+    """Run one pass in-process as its own command would, keeping its exit and report.
+
+    A bug that escapes the pass, or a stdout that is not its report, is printed to
+    stderr and taken as a failed pass, so it neither keeps the other pass from
+    running nor goes unnotified.
+    """
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            rc = main(argv)
+        text = out.getvalue()
+        return scheduled.PassResult(rc, json.loads(text) if text else None)
+    except Exception:  # noqa: BLE001 — the per-pass isolation boundary
+        traceback.print_exc()
+        return scheduled.PassResult(1, None)
+
+
+def cmd_run_scheduled(args: argparse.Namespace) -> int:
+    """Run the article pass, then the forum pass, as an unattended run's one command.
+
+    Stdout is at most one line, the notification ``scheduled.notification`` picks,
+    for the scheduler to show; each pass's report goes to the log dir as it does
+    when run alone, and stderr names each pass's exit and report. A setup no pass
+    could run under is reported before either runs. Exits 0 whatever the passes
+    did, so a non-zero exit means this command itself failed.
+    """
+    try:
+        ready = _probed_vault() is not None and _criteria() is not None
+    except (MissingEnvError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        ready = False
+    if not ready:
+        print(scheduled.SETUP_BROKEN)
+        return 0
+    articles = _run_pass(["run-articles"])
+    forum = _run_pass(["run-forum"])
+    for name, result in (("run-articles", articles), ("run-forum", forum)):
+        log = result.report["log"] if result.report is not None else "no report"
+        print(f"{name}: exit {result.exit_code}, {log}", file=sys.stderr)
+    message = scheduled.notification(articles, forum)
+    if message is not None:
+        print(message)
+    return 0
 
 
 def _forum_units(topics: list[dict[str, Any]]) -> list[ForumUnit]:
@@ -1438,6 +1487,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_today_argument(p_run_forum, hidden=True)  # as in `run-articles`
     p_run_forum.set_defaults(handler=cmd_run_forum)
+
+    p_scheduled = sub.add_parser(
+        "run-scheduled",
+        help="run the article pass then the forum pass; print a notification only when one is due",
+    )
+    p_scheduled.set_defaults(handler=cmd_run_scheduled)
 
     return parser
 

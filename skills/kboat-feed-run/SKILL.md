@@ -1,9 +1,9 @@
 ---
 name: kboat-feed-run
-description: Run one feed-filter pass — `feed-filter run-articles` gathers new entries from registered article sites (forums are the kboat-forum-run skill's), judges each against prompts/selection.md and writes keeps as Feeds/ notes in the Obsidian vault; this skill reads its report, self-heals broken scrape patterns, and writes the run summary. Use for the scheduled article routine or a manual article run.
+description: Run one feed-filter pass — `feed-filter run-articles` gathers new entries from registered article sites (forums are the kboat-forum-run skill's), judges each against prompts/selection.md and writes keeps as Feeds/ notes in the Obsidian vault; this skill reads its report, self-heals broken scrape patterns, and writes the run summary. Use for a manual article run, such as healing a scrape site after a scheduled run reported an anomaly (the scheduled run itself is `feed-filter run-scheduled`, with no skill).
 ---
 
-# feed-filter article periodic run
+# feed-filter article run
 
 One pass of the filter: gather unseen entries across every enabled article site, judge each against `prompts/selection.md`, write the keeps into the vault, and record everything processed as seen.
 `feed-filter run-articles` does all of that in one process, calling the model only for each verdict; what is left to this skill is reading its report, healing a scrape pattern that stopped matching, and the run summary.
@@ -14,7 +14,7 @@ Forums are not this run's: `run-articles` skips them, and `kboat-forum-run` is t
 
 Run every `feed-filter` command from the repo root.
 The session already has the workspace venv on `PATH` (root [`CLAUDE.md`](../../CLAUDE.md#environment), "Environment"), so call `feed-filter` bare, each command a single Bash call.
-The routine must run **locally** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
+The run must be **local** — the vault is the local iCloud Obsidian folder (`OBSIDIAN_VAULT_PATH`), so a cloud run cannot write keeps into it.
 
 ## Procedure
 
@@ -87,7 +87,7 @@ Lead with what is **actionable** — a pass that failed or stopped, a gather `er
 A self-heal is worth surfacing too, but as an informational record (the run repaired the scrape pattern itself), not an action.
 Routine keeps and walls need no callout — they land in the `Feeds/` notes you'll see in the Feeds Base, and a no-op run is unremarkable too.
 A `persistent == true` site is **always** actionable — the escalation the durable counter exists to trigger, not a judgment call: surface it with the persistent site and whichever of step 3's two branches you took, noting the `error` verbatim when it is an `unexpected_error`.
-Whether to escalate this summary to a desktop notification is the unattended routine's concern — it owns the notification's fixed-string set; a manual run just reads the summary.
+A manual run sends no desktop notification; an unattended run notifies through `feed-filter run-scheduled` instead, which reads the report itself and uses no skill.
 
 - Pass: `stopped` verbatim when it is set, or the stderr line when the pass printed no report, and the report's `log`.
 - Counts: sites gathered, entries judged, and each non-zero `totals` count by outcome, with `cost_usd`.
