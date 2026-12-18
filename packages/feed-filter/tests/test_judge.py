@@ -346,6 +346,17 @@ def test_a_topic_is_judged_from_its_whole_opening_post_with_the_forum_subject_ex
     assert result.verdict.wall is False
 
 
+def test_a_topic_task_asks_for_the_criteria_output_without_wall() -> None:
+    # The criteria's Output lists `wall`, which the forum schema rejects, so the
+    # task has to say to leave it out.
+    runner = ForumRunner(_ok(FORUM_VERDICT))
+
+    judge_topic(_topic_task(), criteria=CRITERIA, runner=runner)
+
+    (call,) = runner.calls
+    assert "without `wall`" in call["prompt"]
+
+
 def test_a_topic_keep_without_a_summary_is_an_error_rather_than_a_verdict() -> None:
     runner = ForumRunner(_ok({"keep": True, "title": "t", "reason": "cross-domain"}))
 
@@ -407,6 +418,7 @@ def test_a_popular_post_is_judged_on_its_own_text_without_fetching() -> None:
     assert "Here is a benchmark of the three parsers ... POST-END" in call["prompt"]
     assert call["web_fetch"] is False
     assert "wall" not in call["schema"]["properties"]
+    assert "without `wall`" in call["prompt"]
     assert result.verdict is not None and result.verdict.keep is True
 
 
