@@ -30,7 +30,7 @@ A URL whose path points at one article rather than at a site's front, feed, or l
 
 ### Step 1: Discover
 
-Run `feed-filter discover <url>`.
+Run `feed-filter discover '<url>'`.
 
 The output is `{candidates: [...], rejection: {reason, message} | null}`.
 
@@ -71,9 +71,10 @@ The output is `{candidates: [...], rejection: {reason, message} | null}`.
 
 Run the matching form:
 
-- **Feed:** `feed-filter add-site --id <id> --name <name> --feed-url <feed_url>`
-- **Scrape:** `feed-filter add-site --id <id> --name <name> --index-url <index_url> --article-url-pattern '<article_url_pattern>'`
-  - Quote the pattern, so the shell does not take its backslashes out — the mangled regex still compiles, so the site registers and matches nothing.
+- **Feed:** `feed-filter add-site --id <id> --name '<name>' --feed-url '<feed_url>'`
+- **Scrape:** `feed-filter add-site --id <id> --name '<name>' --index-url '<index_url>' --article-url-pattern '<article_url_pattern>'`
+  - Write each quoted value as one single-quoted word, each `'` in it as `'\''` (root `CLAUDE.md` "Environment"): the URLs and the pattern come from the site's own page, and a name taken from its title does too.
+    - The quotes also keep the shell from taking the pattern's backslashes out — the mangled regex still compiles, so the site registers and matches nothing.
   - A pattern taken from discovery's output arrives JSON-doubled and has to be unescaped as well; one you wrote yourself is already the value to pass.
 - Append `--requires-browser` for a JS / anti-bot site (see "Sites that need a browser" below).
 
@@ -110,7 +111,7 @@ There is **no discovery** (there is no article cluster to pick) and **no cold-st
    - `--daily-watch-count N` (default 3) / `--weekly-watch-count N` (default 5) — how many daily / weekly top topics to watch.
    - `--poll-offsets-days N [N …]` (default `0 1 7`) — days from first-seen at which to poll; the topic retires after the last offset.
 
-5. **Register.** `feed-filter add-forum --id <id> --name <name> --forum-url <forum_url> [--forum-subject <subject>] [tuning…]`.
+5. **Register.** `feed-filter add-forum --id <id> --name '<name>' --forum-url '<forum_url>' [--forum-subject '<subject>'] [tuning…]`, each quoted value single-quoted as step 4 of the article path says.
    - This writes `sites.toml` only — no snapshot.
    - A non-zero exit means the arguments were rejected — a missing or malformed flag (argparse), or a config-shape error from `SiteConfig`; fix the args and retry.
 
@@ -129,7 +130,7 @@ The flag needs the optional Playwright extra (`uv sync --extra browser && uv run
 
 There are two ways you arrive here:
 
-- **A known gated feed.** When the user already has the feed URL of a JS / anti-bot site, register it directly — `feed-filter add-site --id <id> --name <name> --feed-url <feed_url> --requires-browser` — and skip discovery.
+- **A known gated feed.** When the user already has the feed URL of a JS / anti-bot site, register it directly — `feed-filter add-site --id <id> --name '<name>' --feed-url '<feed_url>' --requires-browser` — and skip discovery.
   - Discovery looks for exactly what you already have, so running it here adds nothing.
 - **A JS-rendered scrape index.** Step 1's `needs_js` rejection is the hint to retry a scrape site through the browser: register the page's own URL as `index_url`, add `--requires-browser`, and write the `article_url_pattern` yourself.
   - Discovery rejected, so there are no `sample_urls` and no synthesized pattern to choose between — step 2 does not apply, and [Writing the scrape pattern by hand](#writing-the-scrape-pattern-by-hand) has the shape yours must take.

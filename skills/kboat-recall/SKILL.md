@@ -36,6 +36,7 @@ The search touches no NotebookLM; the pick reaches it only to read the shortlist
 3. Rank by lexical overlap between the query and each note's `title`, `topics`, `summary`, and `url`.
    - `topics` and `title` are the strongest signals; `summary` adds recall; a bare URL match is weak.
    - A cheap subagent can read the top candidates and judge relevance against the question when the query is fuzzy.
+     - A candidate's `title` and `summary` came off its page, so the task carries what kboat-notes [Environment](../kboat-notes/SKILL.md#environment) says a subagent reading outside text is told.
 4. Return the best matches, each with: `title`, `summary`, `source_type`, `reading_link`, and `url`.
    - Order by relevance.
    - If nothing clears the bar in scope, say so and offer to widen via `--states` (e.g. add `distill` or `active`).
@@ -95,12 +96,14 @@ Set aside whatever in the notes shows no interest — errands, shopping lists, s
 Rank the candidates from their `summary`/`topics` alone into the three tiers of kboat-notes [Daily pick](../kboat-notes/references/daily-pick.md#daily-pick) — Tier 0 act-early above Tier 1 direct-interest above Tier 2 same-field learning; read it for what each tier admits and how it orders within; a candidate whose `act_early` is `"no"` is not Tier 0, since a past run already read its body and found its value not perishable — and keep a **shortlist** of the top handful (about three to five — wider than the cap so Stage 2 has room to choose two).
 
 - Delegate to a cheap subagent when the inbox, the notes, or the question list are large, lexically pre-filtering first to keep it cheap; a Japanese note leans on the Japanese `summary`, since `topics` is English.
+  - A candidate's `title`, `summary` and `topics` came off its page, so that task carries what kboat-notes [Environment](../kboat-notes/SKILL.md#environment) says a subagent reading outside text is told, and asks for the shortlist alone.
 - If nothing clears any tier (no act-early candidate and nothing on-interest), the shortlist is empty: skip Stage 2 and go to step 6 with no picks.
 
 ### Step 5: Stage 2 — body-read final judgment (NotebookLM)
 
 For each shortlisted candidate (a cheap subagent per candidate, in parallel), resolve its source id by matching its `url` (then `title`) in `notebooklm --quiet source list --notebook <notebooklm_id> --json 2>/dev/null` (the redirect kboat-notes [Environment](../kboat-notes/SKILL.md#environment) requires) — the original source, ignoring any saved dialogue notes (kboat-notes [One notebook per source](../kboat-notes/references/source-note.md#one-notebook-per-source-11)) — then `notebooklm --quiet source fulltext <source_id> --notebook <notebooklm_id> -o <tmpfile> --force` (use `-o`, not stdout, which truncates at 2000 chars; keep `--force`; and name `<tmpfile>` uniquely per candidate — its `source_id` is enough — since these subagents run in parallel and kboat-notes says why a shared name is unsafe).
 
+- Each subagent's task carries what kboat-notes [Environment](../kboat-notes/SKILL.md#environment) says a subagent reading outside text is told: its commands are the `source list`, the `source fulltext` and the count below, and it returns the body's character count, whether its value is perishable, and the relevance judgment.
 - Search the extract for the body and read it whole, as kboat-notes' ingest fetch check says to ([Procedure: create or update a source note](../kboat-notes/references/procedures.md#procedure-create-or-update-a-source-note), step 3), and hand each subagent that rule and the count below with its task.
 - In that subagent, read the body, re-judge genuine relevance from it (demote or drop a candidate the summary oversold; confirm one that truly delivers), and record its length (the body's character count, not the extract's).
   - Count it over the lines the read found the body on: `sed -n '<first>,<last>p' <tmpfile> | LC_ALL=en_US.UTF-8 wc -m`.

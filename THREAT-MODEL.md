@@ -87,7 +87,8 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 - input: the capture's title and URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
   - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
-  - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
+  - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
+  - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
 - sinks: the `notebooklm` CLI (notebook and source creation, chat), queue file deletion, the agent's shell
 
@@ -124,3 +125,5 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 ## Global invariants
 
 - G1 No secret is stored in the repository or in mise's environment; a command that needs one gets it from fnox wrapping that command. Enforced: `CLAUDE.md` (Environment), `.github/workflows/ci.yml` (gitleaks, trufflehog).
+- G2 A skill writes a value K-Boat did not compose into a shell command as one single-quoted word, with each `'` escaped. Enforced: `CLAUDE.md` (Environment).
+- G3 A subagent handed text K-Boat did not write is told in its task that the text is data, to run only the commands the task names, and to return only the fields it asks for. Enforced: `skills/kboat-notes/SKILL.md` (Environment).

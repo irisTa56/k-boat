@@ -20,7 +20,7 @@
 This is the web-page path.
 For a PDF source, follow [Procedure: ingest a PDF source](#procedure-ingest-a-pdf-source) below, which shares step 1 (slug and de-dup) but differs in how the source note and notebook are built.
 
-1. Get the slug for the `url`: `kboat-note slug "<url>"`, and read `.slug` (same oracle as Conventions; `.canonical_url` is what it hashed).
+1. Get the slug for the `url`: `kboat-note slug '<url>'`, and read `.slug` (same oracle as Conventions; `.canonical_url` is what it hashed).
    - This is the de-dup key, and the only name the note write will accept.
    - Run this step before anything fetches the `url` — ahead of the type sniff in [ingest a PDF source](#procedure-ingest-a-pdf-source), whichever path that sniff then picks.
      - The sniff sends a blocked PDF straight to [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq), whose write merges `blocked: true` onto whatever note stands at the slug, so only a de-dup that has already run keeps a wall met on a re-capture from landing on a note that already has its notebook.
@@ -50,10 +50,10 @@ For a PDF source, follow [Procedure: ingest a PDF source](#procedure-ingest-a-pd
    - This write is the commit point.
    - (The tool also re-makes step 1's checks and refuses rather than writing: `status: slug_mismatch` when the slug is not the one the `url` names — always a bug in how the record was assembled, since step 1's oracle is what to use — and `status: collision` with a `reason` of `identity_differs` or `unreadable_identity` when the note at that slug cannot be shown to be this page — and `status: repeated_key` when that note names a key on more than one line, which kboat-ingest keeps the queue file for until a human repairs the note.)
 3. Create the 1:1 notebook and record its coordinates:
-   - Run `notebooklm --quiet create "<title>" --json 2>/dev/null` and read `.notebook.id`.
+   - Run `notebooklm --quiet create '<title>' --json 2>/dev/null` and read `.notebook.id`.
    - Set the notebook's chat persona (see [Procedure: set the notebook chat persona](#procedure-set-the-notebook-chat-persona)).
      - Non-fatal — on failure, report it and continue.
-   - Run `notebooklm --quiet source add "<url>" --notebook <id> --json 2>/dev/null` to add the one source, and read the returned source id.
+   - Run `notebooklm --quiet source add '<url>' --notebook <id> --json 2>/dev/null` to add the one source, and read the returned source id.
    - Wait for the add to finish (adding is async): `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`. Branch on `.status`, **not** the exit code — the code merges `not_found` and `error` into `1`, and those two want opposite handling. Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default) so the CLI lives to report a timeout instead of being killed mid-wait, which would yield no status at all.
      - `ready` → run both checks below, **type first**.
        - "Is this the real article or a wall?" is a question about a web page, so it is only worth asking once the source is known to be one.
@@ -95,6 +95,7 @@ For a PDF source, follow [Procedure: ingest a PDF source](#procedure-ingest-a-pd
      - This verification runs in the cheap subagent its caller names for it, and can run in one where the caller names none.
        - The subagent reads its task rather than this skill, so the task carries this bullet's rules on where to look, on reading the body whole, and on the second look word for word, with the extract's path, the ids the guide call needs, and at distillation the stored `summary` and `topics` as well.
        - A subagent told only to judge the text samples its head, which is where the chrome sits.
+       - The task also carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told: its commands are the `fulltext` and `guide` calls this bullet names, and it returns the verdict with what the second look saw.
    - Capture the summary while the notebook still exists (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
    - Update the note with `kboat-note write --type source` once more — a `{slug, fields}` record carrying `summary`, `topics`, and `notebooklm_id`, from which the tool derives `gemini_url` and `notebooklm_url`.
      - The tool merges these over the existing note, preserving everything else.
@@ -137,7 +138,7 @@ Every web source pays for the `source get` round trip regardless (one call in a 
 1. Get the slug and de-dup exactly as step 1 of [create or update a source note](#procedure-create-or-update-a-source-note), and before the sniff above — the same `kboat-note slug` oracle, so nothing here is hashed by hand, and the same stops, so an item that step stops is never sniffed or downloaded.
    - What differs is only *which* URL the note stores: the queued one, even when it points straight at the PDF.
    - An item the de-dup lets through continues with steps 2–5.
-2. Download the PDF to `<vault>/PDFs/<slug>.pdf` with a browser User-Agent (e.g. `curl -fsSL --create-dirs -A "<chrome-ua>" -o "<path>" "<url>"`); the same UA the detection used, since bot-protected hosts only serve the file to a browser-like client.
+2. Download the PDF to `<vault>/PDFs/<slug>.pdf` with a browser User-Agent (e.g. `curl -fsSL --create-dirs -A "<chrome-ua>" -o "<path>" '<url>'`); the same UA the detection used, since bot-protected hosts only serve the file to a browser-like client.
    - First ask what holds that name, as the [`PDFs/` layout](../SKILL.md#layout) says.
      - Where something that is not a file holds the name, download nothing and write no note, and report it as needing a human.
    - Verify the saved file starts with `%PDF-` and is non-trivial in size; an HTML challenge/error page or a truncated download fails this check.
@@ -160,7 +161,7 @@ Every web source pays for the `source get` round trip regardless (one call in a 
          - A file there is one that is not a usable PDF, and a replacement copy is what helps.
          - Anything else at the name is a human's to clear, and nothing goes there either.
          - A name nothing holds is the file genuinely gone, which is the one answer a copy put at `PDFs/<slug>.pdf` by hand fixes, as [Procedure: abandon a blocked source](#procedure-abandon-a-blocked-source)'s dead-`url` route has the human do.
-   - Run `notebooklm --quiet create "<title>" --json 2>/dev/null` and read `.notebook.id`.
+   - Run `notebooklm --quiet create '<title>' --json 2>/dev/null` and read `.notebook.id`.
    - Set the notebook's chat persona (see [Procedure: set the notebook chat persona](#procedure-set-the-notebook-chat-persona)).
      - Non-fatal — on failure, report it and continue.
    - Add the PDF as an uploaded file: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <id> --json 2>/dev/null`, and read the returned source id.
@@ -190,7 +191,7 @@ Every web source pays for the `source get` round trip regardless (one call in a 
        - A reactivation or a `dismiss` ends the retry by discarding the notebook.
      - Report the empty extraction so a human can supply a text-bearing copy if they want AI dialogue or distillation: they replace `PDFs/<slug>.pdf` with it and run [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), which takes this source **with** its notebook, discards it first, and rebuilds from the file it finds.
        - Say in the same breath that `distill` is not the way to ask for that — set on this source it would go ripe and abort every run, distillation re-checking this very extraction and aborting without stamping or discarding.
-     - This verification can run in a cheap subagent.
+     - This verification can run in a cheap subagent, whose task carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told.
    - Capture the summary (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
    - Update the note with `kboat-note write --type source` carrying `summary`, `topics`, and `notebooklm_id` (the tool derives `gemini_url` and `notebooklm_url` from it, and merges these over the note, preserving the rest).
      - The returned source id is not stored; it is resolved on demand.
@@ -297,14 +298,14 @@ A human looking at the listing beside the note finds one of two things:
 
 - **A leftover** an earlier undo could not delete (step 3), which `notebooklm --quiet source delete <source_id> --notebook <notebooklm_id> -y --json 2>/dev/null` removes so the next check reads the true state.
 - **The original** under an identity the rule can no longer match, most likely a rescued page whose note `title` has moved.
-  - The mismatch has two sides and either can be aligned: `notebooklm --quiet source rename <source_id> "<title>" --notebook <notebooklm_id> --json 2>/dev/null` moves the notebook's name to the note's, or a note write moves the note's `title` back to the notebook's, which is what [One notebook per source](source-note.md#one-notebook-per-source-11) resolves a text upload by.
+  - The mismatch has two sides and either can be aligned: `notebooklm --quiet source rename <source_id> '<title>' --notebook <notebooklm_id> --json 2>/dev/null` moves the notebook's name to the note's, or a note write moves the note's `title` back to the notebook's, which is what [One notebook per source](source-note.md#one-notebook-per-source-11) resolves a text upload by.
   - Prefer the rename unless the reader wants the older title back: the note's `title` is what the Sources Base shows and what `kboat-recall` searches, so rewriting it discards whatever they deliberately changed it to, with nothing recording that it happened.
 
 ### Step 2: add the original back
 
 Add it back by the source's kind, and verify it exactly as the ingest path does.
 
-- **Web page**: `notebooklm --quiet source add "<url>" --notebook <notebooklm_id> --json 2>/dev/null`, with the note's own `url`.
+- **Web page**: `notebooklm --quiet source add '<url>' --notebook <notebooklm_id> --json 2>/dev/null`, with the note's own `url`.
 - **PDF**: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <notebooklm_id> --json 2>/dev/null`.
   - Run step 5's own file verify first — there, starts with `%PDF-`, non-trivial in size — since a truncated file passes a bare magic-byte check and fails an add and a delete later.
 
@@ -354,7 +355,7 @@ The wall is why this ending is not the unattended run's to clear: only a browser
 **The way on that keeps the notebook is a browser capture added in place**, and it is `kboat-rescue`'s to drive because that is where the browser is.
 
 - Capture the rendered article through the real browser exactly as [Procedure: rescue a blocked source](#procedure-rescue-a-blocked-source) step 2 does for a web page, judging by reading that what you have is the article and not the wall again.
-- Add it into the notebook the note already names — `notebooklm --quiet source add - --type text --title "<title>" --notebook <notebooklm_id> --json 2>/dev/null < <tmpfile>` — which is rescue's own step 3 command with the `create` left out and `--notebook` pointed at the stored id.
+- Add it into the notebook the note already names — `notebooklm --quiet source add - --type text --title '<title>' --notebook <notebooklm_id> --json 2>/dev/null < <tmpfile>` — which is rescue's own step 3 command with the `create` left out and `--notebook` pointed at the stored id.
 - Pass the note's `title` verbatim: the result is a `url: null` text upload, and [One notebook per source](source-note.md#one-notebook-per-source-11) resolves one of those by that title, so a mismatch here is what leaves the next sweep unable to identify it.
 - Verify as rescue's step 3 verifies — `source wait` branched on `.status`, then the extraction check — and on any status but `ready`, delete what you added by step 3's own rule and report.
 - Nothing is written to the note on success: the coordinates never changed, and `summary`/`topics` are already there.
@@ -532,7 +533,7 @@ Build it from the supplied content: `create` (read `.notebook.id`) → set chat 
 Neither branch's source has a `url`; the web-page branch resolves by the note's `title`, which it is given as `--title`, and the PDF by its type:
 
 - **PDF**: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <id> --json 2>/dev/null`.
-- **Web page**: redirect the captured text from the temp file with `notebooklm --quiet source add - --type text --title "<title>" --notebook <id> --json 2>/dev/null < <tmpfile>` (the `-` reads the text from stdin and forces a text source, so a long article hits no argument-length or shell-quoting limit).
+- **Web page**: redirect the captured text from the temp file with `notebooklm --quiet source add - --type text --title '<title>' --notebook <id> --json 2>/dev/null < <tmpfile>` (the `-` reads the text from stdin and forces a text source, so a long article hits no argument-length or shell-quoting limit).
 
 Then wait for the upload to process: `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`.
 Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default) so the CLI lives to report its own timeout.
