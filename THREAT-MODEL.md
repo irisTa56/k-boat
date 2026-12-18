@@ -1,0 +1,126 @@
+# Threat model: K-Boat
+
+<!-- threat-model-format: 1 -->
+
+## System
+
+A personal reading pipeline on one user's macOS machine: Claude Code skills (`skills/`, prose an agent executes) plus two Python packages.
+`kboat` is the deterministic core the skills call (vault note writing, queue reading, notebook bookkeeping, `gh`-backed repo cataloguing).
+`feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge (Haiku, `WebFetch`) decide each one, and writes keeps as notes into the same Obsidian vault.
+It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and a daily Claude Code scheduled task (`kboat-routine`) that executes the skills with a shell (assumed: both prompts live outside this repository).
+Nothing is exposed to the network; single-user, no server of its own.
+Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.github/`, `mise.toml` tasks other than the ones the skills name.
+
+## Principals
+
+- P1 Remote web publisher: every registered feed, scraped site and Discourse forum, the hosts their redirects reach, the pages their entries link to, and any page a judge or a skill session fetches. Controls: status, headers, redirects, the body (XML, HTML, JSON), entry titles, summaries and links. Trusted for: nothing.
+- P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
+- P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
+- P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
+- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, and the feed-filter judges. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml`, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
+- P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
+
+## Assets
+
+- A1 Secrets on the device: the NotebookLM Google session cookies (`storage_state.json`, assumed under `~/.notebooklm/`), the `gh` token, the Claude Code credentials, keychain-held keys that fnox supplies (`EXA_API_KEY`), the vault's notes, the knowledge base, and any other file the user can read. The owner loses when any of it reaches a party outside the device.
+- A2 The machine: the user's files (the iCloud vault, the Git-managed knowledge base, the home directory), the processes an agent or CLI can start, and the GitHub and Google accounts the stored credentials act as. The owner loses when code runs that the project did not ship, or when files or account state are changed or destroyed without the user asking.
+
+## Wanted
+
+Stated by the owners: find what leaks a secret off the device or damages the machine, in that order.
+
+- W1 A secret leaves the device: a credential, note text, or a local file reaches a remote party through anything K-Boat sends or makes an agent send — a judge's `WebFetch` URL, a request feed-filter makes, a NotebookLM source or chat it creates, a `gh` call, a command a skill session runs — because P1 to P4 text steered it. Where: S1, S2, S4, S5, S6. Why: A1.
+- W2 Code runs or the machine is changed: P1 to P4 text makes an agent or a CLI run a command, write or delete a file outside the note or queue file the step names, pass an option-shaped argument to `gh` or `notebooklm`, or act on a GitHub or Google account beyond the step; or an outside pull request gains write access through CI. Where: S3, S4, S5, S6, S7. Why: A2.
+
+## Not wanted
+
+- N2 A defect in code that does not ship: tests, `scripts/`, and development tooling. Reason: does not ship. Source: the owners (this file's first review).
+- N3 An input that only slows, stalls, or crashes a gather, a judge, a write or a run, or grows a store, with no leak and no damage. Reason: outside what the owners want found. Source: the owners (this file's first review).
+
+## Validation
+
+- V1 A finding names the principal (P1 to P4) that controls the input, the exact input (a feed entry, a page title or URL, a README, a NotebookLM answer), and the path from where it enters to the sink, with file and symbol.
+- V2 Where the path runs through an agent (P5), the finding names the skill file and step that hands the text to the agent and the tool or command the agent would use at the sink; a path that needs the agent to ignore an explicit instruction of that step is a lead, not a finding.
+- V3 A finding in a package is checked with that member's tests: `mise run qa:py:kboat` or `mise run qa:py:feed-filter`.
+
+## Surfaces
+
+### S1 Feed gather
+
+- paths: `packages/feed-filter/src/feed_filter/fetch.py`, `packages/feed-filter/src/feed_filter/feeds.py`, `packages/feed-filter/src/feed_filter/scrape.py`, `packages/feed-filter/src/feed_filter/discover.py`, `packages/feed-filter/src/feed_filter/browser.py`, `packages/feed-filter/src/feed_filter/discourse.py`, `packages/feed-filter/src/feed_filter/forum_pipeline.py`, `packages/feed-filter/src/feed_filter/pipeline.py`, `packages/feed-filter/src/feed_filter/exa.py`, `packages/feed-filter/src/feed_filter/sites.py`, `packages/feed-filter/src/feed_filter/config.py`
+- reached by: P1, P4, P6 (the registered URLs)
+- input: response status, headers, redirects and bodies of registered sites; Exa results
+- invariants:
+  - I1 TLS verification stays on, through the OS trust store. Enforced: `packages/feed-filter/src/feed_filter/fetch.py` `build_client`.
+  - I2 A browser-rendered body is capped before it is parsed. Enforced: `packages/feed-filter/src/feed_filter/browser.py` `_MAX_BROWSER_BODY_BYTES`.
+  - I3 The article and forum gathers start only from the URLs `sites.toml` registers, a trusted user file; `query-new` instead takes its entries from Exa, so they can name any site. No host check applies after that first URL: redirects, page-declared feed links, browser subresources and the pages a judge fetches can reach any host. Enforced: `packages/feed-filter/src/feed_filter/sites.py` `load_sites`.
+- sinks: `httpx.Client` requests, Playwright `page.goto`, feed and HTML parsers
+
+### S2 Feed judge
+
+- paths: `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/feed-filter/src/feed_filter/json_text.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
+- reached by: P1, P5
+- input: entry titles, summaries, links and full bodies placed in the judge's prompt or served by its body tool; the pages the judge fetches
+- invariants:
+  - I4 A judge gets only `WebFetch` and the in-process body tool: no setting source, no MCP server from configuration, no shell or write tool. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `SdkRunner._run` (`tools`, `allowed_tools`, `strict_mcp_config`, `setting_sources=[]`).
+  - I5 A judge runs in a temporary directory outside any repository. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `JUDGE_CWD`.
+  - I6 A judge's answer is read through a JSON schema. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `VERDICT_SCHEMA`.
+  - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`.
+- sinks: the Agent SDK `query` and the judge's `WebFetch`
+
+### S3 Vault and knowledge writes
+
+- paths: `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
+- reached by: P1, P2, P3, P4 (field values), P5 (the records it passes)
+- input: titles, URLs, summaries and topics written into frontmatter and note bodies
+- invariants:
+  - I8 A note's slug is one path component: no separator, no leading dot, no unprintable character. Enforced: `packages/kboat/src/kboat/write.py` `filename_slug`.
+  - I9 A web note's slug is the hash of its canonical URL, and a record whose slug disagrees with its `url` is refused. Enforced: `packages/kboat/src/kboat/naming.py` `note_slug`, `packages/kboat/src/kboat/write.py` `_slug_mismatch`.
+  - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
+- sinks: file writes and deletes under the vault and the knowledge base
+
+### S4 Capture queue and ingest
+
+- paths: `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
+- reached by: P2, P4, P5
+- input: the capture's title and URL; NotebookLM's summaries and answers; pages the rescue browser opens
+- invariants:
+  - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
+  - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
+  - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
+- sinks: the `notebooklm` CLI (notebook and source creation, chat), queue file deletion, the agent's shell
+
+### S5 GitHub repo catalogue
+
+- paths: `packages/kboat/src/kboat/repos/**`, `skills/kboat-repos/**`
+- reached by: P2 (the queued URL), P3
+- input: the `owner/repo` parsed from a queued URL; `gh`'s JSON, README text and stderr
+- invariants:
+  - I14 `gh` is started with an argument list, never through a shell. Enforced: `packages/kboat/src/kboat/repos/gather.py` `gh_repo_view`, `gh_repo_exists`, `gh_readme`.
+  - I15 `owner/repo` comes only from a URL that matches the repository pattern, with reserved owners refused. Enforced: `packages/kboat/src/kboat/repos/identity.py` `parse_repo`.
+  - I16 The skill quotes `gh`'s error text as untrusted output in a fence. Enforced: `skills/kboat-repos/SKILL.md`.
+- sinks: `subprocess.run` of `gh`, repo note writes
+
+### S6 Other agent-executed skills
+
+- paths: `skills/kboat-distill/**`, `skills/kboat-recall/**`, `skills/kboat-curate/**`, `skills/kboat-record-dialogue/**`, `skills/kboat-feed-run/**`, `skills/kboat-forum-run/**`, `skills/kboat-add-feed-site/**`, `skills/kboat-manage-feed-sites/**`, `skills/kboat-notes/**`, `skills/kboat-feed-notes/**`, `skills/kboat-vault-conventions/**`
+- reached by: P1, P4, P5
+- input: note text written from P1 to P4 content, NotebookLM extractions, feed run reports, scrape patterns a session derives from a page
+- invariants:
+  - I17 Distillation writes concept notes only through the Basic Memory project `k-boat-knowledge` or the files under `KBOAT_KNOWLEDGE_PATH`. Enforced: `skills/kboat-distill/SKILL.md` (assumed).
+- sinks: the agent's shell and file tools, `feed-filter` and `kboat-*` CLIs, Basic Memory writes, `sites.toml` edits
+
+### S7 Environment, hooks and CI
+
+- paths: `.claude/settings.json`, `scripts/**`, `mise.toml`, `packages/kboat/src/kboat/doctor/**`, `.github/workflows/*.yml`, `.github/dependabot.yml`, `pyproject.toml`, `packages/*/pyproject.toml`, `uv.lock`
+- reached by: P6, P7, authors of pull requests
+- input: session start hook input, pull request code and metadata, dependency updates
+- invariants:
+  - I18 Workflows default to `contents: read` and pin actions by commit SHA. Enforced: `.github/workflows/ci.yml` `permissions`.
+  - I19 Auto-merge runs only for pull requests opened by `dependabot[bot]` from a `dependabot-automerge/` branch. Enforced: `.github/workflows/dependabot-auto-merge.yml` `if`.
+- sinks: `GITHUB_TOKEN` with write scopes, `gh pr merge`, the session environment file
+
+## Global invariants
+
+- G1 No secret is stored in the repository or in mise's environment; a command that needs one gets it from fnox wrapping that command. Enforced: `CLAUDE.md` (Environment), `.github/workflows/ci.yml` (gitleaks, trufflehog).
