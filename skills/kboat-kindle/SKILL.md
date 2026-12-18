@@ -28,6 +28,8 @@ The trade-off is that ingest is interactive and macOS-only rather than determini
 
 From a reader URL take the `asin` query parameter (`https://read.amazon.co.jp/?asin=<ASIN>`); a bare ASIN is used verbatim.
 
+- It must be ten ASCII capital letters or digits (`^[A-Z0-9]{10}$`): stop and show the user what you took where it is not, before any command or page is given it.
+  - It goes into a command, a URL path and a file name bare, and the pasted link it came from is text nobody checked.
 - This is the de-dup key.
 - Call the `kboat-*` CLIs bare (see kboat-notes [Environment](../kboat-notes/SKILL.md#environment)).
 

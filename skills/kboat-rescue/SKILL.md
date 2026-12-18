@@ -126,7 +126,7 @@ The add differs by branch:
 
 - **PDF**: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <id> --json 2>/dev/null`.
   - No `--title`: NotebookLM resets a file source's title to the filename, and a PDF resolves by `type: pdf`.
-- **Web page**: `notebooklm --quiet source add - --type text --title "<title>" --notebook <id> --json 2>/dev/null < <tmpfile>` (`-` reads the captured text from stdin as a text source, so a long article needs no shell-quoting).
+- **Web page**: `notebooklm --quiet source add - --type text --title '<title>' --notebook <id> --json 2>/dev/null < <tmpfile>` (`-` reads the captured text from stdin as a text source, so a long article needs no shell-quoting).
   - A text upload's `--title` **does** stick; that title is what the source-id resolution finds it by, the upload having no `url`.
 
 Then set `blocked: false`, write `notebooklm_id` (the tool derives `gemini_url` and `notebooklm_url` from it) and the captured `summary`/`topics`, and set `reading_link` = `[[<slug>.pdf]]` for a PDF (leave it as the `url` for a web page).

@@ -54,7 +54,7 @@ An entry URL whose `owner/repo` looks ordinary and which GitHub then answers for
 The two are separate verdicts because they are settled differently — the URL alone, or a 404 that says nothing about whether the page reads — which `kboat-repos` step 1 turns into what each caller does.
 
 1. Build the canonical URL `https://github.com/<owner>/<repo>` from the resolved owner/repo (parsing an entry URL strips `.git` as a whole — never `rstrip(".git")` — and ignores a trailing slash, `?query` and `#fragment`).
-2. Slug = `kboat-note slug "<canonical-url>"`, the same oracle as a source. The file is `Repos/<slug>.md`.
+2. Slug = `kboat-note slug '<canonical-url>'`, the same oracle as a source. The file is `Repos/<slug>.md`.
 
 Step 1 is **routing** and step 2 is naming, and they must not be confused: routing answers which repo a link is the entry URL of, collapsing the ways that URL is written onto one, while the slug then follows from the note's stored `url` by the one recipe every note type shares.
 The note always stores that constructed canonical URL rather than the queued link, which is what lets the writer re-derive the name and refuse a note filed anywhere else.

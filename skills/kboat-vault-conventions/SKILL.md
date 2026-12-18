@@ -44,7 +44,7 @@ Read it when working out what a check found or why a precondition failed.
 
 A content note is named by a URL hash, not by its title.
 The filename is the first 12 hex characters of the SHA-256 of the note's **canonical** identity URL, e.g. `a1b2c3d4e5f6.md`.
-Ask for it rather than hashing by hand: `kboat-note slug "<url>"` prints `{url, canonical_url, slug}` and is the single oracle every writer and every skill uses.
+Ask for it rather than hashing by hand: `kboat-note slug '<url>'` prints `{url, canonical_url, slug}` and is the single oracle every writer and every skill uses.
 The same recipe (`kboat.naming.note_slug`) runs over the note's own `url` field whatever the note type, so one page cannot come to occupy two slugs — and the write contract recomputes it to verify a record before writing anything (below).
 
 Hashing the canonical form is what makes the slug an answer about a *page* rather than about one link to it.
