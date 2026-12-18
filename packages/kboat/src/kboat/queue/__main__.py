@@ -1,17 +1,19 @@
 """CLI entry point: `kboat-queue`.
 
-- `list` — parse every `Queue/*.md` capture in the vault into `{path, url, title}`
+- `list` — parse every capture in the vault's queue folder into `{path, url, title}`
   JSON for `kboat-ingest` to drain. Read-only: it takes no lock and deletes
-  nothing. A malformed capture (no parseable
-  `http(s)` link) comes back with `url: null` and `error: "no_url"` so the caller
-  can report it rather than guess a URL. What never became a capture is in
-  `anomalies`: a queue folder that is absent, not a directory, or refused, which
+  nothing. A malformed capture comes back with `url: null` so the caller can
+  report it rather than guess a URL: `error: "no_url"` for one with no parseable
+  `http(s)` link, `error: "unsafe_url"` for one whose link holds a character a
+  shell acts on inside quotes. What never became a capture is in `anomalies`: a
+  `.md` file whose name is not the bookmarklet's `kboat-queue-<digits>.md`, left
+  unread, and a queue folder that is absent, not a directory, or refused, which
   also exits 1, the folder being in the vault's required set.
 - `remove <path>` — delete one capture `list` printed, once ingest has reached
   its commit point, under the vault lock. It prints `{path, status}`: `status`
   is `removed`, or `absent` when the capture was already gone.
   It refuses, with a usage error and nothing deleted, any path that is not a
-  `.md` file directly in the queue folder.
+  capture name directly in the queue folder.
 
 Defaults the vault to `$OBSIDIAN_VAULT_PATH` and the folder to `Queue`, mirroring the
 other kboat tools.
@@ -33,7 +35,9 @@ from kboat.frontmatter import PLAIN_READ_ERRORS
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
 from kboat.schema import QUEUE_DIR
 
-from .parse import parse_capture
+from .parse import is_capture_name, parse_capture
+
+_NOT_A_CAPTURE_NAME = "not a capture name: the bookmarklet writes kboat-queue-<digits>.md"
 
 
 def _cmd_list(vault: Path, folder: str) -> tuple[dict[str, object], bool]:
@@ -47,14 +51,17 @@ def _cmd_list(vault: Path, folder: str) -> tuple[dict[str, object], bool]:
     found, anomalies, unread = scan_required_dir(vault, folder)
     for path in found:
         rel = path.relative_to(vault).as_posix()
+        if not is_capture_name(path.name):
+            anomalies.append({"path": rel, "error": _NOT_A_CAPTURE_NAME})
+            continue
         try:
             capture = parse_capture(path.read_text(encoding="utf-8"))
         except PLAIN_READ_ERRORS as exc:
             files.append({"path": rel, "url": None, "title": "", "error": str(exc)})
             continue
         entry: dict[str, object] = {"path": rel, "url": capture.url, "title": capture.title}
-        if capture.url is None:
-            entry["error"] = "no_url"
+        if capture.error is not None:
+            entry["error"] = capture.error
         files.append(entry)
     malformed = sum(1 for f in files if "error" in f)
     return {
@@ -104,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         rel = PurePosixPath(args.path)
         # The allow rule that lets an unattended run call this names the command,
         # not the path, so the command itself keeps the deletion to one capture.
-        if rel.parts[:-1] != PurePosixPath(args.folder).parts or rel.suffix != ".md":
+        if rel.parts[:-1] != PurePosixPath(args.folder).parts or not is_capture_name(rel.name):
             parser.error(f"not a capture directly under {args.folder}/: {args.path}")
         try:
             report = _cmd_remove(vault, args.path)

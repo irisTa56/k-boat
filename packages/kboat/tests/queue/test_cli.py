@@ -49,10 +49,10 @@ def test_list_reports_unreadable_capture(
     # is reported with the OSError message, not skipped silently or crashed on.
     q = _queue(tmp_path)
     (q / "kboat-queue-1.md").write_text("[ok](https://example.com)\n", encoding="utf-8")
-    (q / "broken.md").mkdir()
+    (q / "kboat-queue-2.md").mkdir()
     assert main(["--vault", str(tmp_path), "list"]) == 0
     out = json.loads(capsys.readouterr().out)
-    broken = next(f for f in out["files"] if f["path"].endswith("broken.md"))
+    broken = next(f for f in out["files"] if f["path"].endswith("kboat-queue-2.md"))
     assert broken["url"] is None and broken["error"]
     assert out["counts"]["malformed"] == 1
 
@@ -62,10 +62,10 @@ def test_list_reports_a_capture_that_is_not_utf8(
 ) -> None:
     queue = tmp_path / "Queue"
     queue.mkdir()
-    (queue / "bad.md").write_bytes(b"[t](https://example.com/\xff)\n")
+    (queue / "kboat-queue-1.md").write_bytes(b"[t](https://example.com/\xff)\n")
     main(["--vault", str(tmp_path), "list"])
     out = json.loads(capsys.readouterr().out)
-    broken = next(f for f in out["files"] if f["path"] == "Queue/bad.md")
+    broken = next(f for f in out["files"] if f["path"] == "Queue/kboat-queue-1.md")
     assert broken["url"] is None and broken["error"]
 
 
@@ -127,7 +127,7 @@ def test_a_queue_folder_the_os_will_not_list_is_refused(
 def test_list_custom_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     inbox = tmp_path / "Inbox"
     inbox.mkdir()
-    (inbox / "c.md").write_text("[t](https://example.com)\n", encoding="utf-8")
+    (inbox / "kboat-queue-1.md").write_text("[t](https://example.com)\n", encoding="utf-8")
     assert main(["--vault", str(tmp_path), "--folder", "Inbox", "list"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["folder"] == "Inbox"
@@ -173,6 +173,8 @@ def test_remove_of_a_capture_already_gone_is_absent_not_a_failure(
         "Queue/sub/note.md",
         "Queue/note.txt",
         "Queue",
+        "Queue/note.md",
+        "Queue/kboat-queue-$(touch x).md",
     ],
 )
 def test_remove_refuses_anything_but_a_capture(
@@ -184,7 +186,7 @@ def test_remove_refuses_anything_but_a_capture(
     (tmp_path / "Sources" / "note.md").write_text("keep\n", encoding="utf-8")
     q = _queue(tmp_path)
     (q / "sub").mkdir()
-    for name in ("sub/note.md", "note.txt"):
+    for name in ("sub/note.md", "note.txt", "note.md", "kboat-queue-$(touch x).md"):
         (q / name).write_text("keep\n", encoding="utf-8")
     before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
     with pytest.raises(SystemExit) as exc:
@@ -227,9 +229,61 @@ def test_remove_that_cannot_delete_reports_the_failure_with_no_record(
     # A directory shaped like a capture: the unlink raises, and a record on stdout
     # would read as a removal ingest could go on from.
     q = _queue(tmp_path)
-    (q / "broken.md").mkdir()
-    assert main(["--vault", str(tmp_path), "remove", "Queue/broken.md"]) == 1
+    (q / "kboat-queue-1.md").mkdir()
+    assert main(["--vault", str(tmp_path), "remove", "Queue/kboat-queue-1.md"]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("remove failed: ")
-    assert (q / "broken.md").is_dir()
+    assert (q / "kboat-queue-1.md").is_dir()
+
+
+@pytest.mark.parametrize("name", ["note.md", "kboat-queue-$(touch x).md", "kboat-queue-1 .md"])
+def test_list_reports_a_name_the_bookmarklet_never_writes_as_an_anomaly(
+    tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Anything that can open an `obsidian://new` URI can drop a note into the queue
+    # under a name of its choosing, and the name reaches a shell command as `path`.
+    q = _queue(tmp_path)
+    (q / "kboat-queue-1.md").write_text("[ok](https://example.com)\n", encoding="utf-8")
+    (q / name).write_text("[t](https://example.com/b)\n", encoding="utf-8")
+    assert main(["--vault", str(tmp_path), "list"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [f["path"] for f in out["files"]] == ["Queue/kboat-queue-1.md"]
+    assert out["counts"] == {"total": 1, "malformed": 0}
+    assert [a["path"] for a in out["anomalies"]] == [f"Queue/{name}"]
+    assert out["anomalies"][0]["error"].startswith("not a capture name")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/$(id)",
+        "https://example.com/`id`",
+        "https://example.com/a'b",
+        'https://example.com/a"b',
+        "https://example.com/a\\b",
+    ],
+)
+def test_list_refuses_a_url_the_shell_would_act_on_inside_quotes(
+    tmp_path: Path, url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The URL is page-supplied and the skills put it into commands inside quotes,
+    # where these characters still end the quote or expand.
+    q = _queue(tmp_path)
+    (q / "kboat-queue-1.md").write_text(f"[t]({url})\n", encoding="utf-8")
+    assert main(["--vault", str(tmp_path), "list"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["files"] == [
+        {"path": "Queue/kboat-queue-1.md", "url": None, "title": "t", "error": "unsafe_url"}
+    ]
+    assert out["counts"]["malformed"] == 1
+
+
+def test_list_keeps_a_url_whose_characters_are_inert_inside_quotes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "https://example.com/a_(b);c?d=1&e=!*+,~%27"
+    q = _queue(tmp_path)
+    (q / "kboat-queue-1.md").write_text(f"[t]({url})\n", encoding="utf-8")
+    assert main(["--vault", str(tmp_path), "list"]) == 0
+    assert json.loads(capsys.readouterr().out)["files"][0]["url"] == url
