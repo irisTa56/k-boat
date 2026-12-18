@@ -31,7 +31,7 @@ A capful of entries, some judged from the fetched page, can outlast a foreground
     - Where none is, the pass failed before judging anything, and nothing was written.
 - **A report on stdout** — the exit is 0, or 1 where the report's `stopped` is set.
   - `log` names the file the same report was written to.
-  - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, or several judgments failing in a row.
+  - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, several judgments failing in a row, or every judgment of a pass too small for that failing.
     - Either way every entry not yet written was left unseen, so the next run gathers it again.
   - Each item of `entries` carries the entry's `site_id` and `url`, its `outcome`, the judge's `verdict` (`null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
   - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.

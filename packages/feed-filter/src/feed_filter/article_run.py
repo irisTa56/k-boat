@@ -65,8 +65,8 @@ def run_articles(
     """Judge every candidate and write each disposition; return the run's report.
 
     The run stops, leaving every candidate not yet written unseen, on a write
-    failure that will recur or on ``JUDGE_ERROR_STREAK`` judgments failing in a row;
-    ``stopped`` then names why.
+    failure that will recur, on ``JUDGE_ERROR_STREAK`` judgments failing in a row, or
+    on every judgment failing; ``stopped`` then names why.
 
     ``site_status`` is the gather's per-site status, carried into the report as
     ``sites`` so the log holds the whole run.

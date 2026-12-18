@@ -779,8 +779,8 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
     also written under the log dir, carries each entry's outcome with its SDK
     session and the gather's per-site status; the run summary and any self-heal
     are the calling session's. Exits 1 when the run stopped (``stopped`` says why:
-    a write failure that will recur, or a streak of failed
-    judgments).
+    a write failure that will recur, a streak of failed judgments, or every
+    judgment failing).
     """
     vault = _probed_vault()
     criteria = _criteria() if vault is not None else None

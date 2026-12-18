@@ -42,7 +42,8 @@ DEFAULT_JUDGE_CONCURRENCY = 8
 # ``run-forum``). One failed judgment is written for a human as "judging failed", but
 # an outage (a usage limit, a broken login) fails every call alike, and writing those
 # would record a whole run's candidates with no verdict; a streak stops the run with
-# them left unrecorded instead.
+# them left unrecorded instead. A run with fewer candidates than the streak stops
+# when all of them fail, since nothing in it shows the judge working.
 JUDGE_ERROR_STREAK = 3
 
 # Length of the body preview the judge's prompt carries (and of a ``query-new``
