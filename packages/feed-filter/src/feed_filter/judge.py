@@ -334,7 +334,10 @@ def _topic_prompt(task: TopicTask) -> str:
         )
     lines += [
         "Never fetch the forum's feeds.",
-        "Return the verdict in the structured output the criteria's Output section describes.",
+        (
+            "Return the verdict in the structured output the criteria's Output section "
+            "describes, without `wall`: a forum topic is public, so it has no wall to report."
+        ),
     ]
     return "\n".join(lines)
 
@@ -395,7 +398,10 @@ def _post_prompt(task: PostTask) -> str:
             "(an insightful answer, a benchmark, a design rationale), and drop a merely "
             "popular promotional or social one (a release blurb, congratulations, a +1)."
         ),
-        "Return the verdict in the structured output the criteria's Output section describes.",
+        (
+            "Return the verdict in the structured output the criteria's Output section "
+            "describes, without `wall`: a forum post is public, so it has no wall to report."
+        ),
     ]
     return "\n".join(lines)
 
