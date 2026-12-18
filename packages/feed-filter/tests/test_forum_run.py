@@ -272,6 +272,30 @@ def test_a_topic_left_partly_unwritten_by_a_stop_is_not_advanced(
     assert watch(conn, 2) == (1, 4)
 
 
+def test_a_lone_candidate_whose_judgment_fails_stops_the_run_and_its_topic_is_not_advanced(
+    conn: sqlite3.Connection, vault: Path, tmp_path: Path
+) -> None:
+    # A run too small to reach the streak still cannot tell an outage from trouble
+    # with its one unit, so it leaves the unit for the next run rather than handing
+    # it to a human and advancing its topic for good.
+    runner = FakeRunner(lambda _: "Failed to authenticate: this login reached its time limit")
+
+    report = run(
+        conn,
+        vault,
+        tmp_path,
+        [rule_b(1, URL_1, 101)],
+        topic_runner=runner,
+        polls=[Poll(FORUM.id, 1, 30)],
+    )
+
+    assert report["stopped"] is not None
+    assert [e["outcome"] for e in report["entries"]] == ["not_written"]
+    assert not note(vault, URL_1).exists()
+    assert not forum_store.is_post_seen(conn, FORUM.id, 101)
+    assert watch(conn, 1) == (0, None)
+
+
 def test_a_held_vault_defers_the_unit_leaves_its_topic_unadvanced_and_carries_on(
     conn: sqlite3.Connection, vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

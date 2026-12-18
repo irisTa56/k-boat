@@ -74,7 +74,7 @@ Side effects and orchestration:
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with what that run decided on the same inputs; it writes nothing but its report.
 - `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the never-lost rules below.
   - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.
-  - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row is an outage and stops the run with them left unrecorded.
+  - A failed judgment is written as a "judging failed" note only once a later one succeeds or the run ends, since `JUDGE_ERROR_STREAK` failing in a row, or every judgment of a smaller run failing, is an outage and stops the run with them left unrecorded.
   - Its report, also written to a file under `FEED_FILTER_LOG_DIR`, gives each unit's `outcome` with the verdict and the SDK session behind it.
 - `article_run.py` — an article run's units and dispositions: each gathered entry, judged through `judge.py`, is written as a `Feeds/` note and recorded seen when kept, and only recorded seen when dropped.
 - `cli.py` + `__main__.py` — argparse subcommand dispatch tying it all together.

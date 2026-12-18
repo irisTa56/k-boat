@@ -47,7 +47,8 @@ def judge_and_write[U](
     ``act`` writes one disposition and returns its record, whose ``outcome`` is
     ``"write_failed"``, with the cause in ``write.error``, for a failure that will
     recur. That stops the run, as ``JUDGE_ERROR_STREAK`` judgments failing in a row
-    do; ``state.stopped`` then names why, and each unit not yet written gets
+    do, and as every judgment failing does in a run with fewer units than that;
+    ``state.stopped`` then names why, and each unit not yet written gets
     ``unwritten``'s record.
     """
     pool = ThreadPoolExecutor(max_workers=concurrency)
@@ -65,18 +66,23 @@ def judge_and_write[U](
         futures = {pool.submit(_absorbed, judge, u): i for i, u in enumerate(units)}
         # Failed judgments wait here until a later one succeeds: a streak of them is
         # an outage rather than trouble with those units, and stops the run before a
-        # "judging failed" note marks each of them seen for good.
+        # "judging failed" note marks each of them seen for good. A run with fewer
+        # units than the streak stops when every one of them fails, since it has no
+        # success to tell trouble with its units from an outage.
+        threshold = min(JUDGE_ERROR_STREAK, len(units))
         streak: list[int] = []
         for future in as_completed(futures):
             i = futures[future]
             state.results[i] = future.result()
             if state.results[i].verdict is None:
                 streak.append(i)
-                if len(streak) >= JUDGE_ERROR_STREAK:
-                    state.stopped = (
-                        f"{len(streak)} judgments failed in a row, the last with: "
-                        f"{state.results[i].error}"
+                if len(streak) >= threshold:
+                    failed = (
+                        "every judgment failed"
+                        if len(streak) == len(units)
+                        else f"{len(streak)} judgments failed in a row"
                     )
+                    state.stopped = f"{failed}, the last with: {state.results[i].error}"
                     break
                 continue
             state.stopped = write([*streak, i])

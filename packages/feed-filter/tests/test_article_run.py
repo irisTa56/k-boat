@@ -158,11 +158,21 @@ def test_a_wall_is_written_under_its_url_for_a_human_to_read(
 def test_an_unjudged_entry_is_written_for_a_human_rather_than_lost(
     conn: sqlite3.Connection, vault: Path, tmp_path: Path
 ) -> None:
-    runner = FakeRunner(by_url(KEEP="error_max_turns: ran out"))
+    # Another entry judged in the same run shows the judge works, so the failure is
+    # this entry's own.
+    runner = FakeRunner(by_url(KEEP="error_max_turns: ran out", DROP=verdict(False)))
 
-    report = run(conn, vault, runner, [candidate(KEEP, title="Feed title")], tmp_path)
+    report = run(
+        conn,
+        vault,
+        runner,
+        [candidate(KEEP, title="Feed title"), candidate(DROP)],
+        tmp_path,
+        concurrency=1,
+    )
 
-    entry = report["entries"][0]
+    assert report["stopped"] is None
+    entry = next(e for e in report["entries"] if e["url"] == KEEP)
     assert entry["outcome"] == "error_fallback"
     assert entry["error"] == "error_max_turns: ran out"
     text = note(vault, KEEP).read_text()
