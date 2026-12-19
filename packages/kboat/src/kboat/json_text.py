@@ -19,9 +19,9 @@ which repair depends on what the field is for:
   same page is hashed to a different note name and seen-store key — a second note,
   with the store agreeing and nothing saying so.
 
-JSON is the only parser here that yields one: ``selectolax`` never hands one back,
-and ``feedparser`` raises inside its own parse, a gather failure the per-site
-boundary already absorbs. Nothing downstream repairs one it is
+JSON is the only parser the workspace uses that yields one: ``selectolax`` never
+hands one back, and ``feedparser`` raises inside its own parse, a gather failure
+feed-filter's per-site boundary already absorbs. Nothing downstream repairs one it is
 handed, so a field is repaired at the read even where it is transformed later.
 """
 

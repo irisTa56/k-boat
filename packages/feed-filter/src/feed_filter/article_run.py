@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from feed_filter.judge import JudgeResult, JudgeTask, Runner, judge
+from feed_filter.judge import JudgeResult, JudgeTask, judge
 from feed_filter.judged_run import (
     RunState,
     guarded_write,
@@ -24,6 +24,7 @@ from feed_filter.seen import record
 from feed_filter.sites import SiteConfig
 from feed_filter.vault import write_feed_note
 from kboat.canonical import canonical_url
+from kboat.model_call import Runner
 
 # What became of a candidate, in the order the report's totals count them.
 OUTCOMES = (

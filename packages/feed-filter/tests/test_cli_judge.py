@@ -6,20 +6,23 @@ The registry, seen-store and criteria file are real (tmp); the network is an htt
 
 import contextlib
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import claude_agent_sdk
 import httpx
 import pytest
 
 from feed_filter import cli
 from feed_filter.config import db_path, sites_path
-from feed_filter.judge import RunOutput
+from feed_filter.judge import JudgeTask, judge
 from feed_filter.seen import open_db, record
 from feed_filter.sites import SiteConfig, add_site
 from kboat.canonical import canonical_url
+from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIRST = "https://example.com/posts/first"
@@ -34,9 +37,9 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         return RunOutput(
@@ -175,3 +178,28 @@ def test_replay_judge_without_a_seen_store_fails_and_creates_none(
     assert judging.prompts == []
     assert not store.exists()
     assert not store.parent.exists()
+
+
+def test_the_shipped_runner_gives_the_judge_the_body_tool_and_nothing_to_write_with(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The tool's qualified name and the directory are the judge's and the transcript
+    # reader's view of this run, fixed here rather than by the shared runner.
+    seen: list[Any] = []
+
+    async def query(*, prompt: str, options: Any) -> AsyncIterator[Any]:
+        seen.append(options)
+        return
+        yield  # pragma: no cover - makes this an async generator
+
+    monkeypatch.setattr(claude_agent_sdk, "query", query)
+    task = JudgeTask("blog", "https://blog.example/post", "t", "feed", None, "whole body")
+
+    judge(task, criteria="# Criteria", runner=cli.judge_runner())
+
+    (options,) = seen
+    assert options.model == "haiku"
+    assert options.max_turns == 8
+    assert options.tools == ["WebFetch"]
+    assert options.allowed_tools == ["WebFetch", "mcp__feed_filter__full_body"]
+    assert str(options.cwd) == "/tmp/feed-filter-judge"

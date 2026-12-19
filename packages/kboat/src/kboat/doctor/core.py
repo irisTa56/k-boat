@@ -81,22 +81,18 @@ class Check:
         }
 
 
-# The environments the K-Boat routine runs, each as its name in the report and the
-# `uv sync` arguments that select it from the workspace root: kboat's own runtime
-# closure, and the root's `notebooklm` group, which holds the NotebookLM CLI.
-SYNCED_PROJECTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("kboat", ("--package", "kboat")),
-    ("notebooklm", ("--only-group", "notebooklm")),
+# Asks about kboat's runtime closure, the NotebookLM CLI included, which is what the
+# K-Boat routine runs. Why each flag: `kboat-vault-conventions` ("Vault preconditions").
+_UV_SYNC_CHECK = (
+    *("uv", "sync", "--check", "--offline", "--inexact", "--no-dev", "--no-active"),
+    *("--package", "kboat"),
 )
 
-# Why each flag: `kboat-vault-conventions` ("Vault preconditions").
-_UV_SYNC_CHECK = ("uv", "sync", "--check", "--offline", "--inexact", "--no-dev", "--no-active")
 
-
-def _unsynced(args: tuple[str, ...], cwd: Path) -> str | None:
-    """Why uv would change the environment `args` selects, or None if it would not."""
+def _unsynced(cwd: Path) -> str | None:
+    """Why uv would change the environment the routine runs, or None if it would not."""
     result = subprocess.run(
-        args,
+        _UV_SYNC_CHECK,
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -113,32 +109,25 @@ def _unsynced(args: tuple[str, ...], cwd: Path) -> str | None:
 
 
 def check_environment() -> Check:
-    """Whether every environment the routine runs matches the checkout's locks.
+    """Whether the environment the routine runs matches the checkout's lock.
 
     The checkout is the one this module sits in; why that and not the caller's
     is in `kboat-vault-conventions`.
     """
     root = next(p for p in Path(__file__).resolve().parents if (p / "uv.lock").is_file())
-    unsynced: list[str] = []
-    reasons: set[str] = set()
-    for name, selector in SYNCED_PROJECTS:
-        try:
-            reason = _unsynced((*_UV_SYNC_CHECK, *selector), root)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            # A finding rather than a traceback: this runs inside the routine's
-            # gate, where a crash names no check at all.
-            reason = f"uv could not be run: {exc}"
-        if reason is not None:
-            unsynced.append(name)
-            reasons.add(reason)
+    try:
+        reason = _unsynced(root)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        # A finding rather than a traceback: this runs inside the routine's
+        # gate, where a crash names no check at all.
+        reason = f"uv could not be run: {exc}"
+    if reason is None:
+        return Check("environment", Status.OK, "", ())
     return Check(
         "environment",
-        Status.FAILED if unsynced else Status.OK,
-        f"{len(unsynced)} environment(s) not in sync with the checkout "
-        f"({'; '.join(sorted(reasons))})"
-        if unsynced
-        else "",
-        tuple(unsynced),
+        Status.FAILED,
+        f"environment not in sync with the checkout ({reason})",
+        ("kboat",),
     )
 
 

@@ -5,11 +5,11 @@ What the check is for, and the rule a command reading the same set holds itself 
 
 ## The checks
 
-- **The environments the routine runs match the checkout's locks**, as `environment`, whose `paths` name each one that does not: `kboat` for kboat's runtime closure, `notebooklm` for the workspace root's `notebooklm` group, which holds the NotebookLM CLI.
+- **The environment the routine runs matches the checkout's lock**, as `environment`, whose `paths` is `kboat` where it does not: kboat's runtime closure, which holds the NotebookLM CLI.
   - The case it is for is a checkout whose code has moved past its venv — the post-merge hook did not run, or its sync failed — so a phase would fail with `command not found` mid-run, or run on a version the checkout no longer locks.
     - The remedy is `mise install` in that checkout, whose `postinstall` runs `uv sync`.
   - It asks uv itself (`uv sync --check`), so a console script the venv lacks is found as well as a stale version, and nothing here re-reads `pyproject.toml`.
-    - `--inexact --no-dev` keeps out what the routine does not import — the dev tooling, and the other members' dependencies — so a stale one of those does not stop it.
+    - `--inexact --no-dev` keeps out what the routine does not import — the dev tooling, and what only another member depends on — so a stale one of those does not stop it.
     - `--offline`, so the check every run waits on does not wait on the network.
   - The checkout is the one the running `kboat` sits in, not wherever the caller stands: a bare `kboat-doctor` is found on `PATH`, and its venv is the one the run's other bare calls land on.
   - uv that cannot be run fails the check with the reason in `detail`, like an environment that is out of date, since the answer is then unknown.

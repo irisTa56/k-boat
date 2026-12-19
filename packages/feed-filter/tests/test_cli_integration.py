@@ -31,10 +31,10 @@ from _forum_gather import gather_forums
 from feed_filter import browser, cli, forum_run, forum_store
 from feed_filter.config import db_path, sites_path, vault_path
 from feed_filter.forum_store import is_post_seen, op_interest_kept
-from feed_filter.judge import RunOutput
 from feed_filter.seen import is_seen, open_db
 from feed_filter.sites import load_sites
 from kboat.canonical import canonical_url
+from kboat.model_call import RunOutput, ServedText
 from kboat.naming import url_slug
 
 
@@ -107,9 +107,9 @@ class _Judge:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         verdict = {"keep": self.keep, "wall": False, "title": "T", "summary": "g", "reason": "r"}

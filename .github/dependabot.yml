@@ -2,7 +2,7 @@
 #
 # - uv, at the workspace root ("/"): Dependabot reads the root uv.lock, which
 #   resolves the whole workspace, so one entry covers every member's runtime deps
-#   plus the root's dependency groups (the dev tooling and the NotebookLM CLI) —
+#   plus the root's dependency group (the dev tooling) —
 #   no per-member entry as packages are added.
 # - github-actions, at "/": keeps the action versions pinned across the CI
 #   workflows (.github/workflows/*.yml) current.
@@ -14,8 +14,7 @@
 # `latest` too.
 #
 # Both entries' PRs auto-merge on a green CI, notebooklm-py's included, although
-# CI only checks that its CLI starts (`qa:py:notebooklm`): no job can run it against
-# the live NotebookLM service. What that leaves unchecked, and why it is accepted,
+# no job can run it against the live NotebookLM service. What that leaves unchecked, and why it is accepted,
 # is the root CLAUDE.md's "Tooling config".
 #
 # What dependabot-auto-merge.yml matches on is each entry's

@@ -31,8 +31,9 @@ from feed_filter.discourse import (
 from feed_filter.feeds import Entry, parse_feed
 from feed_filter.fetch import FetchError, fetch
 from feed_filter.forum_pipeline import topic_url_of
-from feed_filter.judge import JudgeResult, PostTask, Runner, TopicTask, judge_post, judge_topic
+from feed_filter.judge import JudgeResult, PostTask, TopicTask, judge_post, judge_topic
 from feed_filter.sites import SiteConfig
+from kboat.model_call import Runner
 
 
 def latest_entries(site: SiteConfig, client: httpx.Client) -> tuple[dict[int, Entry], str | None]:

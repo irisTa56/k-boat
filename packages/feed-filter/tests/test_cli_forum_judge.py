@@ -17,9 +17,9 @@ import pytest
 
 from feed_filter import cli, forum_store
 from feed_filter.config import db_path, sites_path
-from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
+from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -33,9 +33,9 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         return RunOutput(

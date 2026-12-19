@@ -2,17 +2,18 @@
 
 The code-driven runs call this module once per candidate, so a run's control flow
 lives in Python and the model is called only for the verdict (issue #275).
-The call itself goes through a ``Runner``, the one boundary to the model.
+The call itself goes through a ``kboat.model_call`` ``Runner``, the one boundary to the
+model.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from feed_filter.config import SUMMARY_PREVIEW_CHARS
-from feed_filter.json_text import display_text
+from kboat.json_text import display_text
+from kboat.model_call import Runner, RunOutput, ServedText
 
 
 @dataclass(frozen=True)
@@ -39,16 +40,6 @@ class Verdict:
 
 
 @dataclass(frozen=True)
-class RunOutput:
-    """What one model call returned: the structured answer, or why there is none."""
-
-    structured: dict[str, Any] | None
-    session_id: str | None
-    cost_usd: float | None
-    error: str | None
-
-
-@dataclass(frozen=True)
 class JudgeResult:
     """A judgment's outcome: the verdict, or the error that left the entry unjudged."""
 
@@ -56,24 +47,6 @@ class JudgeResult:
     error: str | None
     session_id: str | None
     cost_usd: float | None
-
-
-class Runner(Protocol):
-    """Calls the model once, serving ``full_body`` to it on request when one is given.
-
-    ``schema`` is the structured output the call must return, and ``web_fetch`` says
-    whether the judge may fetch a page.
-    """
-
-    def run(
-        self,
-        *,
-        system_prompt: str,
-        prompt: str,
-        full_body: str | None,
-        schema: dict[str, Any],
-        web_fetch: bool,
-    ) -> RunOutput: ...
 
 
 FULL_BODY_TOOL = "full_body"
@@ -173,9 +146,11 @@ def judge(task: JudgeTask, *, criteria: str, runner: Runner) -> JudgeResult:
     out = runner.run(
         system_prompt=_system_prompt(criteria),
         prompt=prompt,
-        full_body=task.body,
         schema=VERDICT_SCHEMA,
         web_fetch=True,
+        served=ServedText(FULL_BODY_TOOL, "Return the feed's whole body for this entry.", task.body)
+        if task.body is not None
+        else None,
     )
     return _result(out, VERDICT_SCHEMA)
 
@@ -347,9 +322,9 @@ def judge_topic(task: TopicTask, *, criteria: str, runner: Runner) -> JudgeResul
     out = runner.run(
         system_prompt=_system_prompt(criteria),
         prompt=_topic_prompt(task),
-        full_body=None,
         schema=FORUM_VERDICT_SCHEMA,
         web_fetch=True,
+        served=None,
     )
     return _result(out, FORUM_VERDICT_SCHEMA)
 
@@ -411,9 +386,9 @@ def judge_post(task: PostTask, *, criteria: str, runner: Runner) -> JudgeResult:
     out = runner.run(
         system_prompt=_system_prompt(criteria),
         prompt=_post_prompt(task),
-        full_body=None,
         schema=FORUM_VERDICT_SCHEMA,
         web_fetch=False,
+        served=None,
     )
     return _result(out, FORUM_VERDICT_SCHEMA)
 
@@ -425,109 +400,3 @@ def _result(out: RunOutput, schema: dict[str, Any]) -> JudgeResult:
     return JudgeResult(
         verdict=verdict, error=error, session_id=out.session_id, cost_usd=out.cost_usd
     )
-
-
-_TOOL_SERVER = "feed_filter"
-
-# One fixed directory rather than one per call: Claude Code files each session's
-# transcript under a directory named after its working directory, so a fresh one per
-# call would leave a directory per judgment.
-JUDGE_CWD = Path("/tmp/feed-filter-judge")
-
-
-class SdkRunner:
-    """A ``Runner`` that calls the model through the Claude Agent SDK.
-
-    The SDK's API is async while the rest of feed-filter is synchronous, so each call
-    runs its own event loop here and nothing else in the package touches one. The
-    judge gets WebFetch unless the call withholds it and, when the gather found a feed
-    body, an in-process tool serving it; no setting source, MCP server or write tool
-    reaches it.
-
-    It runs in ``cwd``, a temporary directory outside any repository, rather than in
-    the caller's. Claude Code keys auto memory by the git repository the working
-    directory belongs to, so from inside this repository the judge's context would carry this
-    project's memory index; and a session whose working directory is temporary is one
-    a transcript reviewer can tell apart from interactive work and skip.
-    """
-
-    def __init__(self, *, model: str = "haiku", max_turns: int = 8, cwd: Path = JUDGE_CWD) -> None:
-        self.model = model
-        self.max_turns = max_turns
-        self.cwd = cwd
-
-    def run(
-        self,
-        *,
-        system_prompt: str,
-        prompt: str,
-        full_body: str | None,
-        schema: dict[str, Any] = VERDICT_SCHEMA,
-        web_fetch: bool = True,
-    ) -> RunOutput:
-        import anyio
-        from claude_agent_sdk import ClaudeSDKError
-
-        try:
-            return anyio.run(self._run, system_prompt, prompt, full_body, schema, web_fetch)
-        except ClaudeSDKError as exc:
-            # One failed call leaves its entry unjudged rather than ending the run.
-            return RunOutput(None, None, None, display_text(f"{type(exc).__name__}: {exc}"))
-
-    async def _run(
-        self,
-        system_prompt: str,
-        prompt: str,
-        full_body: str | None,
-        schema: dict[str, Any],
-        web_fetch: bool,
-    ) -> RunOutput:
-        from claude_agent_sdk import (
-            ClaudeAgentOptions,
-            ResultMessage,
-            create_sdk_mcp_server,
-            query,
-            tool,
-        )
-
-        mcp_servers: dict[str, Any] = {}
-        web = ["WebFetch"] if web_fetch else []
-        allowed = list(web)
-        if full_body is not None:
-
-            @tool(FULL_BODY_TOOL, "Return the feed's whole body for this entry.", {})
-            async def serve_body(_args: dict[str, Any]) -> dict[str, Any]:
-                return {"content": [{"type": "text", "text": full_body}]}
-
-            mcp_servers[_TOOL_SERVER] = create_sdk_mcp_server(_TOOL_SERVER, tools=[serve_body])
-            allowed.append(f"mcp__{_TOOL_SERVER}__{FULL_BODY_TOOL}")
-        # /tmp empties on reboot, so make sure the directory is there every call.
-        self.cwd.mkdir(parents=True, exist_ok=True)
-        options = ClaudeAgentOptions(
-            cwd=self.cwd,
-            system_prompt=system_prompt,
-            model=self.model,
-            max_turns=self.max_turns,
-            tools=web,
-            allowed_tools=allowed,
-            mcp_servers=mcp_servers,
-            strict_mcp_config=True,
-            setting_sources=[],
-            output_format={"type": "json_schema", "schema": schema},
-        )
-        result: ResultMessage | None = None
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, ResultMessage):
-                result = message
-        if result is None:
-            return RunOutput(None, None, None, "the call ended without a result")
-        error = None
-        if result.is_error or result.subtype != "success":
-            # Decoded JSON too, and a failed judgment's error reaches its note.
-            error = display_text(f"{result.subtype}: {result.errors or result.result}")
-        return RunOutput(
-            structured=result.structured_output,
-            session_id=result.session_id,
-            cost_usd=result.total_cost_usd,
-            error=error,
-        )

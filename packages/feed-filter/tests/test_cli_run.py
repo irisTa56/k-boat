@@ -24,10 +24,10 @@ from feed_filter.forum_pipeline import (
     RuleBCandidate,
     TriggerPost,
 )
-from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
 from kboat.canonical import canonical_url
+from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FIRST = "https://example.com/posts/first"
@@ -46,9 +46,9 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         keep = any(u in prompt for u in self.keep)
@@ -221,9 +221,9 @@ class ForumRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         return RunOutput(

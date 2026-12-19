@@ -26,8 +26,7 @@ OBSIDIAN_VAULT_PATH = "~/Documents/K-Boat"
 # Defaults to a subdir of the vault (for K-Boat, a Git-managed directory instead).
 KBOAT_KNOWLEDGE_PATH = "~/Documents/K-Boat/Knowledge"
 # One workspace venv at the root: `uv sync` installs every workspace member
-# editable plus the root's default groups (the shared dev tooling and the NotebookLM
-# CLI), so each console script is callable bare.
+# editable plus the root's shared dev tooling, so each console script is callable bare.
 _.python.venv = { path = ".venv", create = true }
 
 [hooks]

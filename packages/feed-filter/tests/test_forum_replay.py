@@ -17,9 +17,9 @@ import pytest
 
 from feed_filter import forum_store
 from feed_filter.forum_replay import replay_forum
-from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig
+from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FORUM = SiteConfig(
@@ -42,9 +42,9 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.calls.append({"prompt": prompt, "web_fetch": web_fetch})
         return RunOutput(

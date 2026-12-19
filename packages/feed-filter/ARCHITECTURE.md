@@ -13,8 +13,8 @@ A single `feed-filter <subcommand>` CLI emitting JSON on stdout is the **only** 
 Skills never reach into Python internals.
 The whole tool is synchronous: a sequential CLI batch over a sync `httpx.Client`, with `asyncio` only at the one boundary named below.
 The article-path gather (`new-entries`) fetches independent hosts concurrently with a bounded thread pool over the sync client — threads, not `asyncio`.
-`run-articles` and `run-forum` likewise each have a bounded pool of threads judging candidates, each judgment running its own event loop inside `judge.SdkRunner`, while every write stays on the main thread.
-The one `asyncio` boundary is the code-driven judge's model call (`judge.SdkRunner`): the Claude Agent SDK's API is async, so each call runs its own event loop inside that class and nothing else in the package touches one.
+`run-articles` and `run-forum` likewise each have a bounded pool of threads judging candidates, each judgment running its own event loop inside `kboat.model_call.SdkRunner`, while every write stays on the main thread.
+The one `asyncio` boundary is the code-driven judge's model call (`kboat.model_call.SdkRunner`): the Claude Agent SDK's API is async, so each call runs its own event loop inside that class and nothing else in the package touches one.
 Same-host sites are serialized within one worker, and the seen-store filter stays on the main thread, so the concurrency collapses only the network wall-clock (see the gather-concurrency invariant below).
 
 ## Python core (`src/feed_filter/`)
@@ -30,7 +30,7 @@ Pure primitives:
 - `site_health.py` — the durable per-site consecutive-failure counter (`site_health` table, v4 migration in `seen.py`); source-kind-agnostic, keyed by `site_id`.
   - Operational telemetry, **not** dedupe/never-lost state (see the site-health invariant below).
 - `sites.py` — `sites.toml` read/write (via `tomlkit`, preserving formatting).
-- `json_text.py` — the rule for a lone surrogate `json.loads` hands back, which every JSON reader (`discourse`, `exa`) applies to each string field at its read; the module docstring states the rule and its reasons.
+- `kboat.json_text` (in the `kboat` package, not this one) — the rule for a lone surrogate `json.loads` hands back, which every JSON reader (`discourse`, `exa`) applies to each string field at its read; the module docstring states the rule and its reasons.
 
 Deterministic httpx ingestion:
 
@@ -64,13 +64,10 @@ Side effects and orchestration:
   - A feed URL answering with a body that holds no feed (a dropped feed redirecting to the home page) is a gather `error` through `parse_feed_strict`, since nothing else about that `200` says the feed is gone; a well-formed feed with no items is not one.
     - Forum admission and discovery's probes keep `parse_feed`, where no feed and no entries are the same answer, the forum path having `zero_links` to surface it.
   - A gather is `fetch_site` (network-only, DB-free, thread-safe) then `filter_gathered` (seen-filter + cap, main-thread only); `_gather_articles` (in `cli.py`, shared by `new-entries` and `run-articles`) drives the two halves separately to fetch hosts concurrently.
-- `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through a `Runner` (`SdkRunner`, the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
+- `judge.py` — the keep/drop judgment the run commands call from code ([issue #275](https://github.com/irisTa56/k-boat/issues/275)): it composes the judging task, calls the model once through `kboat.model_call`'s `Runner` (the Claude Agent SDK), and checks the answer against the criteria file's Output shape.
   - It judges an article entry, and a forum candidate under Rule A (`judge_topic`) or Rule B (`judge_post`), whose answer has no `wall`.
   - The judge gets WebFetch unless the call withholds it, as Rule B's does, and, where the gather found a feed body, an in-process tool serving it; no setting source, MCP server or write tool reaches it.
-  - The judge runs in one fixed directory under `/tmp` (`judge.JUDGE_CWD`), outside any repository, rather than in the caller's.
-    - Claude Code keys [auto memory](https://code.claude.com/docs/en/memory#storage-location) by the git repository of the working directory, so from inside this repository the judge's context would carry this project's memory index.
-    - A session in a temporary directory is one a transcript reviewer can tell apart from interactive work and skip.
-    - One fixed directory rather than one per call, since Claude Code files transcripts under a directory named after the working directory.
+  - The judge runs in one fixed directory under `/tmp` (`cli.JUDGE_CWD`), outside any repository, rather than in the caller's; `SdkRunner`'s docstring says why.
 - `replay.py` — judges again the article entries a finished run decided, read back from the seen-store, to compare the code-driven judge with what that run decided on the same inputs; it writes nothing but its report.
 - `judged_run.py` — the judge-and-write loop the code-driven runs share: each unit is judged on a bounded pool of threads and its disposition written on the main thread as its judgment arrives, under the never-lost rules below.
   - A held vault defers that unit and a note naming a key twice is reported, and the run carries on past both; any other write failure stops it, leaving every unit not yet written unrecorded.

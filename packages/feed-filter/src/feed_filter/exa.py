@@ -18,7 +18,7 @@ import httpx
 
 from feed_filter.config import EXA_ENDPOINT, SUMMARY_PREVIEW_CHARS, env_exa_key
 from feed_filter.feeds import MAX_BODY_CHARS
-from feed_filter.json_text import display_text, identity_text
+from kboat.json_text import display_text, identity_text
 
 # Exa's own snippet is the query gather's stand-in for feed metadata: it lets the
 # judge drop an out-of-scope page without fetching it, the same short-circuit the

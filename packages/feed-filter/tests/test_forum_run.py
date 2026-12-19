@@ -17,11 +17,11 @@ import pytest
 import kboat.lock
 from feed_filter import forum_store
 from feed_filter.forum_run import ForumUnit, Poll, run_forum
-from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
 from kboat.lock import vault_lock
+from kboat.model_call import RunOutput, ServedText
 from kboat.naming import note_slug
 
 FORUM = SiteConfig(
@@ -47,9 +47,9 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
         got = self.answer(prompt)

@@ -59,12 +59,12 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S2 Feed judge
 
-- paths: `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/feed-filter/src/feed_filter/json_text.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
+- paths: `packages/kboat/src/kboat/model_call.py`, `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/kboat/src/kboat/json_text.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
 - reached by: P1, P5
 - input: entry titles, summaries, links and full bodies placed in the judge's prompt or served by its body tool; the pages the judge fetches
 - invariants:
-  - I4 A judge gets only `WebFetch` and the in-process body tool: no setting source, no MCP server from configuration, no shell or write tool. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `SdkRunner._run` (`tools`, `allowed_tools`, `strict_mcp_config`, `setting_sources=[]`).
-  - I5 A judge runs in a temporary directory outside any repository. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `JUDGE_CWD`.
+  - I4 A judge gets only `WebFetch` and the in-process body tool: no setting source, no MCP server from configuration, no shell or write tool. Enforced: `packages/kboat/src/kboat/model_call.py` `SdkRunner._run` (`tools`, `allowed_tools`, `strict_mcp_config`, `setting_sources=[]`).
+  - I5 A judge runs in a temporary directory outside any repository. Enforced: `packages/feed-filter/src/feed_filter/cli.py` `JUDGE_CWD`.
   - I6 A judge's answer is read through a JSON schema. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `VERDICT_SCHEMA`.
   - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`.
 - sinks: the Agent SDK `query` and the judge's `WebFetch`
@@ -82,7 +82,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S4 Capture queue and ingest
 
-- paths: `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
+- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
 - reached by: P2, P4, P5
 - input: the capture's title and URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
@@ -90,7 +90,8 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
   - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
-- sinks: the `notebooklm` CLI (notebook and source creation, chat), queue file deletion, the agent's shell
+  - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `_refuse_internal`.
+- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, chat), queue file deletion, the agent's shell
 
 ### S5 GitHub repo catalogue
 
