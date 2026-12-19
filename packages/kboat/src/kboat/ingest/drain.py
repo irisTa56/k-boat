@@ -47,7 +47,10 @@ class _Capture:
 
 
 def is_github(url: str) -> bool:
-    """Whether `kboat.repos.gather` says what this URL is. Raises `ValueError`."""
+    """Whether `url` is on GitHub, and so `kboat.repos.gather`'s to classify first.
+
+    Raises `ValueError` for a URL no parser can take.
+    """
     return (urlsplit(url).hostname or "").removeprefix("www.") == "github.com"
 
 

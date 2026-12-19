@@ -21,7 +21,7 @@ Never ingest a capture by assembling `notebooklm` calls, and never retry or work
 ## Step 1: drain the queue
 
 Run `kboat-ingest queue`, with the Bash tool's `timeout` at its maximum of `600000`.
-It starts no new source after five minutes, so that the last ones end within that limit, and leaves the rest to the next run.
+It starts no new source after five minutes, which leaves the last ones as long again to end, and leaves the rest to the next run.
 
 It ingests every capture, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:

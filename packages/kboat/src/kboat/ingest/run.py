@@ -3,8 +3,8 @@
 The note is written before the notebook exists, so a run cut short leaves a source the
 next one completes, and a notebook is kept only once the note names it: nothing else
 refers to it, so one left behind would be lost. A PDF's file is saved ahead of both, and
-a file already at its name is used rather than fetched or replaced, since a person may
-have put it there.
+a file already at its name is used rather than replaced, since a person may have put it
+there.
 """
 
 from collections.abc import Callable
@@ -140,6 +140,7 @@ class _Run:
     def ingest(self, link_text: str) -> None:
         self._stop_on_a_settled_note()
         identity = self._held_identity() if self.rebuild else self._identity(link_text)
+        self._keep_reading_link(identity)
         self._write(identity)
         notebook_id = self._notebooklm(
             "create", lambda: self.nblm.create_notebook(identity["title"])
@@ -195,8 +196,16 @@ class _Run:
             raise _StoppedError(Outcome.NEEDS_HUMAN, f"no file at {PDFS_DIR}/{self.file.name}")
         return self._as(source_type, title)
 
+    def _keep_reading_link(self, identity: dict[str, Any]) -> None:
+        """Leave a link the reader has moved on, which says how far they have read."""
+        held, _ = self._note("source_type", "reading_link")
+        link = (held or {}).get("reading_link")
+        same_type = (held or {}).get("source_type") == identity["source_type"]
+        if same_type and link and link != self.done.url:
+            identity["reading_link"] = link
+
     def _identity(self, link_text: str) -> dict[str, Any]:
-        """What the capture is, asking the site where no file of it stands here."""
+        """What the capture is, asking the site unless the note and its file say already."""
         held, _ = self._note("source_type")
         if (held or {}).get("source_type") == "pdf" and self._file_stands():
             return self._as("pdf", self._pdf_title(link_text))
@@ -212,13 +221,14 @@ class _Run:
         match page.kind:
             case PageKind.UNDECIDED:
                 raise _StoppedError(Outcome.RETRY, page.error)
-            case PageKind.BLOCKED_PDF:
+            case PageKind.BLOCKED_PDF if not self._file_stands():
                 self._block(
-                    {**self._as("pdf", link_text), "reading_link": self.done.url},
+                    self._as("pdf", link_text),
                     f"a bot check stands where the PDF was asked for: {page.error}",
                 )
-            case PageKind.PDF:
-                self._save(page)
+            case PageKind.PDF | PageKind.BLOCKED_PDF:
+                if page.kind is PageKind.PDF:
+                    self._save(page)
                 return self._as("pdf", self._pdf_title(link_text))
         if page.error is not None:
             self.done.warnings.append(f"the page was not read for its title: {page.error}")
@@ -373,8 +383,8 @@ class _Run:
             return landed[0].id
 
     def _block(self, identity: dict[str, Any], reason: str) -> NoReturn:
-        """Record the source in the DLQ and stop."""
-        self._write({**identity, "blocked": True})
+        """Record the source in the DLQ, to be read at its site, and stop."""
+        self._write({**identity, "reading_link": self.done.url, "blocked": True})
         raise _StoppedError(Outcome.BLOCKED, reason)
 
     def _delete(self, notebook_id: str) -> None:

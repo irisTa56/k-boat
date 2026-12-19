@@ -10,6 +10,7 @@ import pytest
 from kboat.frontmatter import parse_frontmatter
 from kboat.ingest.run import Outcome
 from kboat.lock import vault_lock
+from kboat.naming import note_slug
 from kboat.nblm import Waited, WaitStatus
 
 from .world import ARTICLE, PDF, PROSE, SLUG, URL, WALL, World
@@ -604,3 +605,58 @@ def test_a_note_holding_none_of_what_is_compared_is_left_for_a_person(world: Wor
 
     assert world.ingest().outcome is Outcome.NEEDS_HUMAN
     assert world.requests == []
+
+
+# What the reader wrote into a note stands through a later ingest
+
+PAGE_LINK = f"{URL}#:~:text=Gleam"
+PDF_LINK = f"[[{SLUG}.pdf#page=7]]"
+
+
+@pytest.mark.parametrize("kind", ["web page", "pdf", "pdf capture"])
+def test_a_reading_link_the_reader_wrote_survives_an_ingest(world: World, kind: str) -> None:
+    link = PAGE_LINK if kind == "web page" else PDF_LINK
+    held = {"reading_link": link if kind == "web page" else f"'{link}'", "title": "My title"}
+    if kind != "web page":
+        world.serve_pdf()
+        world.file.write_bytes(PDF)
+        held["source_type"] = "pdf"
+    world.put_note(**held)
+
+    assert world.ingest(rebuild=kind != "pdf capture").outcome is Outcome.INGESTED
+    note = world.note()
+    assert note is not None
+    assert (note["notebooklm_id"], note["reading_link"]) == ("nb-1", link)
+
+
+def test_a_blocked_source_over_a_note_the_reader_marked_reads_from_its_url(world: World) -> None:
+    world.put_note(reading_link=PAGE_LINK, title="My title")
+    world.answers["article"] = WALL
+
+    assert world.ingest(rebuild=True).outcome is Outcome.BLOCKED
+    note = world.note()
+    assert note is not None and note["reading_link"] == URL
+
+
+# A file that stands with no note
+
+
+def test_a_pdf_that_stands_without_a_note_is_ingested_though_the_site_now_asks_a_bot_check(
+    world: World,
+) -> None:
+    url = "https://example.com/paper.pdf"
+    slug = note_slug(url)
+    file = world.vault / "PDFs" / f"{slug}.pdf"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(PDF)
+    world.nblm.waited = Waited(WaitStatus.READY, "pdf")
+    world.answer = lambda _r: httpx.Response(200, html="<title>Just a moment...</title>")
+
+    done = world.ingest(url, "The paper")
+
+    assert done.outcome is Outcome.INGESTED
+    assert world.nblm.uploaded == [PDF]
+    path = world.vault / "Sources" / f"{slug}.md"
+    assert path.exists()
+    note = dict(parse_frontmatter(path.read_text()))
+    assert (note["source_type"], note["notebooklm_id"]) == ("pdf", "nb-1")
