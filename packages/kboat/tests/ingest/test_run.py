@@ -18,7 +18,7 @@ from kboat.ingest.run import Ingest, Outcome, ingest_page
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 from kboat.naming import note_slug
-from kboat.nblm import Guide, NotebookLM, NotebookLMError, Waited, WaitStatus
+from kboat.nblm import Guide, Held, NotebookLM, NotebookLMError, Waited, WaitStatus
 
 URL = "https://example.com/post"
 SLUG = note_slug(URL)
@@ -66,9 +66,10 @@ class FakeNotebookLM(NotebookLM):
         self._do("add_url")
         return "src-1"
 
-    def source_ids(self, notebook_id: str) -> tuple[str, ...]:
-        self._do("source_ids")
-        return ("src-1",) if "add_url" not in self.failing or self.add_lands else ()
+    def sources(self, notebook_id: str) -> tuple[Held, ...]:
+        self._do("sources")
+        landed = "add_url" not in self.failing or self.add_lands
+        return (Held("src-1", "web_page", URL, "A post"),) if landed else ()
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         self._do("wait")
@@ -383,7 +384,7 @@ def test_an_add_that_landed_though_it_failed_is_ingested(world: World) -> None:
 
 
 def test_a_failed_add_that_could_not_be_looked_up_is_tried_again(world: World) -> None:
-    world.nblm.failing = {"add_url", "source_ids"}
+    world.nblm.failing = {"add_url", "sources"}
 
     done = world.ingest()
 

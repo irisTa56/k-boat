@@ -20,6 +20,7 @@ from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -38,6 +39,7 @@ from kboat.json_text import display_text
 __all__ = [
     "PERSONA",
     "Guide",
+    "Held",
     "NotebookLM",
     "NotebookLMError",
     "NotebookLMUnavailableError",
@@ -66,6 +68,17 @@ class Guide:
 
     summary: str
     keywords: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Held:
+    """One source a notebook holds, with what tells the original from a saved dialogue."""
+
+    id: str
+    # One of the installed library's `SourceType` values.
+    kind: str
+    url: str | None
+    title: str
 
 
 class WaitStatus(StrEnum):
@@ -156,15 +169,31 @@ class NotebookLM:
 
         The add is sent once and never repeated, so one that fails may have landed:
         a page NotebookLM cannot fetch fails here and stands in the notebook as a source
-        whose `wait` ends in `ERROR`. `source_ids` says whether it did.
+        whose `wait` ends in `ERROR`. `sources` says whether it did.
         """
         refuse_internal(url)
         return self._portal.call(self._client.sources.add_url, notebook_id, url).id
 
-    def source_ids(self, notebook_id: str) -> tuple[str, ...]:
-        """The ids of the sources a notebook holds, whatever state each is in."""
-        sources = self._portal.call(self._client.sources.list, notebook_id)
-        return tuple(source.id for source in sources)
+    def add_pdf(self, notebook_id: str, path: Path) -> str:
+        """Upload a PDF file and return the source's id, not waiting for the processing.
+
+        One that fails may leave a source whose file never arrived, so what stands in
+        the notebook afterwards says nothing of the file.
+        """
+        return self._portal.call(
+            self._client.sources.add_file, notebook_id, path, "application/pdf"
+        ).id
+
+    def sources(self, notebook_id: str) -> tuple[Held, ...]:
+        """The sources a notebook holds, whatever state each is in."""
+        return tuple(
+            Held(s.id, s.kind.value, s.url, display_text(s.title or ""))
+            for s in self._portal.call(self._client.sources.list, notebook_id)
+        )
+
+    def notebook_ids(self) -> frozenset[str]:
+        """The id of every notebook the account lists."""
+        return frozenset(nb.id for nb in self._portal.call(self._client.notebooks.list))
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         """Wait for a source to be processed, up to `timeout` seconds."""

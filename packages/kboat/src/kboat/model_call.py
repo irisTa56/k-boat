@@ -70,14 +70,24 @@ class SdkRunner:
     the working directory, so a fresh one per call would leave a directory per call.
 
     `server` names the in-process MCP server a served text comes from, and so is part
-    of the tool name the model sees.
+    of the tool name the model sees. `timeout` is how many seconds a call may take, with
+    no limit where it is None.
     """
 
-    def __init__(self, *, model: str, cwd: Path, server: str, max_turns: int = 8) -> None:
+    def __init__(
+        self,
+        *,
+        model: str,
+        cwd: Path,
+        server: str,
+        max_turns: int = 8,
+        timeout: float | None = None,
+    ) -> None:
         self.model = model
         self.cwd = cwd
         self.server = server
         self.max_turns = max_turns
+        self.timeout = timeout
 
     def run(
         self,
@@ -107,6 +117,7 @@ class SdkRunner:
         web_fetch: bool,
         served: ServedText | None,
     ) -> RunOutput:
+        import anyio
         from claude_agent_sdk import (
             ClaudeAgentOptions,
             ResultMessage,
@@ -142,9 +153,12 @@ class SdkRunner:
             output_format={"type": "json_schema", "schema": schema},
         )
         result: ResultMessage | None = None
-        async for message in query(prompt=prompt, options=options):
-            if isinstance(message, ResultMessage):
-                result = message
+        with anyio.move_on_after(self.timeout) as scope:
+            async for message in query(prompt=prompt, options=options):
+                if isinstance(message, ResultMessage):
+                    result = message
+        if scope.cancelled_caught and result is None:
+            return RunOutput(None, None, None, f"the call took longer than {self.timeout} s")
         if result is None:
             return RunOutput(None, None, None, "the call ended without a result")
         error = None

@@ -232,10 +232,10 @@ class _Run:
         try:
             return self.nblm.add_url(notebook_id, self.done.url)
         except NotebookLMError:
-            landed = self.nblm.source_ids(notebook_id)
+            landed = self.nblm.sources(notebook_id)
             if not landed:
                 raise
-            return landed[0]
+            return landed[0].id
 
     def _block(self, identity: dict[str, Any], reason: str) -> None:
         """Record the source in the DLQ and stop."""

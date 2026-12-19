@@ -159,3 +159,18 @@ def test_a_call_that_raises_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     assert out.structured is None
     assert out.error is not None and "the CLI process exited" in out.error
+
+
+def test_a_call_that_outlives_its_time_is_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async def query(*, prompt: str, options: Any) -> AsyncIterator[Any]:
+        await anyio.sleep(30)
+        yield _result()
+
+    monkeypatch.setattr(claude_agent_sdk, "query", query)
+    runner = SdkRunner(model="haiku", cwd=tmp_path, server="srv", timeout=0.01)
+
+    out = runner.run(system_prompt="sys", prompt="p", schema=SCHEMA, web_fetch=False, served=None)
+
+    assert out == RunOutput(None, None, None, "the call took longer than 0.01 s")
