@@ -197,3 +197,13 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     }
     assert json.loads(log.read_text()) == made
     assert (given[0]["vault"], given[0]["today"]) == (Path("/vault"), "2026-12-19")
+
+
+def test_a_source_read_off_github_can_be_rebuilt(
+    monkeypatch: pytest.MonkeyPatch, logs: Path
+) -> None:
+    # Its note already says it is a source, so there is nothing left to ask gather.
+    given = _ending(monkeypatch, Outcome.INGESTED)
+
+    assert _run("https://github.com/a/b/blob/main/x.md", "--rebuild") == 0
+    assert len(given) == 1

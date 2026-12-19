@@ -14,7 +14,8 @@ notebook. Its report:
 
 It exits 0 for a capture a note now stands for, 1 for one that has to be kept, and 2 on a
 usage error. A URL no parser can take is one of those, and so is a GitHub URL, since
-`kboat-repos gather` decides first whether it is a source at all.
+`kboat-repos gather` decides first whether it is a source at all. `--rebuild` takes one:
+it builds the notebook again for a source whose note stands without one.
 
 `queue` does the same for every capture in the queue, removing each one a note now stands
 for, and then fills in the description earlier sources lack. Its report:
@@ -128,7 +129,7 @@ def _url(argv: list[str]) -> int:
         github = is_github(args.url)
     except ValueError as exc:
         parser.error(f"not a usable URL: {args.url!r} ({exc})")
-    if github:
+    if github and not args.rebuild:
         parser.error("a GitHub URL goes to `kboat-repos gather` first")
     calls = Calls(_runner())
     try:

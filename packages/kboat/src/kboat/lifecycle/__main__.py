@@ -11,8 +11,8 @@ writes nothing, so it takes no lock and reads a vault another run is writing.
 Alongside the cooldown work sets it emits `needs_summary`: sources with a live
 notebook but an empty `summary`/`topics`, the recovery set the ingest pass
 retries (re-fetch the source guide while the notebook still exists). It is a
-read-only listing — no writes are tied to it — so `kboat-ingest` reads it from a
-`--dry-run` invocation without triggering any `filed_date` change.
+read-only listing, no writes being tied to it; `kboat-ingest queue` works the same
+set out for itself.
 
 It also scans `Kindles/*.md` and emits the ripe Kindle set under
 `kindles.ripe`. Kindle notes have no cooldown and no notebook, so the tool makes

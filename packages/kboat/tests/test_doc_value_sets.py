@@ -24,6 +24,8 @@ from typing import get_args
 
 import pytest
 
+from kboat.ingest.backfill import Filled
+from kboat.ingest.run import Outcome
 from kboat.repos.gather import Verdict
 from kboat.repos.refresh import CollisionReason, Reason
 from kboat.schema import ReadmeMark
@@ -32,6 +34,7 @@ from kboat.write import WriteStatus
 # tests → kboat → packages → the workspace root, which holds `skills/`.
 SKILLS = Path(__file__).resolve().parents[3] / "skills"
 
+_INGEST_SKILL = "kboat-ingest/SKILL.md"
 _REPOS_SKILL = "kboat-repos/SKILL.md"
 _REPOS_REFRESH_REPORT = "kboat-repos/references/refresh-report.md"
 _NOTES_PROCEDURES = "kboat-notes/references/procedures.md"
@@ -139,6 +142,17 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         _NOT_OK_VERDICTS,
         _REPOS_SKILL,
         _inline(_REPOS_SKILL, r"`gather` returned a non-`ok` verdict — ([^(]*)\("),
+    ),
+    "ingest-outcome-bullets": (
+        tuple(outcome.value for outcome in Outcome),
+        _NOTES_PROCEDURES,
+        _bullets(_NOTES_PROCEDURES, r"^### How an ingest ends$"),
+    ),
+    # `filled` owes its reader nothing, so the list is of the others.
+    "backfill-outcome-bullets": (
+        tuple(outcome.value for outcome in Filled if outcome is not Filled.FILLED),
+        _INGEST_SKILL,
+        _bullets(_INGEST_SKILL, r"^- \*\*Each `backfill` entry that did not end `filled`\*\*"),
     ),
     "repo-readme-inline": (
         tuple(mark.value for mark in ReadmeMark),

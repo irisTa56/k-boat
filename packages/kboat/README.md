@@ -20,11 +20,12 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - and, as a warning only, files not stored locally — evicted by iCloud, or not yet downloaded.
 - `kboat-note` — `write` (create-or-update one note from a `{slug, fields, body?}` JSON record), `slug` (the slug oracle for one URL), `migrate-slugs` (rename the vault's URL-named notes to the slugs their URLs name), and `list` (one note folder's frontmatter, or one note's by slug, with what it could not read in `anomalies`, for a skill that would otherwise read the files itself; `kboat-vault-conventions` has the contract).
 - `kboat-bookmarklet` — print the queue-capture bookmarklet (Obsidian URI) to paste into a browser bookmark.
-- `kboat-queue` — parse the vault's `Queue/` captures into `{path, url, title}` JSON for `kboat-ingest` to drain (`list`), and delete a drained one under the vault lock (`remove`).
-- `kboat-ingest` — `url <url> [--title <link text>]` ingests one web page: it writes the source note, builds the page's notebook, and records in the DLQ a page NotebookLM cannot read.
-  - A model is called without tools for three judgments, each checked by code: the title, whether the extracted text holds the article, and the `summary` and `topics`.
+- `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
+- `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.
+  - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, hands back the GitHub repositories with their `gather` records, and fills in the description earlier sources lack.
+  - `url <url> [--title <link text>]` takes one, and `--rebuild` gives a source whose note stands without a notebook a new one; a GitHub URL is refused (exit 2) without it.
+  - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
-  - A PDF, or a page that could not be settled, is reported and left to its capture (exit 1), and a GitHub URL is refused (exit 2).
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.
   - That answer is the branch `kboat-distill` takes before adding to one.
@@ -47,7 +48,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat.write` — schema-driven note assembly and create-or-update (`build_note`/`render_field`/`upsert`), the one writer all note types share.
   - An update re-renders only what it changes, so the existing body and any frontmatter the write is not about survive it untouched.
   - A record whose slug is not the one its `url` names is refused rather than written.
-- `kboat.io_utils` — `atomic_write_text`, the single writer for every durable file these tools write (feed-filter's `sites.toml` too): temp file in the same directory, `fsync`, `os.replace`, then an `fsync` of the parent directory, so a write is both atomic and durable past a power loss.
+- `kboat.io_utils` — `atomic_write_text` (`atomic_write_bytes` for a file that is not text), the single writer for every durable file these tools write (feed-filter's `sites.toml` too): temp file in the same directory, `fsync`, `os.replace`, then an `fsync` of the parent directory, so a write is both atomic and durable past a power loss.
   - A raise means nothing was written.
   - It also answers what is there, and each probe below raises where the vault refuses the read rather than answering "nothing there", which is what `pathlib` would have said.
     - `name_occupied` — anything at that name, a dangling symlink included, takes it.

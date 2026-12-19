@@ -1,9 +1,13 @@
 """The one GET that says what a captured URL serves, and brings back what it needs of it.
 
 The request is a browser's, body and all: bot-protected hosts answer HEAD, a `Range`
-header or a plain client with a challenge, which would be read as the page. What the
-answer is typed as is `kboat-notes`' "Procedure: ingest a PDF source"; a page it types
-`WEB_PAGE` is one only provisionally, until NotebookLM has read the URL itself.
+header or a plain client with a challenge, which would be read as the page.
+
+The bytes decide whether the answer is a PDF, whatever the URL and the headers say. Where
+they are not one, the URL says whether a file was asked for (`_is_pdf_endpoint`), and
+anything else is a web page. That last is provisional: a host that serves a PDF from an
+unmarked URL, and answers this GET with a wall, shows neither sign, and only NotebookLM's
+own type for the source it read settles it.
 """
 
 import re
@@ -123,7 +127,11 @@ def fetch_page(client: httpx.Client, url: str) -> Page:
 
 
 def _is_pdf_endpoint(url: str, response: httpx.Response, html: str) -> bool:
-    """Whether `url` asks for a file, given that what came back is not one."""
+    """Whether `url` asks for a file, given that what came back is not one.
+
+    A path ending in `.pdf` is enough. A `/pdf/` segment, as in `/doi/pdf/<doi>`, is so
+    only where the answer is a bot challenge, since documentation sites use it as well.
+    """
     segments = urlsplit(url).path.split("/")
     if segments[-1].lower().endswith(".pdf"):
         return True

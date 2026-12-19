@@ -23,7 +23,7 @@ One sliver escapes all three — an ambiguous source (`dismiss` beside `keep` or
 
 **Three phases also report**, each because its own errand already resolves an original:
 
-- **The summary backfill** (`kboat-ingest` "Backfill: retry summary/topics capture") — otherwise it reads a vanished original as one more guide failure and retries it every run.
+- **The summary backfill** (the `lost` and `ambiguous` entries of `kboat-ingest queue`'s `backfill`) — a source with no description whose notebook no longer shows its original.
 - **Distillation** (`kboat-distill` Phase B, step 2) — the only route in for a ripe source, which the third exclusion holds back.
 - **The daily pick** (`kboat-recall` "Daily pick mode", steps 5 and 7) — read-only against NotebookLM, so it reports and this skill acts.
 

@@ -1,7 +1,7 @@
 """CLI entry point: `kboat-queue`.
 
 - `list` — parse every capture in the vault's queue folder into `{path, url, title}`
-  JSON for `kboat-ingest` to drain. Read-only: it takes no lock and deletes
+  JSON, as `kboat-ingest queue` reads them. Read-only: it takes no lock and deletes
   nothing. A malformed capture comes back with `url: null` so the caller can
   report it rather than guess a URL: `error: "no_url"` for one with no parseable
   `http(s)` link, `error: "unsafe_url"` for one whose link holds a character a

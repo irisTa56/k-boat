@@ -82,7 +82,8 @@ class Held:
 
 
 class WaitStatus(StrEnum):
-    """How a wait for a source ended. What each is owed: `kboat-notes`' ingest procedures."""
+    """How a wait for a source ended. What each is owed: `kboat-notes`' "Procedure: verify a
+    source in its notebook"."""
 
     READY = "ready"
     # NotebookLM took the source and could not process it.
