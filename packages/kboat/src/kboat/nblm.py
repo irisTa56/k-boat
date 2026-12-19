@@ -96,7 +96,7 @@ class NotebookLMUnavailableError(Exception):
     """NotebookLM could not be opened: no usable login, or no way through to it."""
 
 
-def _refuse_internal(url: str) -> None:
+def refuse_internal(url: str) -> None:
     """Raise `RefusedUrlError` unless `url` names a page on a public host.
 
     The check the NotebookLM CLI makes before adding a URL, which the library's API
@@ -156,7 +156,7 @@ class NotebookLM:
         The add is sent once and never repeated, so one that fails with its answer lost
         may have landed.
         """
-        _refuse_internal(url)
+        refuse_internal(url)
         return self._portal.call(self._client.sources.add_url, notebook_id, url).id
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:

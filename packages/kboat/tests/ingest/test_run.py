@@ -1,0 +1,449 @@
+"""Behavior tests for one page's ingest (`kboat.ingest.run`).
+
+The site, NotebookLM and the model lie outside the system and are faked; the vault is a
+real one in a temporary directory, so what each outcome leaves there is what a run would.
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from kboat.frontmatter import parse_frontmatter
+from kboat.ingest.judgement import Calls
+from kboat.ingest.page import build_client
+from kboat.ingest.run import Ingest, Outcome, ingest_page
+from kboat.lock import vault_lock
+from kboat.model_call import RunOutput
+from kboat.naming import note_slug
+from kboat.nblm import Guide, NotebookLM, NotebookLMError, Waited, WaitStatus
+
+URL = "https://example.com/post"
+SLUG = note_slug(URL)
+PROSE = "The scheduler was rewritten in Gleam, and the old one retired in March."
+ARTICLE = {"verdict": "article", "quote": PROSE, "reason": "prose"}
+WALL = {"verdict": "wall", "quote": "", "reason": "only a sign-in prompt"}
+ANSWERS: dict[str, dict[str, Any] | str] = {
+    "title": {"title": "A post"},
+    "article": ARTICLE,
+    "article_second_look": WALL,
+    "describe": {"summary": "要約。", "topics": ["Gleam"]},
+}
+
+
+class FakeNotebookLM(NotebookLM):
+    """NotebookLM as one account holding the notebooks an ingest makes."""
+
+    def __init__(self) -> None:
+        self.notebooks: dict[str, str] = {}
+        self.deleted: list[str] = []
+        self.waited = Waited(WaitStatus.READY, "web_page")
+        self.text = PROSE
+        self.failing: set[str] = set()
+
+    def _do(self, operation: str) -> None:
+        if operation in self.failing:
+            raise NotebookLMError(f"{operation} refused")
+
+    def create_notebook(self, title: str) -> str:
+        self._do("create_notebook")
+        self.notebooks["nb-1"] = title
+        return "nb-1"
+
+    def delete_notebook(self, notebook_id: str) -> None:
+        self._do("delete_notebook")
+        del self.notebooks[notebook_id]
+        self.deleted.append(notebook_id)
+
+    def set_persona(self, notebook_id: str) -> None:
+        self._do("set_persona")
+
+    def add_url(self, notebook_id: str, url: str) -> str:
+        self._do("add_url")
+        return "src-1"
+
+    def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
+        self._do("wait")
+        return self.waited
+
+    def fulltext(self, notebook_id: str, source_id: str) -> str:
+        self._do("fulltext")
+        return self.text
+
+    def guide(self, notebook_id: str, source_id: str) -> Guide:
+        self._do("guide")
+        return Guide("A scheduler.", ("Gleam",))
+
+
+class World:
+    """One vault, site, NotebookLM and model, and the ingest run among them."""
+
+    def __init__(self, vault: Path) -> None:
+        self.vault = vault
+        self.nblm = FakeNotebookLM()
+        self.answers = dict(ANSWERS)
+        self.requests: list[str] = []
+        self.answer: Callable[[httpx.Request], httpx.Response] = lambda _r: httpx.Response(
+            200, html="<title>A post | Site</title>"
+        )
+
+    def run(self, **kw: Any) -> RunOutput:
+        # The answer's shape tells the calls apart, and the guide the second look.
+        properties = frozenset(kw["schema"]["properties"])
+        purpose = {
+            frozenset({"title"}): "title",
+            frozenset({"summary", "topics"}): "describe",
+        }.get(
+            properties,
+            "article_second_look" if "<account>" in kw["prompt"] else "article",
+        )
+        got = self.answers[purpose]
+        if isinstance(got, str):
+            return RunOutput(None, "s", 0.0, got)
+        return RunOutput(got, "s", 0.0, None)
+
+    def ingest(self, url: str = URL, link_text: str = "a link") -> Ingest:
+        def site(request: httpx.Request) -> httpx.Response:
+            self.requests.append(str(request.url))
+            return self.answer(request)
+
+        with build_client(transport=httpx.MockTransport(site)) as http:
+            return ingest_page(
+                url,
+                link_text,
+                vault=self.vault,
+                today="2026-12-19",
+                http=http,
+                nblm=self.nblm,
+                calls=Calls(self),
+            )
+
+    def note(self) -> dict[str, Any] | None:
+        path = self.vault / "Sources" / f"{SLUG}.md"
+        return dict(parse_frontmatter(path.read_text())) if path.exists() else None
+
+    def put_note(self, **fields: str) -> None:
+        lines = {"type": "source", "title": "Old", "source_type": "web_page", "url": URL, **fields}
+        text = "\n".join(f"{k}: {v}" for k, v in lines.items())
+        (self.vault / "Sources" / f"{SLUG}.md").write_text(f"---\n{text}\n---\n\nmy words\n")
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    (tmp_path / "Sources").mkdir()
+    return World(tmp_path)
+
+
+def test_a_page_becomes_a_note_with_its_own_notebook(world: World) -> None:
+    done = world.ingest()
+
+    assert (done.outcome, done.slug, done.warnings) == (Outcome.INGESTED, SLUG, [])
+    note = world.note()
+    assert note is not None
+    assert note["title"] == "A post"
+    assert note["url"] == note["reading_link"] == URL
+    assert note["source_type"] == "web_page"
+    assert note["notebooklm_id"] == "nb-1"
+    assert note["summary"] == "要約。"
+    assert note["topics"] == ["Gleam"]
+    assert note["blocked"] is False
+    assert world.nblm.notebooks == {"nb-1": "A post"}
+    assert done.evidence["article"] == {"is_article": True, "quote": PROSE, "reason": "prose"}
+
+
+# What already stands at the slug
+
+
+@pytest.mark.parametrize(
+    ("fields", "outcome"),
+    [
+        ({"blocked": "true", "notebooklm_id": "nb-0"}, Outcome.ALREADY_BLOCKED),
+        ({"dismiss": "true", "notebooklm_id": "nb-0"}, Outcome.ALREADY_DISMISSED),
+        ({"distilled_date": "2026-12-01"}, Outcome.ALREADY_DISTILLED),
+        ({"notebooklm_id": "nb-0"}, Outcome.ALREADY_INGESTED),
+        (
+            {"notebooklm_id": "nb-0", "distilled_date": "2026-12-01"},
+            Outcome.ALREADY_INGESTED,
+        ),
+    ],
+)
+def test_a_source_already_dealt_with_stops_before_anything_is_fetched(
+    world: World, fields: dict[str, str], outcome: Outcome
+) -> None:
+    world.put_note(**fields)
+    before = world.note()
+
+    # A second link to the same page is the same source.
+    done = world.ingest(f"{URL}/?utm_source=feed")
+
+    assert done.outcome is outcome
+    assert world.requests == []
+    assert world.nblm.notebooks == {}
+    assert world.note() == before
+
+
+def test_a_note_without_a_notebook_gets_one_and_keeps_what_it_held(world: World) -> None:
+    world.put_note(added_date="2026-12-01", reading="true")
+
+    assert world.ingest().outcome is Outcome.INGESTED
+
+    note = world.note()
+    assert note is not None
+    assert (note["notebooklm_id"], note["reading"]) == ("nb-1", True)
+    assert str(note["added_date"]) == "2026-12-01"
+    assert "my words" in (world.vault / "Sources" / f"{SLUG}.md").read_text()
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {"url": "https://example.com/another"},
+        {"url": "\n  - https://example.com/post"},
+        {"blocked": "true\nblocked: false"},
+        {"notebooklm_id": ">-\n  nb-0"},
+    ],
+    ids=["another page", "url unreadable", "field twice", "field unmodelled"],
+)
+def test_a_note_that_cannot_be_compared_is_left_for_a_person(
+    world: World, held: dict[str, str]
+) -> None:
+    world.put_note(**held)
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.NEEDS_HUMAN
+    assert done.reason
+    assert world.requests == []
+
+
+def test_a_vault_without_its_folder_is_left_for_a_person(world: World) -> None:
+    (world.vault / "Sources").rmdir()
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.NEEDS_HUMAN
+    assert world.requests == []
+
+
+# What the page turned out to be
+
+
+def test_a_pdf_is_left_to_the_path_that_takes_one(world: World) -> None:
+    world.answer = lambda _r: httpx.Response(200, content=b"%PDF-1.7")
+
+    assert world.ingest().outcome is Outcome.PDF
+    assert world.note() is None
+
+
+def test_a_url_that_could_not_be_asked_is_tried_again(world: World) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route", request=request)
+
+    world.answer = refuse
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert "no route" in (done.reason or "")
+    assert world.note() is None
+
+
+def test_a_url_into_this_network_is_left_for_a_person(world: World) -> None:
+    done = world.ingest("http://127.0.0.1/admin")
+
+    assert done.outcome is Outcome.NEEDS_HUMAN
+    assert world.requests == []
+
+
+def test_a_page_this_machine_is_refused_is_ingested_under_its_link(world: World) -> None:
+    world.answer = lambda _r: httpx.Response(403, html="<title>Forbidden</title>")
+
+    done = world.ingest(link_text="The\n link")
+
+    assert done.outcome is Outcome.INGESTED
+    assert any("HTTP 403" in w for w in done.warnings)
+    note = world.note()
+    assert note is not None and note["title"] == "The link"
+
+
+def test_a_page_named_by_nothing_is_filed_under_its_url(world: World) -> None:
+    world.answer = lambda _r: httpx.Response(200, html="")
+
+    world.ingest(link_text=" ")
+
+    note = world.note()
+    assert note is not None and note["title"] == URL
+
+
+# What NotebookLM made of it
+
+
+@pytest.mark.parametrize(
+    ("waited", "text", "source_type"),
+    [
+        (Waited(WaitStatus.ERROR, None), PROSE, "web_page"),
+        (Waited(WaitStatus.READY, "pdf"), PROSE, "pdf"),
+        (Waited(WaitStatus.READY, "web_page"), "Sign in to read", "web_page"),
+        (Waited(WaitStatus.READY, "web_page"), "", "web_page"),
+    ],
+    ids=["unprocessable", "a pdf after all", "a wall", "nothing extracted"],
+)
+def test_a_source_this_path_cannot_have_goes_to_the_dlq(
+    world: World, waited: Waited, text: str, source_type: str
+) -> None:
+    world.nblm.waited, world.nblm.text = waited, text
+    world.answers["article"] = WALL
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.BLOCKED
+    assert done.reason
+    note = world.note()
+    assert note is not None
+    assert note["blocked"] is True
+    assert note["source_type"] == source_type
+    assert note["title"] == "A post"
+    assert not note.get("notebooklm_id")
+    assert world.nblm.deleted == ["nb-1"]
+
+
+def test_a_type_the_schema_lacks_is_kept_and_named(world: World) -> None:
+    world.nblm.waited = Waited(WaitStatus.READY, "youtube")
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.INGESTED
+    assert any("youtube" in w for w in done.warnings)
+
+
+@pytest.mark.parametrize("status", [WaitStatus.NOT_FOUND, WaitStatus.TIMEOUT])
+def test_a_wait_that_settles_nothing_is_tried_again(world: World, status: WaitStatus) -> None:
+    world.nblm.waited = Waited(status, None)
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert world.nblm.deleted == ["nb-1"]
+    note = world.note()
+    assert note is not None
+    assert note["blocked"] is False
+    assert not note.get("notebooklm_id")
+
+
+@pytest.mark.parametrize("operation", ["create_notebook", "add_url", "wait", "fulltext"])
+def test_a_notebooklm_failure_leaves_no_notebook_behind(world: World, operation: str) -> None:
+    world.nblm.failing = {operation}
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert f"{operation} refused" in (done.reason or "")
+    assert world.nblm.notebooks == {}
+
+
+def test_a_second_look_that_could_not_be_taken_blocks_nothing(world: World) -> None:
+    world.answers["article"] = WALL
+    world.nblm.failing = {"guide"}
+
+    assert world.ingest().outcome is Outcome.RETRY
+    note = world.note()
+    assert note is not None and note["blocked"] is False
+
+
+def test_a_judgment_that_failed_blocks_nothing(world: World) -> None:
+    world.answers["article"] = "overloaded"
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert "overloaded" in (done.reason or "")
+    assert world.nblm.notebooks == {}
+
+
+def test_a_persona_that_was_not_set_is_only_a_warning(world: World) -> None:
+    world.nblm.failing = {"set_persona"}
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.INGESTED
+    assert any("persona" in w for w in done.warnings)
+
+
+@pytest.mark.parametrize("cause", ["guide", "describe"])
+def test_a_source_without_a_description_is_ingested_and_keeps_the_old_one(
+    world: World, cause: str
+) -> None:
+    world.put_note(summary="前の要約。")
+    if cause == "guide":
+        world.nblm.failing = {"guide"}
+    else:
+        world.answers["describe"] = "overloaded"
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.INGESTED
+    assert any("summary" in w for w in done.warnings)
+    note = world.note()
+    assert note is not None
+    assert (note["notebooklm_id"], note["summary"]) == ("nb-1", "前の要約。")
+
+
+def test_a_notebook_that_would_not_go_is_named(world: World) -> None:
+    world.nblm.waited = Waited(WaitStatus.TIMEOUT, None)
+    world.nblm.failing = {"delete_notebook"}
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert any("nb-1" in w for w in done.warnings)
+
+
+# Writes the vault refuses
+
+
+def test_a_vault_another_run_holds_is_tried_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kboat.lock.DEFAULT_WAIT_S", 0.0)
+
+    with vault_lock(world.vault):
+        done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert world.nblm.notebooks == {}
+
+
+def test_a_notebook_whose_note_could_not_take_it_is_deleted(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Nothing else names the notebook, so the next run would build a second one.
+    note = world.vault / "Sources" / f"{SLUG}.md"
+    fulltext = world.nblm.fulltext
+
+    def spoil(notebook_id: str, source_id: str) -> str:
+        note.write_text(note.read_text().replace("title:", "title: x\ntitle:", 1))
+        return fulltext(notebook_id, source_id)
+
+    monkeypatch.setattr(world.nblm, "fulltext", spoil)
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.NEEDS_HUMAN
+    assert "repeated_key" in (done.reason or "")
+    assert world.nblm.deleted == ["nb-1"]
+
+
+def test_a_notebook_is_deleted_when_the_run_is_cut_short(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupt(*_a: object) -> Waited:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(world.nblm, "wait", interrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        world.ingest()
+
+    assert world.nblm.deleted == ["nb-1"]
