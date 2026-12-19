@@ -3,8 +3,7 @@
 The capture bookmarklet drops one `Queue/*.md` file per page, its body a
 `[title](url)` markdown link (see `kboat.bookmarklet`). Draining the queue is
 `kboat-ingest`'s job; this module owns only the deterministic, security-relevant
-extraction of the URL from that body, so the skill consumes a parsed record rather
-than re-deriving the rule each run.
+extraction of the URL from that body.
 
 The URL is the text between the link's **last** `](` and its **final** `)`.
 Anchoring on the last `](` and the final `)` is deliberate:

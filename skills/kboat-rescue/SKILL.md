@@ -155,8 +155,8 @@ State that the source left the DLQ and is now a normal source (in the inbox).
       - **The report** follows the status.
         - After an `error` the same bytes fail again, so a PDF needs a different or re-exported copy — not a text-bearing one, that being the empty-extraction remedy below — and a web page a different capture.
         - A `not_found` or `timeout` says nothing is wrong: report only that NotebookLM did not finish, and that re-running is the fix.
-  - **Empty extraction** (PDF only): a real PDF that extracts to nothing (an image-only scan) keeps `blocked: false` (the fetch succeeded) — this is the ingest garbled-extraction case, not a DLQ state, so rescue does not re-fetch it.
-    - Keep the notebook and report as step 5 of kboat-notes [Procedure: ingest a PDF source](../kboat-notes/references/procedures.md#procedure-ingest-a-pdf-source) prescribes; that step owns why the notebook is kept and what to tell the human about a text-bearing copy.
+  - **Empty extraction** (PDF only): a real PDF that extracts to nothing (an image-only scan) keeps `blocked: false` (the fetch succeeded) — this is ingest's `unreadable` ending, not a DLQ state, so rescue does not re-fetch it.
+    - Keep the notebook and report as kboat-notes [How an ingest ends](../kboat-notes/references/procedures.md#how-an-ingest-ends) prescribes for `unreadable`; it owns why the notebook is kept and what to tell the human about a text-bearing copy.
     - A web-page capture has no such case, since the text is supplied directly.
 
 ## Notes

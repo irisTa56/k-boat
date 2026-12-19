@@ -73,10 +73,40 @@ def test_a_page_that_errors_is_still_a_page_but_names_no_title() -> None:
     assert page == Page(PageKind.WEB_PAGE, (), "HTTP 403")
 
 
-def test_pdf_bytes_make_a_pdf_whatever_the_url_and_headers_say() -> None:
-    page = _fetch(lambda _r: httpx.Response(200, headers=HTML, content=b"%PDF-1.7 ..."))
+PDF = b"%PDF-1.7\n" + b"x" * 6_000_000
 
-    assert page.kind is PageKind.PDF
+
+def test_pdf_bytes_make_a_pdf_whatever_the_url_and_headers_say() -> None:
+    page = _fetch(lambda _r: httpx.Response(200, headers=HTML, content=PDF))
+
+    # Whole, though a page past this size is cut.
+    assert (page.kind, page.pdf, page.error) == (PageKind.PDF, PDF, None)
+
+
+def test_a_file_notebooklm_would_not_take_is_not_downloaded_whole(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("kboat.ingest.page._MAX_PDF_BYTES", 1_000)
+
+    page = _fetch(lambda _r: httpx.Response(200, content=PDF))
+
+    assert (page.kind, page.pdf) == (PageKind.PDF, None)
+    assert page.error is not None and "too large" in page.error
+
+
+def test_a_download_too_small_to_be_a_file_is_tried_again() -> None:
+    page = _fetch(lambda _r: httpx.Response(200, content=b"%PDF-1.7"))
+
+    assert (page.kind, page.pdf) == (PageKind.UNDECIDED, None)
+
+
+def test_a_response_that_trickles_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("kboat.ingest.page._MAX_SECONDS", -1)
+
+    page = _fetch(lambda _r: httpx.Response(200, content=PDF))
+
+    assert page.kind is PageKind.UNDECIDED
+    assert page.error is not None and "took longer" in page.error
 
 
 def test_a_pdf_link_answered_with_a_page_is_a_blocked_pdf() -> None:

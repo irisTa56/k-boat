@@ -47,7 +47,7 @@ GitHub 301-redirects renamed/transferred/wrong-case URLs, so the **authoritative
 Any link deeper than the entry URL — an issue, a pull request, a discussion, a release, a wiki page, a file, a `/tree/<ref>` directory — is a page the reader was reading, and is a **source**, not the repo.
 `/tree/<ref>` is one even with no path after it: which ref is the default branch is not in the URL, and a ref may itself contain `/`.
 Capturing such a link does not catalogue its repository; capturing the repository's own URL does.
-`gather` hands it back as `skip-not-a-repo`, with the URL as it was linked, for `kboat-ingest` to take down the source path.
+`gather` hands it back as `skip-not-a-repo`, with the URL as it was linked, for `kboat-ingest` to ingest as a source.
 Two file kinds get more on the way, since their URL wants fixing up and their type is already known: a `blob`/`raw` link to a `.pdf` or a `.md` comes back as `status: "source-file"` with a `source_type` and the URL to ingest (via `kboat.repos.identity.github_file_source` — a `.pdf` rewritten to its `raw.githubusercontent.com` download URL, since the blob page is HTML; a `.md` normalized to its rendered blob page, read as an article — both canonical, so a `refs/heads/…` permalink and the plain link de-dup to one source).
 A link the URL rule reads as no repository at all — a bare profile, a reserved route — is `skip-not-a-repo` too.
 An entry URL whose `owner/repo` looks ordinary and which GitHub then answers for with no repository is not a repository either, the reserved-route list being a cheap filter rather than the decision: `gather` asks `gh` and returns `skip-no-such-repo`.
@@ -90,8 +90,8 @@ The subagent judges three fields; prefer existing values and keep the vocabulary
 
 There is nothing destructive to gate, so the state is minimal:
 
-- Created when `kboat-ingest` sees the repo's link in the queue and routes it here (the `kboat-repos` skill fetches metadata, the subagent classifies, `kboat-repos write` writes the note, the queue file is deleted).
-  - The note is the durable record; the queue file is only a queue entry.
+- Created when `kboat-ingest queue` finds the repo's link in the queue and hands it back with its metadata (the `kboat-repos` skill has a subagent classify it, `kboat-repos write` writes the note, the capture is deleted).
+  - The note is the durable record; the capture is only a queue entry.
 - `reading` — informational, set by the human; drives nothing.
 - `refreshed_date` advances each time `kboat-repos refresh` re-fetches the GitHub metadata and recomputes `status`.
   - It stops advancing on a note the refresh fails on, and on a note ticked `gone`, which the refresh skips.

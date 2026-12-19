@@ -1,14 +1,19 @@
-"""The one GET that says what a captured URL serves, and what the page calls itself.
+"""The one GET that says what a captured URL serves, and brings back what it needs of it.
 
 The request is a browser's, body and all: bot-protected hosts answer HEAD, a `Range`
-header or a plain client with a challenge, which would be read as the page. What the
-answer is typed as is `kboat-notes`' "Procedure: ingest a PDF source"; a page it types
-`WEB_PAGE` is one only provisionally, until NotebookLM has read the URL itself.
+header or a plain client with a challenge, which would be read as the page.
+
+The bytes decide whether the answer is a PDF, whatever the URL and the headers say. Where
+they are not one, the URL says whether a file was asked for (`_is_pdf_endpoint`), and
+anything else is a web page. That last is provisional: a host that serves a PDF from an
+unmarked URL, and answers this GET with a wall, shows neither sign, and only NotebookLM's
+own type for the source it read settles it.
 """
 
 import re
 import ssl
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -16,11 +21,16 @@ from urllib.parse import urlsplit
 import httpx
 import truststore
 
+from kboat.ingest.pdf import MAGIC, MIN_BYTES
 from kboat.nblm import refuse_internal
 
 # A title sits in a page's head; this much also covers a first heading below long
 # navigation, and bounds what a response that never ends can cost.
 _MAX_BYTES = 5_000_000
+# NotebookLM takes no larger file.
+_MAX_PDF_BYTES = 200_000_000
+# The client's own timeout is for each read, which a response that trickles never meets.
+_MAX_SECONDS = 120
 
 _BROWSER = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -53,6 +63,8 @@ class Page:
     kind: PageKind
     titles: tuple[str, ...]
     error: str | None
+    # The file a PDF's URL served; None for one too large to take.
+    pdf: bytes | None = field(default=None, repr=False)
 
 
 def _refuse_internal_hop(request: httpx.Request) -> None:
@@ -85,17 +97,25 @@ def fetch_page(client: httpx.Client, url: str) -> Page:
 
     Raises `RefusedUrlError` for a URL, or a redirect, that names no public page.
     """
+    until = time.monotonic() + _MAX_SECONDS
+    body = bytearray()
     try:
         with client.stream("GET", url) as response:
-            body = b""
             for chunk in response.iter_bytes():
                 body += chunk
-                if len(body) >= _MAX_BYTES:
+                if len(body) >= (_MAX_PDF_BYTES if body.startswith(MAGIC) else _MAX_BYTES):
                     break
+                if time.monotonic() > until:
+                    error = f"the response took longer than {_MAX_SECONDS} s"
+                    return Page(PageKind.UNDECIDED, (), error)
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
         return Page(PageKind.UNDECIDED, (), f"{type(exc).__name__}: {exc}")
-    if body.startswith(b"%PDF-"):
-        return Page(PageKind.PDF, (), None)
+    if body.startswith(MAGIC):
+        if len(body) >= _MAX_PDF_BYTES:
+            return Page(PageKind.PDF, (), "the PDF is too large for NotebookLM")
+        if len(body) < MIN_BYTES:
+            return Page(PageKind.UNDECIDED, (), f"a PDF of {len(body)} bytes is no whole file")
+        return Page(PageKind.PDF, (), None, bytes(body))
     html = _decode(response, body)
     if any(_is_pdf_endpoint(u, response, html) for u in (url, str(response.url))):
         return Page(PageKind.BLOCKED_PDF, (), f"HTTP {response.status_code} with no PDF")
@@ -107,7 +127,11 @@ def fetch_page(client: httpx.Client, url: str) -> Page:
 
 
 def _is_pdf_endpoint(url: str, response: httpx.Response, html: str) -> bool:
-    """Whether `url` asks for a file, given that what came back is not one."""
+    """Whether `url` asks for a file, given that what came back is not one.
+
+    A path ending in `.pdf` is enough. A `/pdf/` segment, as in `/doi/pdf/<doi>`, is so
+    only where the answer is a bot challenge, since documentation sites use it as well.
+    """
     segments = urlsplit(url).path.split("/")
     if segments[-1].lower().endswith(".pdf"):
         return True
@@ -117,7 +141,7 @@ def _is_pdf_endpoint(url: str, response: httpx.Response, html: str) -> bool:
     return challenged and "pdf" in segments
 
 
-def _decode(response: httpx.Response, body: bytes) -> str:
+def _decode(response: httpx.Response, body: bytearray) -> str:
     declared = _META_CHARSET.search(body[:4096])
     charset = response.charset_encoding or (declared.group(1).decode() if declared else "utf-8")
     try:

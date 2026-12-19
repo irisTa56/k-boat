@@ -13,10 +13,14 @@ from kboat.ingest.judgement import (
     Article,
     Calls,
     Description,
+    NotJudgedError,
+    choose_pdf_title,
     choose_title,
     describe,
     judge_article,
+    judge_extraction,
 )
+from kboat.ingest.pdf import PdfHead
 from kboat.model_call import RunOutput
 from kboat.nblm import Guide
 
@@ -228,3 +232,74 @@ def test_a_description_that_is_not_one_is_an_error(answer: dict[str, Any] | str)
 
 def test_a_guide_with_nothing_in_it_is_not_described() -> None:
     assert isinstance(describe(Calls(FakeRunner()), "A post", Guide("", ())), str)
+
+
+# A PDF
+
+FIRST_PAGE = "Proceedings 2026\nFearless Pipe-\nlines: A Survey\nA. Author\nAbstract. We survey."
+
+
+def test_a_pdf_whose_first_page_shows_its_own_title_needs_no_call() -> None:
+    runner = FakeRunner()
+
+    got = choose_pdf_title(
+        Calls(runner), PdfHead("Fearless Pipelines: A Survey", FIRST_PAGE), "link"
+    )
+
+    assert got == ("Fearless Pipelines: A Survey", None)
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("given", ["", "paper_final_v3.dvi", "A. Author"])
+def test_a_pdf_that_names_itself_badly_has_its_title_read_off_the_page(given: str) -> None:
+    runner = FakeRunner({"title": "Fearless Pipelines: A Survey"})
+
+    got = choose_pdf_title(Calls(runner), PdfHead(given, FIRST_PAGE), "link")
+
+    assert got == ("Fearless Pipelines: A Survey", None)
+    assert FIRST_PAGE in runner.calls[0]["prompt"]
+
+
+@pytest.mark.parametrize("answer", ["overloaded", {"title": "Another paper"}, {"title": ""}])
+def test_a_pdf_title_no_source_holds_falls_back_to_the_link(answer: dict[str, Any] | str) -> None:
+    title, error = choose_pdf_title(Calls(FakeRunner(answer)), PdfHead("", FIRST_PAGE), "link")
+
+    assert title == "link"
+    assert error
+
+
+def test_a_pdf_with_no_words_is_named_by_its_link() -> None:
+    runner = FakeRunner()
+
+    title, error = choose_pdf_title(Calls(runner), PdfHead("", ""), "link")
+
+    assert (title, runner.calls) == ("link", [])
+    assert error
+
+
+def test_an_extraction_is_judged_from_all_through_the_text() -> None:
+    runner = FakeRunner({"reason": "prose", "verdict": "readable"})
+    text = "START" + "a" * 50_000 + "MIDDLE" + "b" * 50_000 + "END"
+
+    assert judge_extraction(Calls(runner), "A", text) is None
+    prompt = runner.calls[0]["prompt"]
+    assert "START" in prompt and "MIDDLE" in prompt and "END" in prompt
+    assert len(prompt) < 20_000
+
+
+def test_a_garbled_extraction_says_what_showed_it() -> None:
+    runner = FakeRunner({"reason": "mojibake throughout", "verdict": "garbled"})
+
+    assert judge_extraction(Calls(runner), "A", "Ã©Ã¨") == "mojibake throughout"
+
+
+def test_an_empty_extraction_needs_no_call() -> None:
+    runner = FakeRunner()
+
+    assert judge_extraction(Calls(runner), "A", " \n") == "NotebookLM extracted no text"
+    assert runner.calls == []
+
+
+def test_an_extraction_that_was_not_judged_is_no_verdict() -> None:
+    with pytest.raises(NotJudgedError, match="overloaded"):
+        judge_extraction(Calls(FakeRunner("overloaded")), "A", "text")

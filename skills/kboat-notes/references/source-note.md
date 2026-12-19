@@ -101,14 +101,14 @@ For a ripe source the notebook is discarded last (when it is discarded at all �
 The stamp is what the discard turns on, so a pass kboat-distill leaves unstamped — for a concept left unwritten, a review-report section it could not write, or a stamp the write did not make — leaves the notebook where it is.
 
 This state machine is purely mechanical — boolean and date predicates over frontmatter — so kboat-distill delegates it to a deterministic tool, `kboat-lifecycle` (in the `kboat` package), which applies Phase A (stamp/clear `filed_date`) and emits the ripe / dismiss / ambiguous work sets plus the `needs_summary` set as JSON.
-The `needs_summary` set is read-only (no writes are tied to it), so `kboat-ingest` reads it from a `kboat-lifecycle --dry-run` invocation.
+The `needs_summary` set is read-only there (no writes are tied to it); `kboat-ingest queue` computes the same set from the same code and fills it.
 This skill remains the **spec**; the tool is an implementation of it.
 When the predicates here change, update the tool (and its tests) to match.
 
 ## The DLQ (blocked sources)
 
 A source whose content ingest could not get is not dropped.
-Ingest writes the note with `blocked: true`, keeps its `url` (so the URL-hash slug, identity, and provenance survive), leaves `notebooklm_id` empty where it is creating the note, and removes the queue file — the note becomes a durable Dead Letter Queue entry instead of a queue file that silently re-fails every run.
+Ingest writes the note with `blocked: true`, keeps its `url` (so the URL-hash slug, identity, and provenance survive), leaves `notebooklm_id` empty where it is creating the note, and removes the capture — the note becomes a durable Dead Letter Queue entry instead of a capture that silently re-fails every run.
 The inbox views exclude `blocked` sources (`blocked != true`), so the to-read list shows only readable items; the DLQ Base view (`blocked == true`) lists them with their slug to copy.
 `kboat-rescue` then supplies the content (usually by driving the real browser through the wall) keyed by that slug, and clears `blocked` — after which the source behaves like any freshly-ingested one, URL intact.
 See [Procedure: record a blocked source (DLQ)](procedures.md#procedure-record-a-blocked-source-dlq) and [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source).

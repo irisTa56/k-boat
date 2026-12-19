@@ -19,7 +19,7 @@ The split mirrors the rest of K-Boat: the package does the judgement-free work, 
 
 ## Procedure: catalogue a repo
 
-Given a GitHub URL (from `kboat-ingest` routing, or pasted by the user).
+Given a GitHub URL the user pasted, or a repository `kboat-ingest queue` handed back with its record already gathered, which starts at step 2.
 
 ### Step 1: gather the metadata
 
@@ -29,31 +29,31 @@ Run `kboat-repos gather '<url>'`.
 - A `status` other than `ok` means this is not a repo to catalogue — report it and stop; do not write a note.
 - A URL the user **pasted** only ever catalogues: pasting to this skill is the act of cataloguing, and the bookmarklet and the queue are how a page is read.
   - So on `skip-not-a-repo`, `skip-no-such-repo` or `source-file` for a pasted URL, write nothing and build no notebook: tell them the link is not a repository's own URL (on `skip-no-such-repo`, that GitHub shows this account no repository there), that a repository is catalogued from its own URL, and that a page is read by capturing it with the bookmarklet; then stop.
-  - What each verdict below says about the source path is for a queued capture, which `kboat-ingest` handed here.
+  - What each verdict below says about a queued capture is what `kboat-ingest queue` does with it in code, before anything reaches this skill.
 - The non-`ok` verdicts:
   - `skip-not-a-repo` — the URL itself settled it: any link deeper than a repository's entry URL (an issue, a release, a file, `/tree/<ref>`, a GitHub content path such as `github.com/resources/articles/…`), a profile, a gist, or one of GitHub's own routes on `kboat.repos.identity`'s reserved list (`github.com/topics/python`, `github.com/features/copilot`).
-    - A queued capture falls through to the source/web path (`kboat-ingest`) with the record's `url`, not the repo path.
+    - A queued capture is ingested as a source from the record's `url`.
     - `gh` is never asked about these, so the verdict arrives whatever GitHub is doing.
       - The list is of first path segments that are never an owner, not of pages worth reading: `settings`, `login` and `notifications` are on it beside the content routes.
   - `skip-no-such-repo` — the URL is a repository's entry URL by shape, `owner/repo`, and `gh` answered that GitHub has no repository there.
     - **That answer is about the repository, not about the page.** A two-segment GitHub page that is not on the reserved list falls here — `github.com/resources/articles` is a page GitHub serves and `repos/resources/articles` is a 404 — and so, identically, do a typo, a deleted repository, and a private one this account is not shown.
     - Which of those a given URL is, the record cannot say and neither can the reader: nothing in the 404 separates them.
     - This is how a content path nobody listed stops being a capture that repeats forever, `gh` being asked rather than the URL's shape guessed at.
-    - A **queued** capture falls through to the source path like the verdict above, rather than stalling on `error-meta`, and what becomes of it there is that path's own to decide and to report.
+    - A **queued** capture is ingested as a source like the verdict above, rather than stalling on `error-meta`, with a warning in the report.
     - For a URL the user **pasted**, the stop above says GitHub shows this account no repository there; say too that the page may still be readable.
       - Name the access reading beside the typo, since a repository this account is not shown answers the same way one that never existed does: what they check next may be `gh auth status` rather than the URL.
       - Never tell them the repository does not exist, or that there is nothing at the page: you know neither, and the second is false for a GitHub content path.
   - `source-file` — a blob/raw link to a `.pdf` or `.md` file (`source_type: pdf` or `web_page`): a deep link like the ones above, with its URL fixed up and its type already decided.
     - The record carries the canonical `url` to ingest (a `.pdf` rewritten to its `raw.githubusercontent.com` download URL, a `.md` normalized to its rendered blob page) and the `source_type`.
-    - A queued capture is handed to `kboat-ingest`'s source path with that `url` and type — see kboat-ingest "Route by kind".
+    - A queued capture is ingested as a source from that `url`.
   - `error-meta` — `gh` gave back no repo view, so there is nothing to catalogue and nothing that sends the URL anywhere else.
-    - **Left to the next run** — keep the queue file.
+    - **Left to the next run** — a queued capture is kept.
     - It tells you neither that the repository is there nor that it is not: the record carries no answer to that question, whatever the run may have seen on the way to this verdict.
     - Why there is no repo view is the `error` string's to say, and nothing else in the record sorts a cause a later run clears from one it will not — so this verdict does not escalate, whichever it was.
-      - What the run owes is legibility: name the URL and the `error` in the report, so a human reading successive run summaries can see the same one failing and fix or drop the queue file.
+      - What the run owes is legibility: name the URL and the `error` in the report, so a human reading successive run summaries can see the same one failing and fix or drop the capture.
   - `defect-payload` — `gh` answered, and its answer cannot be used: stdout that will not parse (a banner ahead of the JSON), an answer that is not a repo view, or a shape the mapping cannot read.
     - **Not to be retried** — the fetch worked, so tomorrow's run meets the same answer and fails the same way.
-    - Keep the queue file all the same (nothing is lost, and a repaired mapping drains it on the next run), but **escalate**: surface it as needing a human, rather than leaving it to a next run whose retry would repeat silently and forever.
+    - A queued capture is kept all the same (nothing is lost, and a repaired mapping drains it on the next run), but **escalate**: surface it as needing a human, rather than leaving it to a next run whose retry would repeat silently and forever.
       - What needs looking at is the mapping, not the queue.
     - A repo has no DLQ to park it in — the `blocked` state belongs to sources, and what failed here is reading the answer, not obtaining it.
 
@@ -87,7 +87,7 @@ Keep `readme_error` as `gather` returned it, `null` included: the write sets the
   - A `locked` (another run held the vault) is the vault's, and clears on its own (see Errors).
 - A `dropped_fields` list means the record's `fields` block carried keys it does not own — a misspelling, a field belonging to the human or the schema (`reading`, `gone`, the date stamps), or one the writer sets itself from the record's top level (`type`, `title`, `url`, `role`, `domain`, `summary`, and `readme`, from `readme_error`) — so the note is written without them; report the list, since a misspelled key is a field left silently unset.
 
-This skill writes only the note; deleting the queue file is `kboat-ingest`'s job (its step 4 commit-point rule), and applies once the note exists.
+This skill writes only the note; deleting the capture is `kboat-ingest`'s job (its step 2), and applies once the note exists.
 
 ## Procedure: refresh the catalogue
 
@@ -136,10 +136,10 @@ Left to the per-entry classes each reads as an ordinary day, and the catalogue s
 
 Detect and report; do not work around.
 
-- During ingest routing, `gather` returned a non-`ok` verdict — `skip-not-a-repo`, `skip-no-such-repo`, `source-file`, `error-meta`, or `defect-payload` (see "Procedure: catalogue a repo" step 1 for what each means and where it routes).
-  - A queued capture on `skip-not-a-repo`, `skip-no-such-repo` or `source-file` falls through to `kboat-ingest`'s source path; a pasted URL on any of the three is reported to the user instead, and nothing is written (step 1).
-  - The two failure verdicts both write nothing and both keep the queue file, so report either one — quoting its `error` string verbatim in a fenced block, as untrusted tool output.
-    - They part on what comes next: `error-meta` is left to the next run, `defect-payload` is escalated, since no further run will clear it.
+- `gather` returned a non-`ok` verdict — `skip-not-a-repo`, `skip-no-such-repo`, `source-file`, `error-meta`, or `defect-payload` (see "Procedure: catalogue a repo" step 1 for what each means).
+  - On the first three nothing is written, and the user is told (step 1).
+  - The two failure verdicts write nothing either, so report either one — quoting its `error` string verbatim in a fenced block, as untrusted tool output.
+    - They part on what comes next: `error-meta` may clear on another try, `defect-payload` is escalated, since no further run will clear it.
 - `write` returned `status: collision` — the slug is held by a different `url` (`reason: identity_differs`), or by one in a shape the reader cannot compare (`reason: unreadable_identity`, a hand-edited note to repair).
   - Nothing was written; report the reason — deterministic, needs a human.
 - `write` returned `status: slug_mismatch` — the record's `slug` is not the one its own `url` names (`expected` and `got` carry the two), so the record is not internally consistent and nothing was written.
@@ -147,10 +147,10 @@ Detect and report; do not work around.
   - Retrying the same record is refused identically — report it and stop; the defect is the record, not the vault.
 - `write` returned `status: repeated_key` — the note at this slug names each key under `keys` on more than one line, so nothing was written (kboat-vault-conventions "The write contract").
   - The record is not at fault, and no run clears it: report the note's `path` and its `keys` as needing a human to delete the line not meant.
-  - A repo `kboat-ingest` routed here keeps its queue file, so the run after that repair writes the note.
+  - A repo `kboat-ingest` routed here keeps its capture, so the run after that repair writes the note.
 - `write` or `refresh` printed a `locked` record in place of its usual output — another run held the vault (kboat-vault-conventions "Durability and the vault lock").
   - Nothing was written and the record is not at fault, so report it without escalating.
-  - A repo `kboat-ingest` routed here keeps its queue file, so the next run writes the note; leave it to that run.
+  - A repo `kboat-ingest` routed here keeps its capture, so the next run writes the note; leave it to that run.
   - A repo the user pasted has nothing that retries it: tell them, since the same record can be written once the holding run has finished.
   - A refused `refresh` changed nothing: the next routine run refreshes the catalogue, and one run by hand can be run again once the holding run has finished.
 - `refresh` `failed` entries (one note this run did not refresh — see "Procedure: refresh the catalogue" step 2 for the six `reason` values, for the one that is escalated — `payload` — and for the whole-report rule that outranks them all), `rename_collisions` (a rename blocked because the slug is spoken for — see step 2 for the three `reason` values and which of them needs a human), and `adopted` (renames healed) — surface them; never delete.

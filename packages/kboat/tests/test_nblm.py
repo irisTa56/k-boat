@@ -30,6 +30,7 @@ from notebooklm.options import ClientConfig, RetryOptions
 
 from kboat.nblm import (
     Guide,
+    Held,
     NotebookLM,
     NotebookLMError,
     NotebookLMUnavailableError,
@@ -46,13 +47,16 @@ pytestmark = pytest.mark.filterwarnings("error::DeprecationWarning")
 NB = "11111111-1111-1111-1111-111111111111"
 SRC = "22222222-2222-2222-2222-222222222222"
 URL = "https://example.com/post"
+PDF = Path(__file__).parent / "ingest" / "title.pdf"
 
 OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "create_notebook": lambda n: n.create_notebook("title"),
     "delete_notebook": lambda n: n.delete_notebook(NB),
     "set_persona": lambda n: n.set_persona(NB),
     "add_url": lambda n: n.add_url(NB, URL),
-    "source_ids": lambda n: n.source_ids(NB),
+    "add_pdf": lambda n: n.add_pdf(NB, PDF),
+    "sources": lambda n: n.sources(NB),
+    "notebook_ids": lambda n: n.notebook_ids(),
     "wait": lambda n: n.wait(NB, SRC),
     "fulltext": lambda n: n.fulltext(NB, SRC),
     "guide": lambda n: n.guide(NB, SRC),
@@ -103,9 +107,16 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """A fake library client in the opened one's place, its async operations mocked."""
     client = MagicMock()
     for api, names in {
-        client.notebooks: ("create", "delete"),
+        client.notebooks: ("create", "delete", "list"),
         client.chat: ("configure",),
-        client.sources: ("add_url", "list", "wait_until_ready", "get_fulltext", "get_guide"),
+        client.sources: (
+            "add_url",
+            "add_file",
+            "list",
+            "wait_until_ready",
+            "get_fulltext",
+            "get_guide",
+        ),
     }.items():
         for name in names:
             setattr(api, name, AsyncMock())
@@ -203,11 +214,33 @@ def test_a_public_url_is_added_as_it_stands(service: MagicMock, url: str) -> Non
     service.sources.add_url.assert_awaited_once_with(NB, url)
 
 
-def test_a_notebooks_sources_are_listed_by_id(service: MagicMock) -> None:
-    service.sources.list.return_value = [Source(id=SRC), Source(id="another")]
+def test_a_pdf_is_uploaded_as_one(service: MagicMock) -> None:
+    service.sources.add_file.return_value = Source(id=SRC)
 
     with open_notebooklm() as nblm:
-        assert nblm.source_ids(NB) == (SRC, "another")
+        assert nblm.add_pdf(NB, PDF) == SRC
+
+    service.sources.add_file.assert_awaited_once_with(NB, PDF, "application/pdf")
+
+
+def test_a_notebooks_sources_are_listed_with_what_tells_them_apart(service: MagicMock) -> None:
+    service.sources.list.return_value = [
+        Source(id=SRC, url=URL, title="題\ud83d", _type_code=5),
+        Source(id="another", _type_code=3),
+    ]
+
+    with open_notebooklm() as nblm:
+        assert nblm.sources(NB) == (
+            Held(SRC, "web_page", URL, "題?"),
+            Held("another", "pdf", None, ""),
+        )
+
+
+def test_the_accounts_notebooks_are_listed_by_id(service: MagicMock) -> None:
+    service.notebooks.list.return_value = [MagicMock(id=NB), MagicMock(id="nb-2")]
+
+    with open_notebooklm() as nblm:
+        assert nblm.notebook_ids() == {NB, "nb-2"}
 
 
 def test_what_notebooklm_wrote_comes_back_fit_for_a_note(service: MagicMock) -> None:

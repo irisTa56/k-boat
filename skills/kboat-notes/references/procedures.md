@@ -1,7 +1,7 @@
 # Procedures
 
-- [Procedure: create or update a source note](#procedure-create-or-update-a-source-note)
-- [Procedure: ingest a PDF source](#procedure-ingest-a-pdf-source)
+- [Procedure: ingest a source](#procedure-ingest-a-source)
+- [Procedure: verify a source in its notebook](#procedure-verify-a-source-in-its-notebook)
 - [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)
 - [Procedure: set the notebook chat persona](#procedure-set-the-notebook-chat-persona)
 - [Procedure: restore a source's original into its notebook](#procedure-restore-a-sources-original-into-its-notebook)
@@ -15,202 +15,122 @@
 - [Procedure: refresh repo metadata](#procedure-refresh-repo-metadata)
 - [Procedure: backfill repo fields](#procedure-backfill-repo-fields)
 
-## Procedure: create or update a source note
+## Procedure: ingest a source
 
-This is the web-page path.
-For a PDF source, follow [Procedure: ingest a PDF source](#procedure-ingest-a-pdf-source) below, which shares step 1 (slug and de-dup) but differs in how the source note and notebook are built.
+`kboat-ingest` ingests a source from its URL, and its code owns the steps: `kboat-ingest queue` takes every capture in the queue (the `kboat-ingest` skill), and `kboat-ingest url '<url>' --title '<link text>'` takes one.
+It de-dups by slug before anything fetches the URL, decides whether the URL serves a page or a PDF, writes the note, builds the notebook and checks what it holds, and captures `summary` and `topics`.
+Never assemble an ingest from `notebooklm` calls.
 
-1. Get the slug for the `url`: `kboat-note slug '<url>'`, and read `.slug` (same oracle as Conventions; `.canonical_url` is what it hashed).
-   - This is the de-dup key, and the only name the note write will accept.
-   - Run this step before anything fetches the `url` — ahead of the type sniff in [ingest a PDF source](#procedure-ingest-a-pdf-source), whichever path that sniff then picks.
-     - The sniff sends a blocked PDF straight to [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq), whose write merges `blocked: true` onto whatever note stands at the slug, so only a de-dup that has already run keeps a wall met on a re-capture from landing on a note that already has its notebook.
-   - Read what holds the slug, with the fields this step reads: `kboat-note list --type source --slug <slug> --field url --field blocked --field dismiss --field distilled_date --field notebooklm_id`.
-     - Any `anomalies` entry is a note that cannot be read to de-dup against, not an absent one: one that would not read or parse, or one holding one of those fields in a shape the reader does not model or on more than one line.
-       - Stop the item there, with nothing fetched, built, or written.
-       - The caller keeps the queue file and reports it by name with the entry's `error`.
-     - An exit 1 means `Sources/` could not be read, the entry under `Sources` saying how; stop the item the same way.
-   - If it returns a note, read its `url`: when it names the same page, this is the same source, so any write goes to that note rather than a new one (the title may have changed, but only the `title` property updates; neither the filename, being the URL hash, nor the stored `url`, being the identity the note was created with, ever changes).
-   - Compare the two URLs canonically, never as raw strings: run `kboat-note slug` on the note's stored `url` as well and compare the two `.canonical_url` values.
-     - A page linked twice — with a trailing slash, or with a feed's tracking parameter — is one source, which is why both links reach this slug at all, and a raw-string comparison would read the second one as a different page and report a collision that is not there.
-   - When the existing note's `url` names a **different** page, the slug collided across two distinct URLs (astronomically unlikely at 48 bits) — stop and report the collision instead of overwriting.
-   - A note whose `url` cannot be read as a value to compare (hand-edited into a folded scalar, a list, a quoted key) is the same refusal for a different reason: nothing shows it to be this page, so it is reported for a human to repair rather than overwritten.
-   - A matching note stops the item here in the first of these states it is in, with nothing fetched, built, or written; the caller deletes the queue file, the note on disk standing in for the capture:
-     - **`blocked: true`** → a DLQ entry awaiting `kboat-rescue`; the caller reports it as "already in the DLQ".
-     - **`dismiss: true`** → a dismissed source; the caller reports it as "already dismissed", telling the human to untick `dismiss` and capture the URL again if they want to read it.
-       - `dismiss` is a disposition the human set, and a member force-writes only the fields it owns (`kboat-vault-conventions`, "The write contract"), so ingest does not clear it.
-       - While it stands, the dismiss branch discards the source's notebook once the cooldown has run — one a rebuild here would make, or the one a source still in its cooldown holds — so the capture is undone unless the human unticks it.
-     - **`distilled_date` set and no `notebooklm_id`** → a distilled source whose notebook was discarded; the caller reports it as "already distilled", naming [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook) as the way to have a notebook for it again.
-       - A rebuild here would give it a notebook nothing ever discards, `distilled_date` keeping it out of the ripe set; reactivation settles `distill` and the stamp before it builds.
-     - **It has a `notebooklm_id`** → it already has its notebook, so do not create a second one.
-       - This stop reports nothing, so it comes last, where no state that owes a report can reach it first.
-   - Any other matching note goes on like a new source, each write merging over it.
-2. Otherwise create the note with `kboat-note write --type source` (it owns the file write — schema field order, YAML quoting, the always-present defaults, de-dup, and the `added_date` stamp — so the agent never hand-assembles frontmatter).
-   - Give it on stdin a `{slug, fields}` JSON record whose `fields` carry what is known now: `type: source`, `title`, `source_type: web_page`, `url`, and `reading_link` = the `url`.
-   - The tool starts `reading`/`distill`/`keep`/`dismiss`/`blocked`/`picked` at `false`, leaves `summary`/`topics`/`filed_date`/`distilled_date` empty, and stamps `added_date`; step 3 fills `summary`/`topics`.
-   - This write is the commit point.
-   - (The tool also re-makes step 1's checks and refuses rather than writing: `status: slug_mismatch` when the slug is not the one the `url` names — always a bug in how the record was assembled, since step 1's oracle is what to use — and `status: collision` with a `reason` of `identity_differs` or `unreadable_identity` when the note at that slug cannot be shown to be this page — and `status: repeated_key` when that note names a key on more than one line, which kboat-ingest keeps the queue file for until a human repairs the note.)
-3. Create the 1:1 notebook and record its coordinates:
-   - Run `notebooklm --quiet create '<title>' --json 2>/dev/null` and read `.notebook.id`.
-   - Set the notebook's chat persona (see [Procedure: set the notebook chat persona](#procedure-set-the-notebook-chat-persona)).
-     - Non-fatal — on failure, report it and continue.
-   - Run `notebooklm --quiet source add '<url>' --notebook <id> --json 2>/dev/null` to add the one source, and read the returned source id.
-   - Wait for the add to finish (adding is async): `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`. Branch on `.status`, **not** the exit code — the code merges `not_found` and `error` into `1`, and those two want opposite handling. Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default) so the CLI lives to report a timeout instead of being killed mid-wait, which would yield no status at all.
-     - `ready` → run both checks below, **type first**.
-       - "Is this the real article or a wall?" is a question about a web page, so it is only worth asking once the source is known to be one.
-     - `error` → NotebookLM took the source and could not process it, and for a web source that verdict is durable: the library polls through an ERROR status only for a still-unclassified or media source, and treats it as terminal for every other type, a web page among them, so it will not report `error` for one that is merely still settling.
-       - Record the source in the DLQ (see [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq)) as a `web_page`.
-     - `not_found` or `timeout` → neither says the fetch failed, so decide nothing from them.
-       - `not_found` is a first-poll race against the source appearing (it is raised without retry), and `timeout` says only that we stopped waiting.
-       - Discard the notebook (see [Procedure: discard a source's notebook](#procedure-discard-a-sources-notebook), passing the id `create` returned) and leave the note without a `notebooklm_id` — the transient shape where kboat-ingest keeps the queue file and the next run redoes the add.
-   - Confirm it **is** a web page: read `.source.type` from `notebooklm --quiet source get <source_id> --notebook <id> --json 2>/dev/null`.
-     - This is NotebookLM's own verdict on the bytes its fetcher retrieved, in the same vocabulary as this schema (`web_page`, `pdf`), so it settles what the ingest sniff could only decide provisionally (see [Procedure: ingest a PDF source](#procedure-ingest-a-pdf-source)).
-     - A `pdf` means the sniff's browser-UA GET — the same request the PDF path would download with — came back without the file, so this run has nothing to upload and the source belongs in the DLQ as a `pdf` (see [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq), which covers what that costs and why).
-       - Stop there: do not run the article check below or read the text of a notebook that is about to be discarded.
-     - Do **not** widen this to "any type that is not `web_page`": the schema has only these two values and rescue can supply only a PDF or captured text, so any other type (`youtube`, `epub`, `docx`, …) stays on the web path and is reported instead.
-     - If the `source get` call itself fails (rate limit, auth, network), you have no type rather than a `web_page` — take the transient branch above (discard the notebook, no `notebooklm_id`, queue file kept), never the DLQ.
-   - Confirm NotebookLM actually **fetched** the article.
-     - A **successful fetch** means its text is the real article — not empty, and not a wall (a login / JS-required / Cloudflare / paywall page NotebookLM fetched instead of the content).
-     - Write the text to a temp file with `notebooklm --quiet source fulltext <source_id> --notebook <id> -o <tmpfile> --force` and read it — `-o`, not stdout, which truncates at 2000 chars, and `--force`, without which an existing file at that path is kept and the text lands under a renamed one.
-       - `<tmpfile>` is a path unique to this source — name it by the slug or the `source_id`, never a fixed name reused across sources.
-         - With `--force` in play, a write to a shared path clobbers whatever is already there instead of renaming around it, so two callers sharing one name overwrite each other's extract and each judges the other's text.
-         - This binds every site that hands the path to a subagent that can run alongside another working a different source — `kboat-recall`'s per-candidate daily-pick subagent among them.
-     - Judge wall-vs-article by reading, not by keyword: page chrome such as a `Log in` link or a noscript `enable JavaScript` notice alongside the real text is normal.
-     - **Search the extract for the article's body; do not judge it from its head.**
-       - A page's template can put a long run of chrome ahead of the post — a cookie-preference block, navigation, related-post lists, a blog's whole tag index — and more of it inside and after the post, so in a large extract the body can start most of the way down.
-       - An opening that is all links or page chrome is a reason to look further down, never a verdict.
-       - The body is consecutive paragraphs of prose on the subject the title names, usually just after a byline; neither half is enough alone, since listings repeat the title and a cookie notice is written in sentences.
-       - Read the body whole, by paging through the file.
-         - A line filter such as `grep`, a truncating `cut`, or `head` is not reading it, because a judgment made from them reads exactly like one made from the body.
-       - The text is a wall only where the whole extract holds no body: chrome with a sign-in, subscribe, JavaScript-required, or bot-check prompt, or the article's opening paragraphs cut off by one.
-     - **A `wall` verdict must survive a second look before anything acts on it**: at ingest a false one discards the notebook that held the article and parks a readable source in the DLQ, where both exits are human-initiated.
-       - Read the source guide's `.summary` and `.keywords` (`notebooklm --quiet source guide <source_id> --notebook <id> --json 2>/dev/null`).
-       - Where it describes this article's own content — its claims, names, or figures, rather than a sign-in page or the site in general — search the extract again for the body, looking for what the guide names; the verdict stands only if the body is still not found.
-       - The guide never overturns the verdict on its own: a paywall teaser is enough for NotebookLM to write a guide specific to the article.
-       - Distillation's re-check reads the note's stored `summary` and `topics` as the guide wherever they are non-empty, and calls `source guide` only where both are empty.
-         - They are this source's guide captured at ingest — its summary trimmed to a sentence or two, its keywords in English — and the second look uses a guide only to learn what to search the extract for.
-       - A guide call that fails leaves the second look untaken, so do not act on the verdict.
-         - Take the transient branch above, as a failed `source get` does.
-         - Distillation, which has no such branch, aborts the source as it does on a failed check, reporting the guide failure rather than a wall.
-     - A source that does not fetch successfully is not ingested — when ingest hits this, record it in the DLQ (see [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq)), and so does a reactivation, which re-runs this step and takes its endings whole (see [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook)); when distillation re-checks a ripe source and hits it, abort that source (it stays ripe) and report it, discarding nothing — the note already references this notebook, so keeping it leaks nothing, and keeping it is what leaves the source replayable.
-     - This verification runs in the cheap subagent its caller names for it, and can run in one where the caller names none.
-       - The subagent reads its task rather than this skill, so the task carries this bullet's rules on where to look, on reading the body whole, and on the second look word for word, with the extract's path, the ids the guide call needs, and at distillation the stored `summary` and `topics` as well.
-       - A subagent told only to judge the text samples its head, which is where the chrome sits.
-       - The task also carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told: its commands are the `fulltext` and `guide` calls this bullet names, and it returns the verdict with what the second look saw.
-   - Capture the summary while the notebook still exists (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
-   - Update the note with `kboat-note write --type source` once more — a `{slug, fields}` record carrying `summary`, `topics`, and `notebooklm_id`, from which the tool derives `gemini_url` and `notebooklm_url`.
-     - The tool merges these over the existing note, preserving everything else.
-     - The returned NotebookLM source id is not stored; it is resolved on demand.
+The note is the commit point: from then on it stands for the source, whatever becomes of the notebook.
+The note's `notebooklm_id` is written only once the checks have passed, so a notebook no note names is one the run deletes.
 
-## Procedure: ingest a PDF source
+### How an ingest ends
 
-A PDF source is read inside Obsidian (the vault syncs to every device) and uploaded into its own notebook as a file, so neither Google Drive nor Google Play Books is involved — Play Books has no personal-upload API, and adding Drive buys nothing once Play Books is out.
-The `url` is still the canonical de-dup key, so step 1 below runs the same de-dup as [create or update a source note](#procedure-create-or-update-a-source-note); only the later steps differ.
+The report's `outcome` is one of these, with `reason` saying why where the source is not there to be read and asked about.
+A capture is removed on every outcome but the last two.
 
-One source reaches this path with its type already decided: a GitHub blob/raw `.pdf` link, which `gather` routes here as `source-file` (`source_type: pdf`) with `url` already rewritten to its `raw.githubusercontent.com` download URL (see [Naming and de-dup](repo-note.md#naming-and-de-dup) under the repo schema).
-That rewritten raw URL is the source's `url` throughout — the de-dup slug, the download, and the stored provenance — so the byte-sniff below is confirmation (the raw URL serves `%PDF-`), not the type decision.
-Every other PDF is decided by the sniff.
+- `ingested` — the note has its notebook, and `summary` and `topics` unless `warnings` says they were not captured, which a later run retries.
+- `already_ingested` — the note had its notebook already, so nothing was done and nothing is owed.
+- `already_blocked` — the note is a DLQ entry awaiting `kboat-rescue`.
+- `already_dismissed` — the note is `dismiss`ed.
+  - That is a disposition the human set, so ingest does not clear it, and a notebook built under it would be discarded once the cooldown has run.
+  - To read the source, the human unticks `dismiss` and captures the URL again.
+- `already_distilled` — the source was distilled and its notebook discarded.
+  - A notebook built here would be one nothing ever discards, `distilled_date` keeping the source out of the ripe set.
+  - The way to have one again is [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), which settles the dispositions first.
+- `blocked` — the source went to the DLQ ([Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq)).
+- `rejected` — NotebookLM took a PDF and could not process it, which is a durable verdict on those bytes.
+  - The note and `PDFs/<slug>.pdf` are kept, and the notebook, which could never answer anything, is discarded.
+  - It is not a DLQ case: the file is here and reads in Obsidian, and rescue would supply the same bytes.
+  - What helps is a different or re-exported copy, since such a file may carry good text and be corrupt, encrypted, or oversized: the human replaces `PDFs/<slug>.pdf` with it and reactivates the source.
+- `unreadable` — a PDF reached `ready` and its extracted text is empty or garbled.
+  - The note, the file and the notebook are all kept.
+    - The notebook stays because this verdict is **ours**, and it is the only place the text it was made on can be read: an image-only scan looks perfect in Obsidian.
+    - It costs a `summary`/`topics` retry on each run that the guide may never satisfy, which a reactivation or a `dismiss` ends by discarding the notebook.
+  - It is not a DLQ case either, since fetching the same file again would extract to nothing again.
+  - What helps is a **text-bearing** copy: the human replaces `PDFs/<slug>.pdf` with it and reactivates the source.
+  - Say in the same breath that `distill` is not the way to ask for that: set on this source it goes ripe and aborts every run, distillation re-checking this very extraction.
+- `retry` — something passing went wrong, such as a rate limit, a fetch that did not answer, or another run holding the vault; the next run does it again.
+  - A note may stand already, without a notebook, and a PDF's file too; the next run goes on from them.
+- `needs_human` — something no run clears by itself, which `reason` names: a note that cannot be read or holds another page's `url`, something other than a usable PDF at `PDFs/<slug>.pdf`, a URL nothing can fetch.
 
-A source is a PDF when fetching its `url` yields PDF bytes, not HTML — decide this in kboat-ingest before choosing a path, and only for an item step 1's de-dup below has let through.
-Do **not** use HEAD: bot-protected hosts answer HEAD with 403/405, and a plain `curl` (default User-Agent) is served an HTML challenge instead of the file.
-Fetch with a GET (no `Range` header — a range request can itself trigger a challenge), a browser `User-Agent` (a current Chrome UA string), and redirects followed (`-L`), so the sniff issues the same request the step 2 download would and its verdict predicts that download.
-Then judge by the response — the bytes first, and for an HTML body whether it is a real page or a bot challenge:
+## Procedure: verify a source in its notebook
 
-- First bytes `%PDF-` (equivalently `Content-Type: application/pdf`) → **PDF**.
-- HTML, **and** the URL is a **PDF endpoint** → a bot-protection **challenge served instead of the file**. Record it in the DLQ as a `pdf` source (see [Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq)); do not ingest the challenge page as a web page. With `-L` in play there are two URLs to test, and **either** one being a PDF endpoint is enough: the queued `url` carries what the human asked for (a `.pdf` link that 302s to a login page is still a PDF request), and the chain's final URL carries where the response was actually served from (a marker-less link that 302s to a walled PDF CDN). They are the same URL when there was no redirect, and the note's `url` and slug stay the queued one regardless. A URL is a PDF endpoint when **either**:
-  - its **last path segment ends in `.pdf`** — the path only, ignoring any `?query`/`#fragment` (e.g. scispace `/pdf/<slug>.pdf`, or `…/paper.pdf?download=1`); **or**
-  - it carries a **`/pdf/` delivery path segment** (a path segment equal to `pdf`, e.g. ACM `/doi/pdf/<doi>`) **and** the response is an actual bot challenge: a `403`/`503`/`429` whose body is a known interstitial (Cloudflare `cf-mitigated: challenge` / `server: cloudflare` with a `Just a moment…` / `Enable JavaScript` page, or an equivalent "verify you are human" wall), not a normally-served `200` page.
-- HTML otherwise → **web page**, *provisionally* — see "the sniff is not the last word" below.
+The checks a source gets once it has been added to a notebook by hand, or is about to be read out of one.
+`kboat-ingest` makes the same checks in code; what runs them by hand is a restore, a rescue, distillation's re-check of a ripe source, and the daily pick.
+What a failed check is owed is the calling procedure's to say.
 
-The bytes decide PDF-vs-not; once the bytes are HTML, the URL shape and the response together decide blocked-vs-web.
-A `.pdf` extension on the final segment is enough on its own — any HTML for it is a challenge served in place of the file.
-A bare `/pdf/` segment is not: a docs page like `…/guide/pdf/overview` legitimately serves a `200` HTML article and must read as a web page, so `/pdf/` flags a blocked PDF only when the response is itself a bot challenge (the ACM `/doi/pdf/<doi>` case, where Cloudflare answers the browser-UA GET with a `403` `Just a moment…` interstitial).
-This keeps a true but walled PDF endpoint off the web path even without a `.pdf` suffix, while a real PDF endpoint that is *not* walled, like arXiv `/pdf/<id>`, returns `%PDF-` bytes and is caught by the first rule.
-Strong bot protection (e.g. scispace) blocks `curl` even with a browser UA and answers unreliably; such a source is reported as blocked, not worked around.
-The browser UA still matters: many hosts gate the file on it and serve it fine once it is set.
+### Wait for the add
 
-**The sniff is not the last word.**
-Its two inputs — the bytes and the URL shape — can come up empty at once: a host that serves a PDF from a URL carrying no PDF marker (e.g. preprints.org `/manuscript/<id>/download_pub`) and answers the browser-UA GET with a wall shows neither `%PDF-` nor a PDF endpoint, so the last rule above types it a web page.
-Nothing about the URL can catch that; the only client that saw the real bytes is NotebookLM.
-So the web path re-checks the type against NotebookLM's own once the source is added (step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)), and that check is what finally settles `web_page`-vs-`pdf`.
-The rules here stay the fast path — they decide the common cases before a notebook is created.
-Every web source pays for the `source get` round trip regardless (one call in a step that already makes several), however confident the sniff looked; what only a URL defeating both inputs gets from it is a *changed* type.
+Adding is async: `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`.
+Branch on `.status`, **not** the exit code, which merges `not_found` and `error` into `1`, and those two want opposite handling.
+Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default), so the CLI lives to report a timeout instead of being killed mid-wait, which would yield no status at all.
 
-1. Get the slug and de-dup exactly as step 1 of [create or update a source note](#procedure-create-or-update-a-source-note), and before the sniff above — the same `kboat-note slug` oracle, so nothing here is hashed by hand, and the same stops, so an item that step stops is never sniffed or downloaded.
-   - What differs is only *which* URL the note stores: the queued one, even when it points straight at the PDF.
-   - An item the de-dup lets through continues with steps 2–5.
-2. Download the PDF to `<vault>/PDFs/<slug>.pdf` with a browser User-Agent (e.g. `curl -fsSL --create-dirs -A "<chrome-ua>" -o "<path>" '<url>'`); the same UA the detection used, since bot-protected hosts only serve the file to a browser-like client.
-   - First ask what holds that name, as the [`PDFs/` layout](../SKILL.md#layout) says.
-     - Where something that is not a file holds the name, download nothing and write no note, and report it as needing a human.
-   - Verify the saved file starts with `%PDF-` and is non-trivial in size; an HTML challenge/error page or a truncated download fails this check.
-     - This same magic-byte check must still hold immediately before the upload — treat download → verify → upload as one uninterrupted sequence — which is why step 5 opens by making it again rather than trusting this one.
-     - A failed verification is a **download failure**: do not write the note, and let kboat-ingest keep the queue file.
-3. Resolve the `title`.
-   - Prefer a clean human title over the PDF's internal one: for an arXiv PDF, read the abstract page (`/pdf/<id>` → `/abs/<id>`); otherwise use the PDF's metadata title, then its first-page heading, then the capture's link text.
-   - Whenever the title falls back to the capture's link text, flag it so a human can fix it later (kboat-ingest reports this).
-4. Create the note with `kboat-note write --type source`, exactly as on the web path (step 2): a `{slug, fields}` record with `type: source`, `title`, `source_type: pdf`, `url` = the queued URL, and `reading_link` = `[[<slug>.pdf]]`.
-   - The tool defaults the booleans `false`, leaves `summary`/`topics`/`filed_date`/`distilled_date` empty, and stamps `added_date`; step 5 fills `summary`/`topics`.
-   - This note write is the commit point.
-5. Create the 1:1 notebook and record its coordinates:
-   - **Verify the file before building anything**: `PDFs/<slug>.pdf` starts with `%PDF-` and is non-trivial in size.
-     - This is step 2's check, which it requires to still hold immediately before the upload; making it here rather than at the `source add` below costs a failure no notebook.
-     - On an ingest it re-checks what step 2 downloaded moments ago, and is nearly free.
-     - It earns its place on the re-runs: [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook) runs this step alone, on a file this run never downloaded and a human may have just replaced or removed, so this is the only gate between a `PDFs/<slug>.pdf` that is not there and a `source add` that would take the path string for a text source and succeed at it.
-     - If it fails, build nothing and report it.
-       - On an ingest the note is already on disk (step 4 was the commit point), so it stays and the queue file is kept for the next run — the transient shape the `not_found`/`timeout` branch below takes, minus the notebook that branch has to discard.
-       - On a reactivation, ask what holds the name before saying what failed, as the [`PDFs/` layout](../SKILL.md#layout) says; three answers, each wanting its own report.
-         - A file there is one that is not a usable PDF, and a replacement copy is what helps.
-         - Anything else at the name is a human's to clear, and nothing goes there either.
-         - A name nothing holds is the file genuinely gone, which is the one answer a copy put at `PDFs/<slug>.pdf` by hand fixes, as [Procedure: abandon a blocked source](#procedure-abandon-a-blocked-source)'s dead-`url` route has the human do.
-   - Run `notebooklm --quiet create '<title>' --json 2>/dev/null` and read `.notebook.id`.
-   - Set the notebook's chat persona (see [Procedure: set the notebook chat persona](#procedure-set-the-notebook-chat-persona)).
-     - Non-fatal — on failure, report it and continue.
-   - Add the PDF as an uploaded file: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <id> --json 2>/dev/null`, and read the returned source id.
-     - Use the absolute vault path and quote it — it contains a space — because `source add` silently ingests a path that does not exist on disk as inline *text* rather than erroring, so a wrong path would upload the path string instead of the PDF.
-   - Wait for the upload to process: `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`. Branch on `.status`, **not** the exit code — the code merges `not_found` and `error` into `1`, and those two want opposite handling. Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default) so the CLI lives to report a timeout instead of being killed mid-wait, which would yield no status at all.
-     - `ready` → run the extraction check below.
-     - `error` → NotebookLM took the file and could not process it, and that verdict is durable: the library polls through an ERROR status only for a still-unclassified or media source and treats it as terminal for every other type, an uploaded PDF among them.
-       - It is **not** a DLQ case, for the same reason the empty extraction below is not — `PDFs/<slug>.pdf` downloaded and verified as real PDF bytes, so the file this path requires is in hand and readable in Obsidian; only NotebookLM is out, and rescue re-supplying the same bytes would fail the same way.
-       - Unlike an empty extraction, though, nothing here was ours to get wrong and nothing in the notebook is worth a look: the verdict is NotebookLM's own, and the source never reached `ready`, so the notebook holds one source that can never be processed or summarised.
-       - Discard it (see [Procedure: discard a source's notebook](#procedure-discard-a-sources-notebook), passing the id `create` returned) and leave `notebooklm_id` empty rather than record a notebook that can answer nothing and would hold the source in the `needs_summary` retry for good.
-       - Keep the note and file, leave `blocked` `false`, and report that NotebookLM rejected these bytes — what helps is a different or re-exported copy, not the *text-bearing* one an empty extraction calls for, since an errored PDF may carry good text and simply be corrupt, encrypted, or oversized.
-         - The way back, once such a copy exists, is [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook).
-       - kboat-ingest deletes the queue file, since a retry would re-upload the same bytes.
-     - `not_found` or `timeout` → neither says the upload failed, so decide nothing from them.
-       - `not_found` is a first-poll race against the source appearing (it is raised without retry), and `timeout` says only that we stopped waiting.
-       - Discard the notebook (passing the id `create` returned) and leave the note without a `notebooklm_id` — the transient shape where kboat-ingest keeps the queue file and the next run redoes the upload.
-         - The note and its file are already on disk, which step 1's de-dup allows: a note without a `notebooklm_id` stops there only when it is `blocked`, `dismiss`ed, or already distilled.
-   - Once `ready`, verify the extraction.
-     - Write the text to a temp file with `notebooklm --quiet source fulltext <source_id> --notebook <id> -o <tmpfile> --force` and read it.
-       - Use `-o`, not stdout, which truncates at 2000 chars and would make a good PDF look empty, and `--force` for the reason step 3 of [create or update a source note](#procedure-create-or-update-a-source-note) gives.
-     - A direct upload cannot fetch a wall, so the remaining failure mode is **empty or garbled extraction** rather than a login page.
-     - This is **not** a DLQ/blocked case: the `PDFs/<slug>.pdf` file downloaded fine and is readable in Obsidian (an image-only scan, say) — only the notebook text is unusable, and re-fetching the same file would extract to nothing again, so `kboat-rescue`'s browser fetch cannot help.
-     - Keep the note, file, and notebook (`blocked` stays `false`) and record `notebooklm_id` (via the update below).
-       - The notebook stays because this verdict is **ours**, not NotebookLM's, and the notebook is the only place the text it was made on can be read: a PDF that extracts badly looks perfect in Obsidian — an image-only scan is exactly that — so opening the file settles nothing, and a human who wants to check the call has to open the notebook.
-       - Keeping it leaks nothing, the note referencing it, which is the same ground that lets distillation keep one when its own re-check fails (step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)).
-       - It does cost what the `error` branch above refuses to pay — a `needs_summary` retry the guide may never satisfy — and that is the bargain: the same cost, against a benefit `error` has none of, since there the verdict is not ours and the notebook holds nothing to weigh it against.
-       - A reactivation or a `dismiss` ends the retry by discarding the notebook.
-     - Report the empty extraction so a human can supply a text-bearing copy if they want AI dialogue or distillation: they replace `PDFs/<slug>.pdf` with it and run [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), which takes this source **with** its notebook, discards it first, and rebuilds from the file it finds.
-       - Say in the same breath that `distill` is not the way to ask for that — set on this source it would go ripe and abort every run, distillation re-checking this very extraction and aborting without stamping or discarding.
-     - This verification can run in a cheap subagent, whose task carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told.
-   - Capture the summary (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
-   - Update the note with `kboat-note write --type source` carrying `summary`, `topics`, and `notebooklm_id` (the tool derives `gemini_url` and `notebooklm_url` from it, and merges these over the note, preserving the rest).
-     - The returned source id is not stored; it is resolved on demand.
+- `ready` → go on to the checks below.
+- `error` → NotebookLM took the source and could not process it, and that verdict is durable.
+  - The library polls through an ERROR status only for a still-unclassified or media source and treats it as terminal for every other type, so it will not report `error` for one that is merely still settling.
+- `not_found` or `timeout` → neither says the add failed, so decide nothing from them.
+  - `not_found` is a first-poll race against the source appearing (it is raised without retry), and `timeout` says only that we stopped waiting.
+
+### The type check, for a web page
+
+Read `.source.type` from `notebooklm --quiet source get <source_id> --notebook <id> --json 2>/dev/null`, before the article check: "is this the article or a wall?" is a question about a web page.
+It is NotebookLM's own verdict on the bytes its fetcher retrieved, in the same vocabulary as this schema (`web_page`, `pdf`).
+
+- A `pdf` against a `web_page` note is a URL that serves a PDF to NotebookLM and something else to us.
+- Any other type (`youtube`, `epub`, `docx`, …) stays a `web_page` and is reported, the schema having only these two values.
+- A call that fails (rate limit, auth, network) gives no type rather than a `web_page`, so decide nothing from it.
+
+### The article check, for a web page
+
+A **successful fetch** means the source's text is the real article — not empty, and not a wall (a login / JS-required / Cloudflare / paywall page NotebookLM fetched instead of the content).
+
+- Write the text to a temp file with `notebooklm --quiet source fulltext <source_id> --notebook <id> -o <tmpfile> --force` and read it — `-o`, not stdout, which truncates at 2000 chars, and `--force`, without which an existing file at that path is kept and the text lands under a renamed one.
+  - `<tmpfile>` is a path unique to this source — name it by the slug or the `source_id`, never a fixed name reused across sources.
+    - With `--force` in play, a write to a shared path clobbers whatever is already there instead of renaming around it, so two callers sharing one name overwrite each other's extract and each judges the other's text.
+    - This binds every site that hands the path to a subagent that can run alongside another working a different source — `kboat-recall`'s per-candidate daily-pick subagent among them.
+- Judge wall-vs-article by reading, not by keyword: page chrome such as a `Log in` link or a noscript `enable JavaScript` notice alongside the real text is normal.
+- **Search the extract for the article's body; do not judge it from its head.**
+  - A page's template can put a long run of chrome ahead of the post — a cookie-preference block, navigation, related-post lists, a blog's whole tag index — and more of it inside and after the post, so in a large extract the body can start most of the way down.
+  - An opening that is all links or page chrome is a reason to look further down, never a verdict.
+  - The body is consecutive paragraphs of prose on the subject the title names, usually just after a byline; neither half is enough alone, since listings repeat the title and a cookie notice is written in sentences.
+  - Read the body whole, by paging through the file.
+    - A line filter such as `grep`, a truncating `cut`, or `head` is not reading it, because a judgment made from them reads exactly like one made from the body.
+  - The text is a wall only where the whole extract holds no body: chrome with a sign-in, subscribe, JavaScript-required, or bot-check prompt, or the article's opening paragraphs cut off by one.
+- **A `wall` verdict must survive a second look before anything acts on it**, since acting on a false one costs a source that was there to be read.
+  - Read the source guide's `.summary` and `.keywords` (`notebooklm --quiet source guide <source_id> --notebook <id> --json 2>/dev/null`).
+  - Where it describes this article's own content — its claims, names, or figures, rather than a sign-in page or the site in general — search the extract again for the body, looking for what the guide names; the verdict stands only if the body is still not found.
+  - The guide never overturns the verdict on its own: a paywall teaser is enough for NotebookLM to write a guide specific to the article.
+  - Distillation's re-check reads the note's stored `summary` and `topics` as the guide wherever they are non-empty, and calls `source guide` only where both are empty.
+    - They are this source's guide captured at ingest — its summary trimmed to a sentence or two, its keywords in English — and the second look uses a guide only to learn what to search the extract for.
+  - A guide call that fails leaves the second look untaken, so do not act on the verdict; report the guide failure rather than a wall.
+- Where distillation meets a wall, it aborts the source (it stays ripe) and reports it, discarding nothing: the note already references this notebook, so keeping it leaks nothing, and keeping it is what leaves the source replayable.
+- The check can run in a cheap subagent.
+  - The subagent reads its task rather than this skill, so the task carries this section's rules on where to look, on reading the body whole, and on the second look word for word, with the extract's path, the ids the guide call needs, and at distillation the stored `summary` and `topics` as well.
+  - A subagent told only to judge the text samples its head, which is where the chrome sits.
+  - The task also carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told: its commands are the `fulltext` and `guide` calls this section names, and it returns the verdict with what the second look saw.
+
+### The extraction check, for a PDF or an uploaded text
+
+Write the text to a temp file as the article check does, and read it.
+An upload cannot fetch a wall, so the failure left is **empty or garbled extraction**: characters decoded wrongly, or page numbers and marks with the prose missing.
+Broken lines, formulas and words run together are normal in a readable one.
+The check can run in a cheap subagent, whose task carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told.
 
 ## Procedure: capture summary and topics
 
 Every source — web or PDF — gets a `summary` and `topics`, captured at ingest while its notebook still exists.
 They are the durable, searchable description the recall skill leans on once the notebook is discarded, and they make the Base browsable.
-Run this after the source is `ready` (the fetch/extraction verification above passed).
-The same procedure is the recovery sweep `kboat-ingest` runs against an existing note whose capture failed earlier (the `needs_summary` set, see [Source lifecycle and state](source-note.md#source-lifecycle-and-state)): the notebook is already `ready`, so skip straight to step 1 and write the result back over the existing note — create or re-add nothing.
+`kboat-ingest` captures them in code, and `kboat-ingest queue` retries a source whose capture failed earlier (the `needs_summary` set, see [Source lifecycle and state](source-note.md#source-lifecycle-and-state)).
+The steps below are for a notebook built by hand, once its source is `ready` and verified.
 
 1. `notebooklm --quiet source guide <source_id> --notebook <id> --json 2>/dev/null` returns `.summary` (a short overview) and `.keywords` (topic tags).
    - The guide follows the notebook's language, so its output may be in either language — normalise it in the next step, do not store it verbatim.
 2. Write `summary` = a concise one- or two-sentence summary in **Japanese** (if `.summary` came back in another language, **translate** it first — keep established acronyms and proper nouns as-is — then trim to its lead if it runs long), and `topics` = the `.keywords` list in **English** (translate any non-English keyword).
    - This is normalisation, not re-derivation: the guide already summarised the content; here you only fix the language.
-   - It is a write-time convention the ingest model applies — `kboat-validate` checks each field's kind and presence, not its language.
-   - If the guide call fails, report it and **omit** `summary`/`topics` from the write-back rather than writing them empty; ingest continues (recall falls back to `title`).
-     - Omitting is what makes this procedure safe to re-run.
-     - On a first ingest the two are equivalent, both fields being empty already, but every other caller reaches this with a note that may hold good values — a reactivation of a distilled source, or the `needs_summary` sweep over a note whose `topics` alone are empty (the set takes either field being empty) — and the write merges, so an empty value erases the durable description recall leans on.
+   - It is a write-time convention — `kboat-validate` checks each field's kind and presence, not its language.
+   - If the guide call fails, report it and **omit** `summary`/`topics` from the write-back rather than writing them empty (recall falls back to `title`).
+     - The note may hold good values already, and the write merges, so an empty one erases the durable description recall leans on.
 
 ## Procedure: set the notebook chat persona
 
@@ -246,7 +166,7 @@ Nothing here touches the dispositions, `filed_date`, or `distilled_date`: a sour
 
 Which way on leads out depends on what failed, and only one of them is free to take.
 **What governs is what survived, not which check said no.**
-Step 2 imports the ingest verification whole, so every ending that step has arrives here, and the cases below are the ones that arise rather than the whole list: where the notebook survives and the article can still be got by hand the way on is the browser capture, where the notebook itself cannot serve it is reactivation, and where neither is true there is none to name.
+Step 2 runs the verification whole, so every ending it has arrives here, and the cases below are the ones that arise rather than the whole list: where the notebook survives and the article can still be got by hand the way on is the browser capture, where the notebook itself cannot serve it is reactivation, and where neither is true there is none to name.
 
 - **Nothing failed durably** — a rate limit, a network error, a `source wait` returning `not_found` or `timeout`.
   - Step 3 undoes the add and touches nothing; the next sweep re-detects and retries.
@@ -303,16 +223,16 @@ A human looking at the listing beside the note finds one of two things:
 
 ### Step 2: add the original back
 
-Add it back by the source's kind, and verify it exactly as the ingest path does.
+Add it back by the source's kind, and verify it.
 
 - **Web page**: `notebooklm --quiet source add '<url>' --notebook <notebooklm_id> --json 2>/dev/null`, with the note's own `url`.
 - **PDF**: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <notebooklm_id> --json 2>/dev/null`.
-  - Run step 5's own file verify first — there, starts with `%PDF-`, non-trivial in size — since a truncated file passes a bare magic-byte check and fails an add and a delete later.
+  - Verify the file first — there, starts with `%PDF-`, non-trivial in size — since a truncated file passes a bare magic-byte check and fails an add and a delete later.
+  - Use the absolute vault path and quote it: `source add` silently ingests a path that does not exist as inline *text* rather than erroring.
 
-Read the returned source id, then run the same verification the matching ingest step runs after its own add.
-Both begin with `source wait` branched on `.status` — never the exit code, and never skipped, since `fulltext` before `ready` makes a sound upload read as an empty extraction.
-For a **web page** that is step 3 of [create or update a source note](#procedure-create-or-update-a-source-note) (wait, type check, article check); for a **PDF**, step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source) (wait, extraction check).
-Only what happens at a bad ending differs here, and step 3 owns that.
+Read the returned source id, then [verify a source in its notebook](#procedure-verify-a-source-in-its-notebook): the wait, then the type check and the article check for a **web page**, or the extraction check for a **PDF**.
+Never skip the wait, since `fulltext` before `ready` makes a sound upload read as an empty extraction.
+What a bad ending is owed is step 3's to say.
 
 ### Step 3: undo the add on any ending but a verified original
 
@@ -322,7 +242,7 @@ Delete the source just added (`notebooklm --quiet source delete <source_id> --no
 
 **Where the add returned no id, find what to delete by difference.**
 `source add` can log a server error and still add the source, so a missing id is not proof nothing was added: re-list and compare **by source id** against step 1's listing.
-**An empty difference is not proof either**, and for the same reason the rest of this block settles before deciding: a source that was added can be missing from the listing altogether, not merely unsettled within it — `source wait`'s `not_found` is exactly that state, filtering this same listing, which is why the ingest steps call it a first-poll race rather than a verdict.
+**An empty difference is not proof either**, and for the same reason the rest of this block settles before deciding: a source that was added can be missing from the listing altogether, not merely unsettled within it — `source wait`'s `not_found` is exactly that state, filtering this same listing, which is why it is a first-poll race rather than a verdict.
 So re-list a few times, seconds apart, before concluding anything from an empty difference, and treat a difference that stays empty as *could not confirm* rather than as a clean notebook.
 
 A new id is either your add or a note the reader saved in the seconds between the two listings, and **you cannot tell them apart while the row is still settling**.
@@ -340,7 +260,7 @@ Neither value identifies anything while the row is in that state, and your own a
   - A web-page leftover is worse than an untidy notebook: typed as a fetched page and carrying the note's `url`, it matches the identification rule next run and reports the source **healthy**, so the loss stops being detected and the daily pick judges relevance on the wall's text.
   - Where a delete cannot be made to succeed, say plainly that the source is now hidden from detection.
 
-**Do not take the ending the ingest step prescribes.**
+**Do not take the ending an ingest would.**
 Most discard the notebook or write `blocked: true`, and both are wrong for a notebook that survived; the PDF empty-or-garbled extraction does neither and is refused for its own reason — it keeps the added source, which would then be the only `type: pdf` in the listing and read as the original ever after.
 
 - Discarding destroys the saved dialogue this procedure exists to keep — the reader's own writing, which nothing regenerates, while the original is recoverable from the `url` or the file at any time.
@@ -361,7 +281,7 @@ The wall is why this ending is not the unattended run's to clear: only a browser
 - Nothing is written to the note on success: the coordinates never changed, and `summary`/`topics` are already there.
 
 Where the human cannot get past the wall either, or declines the trip, the source stays as it is with its notebook and dialogue intact and its article unreturned.
-**[Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook)** is the other way on and the one that spends the notebook: it discards by the stored id, re-runs the ingest step, and records the DLQ entry in that order, so nothing leaks and the DLQ entry arrives without a notebook, which is what rescue is for.
+**[Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook)** is the other way on and the one that spends the notebook: it discards by the stored id, ingests again, and records the DLQ entry in that order, so nothing leaks and the DLQ entry arrives without a notebook, which is what rescue is for.
 Take it only where the article matters more than the dialogue.
 Setting `blocked` by hand reaches no rescue at all.
 
@@ -372,12 +292,12 @@ A `keep` source keeps its notebook and a `keep` disposition alone changes nothin
 Reactivation is for a source with **no usable notebook** — none at all, or one that can serve neither dialogue nor distillation, which a `keep` source is as able to hold as any other.
 Sources arrive holding **no notebook** in two ways from outside this procedure.
 One is a notebook discarded *after* it did its job: a `distill`-only source after distillation, or a `dismiss`ed one.
-The other is narrower than "any failed ingest": only a **PDF left with its file but no notebook**, from the `error` branch of [ingest a PDF source](#procedure-ingest-a-pdf-source) (step 5) or the PDF half of rescue's notebook-not-built ending.
+The other is narrower than "any failed ingest": only a **PDF left with its file but no notebook**, from the `rejected` ending of [ingest a source](#procedure-ingest-a-source) or the PDF half of rescue's notebook-not-built ending.
 Sources arrive **with** one wherever a check condemned text the notebook already held and it was kept anyway, each on its own reason.
-A **PDF whose extraction was empty or garbled** (step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source), or rescue's ending of the same name) is kept so a human can weigh that verdict against the text it was made on.
-A ripe source whose distill-time re-check condemns its original is kept for the reason each check gives where it is specified: the article check for a web page (step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)), the extraction check for a PDF (step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source)), both re-run by `kboat-distill`.
+A **PDF whose extraction was empty or garbled** (the `unreadable` ending of [ingest a source](#procedure-ingest-a-source), or rescue's ending of the same name) is kept so a human can weigh that verdict against the text it was made on.
+A ripe source whose distill-time re-check condemns its original is kept as [verify a source in its notebook](#procedure-verify-a-source-in-its-notebook) says, the article check for a web page and the extraction check for a PDF both being re-run by `kboat-distill`.
 Step 2 discards that notebook before rebuilding, keying on the note carrying a `notebooklm_id` rather than on how the source came by one, so nothing else here turns on which it is.
-No other ingest or rescue ending arrives here, each having a better way back of its own: a DLQ entry rests there for `kboat-rescue` whatever its `source_type`, and a transient failure keeps its queue file for the next run.
+No other ingest or rescue ending arrives here, each having a better way back of its own: a DLQ entry rests there for `kboat-rescue` whatever its `source_type`, and a transient failure keeps its capture for the next run.
 A notebook that survives but has **lost its original source** does not arrive here at all, and it is worth saying where it goes instead, because its note reads exactly like a healthy one: the notebook is still there under its own id and title, and only a `source list` shows it holding zero sources (both observed losses), or nothing carrying a content type.
 Nobody deleted it — NotebookLM has been seen dropping a web source weeks after a fully verified ingest.
 Reactivation is the wrong instrument for it, and destructively so: the notebook is not what failed, and step 2 would discard it along with whatever dialogue it still holds.
@@ -386,7 +306,7 @@ What arrives here from that direction is narrower: a **PDF** whose own file defe
 A **web** source whose `url` no longer yields the article does *not* arrive here, however plainly its restore failed — that procedure stops and leaves the reader to choose, because the way on is `kboat-rescue` and reaching it costs the notebook.
 That population — a notebook deleted out of band, its `notebooklm_id` left pointing at nothing — step 2 takes without ceremony: `notebooklm delete` is idempotent by contract — deleting an already-absent notebook succeeds — and a stored id is a full UUID, which the CLI passes straight through rather than resolving against a listing, so the discard clears the coordinates as it would for any live notebook.
 `kboat-distill` reports one as an anomaly when a ripe source hits it, the only sweep that would notice; this procedure is what settles it.
-Reactivation's own transient ending returns a source here holding neither notebook nor queue file, the only such arrival this procedure makes itself.
+Reactivation's own `retry` ending returns a source here holding neither notebook nor capture, the only such arrival this procedure makes itself.
 It is no new population, though: it is one of these same sources retrying, mid-procedure (see step 2).
 The note and, for a PDF, its `PDFs/<slug>.pdf` remain; reading needs no notebook (open `reading_link` in Obsidian), only AI dialogue or distillation does.
 Do it in this order, so the source is never in a dangerous intermediate state.
@@ -407,31 +327,27 @@ Do it before the rebuild rather than after, because the rebuild overwrites that 
 Discarding afterwards would then read the new id and delete the notebook just built — recoverable, since re-running gets another.
 What is not is the notebook the old id pointed at: overwritten, it is referenced by nothing, the leak this procedure guards against everywhere else — and nothing names it again but `kboat-notebook-health`'s list of notebooks no note references, which cannot tell it from one the reader made by hand.
 Discarding first leaves every source here with no notebook, which is what the rest of this step takes for granted.
-Then re-run the matching ingest procedure's notebook step on the stored source — **step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)** for a web page, **step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source)** for a PDF — and run it whole.
-The note already holds everything that step reads (the `url`, the `title`, and for a PDF the file), and its write-back merges over the note, so nothing it does needs changing here.
-Restating a recipe instead would drift from it, and — restating the happy path, as a recipe does — would leave a failed reactivation with no ending at all.
-Those endings are what this step needs most: the ones that discard do so **passing the id `create` returned**, which is exactly right here, since the notebook this step just made is referenced by nothing — by the time it runs the note's `notebooklm_id` is empty whichever population this is, cleared by the discard that ended the source's last life, cleared just above, or never written at all — so a discard that read the note would find it empty and leak the notebook.
+Then run `kboat-ingest url '<url>' --rebuild`, with the note's own `url`.
+It builds from what the note holds — its `title`, its `source_type`, and for a PDF the file at `PDFs/<slug>.pdf` — and fetches nothing from the `url` on this machine, so a PDF whose `url` is dead is rebuilt from a file put there by hand.
 
-The endings hold as that step writes them, the DLQ among them: a web `url` that has gone walled at any point since the first ingest is the DLQ's own case, and `blocked: true` is what returns the source to `kboat-rescue`'s reach.
-Only the **queue file** does not carry over, wherever an ending mentions one — kboat-ingest keeps it on a transient failure, deletes it on the PDF `error` branch, deletes it when recording a DLQ entry.
-The queue file is the queue item ingest was draining, and reactivation starts from a note long past that, so there is none to keep or delete.
-Nothing else changes: a transient ending still discards the notebook and leaves the note where step 1 put it, without one, so report it and re-run this procedure rather than wait for a run that will not come.
+It ends as [ingest a source](#procedure-ingest-a-source) says, the DLQ among the endings: a web `url` that has gone walled at any point since the first ingest is the DLQ's own case, and `blocked: true` is what returns the source to `kboat-rescue`'s reach.
+Two things differ from a capture's ingest:
 
-Step 3 below belongs to the one ending that gives reactivation what it is for: a notebook whose original source has **usable text**, which is what dialogue and distillation, the two the opener above turns on, both need.
+- There is no capture to keep or remove, so nothing retries a `retry`: report it and run the command again.
+- A `needs_human` naming `PDFs/<slug>.pdf` is a file to put there, or something else at the name for a human to clear; its `reason` says which.
+
+Go on to step 3 only from `ingested`, whose notebook has **usable text**, which is what dialogue and distillation, the two the opener above turns on, both need.
 Stop at every other ending, reporting where the source landed instead of choosing a disposition on it.
-Two are worth naming.
 
 - A **DLQ** ending leaves the source for `kboat-rescue`, and a disposition set on it would sit inert until the rescue clears `blocked`.
-- A PDF's **empty or garbled extraction** is the ending most easily mistaken for success: it reaches `ready`, keeps its notebook, and records a `notebooklm_id`.
-  - Judge it by usable text, not by any text — a garbled extraction has plenty, and it clears a "has text" gate while carrying neither dialogue nor distillation, exactly as an empty one does.
-  - Never set `distill` on either, and read step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source) for what that would trap: it owns both the trap and the remedy, a text-bearing copy rather than the `error` branch's different-or-re-exported one.
+- `unreadable` is the ending most easily mistaken for success, since it keeps its notebook and records a `notebooklm_id`; never set `distill` on it.
 
 Two sources arrive here needing more than a re-run:
 
 - A **web source originally rescued** from the DLQ keeps its walled `url`, so the re-fetch gets the wall and the article check records it blocked again.
   - That is its way back to `kboat-rescue`, not a wasted trip — rescue takes only a `blocked` source, so nothing else can put it within reach of the fresh browser capture it needs — but expect the DLQ rather than a notebook.
-- A **PDF whose file is why its notebook failed** — from an `error` branch, or from an empty or garbled extraction — still holds at `PDFs/<slug>.pdf` the very bytes that failed, so re-adding it unchanged fails the same way.
-  - Replace that file first — which copy depends on the diagnosis, per the ending above — and confirm the replacement landed before running this, because nothing downstream will tell you it did not: step 5's verify asks only whether the file is a PDF, which the old one also is, so an unreplaced original sails through it and fails exactly as it failed before.
+- A **PDF whose file is why its notebook failed** — `rejected` or `unreadable`, or rescue's endings of the same kind — still holds at `PDFs/<slug>.pdf` the very bytes that failed, so re-adding it unchanged fails the same way.
+  - Replace that file first — which copy depends on the diagnosis, per the ending above — and confirm the replacement landed before running this, because nothing downstream will tell you it did not: the command asks only whether the file is a PDF, which the old one also is, so an unreplaced original fails exactly as it failed before.
   - Until such a copy exists there is nothing here to reactivate, which is why those endings send the human for one rather than straight here.
 
 ### Step 3: choose the new disposition
@@ -444,35 +360,27 @@ Step 1 cleared `filed_date`, so the routine re-stamps it and the cooldown counts
 
 The DLQ is for sources whose ingest could not obtain what their path requires — the article inside the notebook for a web page, the file at `PDFs/<slug>.pdf` for a PDF — and could not for a durable reason — durability being the whole test, whether or not a real browser can go on to supply it.
 Four cases reach it, and no others.
-A merely transient failure is never one of them — it keeps its queue file and retries (see step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)).
+A merely transient failure is never one of them — it keeps its capture and retries (the `retry` ending of [ingest a source](#procedure-ingest-a-source)).
 
-- A **bot-blocked PDF**: detection got a bot challenge for a PDF endpoint (an HTML body for a `.pdf` URL, or a Cloudflare-style challenge for a `/pdf/` endpoint like ACM). Recorded as `pdf`.
+- A **bot-blocked PDF**: the fetch got a bot challenge where a PDF was asked for (an HTML body for a `.pdf` URL, or a Cloudflare-style challenge for a `/pdf/` endpoint like ACM). Recorded as `pdf`.
 - A **walled web page**: NotebookLM fetched a login / paywall page instead of the article, so the notebook has no content. Recorded as `web_page`.
-- A **PDF the sniff could not see**: a walled URL carrying no PDF marker took the web path, and NotebookLM's post-add type check came back `pdf` (see step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)). Recorded as `pdf`.
-- A **web page NotebookLM could not process**: on the web path (step 3 of [create or update a source note](#procedure-create-or-update-a-source-note), the only caller that reaches this list from a `source wait`), `.status` came back `error` — durable for a typed source. Rescue is the way out because it re-adds the page as a **text** upload from a browser capture, a different path from the URL fetch that errored. Recorded as `web_page`.
+- A **PDF the sniff could not see**: a walled URL carrying no PDF marker took the web path, and NotebookLM typed what it fetched a `pdf`. Recorded as `pdf`.
+- A **web page NotebookLM could not process**: its wait ended in `error`, which is durable. Rescue is the way out because it re-adds the page as a **text** upload from a browser capture, a different path from the URL fetch that errored. Recorded as `web_page`.
 
 The PDF the sniff could not see is the case worth explaining, since its notebook reads fine — NotebookLM's fetcher is not blocked where `curl` is.
 It is a DLQ entry anyway because it is a PDF, and the PDF path needs the **file**: `PDFs/<slug>.pdf` is the durable reading copy, so correcting `source_type` without it would leave a `pdf` source with nothing to read, and only a real browser can get those bytes.
 Discarding the working notebook costs nothing here — at ingest it is seconds old and holds no dialogue, and rescue rebuilds it from the file.
 Mostly the wall is durable (the motivating host blocks `curl` however it is asked), but a source that landed here through a passing failure is not stranded either: the note keeps its `url`, so rescue completes it like any other.
 
-(An uploaded PDF NotebookLM cannot use is *not* a DLQ case, whether it errors outright or reaches `ready` and extracts to nothing: its file is fine and readable, the notebook is just unusable — re-uploading the same bytes would re-fail, so it is reported, not blocked; see the PDF procedure.
+(An uploaded PDF NotebookLM cannot use is *not* a DLQ case, whether it errors outright or reaches `ready` and extracts to nothing: its file is fine and readable, the notebook is just unusable — re-uploading the same bytes would re-fail, so it is reported, not blocked: the `rejected` and `unreadable` endings of [ingest a source](#procedure-ingest-a-source).
 The same test cuts the other way for a rescued web page whose text upload errors: no file, no article, so it stays blocked — see [Procedure: rescue a blocked source](#procedure-rescue-a-blocked-source).)
-Ingest does not drop a blocked source; it parks it in the DLQ:
+`kboat-ingest` records the entry itself: `blocked: true` and `reading_link` = the `url`, so a click goes to the original where the human can clear the wall themselves, with any notebook it made discarded.
 
-1. Ensure `Sources/<slug>.md` exists with `blocked: true`, via `kboat-note write --type source` (slug = `kboat-note slug` over the `url`, as in step 1 of the create procedure): a `{slug, fields}` record with `type: source`, `title`, `source_type`, `url` = the queued URL, `reading_link` = `url` (so a click goes to the original where the human can clear the wall themselves), and `blocked: true`.
-   - The tool creates the note if absent, or merges onto a note the web path already wrote before verifying; either way the DLQ entry exists with its `url` preserved.
-     - A `status: repeated_key` refusal is the exception: nothing was written, so no DLQ entry was recorded and kboat-ingest keeps the queue file rather than deleting it at step 3, for a run after a human has repaired the note.
-   - For the PDF the sniff could not see, the merge also carries `source_type: pdf`, correcting the sniff: it is the one path where a note's `source_type` changes after it is written.
-2. Discard any notebook that was created, per [discard a source's notebook](#procedure-discard-a-sources-notebook) — **passing it the id `create` returned**, since the note does not carry one yet and a discard that reads the note would find it empty and leak the notebook.
-   - Only the sniff-time blocked PDF never created one; the other three cases did.
-   - `notebooklm_id` is left empty either way **on a note this run is creating**, and rescue creates a fresh notebook.
-     - The same qualification covers the file: an entry recorded here has none, the fetch never having produced one.
-     - Where the slug already holds a note an earlier ingest wrote, this step writes over it without touching its `PDFs/<slug>.pdf`, so the entry keeps any file that ingest downloaded — the reason the abandon and rescue procedures check for one before assuming it is absent.
-     - It never writes over a note that still has its notebook: step 1 of [create or update a source note](#procedure-create-or-update-a-source-note) stops that one before anything is fetched, and every route here starts after that step or, on a reactivation, after its own discard.
-3. The note now sits in the DLQ Base view, identified by its slug.
-   - kboat-ingest deletes the queue file — the durable note has replaced it.
-   - `kboat-rescue` later supplies the content and clears `blocked`.
+- The PDF the sniff could not see is the one case where a note's `source_type` changes after it is written.
+- A new entry has no `notebooklm_id` and no file.
+  - One recorded over a note an earlier ingest wrote keeps any `PDFs/<slug>.pdf` that ingest downloaded, which is why the abandon and rescue procedures check for one before assuming it is absent.
+  - It is never recorded over a note that still has its notebook, which stops the ingest before anything is fetched.
+- The capture is removed, the durable note having replaced it, and `kboat-rescue` later supplies the content and clears `blocked`.
 
 The `url` is preserved throughout, so identity and provenance survive and the rescue keeps the same note.
 
@@ -524,8 +432,8 @@ A wall is what this step expects; a page that turns out to be **gone** rather th
     - Ask what holds the name as the [`PDFs/` layout](../SKILL.md#layout) says, rather than only whether a file is there, and ask it again before placing a copy the human supplies.
 - **Web page** (`source_type: web_page`): navigate to the `url` and capture the rendered article text once the real content is on screen, writing it to a temp file for step 3.
   - There is no vault file — the reading copy stays the live `url` (the human reads it in the logged-in browser).
-  - Judge the captured text is the real article, not a wall, by reading it: the same wall-vs-article judgement as the ingest fetch (step 3 of [create or update a source note](#procedure-create-or-update-a-source-note)), searching the capture for the body as that step says.
-    - That step's second look does not apply: it reads a notebook source's guide, and no notebook exists yet for a `wall` verdict here to cost.
+  - Judge the captured text is the real article, not a wall, by reading it: the same wall-vs-article judgement as the article check ([verify a source in its notebook](#procedure-verify-a-source-in-its-notebook)), searching the capture for the body as it says.
+    - Its second look does not apply: it reads a notebook source's guide, and no notebook exists yet for a `wall` verdict here to cost.
 
 ### Step 3: build the notebook
 
@@ -535,15 +443,13 @@ Neither branch's source has a `url`; the web-page branch resolves by the note's 
 - **PDF**: `notebooklm --quiet source add "<vault>/PDFs/<slug>.pdf" --type file --mime-type application/pdf --notebook <id> --json 2>/dev/null`.
 - **Web page**: redirect the captured text from the temp file with `notebooklm --quiet source add - --type text --title '<title>' --notebook <id> --json 2>/dev/null < <tmpfile>` (the `-` reads the text from stdin and forces a text source, so a long article hits no argument-length or shell-quoting limit).
 
-Then wait for the upload to process: `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`.
-Keep `--timeout` below the caller's own budget (the Bash tool allows 120s by default) so the CLI lives to report its own timeout.
-Branch on `.status`, **not** the exit code — it merges `not_found` and `error` into `1`, and here too they want opposite handling.
+Then wait for the upload to process, and branch on `.status`, as [verify a source in its notebook](#procedure-verify-a-source-in-its-notebook) says.
 
-- `ready` → verify the extraction (`fulltext <source_id> --notebook <id> -o <tmpfile> --force`, `--force` for the reason step 3 of [create or update a source note](#procedure-create-or-update-a-source-note) gives) and capture `summary`/`topics` (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
-- `not_found` or `timeout` → neither says the upload failed: `not_found` is a first-poll race against the source appearing (raised without retry), and `timeout` says only that we stopped waiting.
-  - On the ingest paths the fix is to let the next unattended run redo the add, but rescue has no next run and its upload came from a human-assisted capture, so **re-run the same `source wait` once** rather than throw that work away — in a *fresh* Bash call, since two 90s waits in one block exceed the 120s budget and are killed, losing the status the retry exists to get.
+- `ready` → run the extraction check there, and capture `summary`/`topics` (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
+- `not_found` or `timeout` → neither says the upload failed.
+  - An ingest leaves the add to the next unattended run, but rescue has no next run and its upload came from a human-assisted capture, so **re-run the same `source wait` once** rather than throw that work away — in a *fresh* Bash call, since two 90s waits in one block exceed the 120s budget and are killed, losing the status the retry exists to get.
   - If the retry is still not `ready`, take the notebook-not-built ending in step 4, where it stays the non-verdict it is.
-- `error` → NotebookLM took the upload and could not process it, durably: the library polls through an ERROR status only for a still-unclassified or media source and treats it as terminal for every other type — an uploaded PDF and a pasted-text source alike.
+- `error` → NotebookLM took the upload and could not process it, durably.
   - The notebook-not-built ending in step 4, as the one status reaching it that *is* a verdict.
 
 Every ending but `ready` leaves a notebook holding nothing usable, so discard it (see [Procedure: discard a source's notebook](#procedure-discard-a-sources-notebook)) **passing the id `create` returned**: the DLQ note carries no `notebooklm_id` until step 4, so a discard that read the note would find it empty and leak the notebook.
@@ -567,12 +473,12 @@ Three non-clean endings:
     - **Web page** → neither the article in the notebook nor a local copy (its reading copy was to be the still-walled `url`), so it keeps `blocked: true` and rests in the DLQ, where re-running the rescue is the way back.
   - **The report, by status.** The note above records none of this, so the difference lands here.
     - **`error`** → a verdict, and one on the *bytes*: NotebookLM could not process what it was handed, so re-sending the same fails the same way.
-      - A PDF needs a different or re-exported copy, not the *text-bearing* one an empty extraction calls for (the ingest `error` in step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source) says why the two differ); a web page needs a different capture, its text being re-derivable, so another capture — or the skill's manual fallback of a hand-saved file — may upload cleanly.
+      - A PDF needs a different or re-exported copy, not the *text-bearing* one an empty extraction calls for ([ingest a source](#procedure-ingest-a-source) says why the two differ, at `rejected` and `unreadable`); a web page needs a different capture, its text being re-derivable, so another capture — or the skill's manual fallback of a hand-saved file — may upload cleanly.
     - **`not_found` or `timeout`**, having outlived step 3's retry → no verdict on anything.
       - Report only that NotebookLM did not finish in time, and that re-running is the fix.
       - Telling a human their file is bad on the strength of a status that says nothing would be a lie the note itself does not tell.
-- **Empty extraction** (PDF only): a fetched PDF that extracts to nothing keeps `blocked: false` (the fetch succeeded), but report the empty extraction — that is the ingest garbled-extraction case (readable file, unusable notebook), not a DLQ state.
-  - Its notebook is kept on the same ground ingest keeps one (step 5 of [ingest a PDF source](#procedure-ingest-a-pdf-source)), and [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook) is the way back once a text-bearing copy exists.
+- **Empty extraction** (PDF only): a fetched PDF that extracts to nothing keeps `blocked: false` (the fetch succeeded), but report the empty extraction — that is ingest's `unreadable` ending, not a DLQ state.
+  - Its notebook is kept on the same ground ingest keeps one ([ingest a source](#procedure-ingest-a-source)), and [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook) is the way back once a text-bearing copy exists.
   - A web-page capture has no such case, since the text is supplied directly.
 
 ## Procedure: abandon a blocked source
@@ -616,11 +522,11 @@ Nothing on the note distinguishes it from a source dismissed after being read, a
 
 The state is reversible, `dismiss` being a checkbox and not a stamp.
 **Untick `dismiss` first, whatever comes next.**
-Re-queueing the URL while it still stands gets nothing back: ingest's de-dup stops a dismissed tombstone and reports it as already dismissed (step 1 of [create or update a source note](#procedure-create-or-update-a-source-note)).
+Re-queueing the URL while it still stands gets nothing back: ingest's de-dup stops a dismissed tombstone and reports it as `already_dismissed` ([ingest a source](#procedure-ingest-a-source)).
 
 - A **web page** goes on to [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), which re-fetches the `url`.
   - For a genuinely dead one that re-fetch records the source blocked again.
-- A **PDF** takes one of three routes, and `PDFs/<slug>.pdf` picks between them — check for the file first, since reactivation rebuilds from it and step 5 of [Procedure: ingest a PDF source](#procedure-ingest-a-pdf-source) builds nothing when it is missing.
+- A **PDF** takes one of three routes, and `PDFs/<slug>.pdf` picks between them — check for the file first, since reactivation rebuilds from it and builds nothing when it is missing.
   - Ask what holds the name as the [`PDFs/` layout](../SKILL.md#layout) says.
   - **The file is there** — the entry recorded over a note whose file an earlier ingest had downloaded. Set `reading_link` = `[[<slug>.pdf]]` in the record that unticks `dismiss` (recording the DLQ entry overwrote it with the `url`, and nothing on this route writes it back), then reactivate.
   - **No file, live `url`** — the entry ingest recorded. Re-queue the URL: ingest downloads and files the PDF where the wall has dropped, and where it still stands records the DLQ entry again, putting the source back within `kboat-rescue`'s reach.
@@ -634,9 +540,8 @@ Used when a source is `dismiss`ed, or as the final step of distilling a source t
 
 1. Resolve the notebook id, which is not always on the note.
    - A discard **after** ingest reads `notebooklm_id` from the source note: a `dismiss`ed or distilled source, and the unusable notebook reactivation clears in its step 2.
-   - Every discard **while a notebook is being built** runs while the note's `notebooklm_id` is empty — it is written only once the checks pass — so the caller passes the id `create` returned.
-     - The ingest and rescue procedures carry three such sites: the DLQ and transient branches of [create or update a source note](#procedure-create-or-update-a-source-note) (step 3), the `error` and transient branches of [ingest a PDF source](#procedure-ingest-a-pdf-source) (step 5), and the post-wait discard in step 3 of [rescue a blocked source](#procedure-rescue-a-blocked-source) (whose note is a DLQ entry, so its `notebooklm_id` is empty by definition).
-     - Reactivation adds no fourth: it re-runs those same ingest steps, and its premise holds there too — by the time it does, the source's `notebooklm_id` is empty, cleared by the discard that ended its last life, cleared by its own step 2 (a source that arrives still holding one, discarded there by the note's id like any post-ingest discard), or never written at all — so the caller's id is again the only reference to the new notebook.
+   - A discard **while a notebook is being built by hand** — the post-wait one in step 3 of [rescue a blocked source](#procedure-rescue-a-blocked-source) — runs while the note's `notebooklm_id` is empty, since it is written only once the checks pass, so the caller passes the id `create` returned.
+     - `kboat-ingest` discards its own.
    - With neither, the notebook is already gone — nothing to do.
      - Never conclude "already gone" from an empty `notebooklm_id` alone when the caller has an id in hand: nothing else references that notebook, so skipping the delete leaks it, and nothing names it again but `kboat-notebook-health`'s list of notebooks no note references, which cannot tell it from one the reader made by hand.
 2. Run `notebooklm delete --notebook <id> -y`.
