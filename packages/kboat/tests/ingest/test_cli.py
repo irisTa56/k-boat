@@ -97,6 +97,26 @@ def test_a_github_url_is_refused(
     assert given == []
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["http://[oops", "https://example.com:99999/a"],
+    ids=["a malformed IPv6 literal", "a port past 65535"],
+)
+def test_a_url_no_parser_can_take_is_refused_as_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], logs: Path, url: str
+) -> None:
+    given = _ending(monkeypatch, Outcome.INGESTED)
+
+    with pytest.raises(SystemExit) as exit_:
+        _run(url)
+
+    assert exit_.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert url in captured.err
+    assert given == []
+
+
 def test_an_unusable_login_reports_nothing_ingested(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], logs: Path
 ) -> None:

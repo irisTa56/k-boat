@@ -93,7 +93,8 @@ def ingest_page(
     """Ingest the page at `url`, captured under `link_text`.
 
     Takes the vault lock for each note write and not between them, since the notebook
-    takes minutes; a caller must not hold it.
+    takes minutes; a caller must not hold it. Raises `ValueError` for a `url` that
+    `note_slug` can give no slug.
     """
     done = Ingest(url, note_slug(url))
     run = _Run(done, vault=vault, today=today, http=http, nblm=nblm, calls=calls)

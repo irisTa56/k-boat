@@ -10,8 +10,9 @@ Ingests one captured web page into its source note and its own NotebookLM notebo
 - `log`, the file holding the same report with each call's answer and cost.
 
 Exit 0 is a capture a note now stands for, 1 one that has to be kept, or a run that could
-not start and printed no report, and 2 a usage error. A GitHub URL is one of those, since
-`kboat-repos gather` decides first whether it is a source at all.
+not start and printed no report, and 2 a usage error. A URL no parser can take is one of
+those, and so is a GitHub URL, since `kboat-repos gather` decides first whether it is a
+source at all.
 
 Mutating: it takes the vault lock for each note write. It makes a notebook in the stored
 NotebookLM account, and deletes it again where the source did not get that far.
@@ -33,6 +34,7 @@ from kboat.ingest.page import build_client
 from kboat.ingest.run import Outcome, ingest_page
 from kboat.io_utils import atomic_write_text
 from kboat.model_call import SdkRunner
+from kboat.naming import note_slug
 from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 
 # Where every call's session runs; why one fixed directory is `SdkRunner`'s to say.
@@ -72,7 +74,12 @@ def _url(argv: list[str]) -> int:
     add_today_argument(parser)
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
-    if (urlsplit(args.url).hostname or "").removeprefix("www.") == "github.com":
+    try:
+        note_slug(args.url)
+        host = urlsplit(args.url).hostname or ""
+    except ValueError as exc:
+        parser.error(f"not a usable URL: {args.url!r} ({exc})")
+    if host.removeprefix("www.") == "github.com":
         parser.error("a GitHub URL goes to `kboat-repos gather` first")
     calls = Calls(SdkRunner(model=MODEL, cwd=CALL_CWD, server="kboat"))
     try:
