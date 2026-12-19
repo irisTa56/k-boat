@@ -199,6 +199,7 @@ def test_the_shipped_runner_gives_the_judge_the_body_tool_and_nothing_to_write_w
 
     (options,) = seen
     assert options.model == "haiku"
+    assert options.max_turns == 8
     assert options.tools == ["WebFetch"]
     assert options.allowed_tools == ["WebFetch", "mcp__feed_filter__full_body"]
     assert str(options.cwd) == "/tmp/feed-filter-judge"

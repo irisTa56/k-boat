@@ -126,6 +126,18 @@ def test_a_ready_source_says_what_notebooklm_typed_it(service: MagicMock) -> Non
     assert waited == Waited(WaitStatus.READY, "pdf")
 
 
+def test_a_wait_gives_up_when_its_caller_said_to(service: MagicMock) -> None:
+    service.sources.wait_until_ready.return_value = Source(id=SRC, _type_code=3)
+
+    with open_notebooklm() as nblm:
+        nblm.wait(NB, SRC)
+        nblm.wait(NB, SRC, timeout=5)
+
+    # The library's own default is longer than the 90 seconds the procedure allows.
+    given = [c.kwargs for c in service.sources.wait_until_ready.await_args_list]
+    assert given == [{"timeout": 90}, {"timeout": 5}]
+
+
 @pytest.mark.parametrize(
     ("error", "status"),
     [
@@ -162,6 +174,7 @@ def test_a_wait_that_could_not_be_made_is_no_verdict_on_the_source(service: Magi
         "http://localhost:8080/",
         "http://LOCALHOST./",
         "http://printer.localhost/",
+        "http://localhost.localdomain/",
         "http://127.0.0.1/",
         "http://127.1/",
         "http://2130706433/",
