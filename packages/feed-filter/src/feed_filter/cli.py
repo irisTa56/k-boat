@@ -94,7 +94,6 @@ from feed_filter.forum_replay import (
     replay_forum,
 )
 from feed_filter.forum_run import ForumUnit, Poll, run_forum
-from feed_filter.judge import Runner, SdkRunner
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
 from feed_filter.replay import feed_body, feed_entries, judge_entry, replay
 from feed_filter.seen import is_environment_failure, is_seen, open_db, snapshot
@@ -111,6 +110,7 @@ from feed_filter.sites import (
 from kboat.canonical import CanonicalUrl, canonical_url
 from kboat.cli import add_today_argument
 from kboat.io_utils import unread_dir
+from kboat.model_call import Runner, SdkRunner
 
 
 class BadUrlError(ValueError):
@@ -590,9 +590,13 @@ def cmd_query_new(args: argparse.Namespace) -> int:
     return 0
 
 
+# Where every judgment's session runs; why one fixed directory is ``SdkRunner``'s to say.
+JUDGE_CWD = Path("/tmp/feed-filter-judge")
+
+
 def judge_runner(model: str = "haiku") -> Runner:
     """The model boundary the judge commands call through (a test replaces it)."""
-    return SdkRunner(model=model)
+    return SdkRunner(model=model, cwd=JUDGE_CWD, server="feed_filter")
 
 
 # The forum run's model split: the cross-domain call on an opening post needs Sonnet,

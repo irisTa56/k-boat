@@ -20,9 +20,10 @@ import httpx
 
 from feed_filter.browser import close_browser
 from feed_filter.feeds import Entry
-from feed_filter.judge import JudgeTask, Runner, judge
+from feed_filter.judge import JudgeTask, judge
 from feed_filter.pipeline import fetch_site
 from feed_filter.sites import SiteConfig
+from kboat.model_call import Runner
 
 
 def _decided_rows(

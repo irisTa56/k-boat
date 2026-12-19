@@ -18,11 +18,11 @@ import pytest
 import kboat.lock
 from feed_filter import article_run
 from feed_filter.article_run import Candidate, run_articles
-from feed_filter.judge import RunOutput
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
 from kboat.lock import vault_lock
+from kboat.model_call import RunOutput, ServedText
 from kboat.naming import note_slug
 
 FEED = SiteConfig(id="ex", name="Example", feed_url="https://example.com/feed.xml")
@@ -43,12 +43,12 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
-        self.bodies.append(full_body)
+        self.bodies.append(served.text if served else None)
         got = self.answer(prompt)
         n = len(self.prompts)
         if isinstance(got, str):

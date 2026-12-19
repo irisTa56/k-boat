@@ -17,7 +17,6 @@ from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import (
     JudgeResult,
     PostTask,
-    Runner,
     TopicTask,
     judge_post,
     judge_topic,
@@ -32,6 +31,7 @@ from feed_filter.judged_run import (
 from feed_filter.sites import SiteConfig
 from feed_filter.vault import write_feed_note
 from kboat.canonical import canonical_url
+from kboat.model_call import Runner
 
 # What became of a unit, in the order the report's totals count them.
 OUTCOMES = (

@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from feed_filter.config import JUDGE_ERROR_STREAK
-from feed_filter.json_text import display_text
 from feed_filter.judge import JudgeResult
 from feed_filter.vault import VaultError, VaultRepeatedKeyError
+from kboat.json_text import display_text
 from kboat.lock import VaultLockedError
 from kboat.write import BadInputError
 

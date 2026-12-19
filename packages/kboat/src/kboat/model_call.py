@@ -1,0 +1,157 @@
+"""One structured model call, the boundary between code that drives a run and a model.
+
+A code-driven run keeps its control flow in Python and calls a model only for a
+judgment, through a `Runner`. A call gets no write tool, no shell, no setting source and
+no configured MCP server, so nothing a model was talked into by the text it reads
+reaches a file or an account: its whole effect is the answer it returns.
+
+The Agent SDK's API is async while the callers are synchronous, so each call runs its own
+event loop inside `SdkRunner` and nothing else touches one. Calls from several threads at
+once are therefore independent.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from kboat.json_text import display_text
+
+
+@dataclass(frozen=True)
+class RunOutput:
+    """What one model call returned: the structured answer, or why there is none."""
+
+    structured: dict[str, Any] | None
+    session_id: str | None
+    cost_usd: float | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class ServedText:
+    """A text the model may ask for, through an in-process tool named `tool`.
+
+    For a text the call often does not need: it costs tokens only when asked for.
+    """
+
+    tool: str
+    description: str
+    text: str
+
+
+class Runner(Protocol):
+    """Calls the model once for an answer in `schema`'s shape.
+
+    `web_fetch` says whether the model may fetch a page, and `served` is a text it may
+    read on request.
+    """
+
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        schema: dict[str, Any],
+        web_fetch: bool,
+        served: ServedText | None,
+    ) -> RunOutput: ...
+
+
+class SdkRunner:
+    """A `Runner` that calls the model through the Claude Agent SDK.
+
+    `cwd` is to be one fixed temporary directory outside any repository. Claude Code
+    keys auto memory by the git repository the working directory belongs to, so from
+    inside this one the call's context would carry the project's memory index; a session
+    whose directory is temporary is one a transcript reviewer can tell apart from
+    interactive work and skip; and transcripts are filed under a directory named after
+    the working directory, so a fresh one per call would leave a directory per call.
+
+    `server` names the in-process MCP server a served text comes from, and so is part
+    of the tool name the model sees.
+    """
+
+    def __init__(self, *, model: str, cwd: Path, server: str, max_turns: int = 8) -> None:
+        self.model = model
+        self.cwd = cwd
+        self.server = server
+        self.max_turns = max_turns
+
+    def run(
+        self,
+        *,
+        system_prompt: str,
+        prompt: str,
+        schema: dict[str, Any],
+        web_fetch: bool,
+        served: ServedText | None,
+    ) -> RunOutput:
+        # Imported here, and in `_run`, so a command that calls no model does not pay
+        # for loading the SDK.
+        import anyio
+        from claude_agent_sdk import ClaudeSDKError
+
+        try:
+            return anyio.run(self._run, system_prompt, prompt, schema, web_fetch, served)
+        except ClaudeSDKError as exc:
+            # One failed call costs its own unit rather than ending the caller's run.
+            return RunOutput(None, None, None, display_text(f"{type(exc).__name__}: {exc}"))
+
+    async def _run(
+        self,
+        system_prompt: str,
+        prompt: str,
+        schema: dict[str, Any],
+        web_fetch: bool,
+        served: ServedText | None,
+    ) -> RunOutput:
+        from claude_agent_sdk import (
+            ClaudeAgentOptions,
+            ResultMessage,
+            create_sdk_mcp_server,
+            query,
+            tool,
+        )
+
+        mcp_servers: dict[str, Any] = {}
+        web = ["WebFetch"] if web_fetch else []
+        allowed = list(web)
+        if served is not None:
+            text = served.text
+
+            @tool(served.tool, served.description, {})
+            async def serve(_args: dict[str, Any]) -> dict[str, Any]:
+                return {"content": [{"type": "text", "text": text}]}
+
+            mcp_servers[self.server] = create_sdk_mcp_server(self.server, tools=[serve])
+            allowed.append(f"mcp__{self.server}__{served.tool}")
+        # /tmp empties on reboot, so make sure the directory is there every call.
+        self.cwd.mkdir(parents=True, exist_ok=True)
+        options = ClaudeAgentOptions(
+            cwd=self.cwd,
+            system_prompt=system_prompt,
+            model=self.model,
+            max_turns=self.max_turns,
+            tools=web,
+            allowed_tools=allowed,
+            mcp_servers=mcp_servers,
+            strict_mcp_config=True,
+            setting_sources=[],
+            output_format={"type": "json_schema", "schema": schema},
+        )
+        result: ResultMessage | None = None
+        async for message in query(prompt=prompt, options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+        if result is None:
+            return RunOutput(None, None, None, "the call ended without a result")
+        error = None
+        if result.is_error or result.subtype != "success":
+            # Decoded JSON too, and a caller may write a failed call's error to a note.
+            error = display_text(f"{result.subtype}: {result.errors or result.result}")
+        return RunOutput(
+            structured=result.structured_output,
+            session_id=result.session_id,
+            cost_usd=result.total_cost_usd,
+            error=error,
+        )

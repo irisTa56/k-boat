@@ -17,11 +17,11 @@ import pytest
 from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
 
 from feed_filter import browser
-from feed_filter.judge import RunOutput
 from feed_filter.replay import replay
 from feed_filter.seen import open_db, record, snapshot
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
+from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FEED = SiteConfig(id="ex", name="Example", feed_url="https://example.com/feed.xml")
@@ -40,12 +40,12 @@ class FakeRunner:
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         self.prompts.append(prompt)
-        self.bodies.append(full_body)
+        self.bodies.append(served.text if served else None)
         keep = any(u in prompt for u in self.keep_urls)
         return RunOutput(
             structured={"keep": keep, "wall": False, "title": "t", "summary": "s", "reason": "r"},
@@ -231,13 +231,19 @@ class _InterruptingRunner(FakeRunner):
         *,
         system_prompt: str,
         prompt: str,
-        full_body: str | None,
-        schema: Any = None,
-        web_fetch: bool = True,
+        schema: Any,
+        web_fetch: bool,
+        served: ServedText | None,
     ) -> RunOutput:
         if self.prompts:
             raise self.exc
-        return super().run(system_prompt=system_prompt, prompt=prompt, full_body=full_body)
+        return super().run(
+            system_prompt=system_prompt,
+            prompt=prompt,
+            schema=schema,
+            web_fetch=web_fetch,
+            served=served,
+        )
 
 
 @pytest.mark.parametrize("exc", [KeyboardInterrupt(), RuntimeError("boom")])
@@ -280,9 +286,9 @@ def test_a_wall_verdict_agrees_with_production_having_kept_the_entry(tmp_path: P
             *,
             system_prompt: str,
             prompt: str,
-            full_body: str | None,
-            schema: Any = None,
-            web_fetch: bool = True,
+            schema: Any,
+            web_fetch: bool,
+            served: ServedText | None,
         ) -> RunOutput:
             return RunOutput(
                 structured={

@@ -11,8 +11,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from feed_filter.feeds import html_to_text
-from feed_filter.json_text import display_text, identity_text
 from kboat.canonical import canonical_url
+from kboat.json_text import display_text, identity_text
 
 # ---------------------------------------------------------------------------
 # URL builders
