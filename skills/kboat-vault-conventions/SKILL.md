@@ -28,7 +28,7 @@ So a command that reads an input in the set holds it to the same rule rather tha
 - A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a `Boards/Questions.md` the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
   - It still prints its JSON report, naming the path and which of these it met in the entry the report already keeps for what it could not read, and it still processes and reports whatever else it could read.
   - It does so the first time, with no threshold, since none of these clears itself.
-  - The commands are `kboat-lifecycle`, `kboat-pick` (`candidates` and `set`), `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, and `kboat-notebooks` (`sweep` and `resolve`); the skill that reads each one names the entry and says what to do with the rest of the report.
+  - The commands are `kboat-lifecycle`, `kboat-pick` (`candidates` and `set`), `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, `kboat-ingest url` (in its report's `reason`), and `kboat-notebooks` (`sweep` and `resolve`); the skill that reads each one names the entry and says what to do with the rest of the report.
 - A reader tells that exit from the vault lock's two by what is on stdout: the lock's are a `{"status": "locked", …}` record and an empty stdout ("Durability and the vault lock"), and this one is the command's own report.
 - `kboat-validate` is the exception: it is report-only by design, and `--strict` already exits 1 on its `unreadable_dir` violation.
 - Creating a missing folder belongs to declaring the note type rather than to the run.
