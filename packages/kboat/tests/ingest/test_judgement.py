@@ -4,6 +4,7 @@ The model lies outside the system: a fake runner answers for it, and the tests c
 what each call hands over and which answers it takes.
 """
 
+import json
 from typing import Any
 
 import pytest
@@ -72,6 +73,17 @@ def test_every_call_is_on_record_with_its_session_and_outcome() -> None:
         ("article", "s-2", None),
         ("article_second_look", "s-3", None),
     ]
+
+
+def test_an_answer_on_record_can_be_written_as_utf8_whatever_the_model_put_in_it() -> None:
+    # json.loads hands back a lone surrogate for a "\\ud83d" escape, at any depth.
+    answer = {"title": "A\ud83d", "topics": ["Gleam", "ok\ude00"], "nested": {"deep": ["\ud83d"]}}
+    calls = Calls(FakeRunner(answer))
+
+    calls.ask("title", system_prompt="s", prompt="p", schema={})
+
+    log = json.dumps(calls.records, ensure_ascii=False)
+    log.encode("utf-8")
 
 
 # The title

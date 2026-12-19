@@ -5,6 +5,7 @@ can sway an answer and nothing else. What code can check about an answer it chec
 a title is one the page gave, and an article is shown by a passage its text holds.
 """
 
+import json
 import re
 import unicodedata
 from collections.abc import Callable
@@ -126,8 +127,10 @@ class Calls:
         out = self._runner.run(
             system_prompt=system_prompt, prompt=prompt, schema=schema, web_fetch=False, served=None
         )
+        # Repaired whole, since the record keeps every string in it and not only those read.
+        answer = json.loads(display_text(json.dumps(out.structured, ensure_ascii=False)))
         error = out.error
-        if error is None and out.structured is None:
+        if error is None and answer is None:
             error = "the call returned no structured output"
         self.records.append(
             {
@@ -135,10 +138,10 @@ class Calls:
                 "session_id": out.session_id,
                 "cost_usd": out.cost_usd,
                 "error": error,
-                "answer": out.structured,
+                "answer": answer,
             }
         )
-        return error if error is not None else out.structured or {}
+        return error if error is not None else answer
 
 
 @dataclass(frozen=True)
@@ -161,7 +164,7 @@ class Description:
 
 def _line(value: object) -> str:
     """A string answer on one line, or nothing where it is no string."""
-    return " ".join(display_text(value).split()) if isinstance(value, str) else ""
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 def _squeezed(text: str) -> str:

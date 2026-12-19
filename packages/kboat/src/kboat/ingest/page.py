@@ -85,9 +85,6 @@ def fetch_page(client: httpx.Client, url: str) -> Page:
 
     Raises `RefusedUrlError` for a URL, or a redirect, that names no public page.
     """
-    # Ahead of the client, which fails a URL of another scheme as it does a lost
-    # connection, before its own hook has seen it.
-    refuse_internal(url)
     try:
         with client.stream("GET", url) as response:
             body = b""

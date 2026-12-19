@@ -91,7 +91,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
   - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
-  - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`, `fetch_page`.
+  - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
   - I23 A model call of an ingest gets no tool, so page text can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/ingest/judgement.py` `Calls.ask`.
 - sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, chat), the page request and the model calls of `kboat-ingest`, its log under `~/.k-boat/logs/`, queue file deletion, the agent's shell
 
