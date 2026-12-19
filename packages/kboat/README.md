@@ -56,6 +56,9 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat.cli` — the plumbing the console scripts share.
   - The `--vault` and `--today` flags every vault CLI takes, feed-filter's note-writing subcommands too, so a date reaching the writer has been validated the same way whatever CLI it arrived at.
   - For the two note writers, the stdin record read and the mapping from outcome to exit code, so two contracts over one writer cannot drift apart.
+- `kboat.json_text` — the rule for a lone surrogate, which a decoded JSON string can hold and UTF-8 cannot encode.
+- `kboat.model_call` — one model call for a structured answer through the Claude Agent SDK, given no write tool; feed-filter's judges use it.
+- `kboat.nblm` — NotebookLM for K-Boat's code: the operations an ingest makes, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
 
 ## Development
 

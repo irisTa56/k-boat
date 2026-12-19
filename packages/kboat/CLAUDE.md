@@ -5,7 +5,7 @@ This file covers only what is specific to working on the library; the K-Boat pro
 
 ## What this package is
 
-The library surface — its eleven console scripts and eight shared modules (`kboat.frontmatter`, `kboat.schema`, `kboat.canonical`, `kboat.naming`, `kboat.write`, `kboat.io_utils`, `kboat.lock`, `kboat.cli`) — is described in [README.md](README.md).
+The library surface — its eleven console scripts and eleven shared modules (`kboat.frontmatter`, `kboat.schema`, `kboat.canonical`, `kboat.naming`, `kboat.write`, `kboat.io_utils`, `kboat.lock`, `kboat.cli`, `kboat.json_text`, `kboat.model_call`, `kboat.nblm`) — is described in [README.md](README.md).
 Its **spec** is split (both at the repo-root `skills/`): the shared vault contract — naming, the schema/validate/write contract, durability and the vault lock, Base discipline — is the `kboat-vault-conventions` skill, and K-Boat's note-type field semantics and lifecycle are the `kboat-notes` skill.
 
 ## Working on it
@@ -21,4 +21,5 @@ Its **spec** is split (both at the repo-root `skills/`): the shared vault contra
   - Which to ask where, and at what granularity, is `kboat-vault-conventions` "The write contract".
 - Keep runtime dependencies few: add one only where it replaces logic this package would otherwise maintain by hand.
   - `kboat.frontmatter` stays a scanner rather than moving onto PyYAML, because the vault writers put back each entry's verbatim source, which a YAML loader does not return.
+- `tests/test_nblm.py` runs every `kboat.nblm` operation through the installed library with HTTP refused and a deprecation as an error, which is what stops an auto-merged release from removing a call unnoticed.
 - Ruff is configured workspace-wide in the root `pyproject.toml`; `ty` and pytest in this package's own. `mise run qa:py:kboat` runs this member's gate, and the repo root's `scripts/coverage_floor.py` is the binding coverage floor rather than pytest's own `--cov-fail-under`.

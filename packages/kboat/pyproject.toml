@@ -23,6 +23,8 @@ dependencies = [
     # The model call (kboat.model_call). The SDK bundles its own Claude Code CLI, so
     # the lock pins the CLI version an unattended run uses.
     "claude-agent-sdk>=0.2.195",
+    # What the NotebookLM client raises where no answer came back.
+    "httpx>=0.28.1",
     "markdown-it-py>=4.3.0",
     # NotebookLM: the API kboat.nblm calls, and the CLI the skills call, whose login
     # needs the `browser` extra. It caps `httpx` below the next minor, and in this one

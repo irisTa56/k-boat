@@ -82,7 +82,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S4 Capture queue and ingest
 
-- paths: `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
+- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
 - reached by: P2, P4, P5
 - input: the capture's title and URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
@@ -90,7 +90,8 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
   - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
-- sinks: the `notebooklm` CLI (notebook and source creation, chat), queue file deletion, the agent's shell
+  - I21 A URL K-Boat's code adds to NotebookLM is `http(s)` and names no localhost spelling or internal address; the host is read as written and no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `_refuse_internal`.
+- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, chat), queue file deletion, the agent's shell
 
 ### S5 GitHub repo catalogue
 

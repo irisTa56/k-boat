@@ -219,7 +219,7 @@ NotebookLM and Gemini share one per-notebook custom instruction, so this single 
 The persona is a per-notebook setting persisted on the notebook (it survives across chats), not a per-message flag.
 Set it with `notebooklm configure --notebook <id> --persona "<persona>"` (the bare `--persona` selects NotebookLM's "Custom" goal).
 
-The persona is fixed — the same text for every notebook, the honest-dialogue principles below, kept in English per the repo's language policy (output language is set on the notebook, so the persona carries no language directive):
+The persona is fixed, and `kboat.nblm`'s `PERSONA` owns its text — the same for every notebook, the honest-dialogue principles below, kept in English per the repo's language policy (output language is set on the notebook, so the persona carries no language directive):
 
 ```text
 Prioritize factual accuracy and logical consistency. To support my reading, hold to transparent, honest dialogue under these principles:
