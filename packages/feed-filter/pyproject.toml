@@ -24,7 +24,7 @@ dependencies = [
     "kboat",
     # The code-driven judge call (feed_filter.judge). The SDK bundles its own Claude
     # Code CLI, so the lock pins the CLI version an unattended run uses.
-    "claude-agent-sdk>=0.2.193",
+    "claude-agent-sdk>=0.2.195",
 ]
 
 [project.optional-dependencies]
