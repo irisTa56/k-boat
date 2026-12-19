@@ -43,6 +43,10 @@ updates:
         # as playwright changes only the lock. Out of the group, uv-build can
         # hold back only its own update.
         exclude-patterns: ["uv-build"]
+        # Each major comes in a pull request of its own, so one that cannot land
+        # yet holds back only itself. A 0.x package's new minor counts as a minor
+        # here, so it stays in the group and can still hold it back.
+        update-types: ["minor", "patch"]
     pull-request-branch-name:
       prefix: "dependabot-automerge"
 
