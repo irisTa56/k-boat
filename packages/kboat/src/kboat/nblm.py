@@ -5,9 +5,11 @@ K-Boat's code is synchronous and works several sources at once. So one client is
 open on a loop in a thread of its own, and each operation here is an ordinary call any
 thread may make.
 
-An operation that fails raises `NotebookLMError`, the library's base error. What the
-failure is worth, a retry on the next run or a source that cannot be ingested, is the
-caller's to say; only `wait` answers in terms of it, since its four outcomes part there.
+An operation that NotebookLM fails raises `NotebookLMError`, the library's base error.
+What the failure is worth, a retry on the next run or a source that cannot be ingested,
+is the caller's to say; only `wait` answers in terms of it, since its four outcomes part
+there. `add_url` also raises `RefusedUrlError`, which is not one of those: it refuses the
+URL before asking NotebookLM, and will again on every run.
 
 The client opens under the login the NotebookLM CLI stored.
 """
