@@ -87,8 +87,9 @@ def test_the_title_is_the_candidate_the_model_picked() -> None:
         assert candidate in runner.calls[0]["prompt"]
 
 
-def test_a_title_no_candidate_holds_is_refused() -> None:
-    title, error = choose_title(Calls(FakeRunner({"title": "Invented"})), ("A post",), "a link")
+@pytest.mark.parametrize("answer", ["Invented", "—", "…"])
+def test_a_title_no_candidate_holds_is_refused(answer: str) -> None:
+    title, error = choose_title(Calls(FakeRunner({"title": answer})), ("A post",), "a link")
 
     assert title == "a link"
     assert error is not None and "no candidate" in error

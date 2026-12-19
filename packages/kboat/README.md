@@ -25,7 +25,6 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - A model is called without tools for three judgments, each checked by code: the title, whether the extracted text holds the article, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
   - A PDF, or a page that could not be settled, is reported and left to its capture (exit 1), and a GitHub URL is refused (exit 2).
-  - The `kboat-ingest` skill still runs its own steps rather than this command.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.
   - That answer is the branch `kboat-distill` takes before adding to one.

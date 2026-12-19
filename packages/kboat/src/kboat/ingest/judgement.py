@@ -188,7 +188,8 @@ def choose_title(
     title = _line(got.get("title"))
     if not title:
         return link_text, "the answer holds no title"
-    if not any(_squeezed(title) in _squeezed(c) for c in offered):
+    squeezed = _squeezed(title)
+    if not squeezed or not any(squeezed in _squeezed(c) for c in offered):
         return link_text, f"no candidate holds the title the model gave: {title}"
     return title, None
 

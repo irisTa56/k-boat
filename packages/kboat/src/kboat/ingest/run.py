@@ -168,7 +168,7 @@ class _Run:
         if page.kind is PageKind.UNDECIDED:
             raise _StoppedError(Outcome.RETRY, page.error)
         if page.kind is not PageKind.WEB_PAGE:
-            raise _StoppedError(Outcome.PDF, page.error)
+            raise _StoppedError(Outcome.PDF, page.error or "the URL serves a PDF")
         if page.error is not None:
             self.done.warnings.append(f"the page was not read for its title: {page.error}")
         title, error = choose_title(self.calls, page.titles, link_text)

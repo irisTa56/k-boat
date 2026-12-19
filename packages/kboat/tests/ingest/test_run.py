@@ -239,7 +239,10 @@ def test_a_vault_without_its_folder_is_left_for_a_person(world: World) -> None:
 def test_a_pdf_is_left_to_the_path_that_takes_one(world: World) -> None:
     world.answer = lambda _r: httpx.Response(200, content=b"%PDF-1.7")
 
-    assert world.ingest().outcome is Outcome.PDF
+    done = world.ingest()
+
+    assert done.outcome is Outcome.PDF
+    assert done.reason
     assert world.note() is None
 
 

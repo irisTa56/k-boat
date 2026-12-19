@@ -87,7 +87,7 @@ It exposes twelve tools over a shared frontmatter core, a code-authoritative sch
 - `kboat-note` — schema-driven create-or-update of a note from a JSON record.
 - `kboat-bookmarklet` — prints the queue-capture bookmarklet to paste into a browser.
 - `kboat-queue` — parses the `Queue/` captures into `{url, title}` for ingest to drain, and deletes a drained one.
-- `kboat-ingest` — ingests one captured web page into its note and its own notebook, asking a model only for the title, whether the text is the article, and the summary and topics. The ingest skill does not use it yet.
+- `kboat-ingest` — ingests one captured web page into its note and its own notebook, asking a model only for the title, whether the text is the article, and the summary and topics.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape the distill pass branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
 - `kboat-notebooks` — reads the vault's stored notebook ids against a saved NotebookLM listing, for the notebook-health sweep and for any step confirming a notebook exists.
