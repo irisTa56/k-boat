@@ -44,6 +44,8 @@ class FakeNotebookLM(NotebookLM):
         self.failing: set[str] = set()
         # Whether an add that fails has put the source in the notebook all the same.
         self.add_lands = False
+        # What a notebook made before the run holds, by its id.
+        self.earlier: dict[str, tuple[Held, ...]] = {}
 
     def _do(self, operation: str) -> None:
         if operation in self.failing:
@@ -75,8 +77,16 @@ class FakeNotebookLM(NotebookLM):
 
     def sources(self, notebook_id: str) -> tuple[Held, ...]:
         self._do("sources")
+        if notebook_id in self.earlier:
+            return self.earlier[notebook_id]
+        if notebook_id not in self.notebooks:
+            raise NotebookLMError("Not found")
         landed = "add_url" not in self.failing or self.add_lands
         return (Held("src-1", "web_page", URL, "A post"),) if landed else ()
+
+    def notebook_ids(self) -> frozenset[str]:
+        self._do("notebook_ids")
+        return frozenset(self.notebooks) | frozenset(self.earlier)
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         self._do("wait")

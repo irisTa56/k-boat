@@ -117,8 +117,12 @@ def test_a_url_no_parser_can_take_is_refused_as_a_usage_error(
     assert given == []
 
 
+@pytest.mark.parametrize("command", [["url", URL], ["queue"]])
 def test_an_unusable_login_reports_nothing_ingested(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], logs: Path
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    logs: Path,
+    command: list[str],
 ) -> None:
     given = _ending(monkeypatch, Outcome.INGESTED)
 
@@ -127,7 +131,7 @@ def test_an_unusable_login_reports_nothing_ingested(
 
     monkeypatch.setattr(cli, "open_notebooklm", unusable)
 
-    assert _run(URL) == 1
+    assert cli.main([*command, "--vault", "/vault"]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "no stored login" in captured.err
@@ -154,3 +158,42 @@ def test_a_rebuild_is_asked_for_by_its_flag(monkeypatch: pytest.MonkeyPatch, log
     _run(URL, "--rebuild")
 
     assert [g["rebuild"] for g in given] == [False, True]
+
+
+@pytest.mark.parametrize("unread", [False, True])
+def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    logs: Path,
+    unread: bool,
+) -> None:
+    call = {"purpose": "title", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+    made = {
+        "captures": [{"path": "Queue/a.md", "outcome": "needs_human", "calls": [call]}],
+        "repos": [{"path": "Queue/b.md", "record": {"status": "ok"}}],
+        "backfill": [{"slug": "s", "outcome": "filled", "calls": [call]}],
+        "anomalies": [],
+    }
+    given: list[dict[str, Any]] = []
+
+    def drain(vault: Path, **kw: Any) -> tuple[dict[str, Any], bool]:
+        given.append({"vault": vault, **kw})
+        return made, unread
+
+    monkeypatch.setattr(cli, "drain", drain)
+
+    # A capture left for a person is in the report; only a folder unread is an exit 1.
+    assert cli.main(["queue", "--vault", "/vault", "--today", "2026-12-19"]) == int(unread)
+
+    report = json.loads(capsys.readouterr().out)
+    (log,) = logs.iterdir()
+    short = [{"purpose": "title", "session_id": "s-1", "error": None}]
+    assert report == {
+        "captures": [{**made["captures"][0], "calls": short}],
+        "repos": made["repos"],
+        "backfill": [{**made["backfill"][0], "calls": short}],
+        "anomalies": [],
+        "log": str(log),
+    }
+    assert json.loads(log.read_text()) == made
+    assert (given[0]["vault"], given[0]["today"]) == (Path("/vault"), "2026-12-19")
