@@ -435,6 +435,25 @@ def test_a_notebook_whose_note_could_not_take_it_is_deleted(
     assert world.nblm.deleted == ["nb-1"]
 
 
+def test_a_notebook_another_run_gave_the_note_meanwhile_stands(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fulltext = world.nblm.fulltext
+
+    def overtaken(notebook_id: str, source_id: str) -> str:
+        world.put_note(notebooklm_id="nb-0")
+        return fulltext(notebook_id, source_id)
+
+    monkeypatch.setattr(world.nblm, "fulltext", overtaken)
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.ALREADY_INGESTED
+    note = world.note()
+    assert note is not None and note["notebooklm_id"] == "nb-0"
+    assert world.nblm.deleted == ["nb-1"]
+
+
 def test_a_notebook_is_deleted_when_the_run_is_cut_short(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

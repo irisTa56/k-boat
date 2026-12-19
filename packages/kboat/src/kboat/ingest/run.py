@@ -232,10 +232,15 @@ class _Run:
             self.done.warnings.append(f"notebook {notebook_id} was left behind: {exc}")
 
     def _write(self, fields: dict[str, Any]) -> None:
-        """Merge `fields` onto the source's note, or stop."""
+        """Merge `fields` onto the source's note, or stop.
+
+        The note is read again under the lock each write takes, since another run may
+        have settled it meanwhile, and a notebook it names must not be overwritten.
+        """
         record = {"slug": self.done.slug, "fields": fields}
         try:
             with vault_lock(self.vault):
+                self._stop_on_a_settled_note()
                 result = upsert(SOURCE, self.vault, record, today=self.today)
         except VaultLockedError as exc:
             raise _StoppedError(Outcome.RETRY, str(exc)) from exc
