@@ -183,7 +183,7 @@ class _Run:
             self.nblm.set_persona(notebook_id)
         except NotebookLMError as exc:
             self.done.warnings.append(f"the chat persona was not set: {exc}")
-        source_id = self._notebooklm("add", lambda: self.nblm.add_url(notebook_id, self.done.url))
+        source_id = self._notebooklm("add", lambda: self._add(notebook_id))
         waited = self._notebooklm("wait", lambda: self.nblm.wait(notebook_id, source_id))
         self.done.evidence["notebooklm"] = asdict(waited)
         if waited.status is WaitStatus.ERROR:
@@ -219,6 +219,20 @@ class _Run:
             self.done.warnings.append(f"summary and topics were not captured: {described}")
         self._write({"url": self.done.url, **fields})
         self.done.evidence["note"] = fields
+
+    def _add(self, notebook_id: str) -> str:
+        """Add the page, and where that fails, find the source it may have left.
+
+        The notebook is this run's own, so a source in it is the one just added, and the
+        wait for it tells a page NotebookLM cannot fetch from a passing failure.
+        """
+        try:
+            return self.nblm.add_url(notebook_id, self.done.url)
+        except NotebookLMError:
+            landed = self.nblm.source_ids(notebook_id)
+            if not landed:
+                raise
+            return landed[0]
 
     def _block(self, identity: dict[str, Any], reason: str) -> None:
         """Record the source in the DLQ and stop."""

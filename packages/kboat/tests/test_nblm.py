@@ -52,6 +52,7 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "delete_notebook": lambda n: n.delete_notebook(NB),
     "set_persona": lambda n: n.set_persona(NB),
     "add_url": lambda n: n.add_url(NB, URL),
+    "source_ids": lambda n: n.source_ids(NB),
     "wait": lambda n: n.wait(NB, SRC),
     "fulltext": lambda n: n.fulltext(NB, SRC),
     "guide": lambda n: n.guide(NB, SRC),
@@ -104,7 +105,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     for api, names in {
         client.notebooks: ("create", "delete"),
         client.chat: ("configure",),
-        client.sources: ("add_url", "wait_until_ready", "get_fulltext", "get_guide"),
+        client.sources: ("add_url", "list", "wait_until_ready", "get_fulltext", "get_guide"),
     }.items():
         for name in names:
             setattr(api, name, AsyncMock())
@@ -200,6 +201,13 @@ def test_a_public_url_is_added_as_it_stands(service: MagicMock, url: str) -> Non
         assert nblm.add_url(NB, url) == SRC
 
     service.sources.add_url.assert_awaited_once_with(NB, url)
+
+
+def test_a_notebooks_sources_are_listed_by_id(service: MagicMock) -> None:
+    service.sources.list.return_value = [Source(id=SRC), Source(id="another")]
+
+    with open_notebooklm() as nblm:
+        assert nblm.source_ids(NB) == (SRC, "another")
 
 
 def test_what_notebooklm_wrote_comes_back_fit_for_a_note(service: MagicMock) -> None:

@@ -42,6 +42,8 @@ class FakeNotebookLM(NotebookLM):
         self.waited = Waited(WaitStatus.READY, "web_page")
         self.text = PROSE
         self.failing: set[str] = set()
+        # Whether an add that fails has put the source in the notebook all the same.
+        self.add_lands = False
 
     def _do(self, operation: str) -> None:
         if operation in self.failing:
@@ -63,6 +65,10 @@ class FakeNotebookLM(NotebookLM):
     def add_url(self, notebook_id: str, url: str) -> str:
         self._do("add_url")
         return "src-1"
+
+    def source_ids(self, notebook_id: str) -> tuple[str, ...]:
+        self._do("source_ids")
+        return ("src-1",) if "add_url" not in self.failing or self.add_lands else ()
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         self._do("wait")
@@ -341,6 +347,35 @@ def test_a_notebooklm_failure_leaves_no_notebook_behind(world: World, operation:
     assert done.outcome is Outcome.RETRY
     assert f"{operation} refused" in (done.reason or "")
     assert world.nblm.notebooks == {}
+
+
+def test_a_page_whose_add_was_refused_goes_to_the_dlq(world: World) -> None:
+    # What NotebookLM does with a page it cannot fetch: the add fails, and the source
+    # stands in the notebook as one it could not process.
+    world.nblm.failing = {"add_url"}
+    world.nblm.add_lands = True
+    world.nblm.waited = Waited(WaitStatus.ERROR, None)
+
+    assert world.ingest().outcome is Outcome.BLOCKED
+    note = world.note()
+    assert note is not None and note["blocked"] is True
+    assert world.nblm.deleted == ["nb-1"]
+
+
+def test_an_add_that_landed_though_it_failed_is_ingested(world: World) -> None:
+    world.nblm.failing = {"add_url"}
+    world.nblm.add_lands = True
+
+    assert world.ingest().outcome is Outcome.INGESTED
+
+
+def test_a_failed_add_that_could_not_be_looked_up_is_tried_again(world: World) -> None:
+    world.nblm.failing = {"add_url", "source_ids"}
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.RETRY
+    assert world.nblm.deleted == ["nb-1"]
 
 
 def test_a_second_look_that_could_not_be_taken_blocks_nothing(world: World) -> None:

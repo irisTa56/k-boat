@@ -45,6 +45,7 @@ __all__ = [
     "WaitStatus",
     "Waited",
     "open_notebooklm",
+    "refuse_internal",
 ]
 
 # Every notebook's chat persona; what it is for is `kboat-notes`' "Procedure: set the
@@ -153,11 +154,17 @@ class NotebookLM:
     def add_url(self, notebook_id: str, url: str) -> str:
         """Add a page by its URL and return the source's id, not waiting for the fetch.
 
-        The add is sent once and never repeated, so one that fails with its answer lost
-        may have landed.
+        The add is sent once and never repeated, so one that fails may have landed:
+        a page NotebookLM cannot fetch fails here and stands in the notebook as a source
+        whose `wait` ends in `ERROR`. `source_ids` says whether it did.
         """
         refuse_internal(url)
         return self._portal.call(self._client.sources.add_url, notebook_id, url).id
+
+    def source_ids(self, notebook_id: str) -> tuple[str, ...]:
+        """The ids of the sources a notebook holds, whatever state each is in."""
+        sources = self._portal.call(self._client.sources.list, notebook_id)
+        return tuple(source.id for source in sources)
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         """Wait for a source to be processed, up to `timeout` seconds."""
