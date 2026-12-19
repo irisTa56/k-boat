@@ -22,9 +22,6 @@ dependencies = [
     # kboat.schema rather than reimplementing frontmatter serialization. Resolved
     # from the workspace (see [tool.uv.sources]).
     "kboat",
-    # The code-driven judge call (feed_filter.judge). The SDK bundles its own Claude
-    # Code CLI, so the lock pins the CLI version an unattended run uses.
-    "claude-agent-sdk>=0.2.195",
 ]
 
 [project.optional-dependencies]

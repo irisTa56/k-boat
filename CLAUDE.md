@@ -9,7 +9,7 @@ This file is the umbrella project doc — the shared conventions plus the K-Boat
 A uv workspace (mise + uv). K-Boat is not an application.
 It is a Claude Code skill package plus a thin Python environment: K-Boat's skills at the repo-root `skills/` are the product, and most "code" is prose an agent executes.
 The exception is the deterministic, purely-mechanical core, extracted into a tested Python library — the `kboat` package (`packages/kboat/`) — so the model neither re-derives it nor pays tokens for it.
-The browser-driven NotebookLM CLI (`notebooklm-py`) is the workspace root's `notebooklm` dependency group, not a dependency of either member.
+NotebookLM is reached through `notebooklm-py`, a dependency of `kboat`: the skills call its CLI, and `kboat.nblm` its Python API.
 
 Claude Code finds each skill through `.claude/skills/<name>`, a relative symlink to `skills/<name>/`, one link per skill; a new skill needs its link in the same change.
 Edit a skill under `skills/`, never through its link: Entire records no edit under `.claude/`, which Claude Code declares protected, and whether it records one made through a link is unverified.
@@ -111,7 +111,7 @@ The root `pyproject.toml` carries the workspace's ruff configuration along with 
 It defers here for one thing: clearing `required-version` after a ruff minor bump fails the gate.
 Diff `ruff check --isolated --show-settings` between the old and the new binary, decide about whatever the new default no longer covers, then widen the range.
 
-The NotebookLM CLI auto-merges with the rest of the workspace's updates, though CI only checks that it starts and nothing runs it against the live service before a merge.
+The NotebookLM CLI auto-merges with the rest of the workspace's updates, though nothing runs it against the live service before a merge: CI checks only that the CLI starts, and that the API calls `kboat.nblm` makes still exist undeprecated.
 The skills state its behaviour and the values it emits as the installed version's, so a release can falsify one with nobody re-reading it.
 That is accepted for the fixes to changes on Google's side, which upstream ships as patch releases ([its stability policy](https://github.com/teng-lin/notebooklm-py/blob/main/docs/stability.md)).
 Name such a value as the installed version's, never a numbered one, so the statement does not go stale by its version number alone.

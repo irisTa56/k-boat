@@ -11,7 +11,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-pick` — the daily-pick mechanics (`candidates`/`set`/`assess`), no LLM and no NotebookLM.
 - `kboat-validate` — checks every vault note against `kboat.schema` and prints violations as JSON; `--stats` adds the backlog-health counts.
 - `kboat-doctor` — checks the vault's environment preconditions before a run:
-  - that the environments the run uses match the checkout's locks;
+  - that the environment the run uses matches the checkout's lock;
   - the vault root;
   - its writability;
   - the required folders;

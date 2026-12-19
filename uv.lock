@@ -15,7 +15,6 @@ members = [
     "feed-filter",
     "kboat",
 ]
-default-groups = ["dev", "notebooklm"]
 
 [manifest.dependency-groups]
 dev = [
@@ -27,7 +26,6 @@ dev = [
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "ty", specifier = ">=1.4.0" },
 ]
-notebooklm = [{ name = "notebooklm-py", extras = ["browser"], specifier = ">=0.8.7" }]
 
 [[package]]
 name = "annotated-types"
@@ -240,7 +238,6 @@ name = "feed-filter"
 version = "0.1.0"
 source = { editable = "packages/feed-filter" }
 dependencies = [
-    { name = "claude-agent-sdk" },
     { name = "feedparser" },
     { name = "httpx" },
     { name = "kboat" },
@@ -256,7 +253,6 @@ browser = [
 
 [package.metadata]
 requires-dist = [
-    { name = "claude-agent-sdk", specifier = ">=0.2.195" },
     { name = "feedparser", specifier = ">=6.0.14" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "kboat", editable = "packages/kboat" },
@@ -450,13 +446,19 @@ name = "kboat"
 version = "0.1.0"
 source = { editable = "packages/kboat" }
 dependencies = [
+    { name = "anyio" },
+    { name = "claude-agent-sdk" },
     { name = "markdown-it-py" },
+    { name = "notebooklm-py", extra = ["browser"] },
     { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4.16.0" },
+    { name = "claude-agent-sdk", specifier = ">=0.2.195" },
     { name = "markdown-it-py", specifier = ">=4.3.0" },
+    { name = "notebooklm-py", extras = ["browser"], specifier = ">=0.8.7" },
     { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 

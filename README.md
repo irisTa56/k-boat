@@ -15,7 +15,7 @@ K-Boat's deterministic mechanical core is the [`kboat`](packages/kboat/) package
 ## Setup
 
 - Dependencies are managed with [mise](https://mise.jdx.dev/) and [uv](https://docs.astral.sh/uv/). Run `mise install`; it installs the tools and a postinstall hook syncs the workspace venv. Read its output: a failed hook step is only a warning, and `mise install` still exits 0, so the first symptom otherwise is `command not found` at the next step here.
-- The NotebookLM CLI comes from [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py), the workspace root's `notebooklm` dependency group, so `uv sync` installs it with the rest. Authenticate once with `mise run nblm:login`, which also installs Chromium on first run.
+- The NotebookLM CLI comes from [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py), a dependency of the `kboat` package, so `uv sync` installs it with the rest. Authenticate once with `mise run nblm:login`, which also installs Chromium on first run.
 - To call the project CLIs in a shell, first run `eval "$(mise env)"` (it loads the project environment and puts the workspace venv and the mise tools on `PATH`), then invoke them bare — `notebooklm`, `kboat-lifecycle`, `kboat-repos`.
 - Set `OBSIDIAN_VAULT_PATH` and `KBOAT_KNOWLEDGE_PATH` in the `[env]` table of a `mise.local.toml` at the repo root (gitignored). The values in `mise.toml` are only defaults and are overridden by it.
 - Distilled knowledge is a Basic Memory project. Create it once, rooted at `KBOAT_KNOWLEDGE_PATH`, named `k-boat-knowledge`.
