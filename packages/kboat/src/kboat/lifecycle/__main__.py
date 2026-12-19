@@ -36,15 +36,14 @@ from kboat.cli import (
     add_vault_argument,
     emit_lock_unavailable,
     emit_locked,
-    scan_required_dir,
     vault_path,
 )
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.schema import DIR_BY_TYPE
 
 from .core import Kindle, Source, compute_plan, select_ripe_kindles
-from .notes import NOTE_READ_ERRORS, parse_frontmatter, repeated_keys, set_filed_date
+from .load import load_kindles, load_sources
+from .notes import NOTE_READ_ERRORS, set_filed_date
 
 
 def _source_json(s: Source) -> dict[str, object]:
@@ -70,52 +69,6 @@ def _kindle_json(k: Kindle) -> dict[str, object]:
         "title": k.title,
         "distilled_date": k.distilled_date,
     }
-
-
-def _load_sources(vault: Path) -> tuple[list[Source], list[dict[str, str]], bool]:
-    """Scan `Sources/*.md`; the flag is whether `Sources/` itself could not be read."""
-    sources: list[Source] = []
-    found, anomalies, unread = scan_required_dir(vault, DIR_BY_TYPE["source"])
-    for path in found:
-        rel = path.relative_to(vault).as_posix()
-        try:
-            text = path.read_text(encoding="utf-8")
-            fm = parse_frontmatter(text)
-        except NOTE_READ_ERRORS as exc:
-            anomalies.append({"path": rel, "error": str(exc)})
-            continue
-        if fm.get("type") != "source":
-            anomalies.append({"path": rel, "error": "frontmatter 'type' is not 'source'"})
-            continue
-        repeated = tuple(sorted(repeated_keys(text)))
-        sources.append(Source.from_frontmatter(path.stem, rel, fm, repeated))
-    return sources, anomalies, unread
-
-
-def _load_kindles(vault: Path) -> tuple[list[Kindle], list[dict[str, str]], bool]:
-    """Scan `Kindles/*.md`; the flag is whether `Kindles/` itself could not be read.
-
-    A vault with no Kindle books still has the folder, empty: it is in the vault's
-    required set, so an absent one is a vault that has not synced rather than one
-    holding only sources, and reading it as no Kindle notes is how that vault
-    would be distilled as though it were whole.
-    """
-    kindles: list[Kindle] = []
-    found, anomalies, unread = scan_required_dir(vault, DIR_BY_TYPE["kindle"])
-    for path in found:
-        rel = path.relative_to(vault).as_posix()
-        try:
-            text = path.read_text(encoding="utf-8")
-            fm = parse_frontmatter(text)
-        except NOTE_READ_ERRORS as exc:
-            anomalies.append({"path": rel, "error": str(exc)})
-            continue
-        if fm.get("type") != "kindle":
-            anomalies.append({"path": rel, "error": "frontmatter 'type' is not 'kindle'"})
-            continue
-        repeated = tuple(sorted(repeated_keys(text)))
-        kindles.append(Kindle.from_frontmatter(path.stem, rel, fm, repeated))
-    return kindles, anomalies, unread
 
 
 def _apply_phase_a(
@@ -165,13 +118,13 @@ def _run(vault: Path, today: date, *, dry_run: bool) -> tuple[dict[str, object],
     own notes alone, so what was read is reported and acted on, and the folder
     that was not is its own anomaly and the exit code.
     """
-    sources, anomalies, sources_unread = _load_sources(vault)
+    sources, anomalies, sources_unread = load_sources(vault)
     plan = compute_plan(sources, today)
     anomalies += [_held(s.path, s.repeated_keys, work_set) for s, work_set in plan.held]
 
     # No on-disk writes for Kindle notes — Kindle has no cooldown clock — only
     # ripe selection.
-    kindles, kindle_anomalies, kindles_unread = _load_kindles(vault)
+    kindles, kindle_anomalies, kindles_unread = load_kindles(vault)
     anomalies += kindle_anomalies
     ripe_kindles = []
     for k in select_ripe_kindles(kindles):

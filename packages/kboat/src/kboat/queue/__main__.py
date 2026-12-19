@@ -22,68 +22,19 @@ other kboat tools.
 import argparse
 import json
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
 from kboat.cli import (
     add_vault_argument,
     emit_lock_unavailable,
     emit_locked,
-    scan_required_dir,
     vault_path,
 )
-from kboat.frontmatter import PLAIN_READ_ERRORS
-from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
+from kboat.lock import VaultLockedError, VaultLockUnavailableError
 from kboat.schema import QUEUE_DIR
 
-from .parse import is_capture_name, parse_capture
-
-_NOT_A_CAPTURE_NAME = "not a capture name: the bookmarklet writes kboat-queue-<digits>.md"
-
-
-def _cmd_list(vault: Path, folder: str) -> tuple[dict[str, object], bool]:
-    """The queue report, and whether the queue folder itself could not be read.
-
-    An unlistable folder may not read as a drained queue, which is what tells
-    ingest there is nothing to do: it is an `anomalies` entry under the folder's
-    name and exit 1.
-    """
-    files: list[dict[str, object]] = []
-    found, anomalies, unread = scan_required_dir(vault, folder)
-    for path in found:
-        rel = path.relative_to(vault).as_posix()
-        if not is_capture_name(path.name):
-            anomalies.append({"path": rel, "error": _NOT_A_CAPTURE_NAME})
-            continue
-        try:
-            capture = parse_capture(path.read_text(encoding="utf-8"))
-        except PLAIN_READ_ERRORS as exc:
-            files.append({"path": rel, "url": None, "title": "", "error": str(exc)})
-            continue
-        entry: dict[str, object] = {"path": rel, "url": capture.url, "title": capture.title}
-        if capture.error is not None:
-            entry["error"] = capture.error
-        files.append(entry)
-    malformed = sum(1 for f in files if "error" in f)
-    return {
-        "vault": str(vault),
-        "folder": folder,
-        "files": files,
-        "counts": {"total": len(files), "malformed": malformed},
-        "anomalies": anomalies,
-    }, unread
-
-
-def _cmd_remove(vault: Path, rel: str) -> dict[str, object]:
-    """Delete one capture, reporting whether it was still there to delete."""
-    capture = vault / rel
-    with vault_lock(vault):
-        try:
-            capture.unlink()
-        except FileNotFoundError:
-            status = "absent"
-        else:
-            status = "removed"
-    return {"path": rel, "status": status}
+from .captures import list_captures, remove_capture
+from .parse import is_capture_name
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -114,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         if rel.parts[:-1] != PurePosixPath(args.folder).parts or not is_capture_name(rel.name):
             parser.error(f"not a capture directly under {args.folder}/: {args.path}")
         try:
-            report = _cmd_remove(vault, args.path)
+            report = remove_capture(vault, args.path)
         except VaultLockedError as exc:
             return emit_locked(exc)
         except VaultLockUnavailableError as exc:
@@ -126,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write("\n")
         return 0
 
-    output, unread = _cmd_list(vault, args.folder)
+    output, unread = list_captures(vault, args.folder)
     json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 1 if unread else 0
