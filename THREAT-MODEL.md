@@ -5,7 +5,7 @@
 ## System
 
 A personal reading pipeline on one user's macOS machine: Claude Code skills (`skills/`, prose an agent executes) plus two Python packages.
-`kboat` is the deterministic core the skills call (vault note writing, queue reading, notebook bookkeeping, `gh`-backed repo cataloguing).
+`kboat` is the deterministic core the skills call (vault note writing, queue reading, one web page's ingest, notebook bookkeeping, `gh`-backed repo cataloguing).
 `feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge (Haiku, `WebFetch`) decide each one, and writes keeps as notes into the same Obsidian vault.
 It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and a daily Claude Code scheduled task (`kboat-routine`) that executes the skills with a shell (assumed: both prompts live outside this repository).
 Nothing is exposed to the network; single-user, no server of its own.
@@ -17,7 +17,7 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 - P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
-- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, and the feed-filter judges. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls `kboat-ingest` makes. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
 - P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml`, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
@@ -82,16 +82,18 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S4 Capture queue and ingest
 
-- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
+- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/ingest/**`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
 - reached by: P2, P4, P5
-- input: the capture's title and URL; NotebookLM's summaries and answers; pages the rescue browser opens
+- input: the capture's title and URL; the page `kboat-ingest` fetches from that URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
   - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
   - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
   - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
-  - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `_refuse_internal`.
-- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, chat), queue file deletion, the agent's shell
+  - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
+  - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
+  - I23 A model call of an ingest gets no tool, so page text can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/ingest/judgement.py` `Calls.ask`.
+- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, chat), the page request and the model calls of `kboat-ingest`, its log under `~/.k-boat/logs/`, queue file deletion, the agent's shell
 
 ### S5 GitHub repo catalogue
 

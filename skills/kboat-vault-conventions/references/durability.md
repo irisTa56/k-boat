@@ -27,6 +27,7 @@ A directory standing in for it through `KBOAT_LOCK_DIR` has to be as local and a
 A refusal's `holder.path` names the file, which is how a person whose write was refused finds it.
 The lock is vault-wide rather than per-note so no writer has to know which folders another touches; one scoped to the folders each writer uses today would have to be re-derived every time a note type moved.
 Each tool holds it across its own read as well as its own writes, because a plan computed before another run's writes would act on notes that no longer call for it.
+`kboat-ingest url` is the exception: it takes the lock once for each note write, since building the notebook between two of them takes minutes, and reads the note again under each hold in place of the one long one.
 
 ## No stale lock
 
@@ -58,6 +59,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - A refusal belongs in the run summary rather than a notification, since the next run recovers on its own.
   - For feed-filter the entry is simply not written, and its never-lost contract carries it: nothing is recorded seen, so the next gather rediscovers it.
     - That is why the wait matters more to it than to a K-Boat phase, whose work survives being deferred — the dispositions, the cooldown clock and the queue are all still on disk and every phase is idempotent.
+  - `kboat-ingest url` prints its own report instead, with a refusal as the outcome `retry` and a lock that cannot be taken as `needs_human`, since by then it may have written the note and has more to say than who holds the vault.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
   - The report-shaped CLIs (`kboat-lifecycle`, `kboat-pick set` and `assess`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; the note writers fold it into their `write failed: …`, and feed-filter into its `error: …`.

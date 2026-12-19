@@ -452,6 +452,7 @@ dependencies = [
     { name = "markdown-it-py" },
     { name = "notebooklm-py", extra = ["browser"] },
     { name = "pyyaml" },
+    { name = "truststore" },
 ]
 
 [package.metadata]
@@ -462,6 +463,7 @@ requires-dist = [
     { name = "markdown-it-py", specifier = ">=4.3.0" },
     { name = "notebooklm-py", extras = ["browser"], specifier = ">=0.8.7" },
     { name = "pyyaml", specifier = ">=6.0.5" },
+    { name = "truststore", specifier = ">=0.10.5" },
 ]
 
 [[package]]

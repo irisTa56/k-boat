@@ -23,7 +23,8 @@ dependencies = [
     # The model call (kboat.model_call). The SDK bundles its own Claude Code CLI, so
     # the lock pins the CLI version an unattended run uses.
     "claude-agent-sdk>=0.2.195",
-    # What the NotebookLM client raises where no answer came back.
+    # Fetches a captured page (kboat.ingest.page), and what the NotebookLM client raises
+    # where no answer came back.
     "httpx>=0.28.1",
     "markdown-it-py>=4.3.0",
     # NotebookLM: the API kboat.nblm calls, and the CLI the skills call, whose login
@@ -31,6 +32,7 @@ dependencies = [
     # lock that cap holds feed-filter's `httpx` too until a release raises it.
     "notebooklm-py[browser]>=0.8.7",
     "pyyaml>=6.0.5",
+    "truststore>=0.10.5",
 ]
 
 [project.scripts]
@@ -45,6 +47,7 @@ kboat-queue = "kboat.queue.__main__:main"
 kboat-concept = "kboat.concept.__main__:main"
 kboat-knowledge = "kboat.knowledge.__main__:main"
 kboat-notebooks = "kboat.notebooks.__main__:main"
+kboat-ingest = "kboat.ingest.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.13.16,<0.14.0"]
