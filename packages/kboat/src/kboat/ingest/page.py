@@ -63,8 +63,9 @@ def build_client(*, transport: httpx.BaseTransport | None = None) -> httpx.Clien
     """The client `fetch_page` asks through.
 
     Every request it makes, a redirect's included, is checked by `refuse_internal`
-    first: this GET leaves this machine, so a page could otherwise point it at a
-    service only this network reaches.
+    first: this GET leaves this machine, so a page could otherwise point it at an
+    address only this network reaches. A name that resolves to one still passes, since
+    that check resolves none.
 
     TLS is verified by the OS trust store, which completes the chain of a site that
     sends only its leaf certificate, as a browser does.

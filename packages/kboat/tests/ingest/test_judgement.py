@@ -141,6 +141,15 @@ def test_a_second_look_that_finds_the_body_overturns_the_wall() -> None:
 
 
 @pytest.mark.parametrize("quote", ["A passage the text does not hold at all.", "", "Log in"])
+def test_a_wall_is_not_overturned_by_a_second_look_that_shows_no_passage(quote: str) -> None:
+    runner = FakeRunner(WALL, article(quote))
+
+    verdict = judge_article(Calls(runner), "A post", TEXT, lambda: GUIDE)
+
+    assert isinstance(verdict, Article) and not verdict.is_article
+
+
+@pytest.mark.parametrize("quote", ["A passage the text does not hold at all.", "", "Log in"])
 def test_an_article_shown_by_no_passage_gets_a_second_look(quote: str) -> None:
     runner = FakeRunner(article(quote), WALL)
 

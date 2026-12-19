@@ -207,6 +207,8 @@ class _Run:
         self.done.evidence["article"] = asdict(article)
         if not article.is_article:
             self._block(identity, f"a wall, not the article: {article.reason}")
+        if article.quote is None:
+            self.done.warnings.append("no passage of the article was found in the text")
         fields: dict[str, Any] = {"notebooklm_id": notebook_id}
         try:
             described = describe(self.calls, identity["title"], guide())

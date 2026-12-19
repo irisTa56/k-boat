@@ -198,8 +198,9 @@ def judge_article(calls: Calls, title: str, text: str, guide: Callable[[], Guide
     """Whether `text` holds the article `title` names, or why that could not be judged.
 
     A wall at ingest parks the source until a person acts, so it stands only after a
-    second look with `guide`, which is asked for only then. An article no passage shows
-    gets the second look too, and is kept where that look agrees.
+    second look with `guide`, which is asked for only then, and which overturns it only
+    by a passage of the body. An article no passage shows gets the second look too, and is
+    kept where that look agrees.
     """
     if not text.strip():
         return Article(False, None, "NotebookLM extracted no text")
@@ -209,7 +210,9 @@ def judge_article(calls: Calls, title: str, text: str, guide: Callable[[], Guide
         return first
     account = guide()
     told = f"<account>\n{account.summary}\n{', '.join(account.keywords)}\n</account>\n"
-    return _look(calls, "article_second_look", f"{_SECOND_LOOK}{told}{body}", text)
+    second = _look(calls, "article_second_look", f"{_SECOND_LOOK}{told}{body}", text)
+    unshown = isinstance(second, Article) and second.is_article and second.quote is None
+    return first if unshown and not first.is_article else second
 
 
 def _look(calls: Calls, purpose: str, prompt: str, text: str) -> Article | str:

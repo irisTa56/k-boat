@@ -318,6 +318,16 @@ def test_a_source_this_path_cannot_have_goes_to_the_dlq(
     assert world.nblm.deleted == ["nb-1"]
 
 
+def test_an_article_no_passage_shows_is_ingested_with_a_warning(world: World) -> None:
+    world.answers["article"] = {**ARTICLE, "quote": "A passage the text does not hold."}
+    world.answers["article_second_look"] = {**ARTICLE, "quote": "Another one it lacks."}
+
+    done = world.ingest()
+
+    assert done.outcome is Outcome.INGESTED
+    assert any("passage" in w for w in done.warnings)
+
+
 def test_a_type_the_schema_lacks_is_kept_and_named(world: World) -> None:
     world.nblm.waited = Waited(WaitStatus.READY, "youtube")
 
