@@ -87,6 +87,9 @@ Install it only if you have such a site, from the repository root: a `uv sync` i
 uv sync --extra browser && uv run playwright install chromium   # also pulls a large Chromium download
 ```
 
+Each Playwright release launches only its own Chromium build, so an upgrade needs the second command again.
+The main checkout's post-merge hook, [`scripts/post-merge-sync.sh`](../../scripts/post-merge-sync.sh), runs it while an enabled site has the flag.
+
 Register the site with `--requires-browser`; its cold-start snapshot then runs through the browser too:
 
 ```sh
