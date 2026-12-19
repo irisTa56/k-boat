@@ -55,6 +55,9 @@ to look further down, never a verdict.
 - The body is consecutive paragraphs of prose on the subject the title names, usually just \
 after a byline. Neither half is enough alone: listings repeat the title, and a cookie notice \
 is written in sentences.
+- Prose that stops at a prompt to sign in or subscribe is an opening cut off by it, and so \
+a wall, however much it reads like the body. A sign-up box the article goes on after, or \
+that follows its conclusion, is chrome.
 - Page chrome such as a `Log in` link or an `enable JavaScript` notice alongside the real \
 text is normal.
 
@@ -76,10 +79,15 @@ NotebookLM to write one.
 _DESCRIBE = (
     """You put NotebookLM's account of an article into the languages a vault keeps.
 
-- `summary`: one or two concise sentences in Japanese, in plain 常体 style, saying what the \
-article says. Translate the account where it is in another language, and trim it to its lead \
-where it runs long. Keep established acronyms and proper nouns as they are. No Markdown.
-- `topics`: the account's keywords in English, each translated where it is not. Add none.
+- `summary`: one or two sentences in Japanese, in plain 常体 style, at most 150 characters.
+  - State what the article says or shows. Do not open with この記事は or close with \
+を解説している: the reader knows it is an article.
+  - Translate the account where it is in another language, and keep its lead where it runs long.
+  - Write the names of products, companies, people and technologies, and acronyms, as they \
+are spelled in English, even where the account spells them in katakana.
+  - No Markdown.
+- `topics`: the account's keywords, every one in English. Translate each one that is in \
+another language. Add none.
 
 Work from the account alone: this fixes its language and length, and adds nothing to it.
 """
