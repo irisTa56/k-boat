@@ -102,7 +102,7 @@ def _refuse_internal(url: str) -> None:
     """
     try:
         parts = urlsplit(url)
-        host = (parts.hostname or "").rstrip(".")
+        host = (parts.hostname or "").strip().rstrip(".")
     except ValueError as exc:
         raise RefusedUrlError(f"not a URL: {exc}") from exc
     if parts.scheme not in ("http", "https"):

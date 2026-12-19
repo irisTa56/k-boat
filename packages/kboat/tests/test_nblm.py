@@ -157,6 +157,8 @@ def test_a_wait_that_could_not_be_made_is_no_verdict_on_the_source(service: Magi
         "ftp://example.com/a",
         "https:///no-host",
         "http://[broken",
+        "http:// /blank-host",
+        "http:// localhost/",
         "http://localhost:8080/",
         "http://LOCALHOST./",
         "http://printer.localhost/",

@@ -2,8 +2,10 @@
 
 A code-driven run keeps its control flow in Python and calls a model only for a
 judgment, through a `Runner`. A call gets no write tool, no shell, no setting source and
-no configured MCP server, so nothing a model was talked into by the text it reads
-reaches a file or an account: its whole effect is the answer it returns.
+no configured MCP server, so a model talked into something by the text it reads can
+change no file or account. Without `web_fetch` its whole effect is the answer it
+returns; with it, the model may also request any URL, and so send out whatever the call
+was given.
 
 The Agent SDK's API is async while the callers are synchronous, so each call runs its own
 event loop inside `SdkRunner` and nothing else touches one. Calls from several threads at
