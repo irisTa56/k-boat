@@ -31,6 +31,8 @@ dependencies = [
     # needs the `browser` extra. It caps `httpx` below the next minor, and in this one
     # lock that cap holds feed-filter's `httpx` too until a release raises it.
     "notebooklm-py[browser]>=0.8.7",
+    # A PDF's own title (kboat.ingest.pdf).
+    "pypdf>=7.4.1",
     "pyyaml>=6.0.5",
     "truststore>=0.10.5",
 ]

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from kboat.io_utils import (
+    atomic_write_bytes,
     atomic_write_text,
     file_present,
     list_note_dir,
@@ -299,3 +300,12 @@ def test_a_target_that_cannot_be_stat_ed_is_raised_not_defaulted(
         atomic_write_text(target, "second\n")
 
     assert target.read_text(encoding="utf-8") == "first\n"
+
+
+def test_bytes_are_written_as_they_are(tmp_path: Path) -> None:
+    target = tmp_path / "PDFs" / "a.pdf"
+
+    atomic_write_bytes(target, b"%PDF-\r\n\xff")
+
+    assert target.read_bytes() == b"%PDF-\r\n\xff"
+    assert [p.name for p in target.parent.iterdir()] == ["a.pdf"]

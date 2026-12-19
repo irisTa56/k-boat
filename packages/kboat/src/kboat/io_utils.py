@@ -1,7 +1,7 @@
 """Shared I/O helpers.
 
-`atomic_write_text` is the single writer for every durable file this workspace's
-tools write. A file an agent authors with its own editor is outside it, as
+`atomic_write_bytes`, and `atomic_write_text` over it, is the single writer for every
+durable file this workspace's tools write. A file an agent authors with its own editor is outside it, as
 `kboat-vault-conventions` records. Four guarantees:
 
 - A crash mid-write never leaves a truncated note at the target path.
@@ -198,12 +198,16 @@ def _preserved_mode(path: Path) -> int | None:
 
 
 def atomic_write_text(path: Path, content: str, *, encoding: str = "utf-8") -> None:
+    atomic_write_bytes(path, content.encode(encoding))
+
+
+def atomic_write_bytes(path: Path, content: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = _preserved_mode(path)
     fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding=encoding) as f:
+        with os.fdopen(fd, "wb") as f:
             f.write(content)
             if mode is not None:
                 # Before the flush, so the mode is part of what `fsync` makes

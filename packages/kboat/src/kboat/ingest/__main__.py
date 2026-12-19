@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 from kboat.cli import add_today_argument, add_vault_argument, vault_path
 from kboat.ingest.judgement import Calls
 from kboat.ingest.page import build_client
-from kboat.ingest.run import Outcome, ingest_page
+from kboat.ingest.run import UNSETTLED, ingest_page
 from kboat.io_utils import atomic_write_text
 from kboat.model_call import SdkRunner
 from kboat.naming import note_slug
@@ -40,8 +40,6 @@ from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 # Where every call's session runs; why one fixed directory is `SdkRunner`'s to say.
 CALL_CWD = Path("/tmp/kboat-ingest")
 MODEL = "haiku"
-
-_UNSETTLED = frozenset({Outcome.PDF, Outcome.RETRY, Outcome.NEEDS_HUMAN})
 
 
 def _log_dir() -> Path:
@@ -70,6 +68,11 @@ def _url(argv: list[str]) -> int:
     parser.add_argument(
         "--title", default="", help="The capture's link text, for a page that names no title."
     )
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Build the notebook again for a source whose note stands without one.",
+    )
     add_vault_argument(parser)
     add_today_argument(parser)
     args = parser.parse_args(argv)
@@ -92,6 +95,7 @@ def _url(argv: list[str]) -> int:
                 http=http,
                 nblm=nblm,
                 calls=calls,
+                rebuild=args.rebuild,
             )
     except NotebookLMUnavailableError as exc:
         sys.stderr.write(f"NotebookLM could not be opened: {exc}\n")
@@ -101,7 +105,7 @@ def _url(argv: list[str]) -> int:
     shown = [{k: c[k] for k in ("purpose", "session_id", "error")} for c in calls.records]
     json.dump({**report, "calls": shown, "log": log}, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
-    return 1 if done.outcome in _UNSETTLED else 0
+    return 1 if done.outcome in UNSETTLED else 0
 
 
 _COMMANDS = {"url": _url}

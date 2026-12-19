@@ -77,7 +77,7 @@ def test_the_exit_says_whether_the_capture_is_settled(
 ) -> None:
     _ending(monkeypatch, outcome)
 
-    unsettled = {Outcome.PDF, Outcome.RETRY, Outcome.NEEDS_HUMAN}
+    unsettled = {Outcome.RETRY, Outcome.NEEDS_HUMAN}
     assert _run(URL) == (1 if outcome in unsettled else 0)
 
 
@@ -145,3 +145,12 @@ def test_a_log_that_cannot_be_written_costs_only_the_log(
     captured = capsys.readouterr()
     assert json.loads(captured.out)["log"] is None
     assert "log" in captured.err
+
+
+def test_a_rebuild_is_asked_for_by_its_flag(monkeypatch: pytest.MonkeyPatch, logs: Path) -> None:
+    given = _ending(monkeypatch, Outcome.INGESTED)
+
+    _run(URL)
+    _run(URL, "--rebuild")
+
+    assert [g["rebuild"] for g in given] == [False, True]
