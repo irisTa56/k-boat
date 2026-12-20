@@ -10,7 +10,7 @@ It has been seen twice on the same page, 16.6 and 9.4 days after a fully verifie
 
 `kboat-notebooks` does the checking and the restoring, in code.
 What is left to this skill is to hand it the sources other phases found, and to report.
-Never check or restore a notebook by assembling `notebooklm` calls, and never retry or work around what the command reports: what is worth retrying, the next run retries.
+Never check or restore a notebook by assembling `notebooklm` calls, and do no more about an outcome than kboat-notes [How a check ends](../kboat-notes/references/procedures.md#how-a-check-ends) says it is owed.
 
 ## Scope
 
