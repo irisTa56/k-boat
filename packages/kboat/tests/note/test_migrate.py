@@ -8,6 +8,7 @@ from unittest import mock
 import pytest
 
 import kboat.note.migrate as migrate_mod
+from kboat.frontmatter import parse_frontmatter
 from kboat.naming import note_slug, url_slug
 from kboat.note.migrate import migrate, plan
 from kboat.schema import FEED, REPO, SOURCE
@@ -284,11 +285,11 @@ def test_a_source_with_no_url_is_skipped_not_moved(vault: Path) -> None:
     "held",
     [
         "url:\n  - https://example.com/post/",
-        "url: >-\n  https://example.com/post/",
+        "url:\n  nested: https://example.com/post/",
         '"url": https://example.com/post/',
         "url : https://example.com/post/",
     ],
-    ids=["a one-item list", "a folded scalar", "a quoted key", "a space before the colon"],
+    ids=["a one-item list", "a nested mapping", "a quoted key", "a space before the colon"],
 )
 def test_a_url_the_reader_cannot_read_is_reported_as_such_not_as_absent(
     vault: Path, held: str
@@ -320,22 +321,20 @@ def test_a_source_whose_url_is_empty_has_no_name_to_check(vault: Path) -> None:
     "held",
     [
         "reading_link:\n  - '[[{slug}.pdf]]'",
-        "reading_link: >-\n  [[{slug}.pdf]]",
-        "reading_link: |-\n  [[{slug}.pdf]]",
+        "reading_link:\n  nested: '[[{slug}.pdf]]'",
         '"reading_link": [[{slug}.pdf]]',
         "reading_link : [[{slug}.pdf]]",
     ],
     ids=[
         "a one-item list",
-        "a folded scalar",
-        "a literal scalar",
+        "a nested mapping",
         "a quoted key",
         "a space before the colon",
     ],
 )
 def test_a_reading_link_the_reader_cannot_read_still_holds_the_pair(vault: Path, held: str) -> None:
     # Every shape the reader hands back as something other than the link's text —
-    # a list (what Obsidian writes for a property typed List), a block scalar, a
+    # a list (what Obsidian writes for a property typed List), a nested mapping, a
     # key outside the grammar. Each still names the note's PDF and none can be
     # rewritten, so the pair must not move around them: reading any of these as
     # "there is no link" is what would dangle it.
@@ -352,6 +351,22 @@ def test_a_reading_link_the_reader_cannot_read_still_holds_the_pair(vault: Path,
     assert "cannot be retargeted" in report.rows[0].detail
     assert (vault / "Sources" / f"{STALE}.md").exists()
     assert (vault / "PDFs" / f"{STALE}.pdf").exists()
+
+
+def test_a_reading_link_held_as_a_block_is_retargeted_whole(vault: Path) -> None:
+    (vault / "Sources" / f"{STALE}.md").write_text(
+        f"---\ntype: source\ntitle: T\nsource_type: pdf\nurl: {STALE_URL}\n"
+        f"reading_link: |\n  [[{STALE}.pdf#page=7]]\n---\n",
+        encoding="utf-8",
+    )
+    (vault / "PDFs" / f"{STALE}.pdf").write_bytes(b"%PDF-1.7\n")
+
+    report = migrate(vault, apply=True)
+
+    assert [r.status for r in report.rows] == ["renamed"]
+    note = (vault / "Sources" / f"{FRESH}.md").read_text(encoding="utf-8")
+    assert parse_frontmatter(note)["reading_link"] == f"[[{FRESH}.pdf#page=7]]"
+    assert STALE not in note
 
 
 def test_a_url_no_parser_can_take_costs_its_own_note_and_not_the_pass(vault: Path) -> None:

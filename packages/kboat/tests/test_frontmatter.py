@@ -284,6 +284,14 @@ def test_a_comment_between_a_key_and_its_block_does_not_break_the_block() -> Non
     assert parse_frontmatter(text) == {"topics": ["mapping", "walking"]}
 
 
+def test_a_comment_that_ends_a_block_for_yaml_leaves_the_key_unread() -> None:
+    # YAML cannot read what follows the comment, so no reader agrees on a value.
+    text = _fm("notes: |", "  first", "# a remark", "  second")
+
+    assert parse_frontmatter(text) == {}
+    assert _unmodelled(text) == [["notes: |", "  first", "  second"], ["# a remark"]]
+
+
 def test_an_indented_hash_is_block_content_not_a_comment() -> None:
     # Inside a block scalar a `#` line is text the human wrote, not an annotation.
     entries = parse_entries(_fm("notes: |", "  # a heading in my notes", "  more"))
@@ -322,7 +330,9 @@ def test_an_unmodellable_top_level_line_stands_alone(line: str, why: str) -> Non
     ("lines", "why"),
     [
         (("meta:", "  nested: x", "  other: y"), "a nested mapping, not a list"),
-        (("desc: |", "  first line", "  second line"), "a block scalar"),
+        (("desc: |", "  first\x85  second"), "PyYAML alone breaks a line there"),
+        (('desc: "\\uD800', '  x"'), "a surrogate no note can be written back with"),
+        (('desc: "\\UFFFFFFFF', '  x"'), "an escape naming no character"),
         (("topics:", "  - a", "  stray: x"), "a list with a non-item line in the block"),
     ],
 )
@@ -333,6 +343,29 @@ def test_a_block_the_reader_cannot_model_is_one_entry(lines: tuple[str, ...], wh
 
     assert parse_frontmatter(text) == {"title": "T"}, why
     assert _unmodelled(text) == [list(lines)], why
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected", "why"),
+    [
+        (
+            ("x: |", "  https://a.b/#:~:text=c%20d"),
+            "https://a.b/#:~:text=c%20d",
+            "a literal block",
+        ),
+        (("x: |", "  one", "", "  two"), "one\n\ntwo", "only the final break goes"),
+        (("x: |+", "  one", "", "y: z"), "one", "every final break goes, whatever the chomping"),
+        (("x: >-", "  one", "  two"), "one two", "a folded block"),
+        (("x: one", "  two"), "one two", "a plain scalar run on"),
+        (('x: "one', '  two\\n"'), "one two\n", "a quoted scalar keeps the break it spells"),
+        (("x:", "  true"), True, "a plain boolean on the next line"),
+        (("x: |", "  true"), "true", "a block is a string whatever it spells"),
+    ],
+)
+def test_a_string_run_over_several_lines_reads_as_yaml_reads_it(
+    lines: tuple[str, ...], expected: str | bool, why: str
+) -> None:
+    assert parse_frontmatter(_fm(*lines, "title: T"))["x"] == expected, why
 
 
 @pytest.mark.parametrize(
@@ -547,6 +580,26 @@ def test_insert_if_absent_still_inserts_a_key_the_note_does_not_name() -> None:
     out = set_field(note, "picked", "true", insert_if_absent=True, insert_after="blocked")
     assert parse_frontmatter(out)["picked"] is True
     assert repeated_keys(out) == {}
+
+
+@pytest.mark.parametrize(
+    ("held", "kept"),
+    [
+        (("x: |", "  one", "", "  two"), ()),
+        (("x: one", "  two"), ()),
+        (("x:", "- a", "- b"), ()),
+        (("x: [", "  a", "]"), ()),
+        (("x:", "  - a", "# a remark", "  - b"), ("# a remark",)),
+    ],
+    ids=["block", "run-on", "unindented list", "flow list", "comment inside"],
+)
+def test_rewriting_a_field_replaces_every_line_of_its_value(
+    held: tuple[str, ...], kept: tuple[str, ...]
+) -> None:
+    # A line of the old value left behind continues the new one.
+    note = _fm("title: T", *held, "", "url: https://x")
+
+    assert set_field(note, "x", "new") == _fm("title: T", "x: new", *kept, "", "url: https://x")
 
 
 def test_set_fields_writes_nothing_when_one_key_is_refused() -> None:

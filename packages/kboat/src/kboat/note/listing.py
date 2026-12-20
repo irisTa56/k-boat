@@ -101,8 +101,8 @@ def list_notes(
             continue
         # The two ways `fm` misstates a field, which `kboat-validate` reports as a
         # `missing_field` and a `repeated_key`: held in a shape the scanner does
-        # not model (a block scalar, a nested mapping, a key outside its grammar,
-        # which it names none for), so `fm` reads as a note without it; or named
+        # not model (a nested mapping, a key outside its grammar, which it names
+        # none for), so `fm` reads as a note without it; or named
         # on more than one line, so `fm` holds whichever came last.
         unmodelled = {
             key

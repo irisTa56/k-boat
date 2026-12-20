@@ -2,7 +2,7 @@
 
 K-Boat notes are frontmatter-only or frontmatter-plus-body Markdown (see the
 `kboat-notes` skill). The three tool groups — `lifecycle`, `repos`, `pick` — all
-read that frontmatter and minimally rewrite single top-level lines, so the
+read that frontmatter and minimally rewrite single top-level fields, so the
 reader, the fence finder, the scoped line writer, and the YAML-safe scalar
 renderer live here once rather than in three copies.
 
@@ -10,8 +10,11 @@ The reader is a focused scanner, not a full YAML parser: it pulls top-level
 `key: value` scalars and top-level block lists (`key:` then indented `- item`
 lines), and an inline `key: []` empty list. Inline non-empty flow lists
 (`key: [a, b]`) parse as the raw string; a writer handed one back reads its items
-with `parse_flow_list` rather than splicing the source in. Because the scanner
-decodes less than it reads, `parse_entries` hands back every entry's verbatim
+with `parse_flow_list` rather than splicing the source in. A string run over
+several lines — a block scalar (`key: |`), or a plain or quoted one continued
+below its key — is read by PyYAML, one entry at a time, and a block loses its
+final line breaks, which would follow a link or a date into every comparison.
+Because the scanner decodes less than it reads, `parse_entries` hands back every entry's verbatim
 source alongside the value — a whole-note writer puts back what it is not
 changing rather than re-rendering it out of a lossy read, which is the only way
 a property it does not understand survives. A key the scanner can only half-read
@@ -19,8 +22,8 @@ a property it does not understand survives. A key the scanner can only half-read
 rather than as its readable half, and so is absent from `parse_frontmatter`: a
 value the scanner cannot account for in full is not a value, and a consumer
 acting on the half would act on something the note does not say. The writers
-touch only one line inside the frontmatter block, so field order and the body
-always survive.
+touch only the fields they are given inside the frontmatter block, so field order
+and the body always survive.
 
 Reading is the exact inverse of `yaml_scalar`'s quoting, so a scalar with an
 embedded quote or backslash round-trips losslessly. (This unifies on the old
@@ -40,6 +43,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import TypeGuard
+
+import yaml
 
 _PLAIN_KEY = r"[A-Za-z_][A-Za-z0-9_]*"
 _KEY_RE = re.compile(rf"^({_PLAIN_KEY}):(.*)$")
@@ -202,6 +207,37 @@ def _coerce(raw: str) -> Scalar:
     return _unquote(value)
 
 
+# PyYAML reads YAML 1.1, where these end a line; `_LINE_BREAK_RE` says who does not.
+_YAML_1_1_BREAKS = re.compile("[\x85\u2028\u2029]")
+
+
+def _read_multiline(key: str, lines: Sequence[str]) -> str | bool | None:
+    """The scalar `key` holds over `lines`, or None where they are not exactly that.
+
+    Composed rather than loaded, because only the node says how the value was
+    written, which decides two things: a block's final breaks are dropped, and a
+    plain `true` is the boolean where a block spelling it is a string.
+    """
+    source = "\n".join(lines) + "\n"
+    if _YAML_1_1_BREAKS.search(source):
+        return None
+    try:
+        root = yaml.compose(source, Loader=yaml.BaseLoader)
+        if not isinstance(root, yaml.MappingNode) or len(root.value) != 1:
+            return None
+        name, node = root.value[0]
+        if name.value != key or not isinstance(node, yaml.ScalarNode):
+            return None
+        # A surrogate escape decodes to what no UTF-8 note can hold.
+        node.value.encode("utf-8")
+    # An escape past the last code point leaves PyYAML as `chr`'s own error.
+    except yaml.YAMLError, ValueError, OverflowError:
+        return None
+    if node.style in ("|", ">"):
+        return node.value.rstrip("\n")
+    return _coerce(node.value) if node.style is None else node.value
+
+
 def _fence_bounds(lines: list[str]) -> tuple[int, int]:
     """Return `(start, end)` so `lines[start:end]` is the frontmatter content and
     `lines[0]` / `lines[end]` are the opening / closing `---` fences."""
@@ -277,9 +313,9 @@ class Entry:
     exactly as the human wrote it instead of re-rendering it from `value`.
     `modelled` says whether `value` actually represents those lines: it is False
     for a key the reader's grammar rejects (hyphenated, quoted), for a key whose
-    indented block is a nested mapping or a block scalar, and for a line that is
-    no key at all — `key` is then the key the line names, or None when there is
-    none to name.
+    indented block is neither a list nor one string (a nested mapping), and for a
+    line that is no key at all — `key` is then the key the line names, or None
+    when there is none to name.
     """
 
     lines: tuple[str, ...]
@@ -327,8 +363,14 @@ def parse_entries(text: str) -> list[Entry]:
     """
     source = split_lines(text)
     start, close = _fence_bounds(source)
-    lines = source[start:close]
-    entries: list[Entry] = []
+    return [entry for _, entry in _scan(source[start:close])]
+
+
+def _scan(lines: Sequence[str]) -> list[tuple[list[int], Entry]]:
+    """`parse_entries`' result over the lines between the fences, each entry with
+    the indices its `lines` came from, which a comment standing on its own can
+    leave a gap in."""
+    entries: list[tuple[list[int], Entry]] = []
     i, count = 0, len(lines)
     while i < count:
         line = lines[i]
@@ -340,7 +382,7 @@ def parse_entries(text: str) -> list[Entry]:
             # Letting it gather the lines below would hand a `- item` to a
             # comment, and a writer moving that entry would carry the item off
             # with it — into whichever key it landed under.
-            entries.append(Entry((line,)))
+            entries.append(([i], Entry((line,))))
             i += 1
             continue
         match = _KEY_RE.match(line)
@@ -359,17 +401,17 @@ def parse_entries(text: str) -> list[Entry]:
         # Requiring it to open with one, and stopping at the next column-zero key
         # either way, bounds what a miscount can swallow to the current entry.
         flowing = value.lstrip()[:1] in ("[", "{") and depth > 0
-        block: list[str] = []
-        comments: list[Entry] = []
+        at = [i]
+        comments: list[tuple[list[int], Entry]] = []
         # Blank and comment lines are undecided until something after them
         # continues the block: only then are they inside it. Left buffered at the
         # end they belong to nobody, and `i` rewinds so the outer loop sees them.
-        pending: list[str] = []
+        pending: list[int] = []
         j = i + 1
         while j < count:
             follower = lines[j]
             if not follower.strip() or (follower.startswith("#") and not flowing):
-                pending.append(follower)
+                pending.append(j)
                 j += 1
                 continue
             if flowing and not _KEY_RE.match(follower):
@@ -380,23 +422,27 @@ def parse_entries(text: str) -> list[Entry]:
             # A comment holds no value. Inside the entry it would make the key
             # unreadable and vanish whenever that key was rewritten, so it stands
             # on its own — without ending the block it sits in the middle of.
-            comments.extend(Entry((p,)) for p in pending if p.strip())
-            block.extend(p for p in pending if not p.strip())
-            block.append(follower)
+            comments.extend(([p], Entry((lines[p],))) for p in pending if lines[p].strip())
+            at.extend(p for p in pending if not lines[p].strip())
+            at.append(j)
             pending.clear()
             j += 1
         i = j - len(pending)
+        held = tuple(lines[k] for k in at)
+        block = held[1:]
         if key is None:
-            entries.append(Entry((line, *block)))
+            entries.append((at, Entry(held)))
             entries.extend(comments)
             continue
         if block:
             listed = [b for b in block if b.strip()]
             if bare and all(b.lstrip().startswith("- ") for b in listed):
                 items = [_unquote(b.lstrip()[2:]) for b in listed]
-                entries.append(Entry((line, *block), key, items, modelled=True))
+                entries.append((at, Entry(held, key, items, modelled=True)))
             else:
-                entries.append(Entry((line, *block), key))
+                # A comment lifted out of the block would have ended it for YAML.
+                run_on = None if comments else _read_multiline(key, held)
+                entries.append((at, Entry(held, key, run_on, modelled=run_on is not None)))
         else:
             if bare:
                 read: Value = None
@@ -404,7 +450,7 @@ def parse_entries(text: str) -> list[Entry]:
                 read = []
             else:
                 read = _coerce(value)
-            entries.append(Entry((line,), key, read, modelled=True))
+            entries.append((at, Entry(held, key, read, modelled=True)))
         entries.extend(comments)
     return entries
 
@@ -413,10 +459,11 @@ def parse_frontmatter(text: str) -> dict[str, Value]:
     """Parse the leading frontmatter into scalars and top-level block lists.
 
     A top-level `key: value` becomes a scalar (`true`/`false` → bool, empty →
-    None, quotes stripped). A top-level `key:` followed by indented `- item`
-    lines becomes a `list[str]`; an inline `key: []` becomes an empty list. The
-    note body (after the closing fence) is ignored, and so is anything the
-    scanner cannot represent — `parse_entries` returns that instead.
+    None, quotes stripped), over however many lines it runs. A top-level `key:`
+    followed by indented `- item` lines becomes a `list[str]`; an inline `key: []`
+    becomes an empty list. The note body (after the closing fence) is ignored, and
+    so is anything the scanner cannot represent — `parse_entries` returns that
+    instead.
     """
     return {e.key: e.value for e in parse_entries(text) if e.modelled and e.key is not None}
 
@@ -451,15 +498,15 @@ def set_field(
     insert_if_absent: bool = False,
     insert_after: str | None = None,
 ) -> str:
-    """Rewrite the single top-level `key:` line inside the frontmatter block.
+    """Rewrite the one top-level `key:` field inside the frontmatter block.
 
     `value` is the already-rendered text after `key: ` (e.g. `"true"`, a date), or
     None to leave the field bare (`key:`). A key the note names at all is
     rewritten by `set_fields`, and refused there on the same terms. A key it does
     not name: when `insert_if_absent`, insert a new line after the top-level
     `insert_after` key (or before the closing fence if that key is missing too);
-    otherwise raise `FrontmatterError`. Only that one line, inside the
-    frontmatter, changes.
+    otherwise raise `FrontmatterError`. Only that field, inside the frontmatter,
+    changes.
     """
     lines = _lines_keepends(text)
     start, end = _fence_bounds(lines)
@@ -474,7 +521,7 @@ def set_field(
 
 
 def set_fields(text: str, rendered: Mapping[str, str | None]) -> str:
-    """Rewrite several existing top-level lines in one pass.
+    """Rewrite several existing top-level fields in one pass, each to one line.
 
     Each key in `rendered` must be named by exactly one top-level line, and one
     the reader decodes as that key; any other key is a `FrontmatterError`
@@ -485,8 +532,9 @@ def set_fields(text: str, rendered: Mapping[str, str | None]) -> str:
     line chosen here leaves a value on another that somebody reads. One named
     only in a shape the reader cannot decode (`"key": x`, `key : x`) is refused
     for the same reason from the other side: a plain line beside it would be a
-    second one. Values are already-rendered text. Field order and the body are
-    preserved.
+    second one. The lines a value ran on into go with it, since one left behind
+    would continue the new value. Values are already-rendered text. Field order
+    and the body are preserved.
     """
     lines = _lines_keepends(text)
     start, end = _fence_bounds(lines)
@@ -498,10 +546,14 @@ def set_fields(text: str, rendered: Mapping[str, str | None]) -> str:
     ]
     if refusals:
         raise FrontmatterError("; ".join(refusals))
+    scanned = _scan([_split_newline(line)[0] for line in lines[start:end]])
+    rest = {start + at[0]: [start + k for k in at[1:]] for at, _ in scanned}
     for key, value in rendered.items():
         (i,) = named[key]
         _, newline = _split_newline(lines[i])
         lines[i] = _render_line(key, value) + newline
+        for k in rest[i]:
+            lines[k] = ""
     return "".join(lines)
 
 

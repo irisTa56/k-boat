@@ -12,8 +12,8 @@ description = "Deterministic K-Boat tools over a shared frontmatter core: lifecy
 # offers. Move it to the next minor only together with the check in the root CLAUDE.md.
 requires-python = ">=3.15,<3.16"
 # Added only under the rule in CLAUDE.md "Working on it". PyYAML reads the concept
-# notes Basic Memory writes, which fold a long value onto a continuation line that
-# `kboat.frontmatter`'s scanner does not model. markdown-it-py is the parser
+# notes Basic Memory writes, and for `kboat.frontmatter` a string that runs over
+# several lines. markdown-it-py is the parser
 # basic-memory resolves a section anchor with, so `kboat.concept` asks it where a
 # heading is instead of keeping a line classifier of its own that drifts from what
 # `bm_edit` resolves.

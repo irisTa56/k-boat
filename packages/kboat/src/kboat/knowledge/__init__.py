@@ -10,9 +10,8 @@ Two reads over `<knowledge root>/concepts/*.md`, both for `kboat-curate`:
   none.
 
 The notes are Basic Memory's rather than this package's, so their frontmatter is read
-with a YAML loader and not with `kboat.frontmatter`. Basic Memory writes it with PyYAML
-at the default width, which folds a long title onto a continuation line that the
-scanner does not model. `BaseLoader` reads every scalar as the string written, so a
+with a YAML loader and not with `kboat.frontmatter`, whose scanner models only the
+shapes this package's own notes take. `BaseLoader` reads every scalar as the string written, so a
 title such as `yes` or `1.10` compares against its filename as text.
 
 The directory is listed with `kboat.io_utils.list_note_dir`, which raises where the OS
