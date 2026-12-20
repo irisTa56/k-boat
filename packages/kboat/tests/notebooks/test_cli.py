@@ -19,7 +19,6 @@ def _source(
     slug: str,
     *,
     notebook: str | None = None,
-    distilled_date: str | None = None,
     **flags: bool,
 ) -> None:
     f = {"reading": False, "distill": False, "dismiss": False, "blocked": False, **flags}
@@ -30,8 +29,6 @@ def _source(
         f"url: https://example.com/{slug}",
         *(f"{k}: {str(v).lower()}" for k, v in f.items()),
     ]
-    if distilled_date:
-        lines.append(f"distilled_date: {distilled_date}")
     if notebook:
         lines.append(f"notebooklm_id: {notebook}")
     text = "---\n" + "\n".join(lines) + "\n---\n"
@@ -45,8 +42,8 @@ def _listing(tmp_path: Path, *notebooks: dict[str, object]) -> Path:
     return path
 
 
-def _nb(notebook: str, *, is_owner: bool = True) -> dict[str, object]:
-    return {"id": notebook, "title": f"{notebook} title", "is_owner": is_owner}
+def _nb(notebook: str) -> dict[str, object]:
+    return {"id": notebook, "title": f"{notebook} title", "is_owner": True}
 
 
 def _run(
