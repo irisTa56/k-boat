@@ -16,20 +16,12 @@ from typing import Any, NoReturn
 import httpx
 
 from kboat.canonical import canonical_url
-from kboat.ingest.judgement import (
-    Calls,
-    Description,
-    NotJudgedError,
-    choose_pdf_title,
-    choose_title,
-    describe,
-    judge_article,
-    judge_extraction,
-)
+from kboat.ingest.judgement import Description, choose_pdf_title, choose_title, describe
 from kboat.ingest.page import Page, PageKind, fetch_page
 from kboat.ingest.pdf import is_pdf_file, read_head
 from kboat.io_utils import atomic_write_bytes, file_present, name_occupied, unread_dir
 from kboat.json_text import display_text
+from kboat.judgement import Calls, NotJudgedError, judge_article, judge_extraction
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.naming import note_slug
 from kboat.nblm import (

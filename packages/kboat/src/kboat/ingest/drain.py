@@ -20,8 +20,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from kboat.ingest.backfill import Backfill, Filled, backfill
-from kboat.ingest.judgement import Calls
 from kboat.ingest.run import UNSETTLED, Ingest, Outcome, ingest_page
+from kboat.judgement import Calls
 from kboat.lifecycle.core import Source, compute_plan
 from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError

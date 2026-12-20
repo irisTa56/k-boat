@@ -66,7 +66,7 @@ def test_every_capture_is_ingested_and_removed(queue: World) -> None:
     # In the queue's order, whichever ended first.
     assert [i["path"] for i in report["captures"]] == [f"Queue/{p.name}" for p in paths]
     assert not any(p.exists() for p in paths)
-    assert len(queue.nblm.notebooks) == 6
+    assert len(queue.nblm.made) == 6
     first = report["captures"][0]
     assert first["url"] == "https://example.com/0"
     assert first["evidence"]["title"] == "A post"
@@ -103,7 +103,7 @@ def test_two_captures_of_one_page_make_one_notebook(queue: World) -> None:
     report = _drain(queue)
 
     assert _outcomes(report) == [("ingested", "removed"), ("already_ingested", "removed")]
-    assert len(queue.nblm.notebooks) == 1
+    assert len(queue.nblm.made) == 1
 
 
 @pytest.mark.parametrize("status", [WaitStatus.TIMEOUT, WaitStatus.ERROR])

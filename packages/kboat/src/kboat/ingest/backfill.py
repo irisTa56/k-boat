@@ -11,18 +11,15 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import Any
 
-from kboat.canonical import canonical_url
-from kboat.ingest.judgement import Calls, describe
+from kboat.ingest.judgement import describe
 from kboat.io_utils import file_present
+from kboat.judgement import Calls
 from kboat.lifecycle.core import Source
 from kboat.lock import VaultLockedError, vault_lock
-from kboat.nblm import Held, NotebookLM, NotebookLMError
+from kboat.nblm import NotebookLM, NotebookLMError
+from kboat.notebooks.original import Identity, State, look
 from kboat.schema import SOURCE
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
-
-# How NotebookLM types a dialogue the reader saved into the notebook, which is the one
-# thing there that can never be the original.
-_DIALOGUE = "gemini_chat"
 
 
 class Filled(StrEnum):
@@ -39,6 +36,15 @@ class Filled(StrEnum):
     GONE = auto()
     # The note could not take the write, and no run will change that.
     NEEDS_HUMAN = auto()
+
+
+# What a look that found no original leaves the backfill.
+_ENDS = {
+    State.LOST: Filled.LOST,
+    State.AMBIGUOUS: Filled.AMBIGUOUS,
+    State.GONE: Filled.GONE,
+    State.FAILED: Filled.RETRY,
+}
 
 
 @dataclass(frozen=True)
@@ -69,17 +75,11 @@ def backfill(
         return Backfill(source.slug, source.title, outcome, reason)
 
     notebook_id = source.notebooklm_id or ""
+    looked = look(nblm, notebook_id, Identity(source.title, source.source_type, source.url), stored)
+    if looked.original is None:
+        return ended(_ENDS[looked.state], looked.reason)
     try:
-        held = nblm.sources(notebook_id)
-    except NotebookLMError as exc:
-        return ended(*_unlisted(nblm, notebook_id, stored, exc))
-    matches = [h for h in held if _is_original(h, source)]
-    if len(matches) != 1:
-        shown = ", ".join(f"{h.kind} {h.title!r}" for h in held) or "nothing"
-        lost = all(h.kind == _DIALOGUE for h in held)
-        return ended(Filled.LOST if lost else Filled.AMBIGUOUS, f"the notebook holds {shown}")
-    try:
-        guide = nblm.guide(notebook_id, matches[0].id)
+        guide = nblm.guide(notebook_id, looked.original.id)
     except NotebookLMError as exc:
         return ended(Filled.RETRY, f"no source guide: {exc}")
     described = describe(calls, source.title or "", guide)
@@ -104,30 +104,3 @@ def backfill(
     if result["status"] not in WROTE_A_NOTE:
         return ended(Filled.NEEDS_HUMAN, f"the note was not written: {result}")
     return ended(Filled.FILLED, None)
-
-
-def _is_original(held: Held, source: Source) -> bool:
-    """Whether this is the source the notebook was made for, by `kboat-notes`' rule."""
-    if held.kind == _DIALOGUE:
-        return False
-    if source.source_type == "pdf":
-        return held.kind == "pdf"
-    if held.url is None:
-        # A rescued page, uploaded as text under the note's title.
-        return bool(source.title) and held.title == source.title
-    return source.url is not None and canonical_url(held.url) == canonical_url(source.url)
-
-
-def _unlisted(
-    nblm: NotebookLM, notebook_id: str, stored: Collection[str], exc: NotebookLMError
-) -> tuple[Filled, str]:
-    """What it means that a notebook's sources could not be listed."""
-    try:
-        listed = nblm.notebook_ids()
-    except NotebookLMError:
-        return Filled.RETRY, f"the notebook's sources could not be listed: {exc}"
-    if notebook_id in listed:
-        return Filled.RETRY, f"the notebook's sources could not be listed: {exc}"
-    if listed.isdisjoint(stored):
-        return Filled.RETRY, "the account lists no notebook the vault names"
-    return Filled.GONE, "the account no longer lists the notebook"

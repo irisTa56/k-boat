@@ -39,67 +39,22 @@ NotebookLM account, and delete one again where its source did not get that far.
 """
 
 import argparse
-import json
-import os
 import sys
 from dataclasses import asdict
-from datetime import datetime
-from pathlib import Path
-from typing import Any
 
 from kboat.cli import add_today_argument, add_vault_argument, vault_path
 from kboat.ingest.drain import drain, is_github
-from kboat.ingest.judgement import Calls
 from kboat.ingest.page import build_client
 from kboat.ingest.run import UNSETTLED, ingest_page
-from kboat.io_utils import atomic_write_text
-from kboat.model_call import SdkRunner
+from kboat.judgement import Calls, call_runner
 from kboat.naming import note_slug
 from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 from kboat.repos.gather import gather
+from kboat.run_report import emit, short
 
-# Where every call's session runs; why one fixed directory is `SdkRunner`'s to say.
-CALL_CWD = Path("/tmp/kboat-ingest")
-MODEL = "haiku"
-# How long one model call may take. One answers in seconds where nothing is wrong.
-CALL_SECONDS = 90
 # How long after its start a queue run still starts another source. The agent that runs it
 # is cut off at ten minutes, and the rest is what the slowest source started may take.
 START_WITHIN_SECONDS = 300
-
-
-def _runner() -> SdkRunner:
-    return SdkRunner(model=MODEL, cwd=CALL_CWD, server="kboat", timeout=CALL_SECONDS)
-
-
-def _log_dir() -> Path:
-    override = os.environ.get("KBOAT_LOG_DIR")
-    return Path(override) if override else Path.home() / ".k-boat" / "logs"
-
-
-def _write_log(report: dict[str, Any]) -> str | None:
-    """Write the full report to a file of its own and return its path, if that worked."""
-    path = _log_dir() / f"ingest-{datetime.now().astimezone():%Y%m%dT%H%M%S.%f}.json"
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    except OSError as exc:
-        # The ingest is done and its report still prints, so this costs only the detail.
-        sys.stderr.write(f"log not written: {exc}\n")
-        return None
-    return str(path)
-
-
-def _emit(report: dict[str, Any], shown: dict[str, Any]) -> None:
-    """Log the whole `report` and print `shown`, the same with its calls cut short."""
-    log = _write_log(report)
-    json.dump({**shown, "log": log}, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.write("\n")
-
-
-def _short(entry: dict[str, Any]) -> dict[str, Any]:
-    calls = [{k: c[k] for k in ("purpose", "session_id", "error")} for c in entry["calls"]]
-    return {**entry, "calls": calls}
 
 
 def _unavailable(exc: NotebookLMUnavailableError) -> int:
@@ -131,7 +86,7 @@ def _url(argv: list[str]) -> int:
         parser.error(f"not a usable URL: {args.url!r} ({exc})")
     if github and not args.rebuild:
         parser.error("a GitHub URL goes to `kboat-repos gather` first")
-    calls = Calls(_runner())
+    calls = Calls(call_runner("ingest"))
     try:
         with open_notebooklm() as nblm, build_client() as http:
             done = ingest_page(
@@ -147,7 +102,7 @@ def _url(argv: list[str]) -> int:
     except NotebookLMUnavailableError as exc:
         return _unavailable(exc)
     report = {**asdict(done), "calls": calls.records}
-    _emit(report, _short(report))
+    emit("ingest", report, short(report))
     return 1 if done.outcome in UNSETTLED else 0
 
 
@@ -165,14 +120,16 @@ def _queue(argv: list[str]) -> int:
                 today=args.today,
                 http=http,
                 nblm=nblm,
-                runner=_runner(),
+                runner=call_runner("ingest"),
                 gather=gather,
                 seconds=START_WITHIN_SECONDS,
             )
     except NotebookLMUnavailableError as exc:
         return _unavailable(exc)
-    _emit(
-        report, {**report, **{k: [_short(e) for e in report[k]] for k in ("captures", "backfill")}}
+    emit(
+        "ingest",
+        report,
+        {**report, **{k: [short(e) for e in report[k]] for k in ("captures", "backfill")}},
     )
     return 1 if unread else 0
 

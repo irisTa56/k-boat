@@ -24,13 +24,16 @@ from notebooklm import (
     SourceGuide,
     SourceNotFoundError,
     SourceProcessingError,
+    SourceStatus,
     SourceTimeoutError,
 )
+from notebooklm import Notebook as LibraryNotebook
 from notebooklm.options import ClientConfig, RetryOptions
 
 from kboat.nblm import (
     Guide,
     Held,
+    Notebook,
     NotebookLM,
     NotebookLMError,
     NotebookLMUnavailableError,
@@ -56,7 +59,8 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "add_url": lambda n: n.add_url(NB, URL),
     "add_pdf": lambda n: n.add_pdf(NB, PDF),
     "sources": lambda n: n.sources(NB),
-    "notebook_ids": lambda n: n.notebook_ids(),
+    "delete_source": lambda n: n.delete_source(NB, SRC),
+    "notebooks": lambda n: n.notebooks(),
     "wait": lambda n: n.wait(NB, SRC),
     "fulltext": lambda n: n.fulltext(NB, SRC),
     "guide": lambda n: n.guide(NB, SRC),
@@ -112,6 +116,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         client.sources: (
             "add_url",
             "add_file",
+            "delete",
             "list",
             "wait_until_ready",
             "get_fulltext",
@@ -236,11 +241,41 @@ def test_a_notebooks_sources_are_listed_with_what_tells_them_apart(service: Magi
         )
 
 
-def test_the_accounts_notebooks_are_listed_by_id(service: MagicMock) -> None:
-    service.notebooks.list.return_value = [MagicMock(id=NB), MagicMock(id="nb-2")]
+def test_a_source_notebooklm_could_not_process_is_listed_as_failed(service: MagicMock) -> None:
+    service.sources.list.return_value = [
+        Source(id=SRC, url=URL, _type_code=5, status=SourceStatus.ERROR),
+        Source(id="another", url=URL, _type_code=5, status=SourceStatus.PROCESSING),
+    ]
 
     with open_notebooklm() as nblm:
-        assert nblm.notebook_ids() == {NB, "nb-2"}
+        assert [s.failed for s in nblm.sources(NB)] == [True, False]
+
+
+def test_a_listing_with_an_unreadable_row_is_an_error(service: MagicMock) -> None:
+    """Skipped, the row could be the original, and its notebook would read as without one."""
+    service.sources.list.return_value = []
+
+    with open_notebooklm() as nblm:
+        nblm.sources(NB)
+
+    service.sources.list.assert_awaited_once_with(NB, strict=True)
+
+
+def test_a_source_is_deleted_from_the_notebook_named(service: MagicMock) -> None:
+    with open_notebooklm() as nblm:
+        nblm.delete_source(NB, SRC)
+
+    service.sources.delete.assert_awaited_once_with(NB, SRC)
+
+
+def test_the_accounts_notebooks_are_listed_with_whose_they_are(service: MagicMock) -> None:
+    service.notebooks.list.return_value = [
+        LibraryNotebook(id=NB, title="題\ud83d"),
+        LibraryNotebook(id="nb-2", title="Shared", is_owner=False),
+    ]
+
+    with open_notebooklm() as nblm:
+        assert nblm.notebooks() == (Notebook(NB, "題?", True), Notebook("nb-2", "Shared", False))
 
 
 def test_what_notebooklm_wrote_comes_back_fit_for_a_note(service: MagicMock) -> None:

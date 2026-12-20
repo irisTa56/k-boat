@@ -42,6 +42,7 @@ The NotebookLM source id is not stored.
 It is a per-notebook attribute resolved on demand in `notebooklm source list`.
 The notebook starts with this one original source, but reading-time dialogue saved back as a NotebookLM note becomes an additional source, so `source list` may return more than one (see [Saved dialogue as extra sources](#saved-dialogue-as-extra-sources) below): the **original** is the source with `type: pdf` (a PDF — saved dialogue is a note, never a PDF), the one matching the note's `url` (a normally-fetched web source), or the one matching the note's `title` (a `url: null` text upload — how a rescued web page is added, see [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source); `source add --title` sets that title, which a text upload keeps).
 Every other source is saved dialogue.
+An original that NotebookLM lists as failed to process answers nothing, so `kboat`'s code does not count it as found and reports the notebook as ambiguous.
 A rescued web page keeps its original `url` on the note for identity; it is only its notebook source that has none.
 
 ### Saved dialogue as extra sources

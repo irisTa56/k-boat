@@ -7,7 +7,7 @@ import pytest
 
 from kboat.frontmatter import parse_frontmatter
 from kboat.ingest.backfill import Backfill, Filled, backfill
-from kboat.ingest.judgement import Calls
+from kboat.judgement import Calls
 from kboat.lifecycle.core import compute_plan
 from kboat.lifecycle.load import load_sources
 from kboat.lock import vault_lock
@@ -99,6 +99,8 @@ def test_a_notebook_holding_no_page_or_file_has_lost_its_original(
         (Held("s", "web_page", "https://example.com/other", "Other"),),
         (Held("s", "unknown", None, "Other"),),
         (PAGE, Held("s", "web_page", URL, "Old")),
+        # What an add that failed leaves, carrying the note's own URL.
+        (Held("s", "web_page", URL, "Old", failed=True),),
     ],
 )
 def test_a_listing_the_rule_cannot_settle_is_reported_as_such(
@@ -129,7 +131,7 @@ def test_a_failure_that_settles_nothing_is_tried_again(world: World, cause: str)
     if cause == "another account":
         world.nblm.earlier = {"nb-stranger": ()}
     elif cause == "listing fails":
-        world.nblm.failing = {"sources", "notebook_ids"}
+        world.nblm.failing = {"sources", "notebooks"}
     elif cause == "still listed":
         world.nblm.earlier = {"nb-0": (), "nb-other": ()}
         world.nblm.failing = {"sources"}
