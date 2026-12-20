@@ -45,8 +45,6 @@ class Look:
     state: State
     # The original, where it was found.
     original: Held | None
-    # Everything the notebook holds.
-    held: tuple[Held, ...]
     # Why the original was not found; None where it was.
     reason: str | None
 
@@ -73,14 +71,12 @@ def look(nblm: NotebookLM, notebook_id: str, source: Identity, stored: Collectio
         held = nblm.sources(notebook_id)
     except NotebookLMError as exc:
         state, reason = _unlisted(nblm, notebook_id, stored, exc)
-        return Look(state, None, (), reason)
+        return Look(state, None, reason)
     matches = [h for h in held if is_original(h, source)]
     if len(matches) == 1 and not matches[0].failed:
-        return Look(State.FOUND, matches[0], held, None)
+        return Look(State.FOUND, matches[0], None)
     lost = all(h.kind == DIALOGUE for h in held)
-    return Look(
-        State.LOST if lost else State.AMBIGUOUS, None, held, f"the notebook holds {shown(held)}"
-    )
+    return Look(State.LOST if lost else State.AMBIGUOUS, None, f"the notebook holds {shown(held)}")
 
 
 def shown(held: Collection[Held]) -> str:
