@@ -1,11 +1,10 @@
-"""End-to-end tests for the `kboat-notebooks` CLI."""
+"""End-to-end tests for `kboat-notebooks resolve`."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-import kboat.cli
 from kboat.notebooks.__main__ import main
 
 
@@ -57,143 +56,6 @@ def _run(
     return code, json.loads(capsys.readouterr().out)
 
 
-def test_sweep_set_is_the_opened_sources_nothing_else_watches(
-    vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _source(vault, "opened", notebook="nb-opened", reading=True)
-    _source(vault, "unopened", notebook="nb-unopened")
-    _source(vault, "discarded", reading=True)
-    _source(vault, "parked", notebook="nb-parked", reading=True, blocked=True)
-    _source(vault, "dropped", notebook="nb-dropped", reading=True, dismiss=True)
-    _source(vault, "ripe", notebook="nb-ripe", reading=True, distill=True)
-    _source(
-        vault,
-        "distilled",
-        notebook="nb-distilled",
-        reading=True,
-        distill=True,
-        distilled_date="2026-10-01",
-    )
-    listing = _listing(
-        tmp_path,
-        *(_nb(f"nb-{s}") for s in ("opened", "unopened", "parked", "dropped", "ripe", "distilled")),
-    )
-
-    code, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert code == 0
-    assert report["sweep_set"] == [
-        {
-            "slug": "distilled",
-            "title": "distilled title",
-            "url": "https://example.com/distilled",
-            "source_type": "web_page",
-            "notebooklm_id": "nb-distilled",
-        },
-        {
-            "slug": "opened",
-            "title": "opened title",
-            "url": "https://example.com/opened",
-            "source_type": "web_page",
-            "notebooklm_id": "nb-opened",
-        },
-    ]
-    # Every listed notebook is one some note names, in the set or out of it.
-    assert report["unreferenced"] == []
-
-
-def test_sweep_takes_an_id_the_listing_lacks_out_of_the_set_and_names_it(
-    vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _source(vault, "sound", notebook="nb-sound", reading=True)
-    _source(vault, "gone", notebook="nb-gone", reading=True)
-    _source(vault, "unopened", notebook="nb-unopened")
-    _source(vault, "ripe-gone", notebook="nb-ripe-gone", reading=True, distill=True)
-    # Opened, its notebook discarded on purpose: no id, so nothing to be absent.
-    _source(vault, "discarded", reading=True)
-    listing = _listing(tmp_path, _nb("nb-sound"), _nb("nb-unopened"))
-
-    code, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert code == 0
-    sweep_set = report["sweep_set"]
-    assert isinstance(sweep_set, list)
-    assert [s["slug"] for s in sweep_set] == ["sound"]
-    # Every stored id is read against the listing, not the set's alone: the count
-    # is what tells one notebook gone from a listing fetched under another account.
-    assert report["absent"] == [
-        {"slug": "gone", "title": "gone title", "notebooklm_id": "nb-gone", "in_sweep_set": True},
-        {
-            "slug": "ripe-gone",
-            "title": "ripe-gone title",
-            "notebooklm_id": "nb-ripe-gone",
-            "in_sweep_set": False,
-        },
-    ]
-    assert report["counts"] == {"stored_ids": 4, "resolved_ids": 2}
-
-
-def test_sweep_names_the_owned_notebooks_no_note_references(
-    vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _source(vault, "sound", notebook="nb-sound", reading=True)
-    listing = _listing(tmp_path, _nb("nb-sound"), _nb("nb-stray"), _nb("nb-shared", is_owner=False))
-
-    _, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert report["unreferenced"] == [{"id": "nb-stray", "title": "nb-stray title"}]
-
-
-@pytest.mark.parametrize("stored", [["nb-elsewhere"], []], ids=["none resolves", "none stored"])
-def test_sweep_makes_no_unreferenced_list_where_no_stored_id_resolves(
-    stored: list[str], vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # Under the wrong signed-in account every notebook listed is one no note names,
-    # and a vault holding no id gives the listing nothing to be checked against.
-    for i, notebook in enumerate(stored):
-        _source(vault, f"s{i}", notebook=notebook, reading=True)
-    listing = _listing(tmp_path, _nb("nb-theirs"), _nb("nb-theirs-too"))
-
-    _, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert report["unreferenced"] is None
-    counts = report["counts"]
-    assert isinstance(counts, dict)
-    assert counts["resolved_ids"] == 0
-
-
-def test_sweep_reports_a_note_it_could_not_read(
-    vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _source(vault, "sound", notebook="nb-sound", reading=True)
-    (vault / "Sources" / "torn.md").write_text("no frontmatter here\n", encoding="utf-8")
-    listing = _listing(tmp_path, _nb("nb-sound"), _nb("nb-stray"))
-
-    code, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    # Still a report: the unread note may be the one carrying `nb-stray`.
-    assert code == 0
-    anomalies = report["anomalies"]
-    assert isinstance(anomalies, list)
-    assert [a["path"] for a in anomalies] == ["Sources/torn.md"]
-    assert report["unreferenced"] == [{"id": "nb-stray", "title": "nb-stray title"}]
-
-
-def test_sweep_exits_1_with_its_report_where_sources_could_not_be_read(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    listing = _listing(tmp_path, _nb("nb-a"))
-
-    code, report = _run(tmp_path, capsys, "sweep", "--notebooks", str(listing))
-
-    assert code == 1
-    anomalies = report["anomalies"]
-    assert isinstance(anomalies, list)
-    assert [a["path"] for a in anomalies] == ["Sources"]
-    assert report["sweep_set"] == []
-    assert report["unreferenced"] is None
-
-
 @pytest.mark.parametrize(
     "content",
     ["", "{not json", "[]", '{"error": true, "code": "AUTH"}', '{"notebooks": [{"title": "x"}]}'],
@@ -208,7 +70,7 @@ def test_a_file_that_is_not_a_listing_is_refused_rather_than_read_as_no_notebook
     path = tmp_path / "notebooks.json"
     path.write_text(content, encoding="utf-8")
 
-    code = main(["--vault", str(vault), "sweep", "--notebooks", str(path)])
+    code = main(["--vault", str(vault), "resolve", "--notebooks", str(path), "--id", "nb-sound"])
 
     captured = capsys.readouterr()
     assert code == 2
@@ -219,7 +81,9 @@ def test_a_file_that_is_not_a_listing_is_refused_rather_than_read_as_no_notebook
 def test_a_listing_file_that_is_not_there_is_refused(
     vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = main(["--vault", str(vault), "sweep", "--notebooks", str(tmp_path / "nope.json")])
+    code = main(
+        ["--vault", str(vault), "resolve", "--notebooks", str(tmp_path / "nope.json"), "--id", "x"]
+    )
 
     captured = capsys.readouterr()
     assert code == 2
@@ -285,28 +149,6 @@ def _unmodelled_title(vault: Path, slug: str, *, notebook: str, reading: bool) -
     (vault / "Sources" / f"{slug}.md").write_text(text, encoding="utf-8")
 
 
-def test_sweep_reports_an_unreadable_shown_field_only_on_a_note_it_shows(
-    vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # An entry in `anomalies` is read as a note whose id the counts may not cover,
-    # which an unopened note with a readable id and an unreadable title is not.
-    _unmodelled_title(vault, "unopened", notebook="nb-unopened", reading=False)
-    _unmodelled_title(vault, "opened", notebook="nb-opened", reading=True)
-    _unmodelled_title(vault, "gone", notebook="nb-gone", reading=False)
-    listing = _listing(tmp_path, _nb("nb-unopened"), _nb("nb-opened"))
-
-    code, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert code == 0
-    anomalies = report["anomalies"]
-    assert isinstance(anomalies, list)
-    assert sorted(a["path"] for a in anomalies) == ["Sources/gone.md", "Sources/opened.md"]
-    assert all("title" in a["error"] for a in anomalies)
-    counts = report["counts"]
-    assert isinstance(counts, dict)
-    assert counts["stored_ids"] == 3
-
-
 def test_resolve_reports_no_field_it_does_not_read(
     vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -318,31 +160,3 @@ def test_resolve_reports_no_field_it_does_not_read(
     assert code == 0
     assert report["anomalies"] == []
     assert report["counts"] == {"stored_ids": 1, "resolved_ids": 1}
-
-
-def test_sweep_exits_1_where_sources_is_refused_between_its_two_reads(
-    vault: Path,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The second read is what gives each entry its `url`, so losing it quietly
-    # hands the sweep a set of sources with nothing to identify an original by.
-    _source(vault, "opened", notebook="nb-opened", reading=True)
-    listing = _listing(tmp_path, _nb("nb-opened"))
-    real, calls = kboat.cli.list_note_dir, []
-
-    def refused_the_second_time(directory: Path, *, required: bool = False) -> list[Path]:
-        calls.append(directory)
-        if len(calls) == 2:
-            raise PermissionError(13, "Permission denied", str(directory))
-        return real(directory, required=required)
-
-    monkeypatch.setattr("kboat.cli.list_note_dir", refused_the_second_time)
-
-    code, report = _run(vault, capsys, "sweep", "--notebooks", str(listing))
-
-    assert code == 1
-    anomalies = report["anomalies"]
-    assert isinstance(anomalies, list)
-    assert [a["path"] for a in anomalies] == ["Sources"]

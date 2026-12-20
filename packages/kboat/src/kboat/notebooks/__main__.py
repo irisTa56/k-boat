@@ -27,22 +27,14 @@ Each exits 0 with its report, whatever became of each source, and 1 with it wher
 `stopped` says why; 1 with no report where NotebookLM could not be opened; and 2 on a
 usage error. They write nothing to the vault and take no lock.
 
-The other two are read-only and call NotebookLM never. Both read the vault's stored
-`notebooklm_id`s against a listing the caller saved with
-`notebooklm --quiet list --json 2>/dev/null > <file>`, given as `--notebooks`.
-
-- `sweep` — `kboat-notebook-health`'s routine opening: the set to check, every
-  stored id the listing lacks, the owned notebooks no note references, and the
-  counts that tell a notebook gone from a listing fetched under another account.
-- `resolve --id <id>…` — whether each given id is in the listing, beside the same
-  counts, for a step that has one source's id in hand (`kboat-notes`, the restore
-  procedure's step 1).
-
-Both read `Sources/` through `kboat-note list`'s reader, so what the answer leaves
-out is in `anomalies`, and a `Sources/` that could not be read is one entry under
-its own name and exit 1 with the report still printed (`kboat-vault-conventions`
-"Vault preconditions"). A `--notebooks` file that is not a listing is exit 2 and an
-empty stdout: nothing can be read against it.
+`resolve --notebooks <file> --id <id>…` calls NotebookLM never: it says whether each given
+id is in a listing the caller saved with
+`notebooklm --quiet list --json 2>/dev/null > <file>`, beside the same counts, for a step
+that has one source's id in hand (`kboat-notes`, "Procedure: confirm a stored notebook id").
+It reads `Sources/` through `kboat-note list`'s reader, so what the answer leaves out is in
+`anomalies`, and a `Sources/` that could not be read is one entry under its own name and
+exit 1 with the report still printed (`kboat-vault-conventions` "Vault preconditions"). A
+file that is not a listing is exit 2 and an empty stdout: nothing can be read against it.
 """
 
 import argparse
@@ -58,17 +50,7 @@ from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 from kboat.note.listing import list_notes
 from kboat.run_report import emit, short
 
-from .core import (
-    ID_FIELDS,
-    MEMBERSHIP_FIELDS,
-    SHOWN_FIELDS,
-    NotAListingError,
-    Notebook,
-    Source,
-    parse_listing,
-    resolve,
-    sweep,
-)
+from .core import ID_FIELDS, NotAListingError, Notebook, Source, parse_listing, resolve
 from .health import PHASES, check, health
 
 _SLUG = re.compile(r"[\w-]+")
@@ -83,45 +65,14 @@ def _read_listing(path: Path) -> list[Notebook]:
         raise NotAListingError(f"not JSON ({exc})") from exc
 
 
-def _entries(report: dict[str, object], key: str) -> list[dict]:
-    entries = report[key]
-    assert isinstance(entries, list)
-    return entries
-
-
 def _cmd_resolve(
     vault: Path, notebooks: list[Notebook], ids: list[str]
 ) -> tuple[dict[str, object], bool]:
     report, unread = list_notes(vault, "source", fields=ID_FIELDS)
-    sources = [Source(n["slug"], n["frontmatter"], {}) for n in _entries(report, "notes")]
+    notes = report["notes"]
+    assert isinstance(notes, list)
+    sources = [Source(n["slug"], n["frontmatter"]) for n in notes]
     return {**resolve(sources, notebooks, ids), "anomalies": report["anomalies"]}, unread
-
-
-def _cmd_sweep(vault: Path, notebooks: list[Notebook]) -> tuple[dict[str, object], bool]:
-    """Two reads of `Sources/`, so each `anomalies` entry means what its reader takes
-    it for: a note whose id or membership could not be read, anywhere in the vault,
-    or a field the report shows, on a note it shows. A shown field no entry carries
-    is no gap in the answer, and one read would report it for every note alike."""
-    report, unread = list_notes(vault, "source", fields=MEMBERSHIP_FIELDS)
-    shown_report, shown_unread = list_notes(vault, "source", fields=SHOWN_FIELDS)
-    shown = {n["slug"]: n["frontmatter"] for n in _entries(shown_report, "notes")}
-    notes = _entries(report, "notes")
-    sources = [Source(n["slug"], n["frontmatter"], shown.get(n["slug"], {})) for n in notes]
-    output = sweep(sources, notebooks)
-    slugs = {e["slug"] for key in ("sweep_set", "absent") for e in _entries(output, key)}
-    paths = {n["path"] for n in notes if n["slug"] in slugs}
-    output["anomalies"] = [
-        *_entries(report, "anomalies"),
-        # A second read that met no folder holds that one entry, and every entry
-        # the report shows is then without the fields this read was for. Where the
-        # first met none either, its own entry already says so.
-        *(
-            a
-            for a in _entries(shown_report, "anomalies")
-            if (shown_unread and not unread) or a["path"] in paths
-        ),
-    ]
-    return output, unread or shown_unread
 
 
 def _slugs(value: str) -> list[str]:
@@ -206,10 +157,6 @@ def main(argv: list[str] | None = None) -> int:
         metavar="FILE",
         help="Restore from this file's text rather than from the page at the URL.",
     )
-    p_sweep = sub.add_parser(
-        "sweep",
-        help="Print the notebook-health sweep set, the stored ids the listing lacks, and the notebooks no note references.",
-    )
     p_resolve = sub.add_parser(
         "resolve", help="Print whether each given notebook id is in the listing."
     )
@@ -221,14 +168,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar="NOTEBOOKLM_ID",
         help="A notebook id to look for (repeatable).",
     )
-    for p in (p_sweep, p_resolve):
-        p.add_argument(
-            "--notebooks",
-            required=True,
-            type=Path,
-            metavar="FILE",
-            help="The saved output of `notebooklm --quiet list --json`.",
-        )
+    p_resolve.add_argument(
+        "--notebooks",
+        required=True,
+        type=Path,
+        metavar="FILE",
+        help="The saved output of `notebooklm --quiet list --json`.",
+    )
 
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
@@ -240,10 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"{args.notebooks}: not a notebook listing: {exc}\n")
         return 2
 
-    if args.command == "sweep":
-        output, unread = _cmd_sweep(vault, notebooks)
-    else:
-        output, unread = _cmd_resolve(vault, notebooks, args.ids)
+    output, unread = _cmd_resolve(vault, notebooks, args.ids)
     json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 1 if unread else 0

@@ -14,9 +14,15 @@ from typing import Any
 
 from kboat.judgement import Calls
 from kboat.model_call import Runner
-from kboat.nblm import NotebookLM, NotebookLMError
+from kboat.nblm import Notebook, NotebookLM, NotebookLMError
 from kboat.note.listing import list_notes
-from kboat.notebooks.core import MEMBERSHIP_FIELDS, SHOWN_FIELDS, Source, sweep
+from kboat.notebooks.core import (
+    MEMBERSHIP_FIELDS,
+    Source,
+    counts,
+    in_sweep_set,
+    unreferenced,
+)
 from kboat.notebooks.original import Identity, Look, State, look
 from kboat.notebooks.restore import Outcome, broke, restore
 
@@ -81,36 +87,33 @@ class _Run:
         self.runner = runner
         self.started = time.monotonic()
         self.anomalies: list[dict[str, str]] = []
+        self.notebooks: tuple[Notebook, ...] = ()
+        self.sources: list[Source] = []
         # Every notebook id the vault's sources name.
         self.stored: frozenset[str] = frozenset()
 
-    def read(self) -> tuple[dict[str, Any], str | None]:
-        """The vault's ids read against the account's listing, and why that says nothing of
-        any one notebook, where it does not."""
+    def read(self) -> str | None:
+        """Read the vault's ids against the account's listing, and say why that tells
+        nothing of any one notebook, where it does not."""
         try:
-            notebooks = self.nblm.notebooks()
+            self.notebooks = self.nblm.notebooks()
         except NotebookLMError as exc:
-            return self._unread(), f"the account's notebooks could not be listed: {exc}"
+            return f"the account's notebooks could not be listed: {exc}"
         report, unread = list_notes(self.vault, "source", fields=MEMBERSHIP_FIELDS)
         notes: list[dict[str, Any]] = report["notes"]  # ty: ignore[invalid-assignment]
         self.anomalies += report["anomalies"]  # ty: ignore[unsupported-operator]
         if unread:
-            return self._unread(), "the vault's sources could not be read"
-        sources = [Source(n["slug"], n["frontmatter"], {}) for n in notes]
-        self.stored = frozenset(s.notebook_id for s in sources if s.notebook_id)
-        swept = sweep(sources, notebooks)
-        if self.stored and self.stored.isdisjoint(nb.id for nb in notebooks):
-            return swept, "the account lists no notebook the vault names"
-        return swept, None
-
-    @staticmethod
-    def _unread() -> dict[str, Any]:
-        return sweep([], [])
+            return "the vault's sources could not be read"
+        self.sources = [Source(n["slug"], n["frontmatter"]) for n in notes]
+        self.stored = frozenset(s.notebook_id for s in self.sources if s.notebook_id)
+        if self.stored and self.stored.isdisjoint(nb.id for nb in self.notebooks):
+            return "the account lists no notebook the vault names"
+        return None
 
     def item(self, slug: str, found_by: list[str]) -> _Item:
         """The source `slug` names, its check already ended where its note cannot say what
         to look for."""
-        fields = (*MEMBERSHIP_FIELDS, *SHOWN_FIELDS)
+        fields = (*MEMBERSHIP_FIELDS, "title", "url", "source_type")
         report, _ = list_notes(self.vault, "source", slug=slug, fields=fields)
         unread: list[dict[str, str]] = report["anomalies"]  # ty: ignore[invalid-assignment]
         self.anomalies += [a for a in unread if a not in self.anomalies]
@@ -196,12 +199,11 @@ def health(
     account with no such notebook.
     """
     run = _Run(vault, nblm, runner)
-    swept, stopped = run.read()
+    stopped = run.read()
     items: list[_Item] = []
     if stopped is None:
         found: dict[str, list[str]] = {
-            e["slug"]: [_SWEEP]
-            for e in (*swept["sweep_set"], *(a for a in swept["absent"] if a["in_sweep_set"]))
+            s.slug: [_SWEEP] for s in run.sources if s.notebook_id and in_sweep_set(s.frontmatter)
         }
         for phase in PHASES:
             for slug in reported.get(phase) or ():
@@ -221,9 +223,9 @@ def health(
     return {
         "reports": {p: _said(reported.get(p)) for p in PHASES},
         "stopped": stopped,
-        "counts": swept["counts"],
+        "counts": counts(run.sources, run.notebooks),
         "sources": [asdict(i.done) for i in items],
-        "unreferenced": swept["unreferenced"] if stopped is None else None,
+        "unreferenced": unreferenced(run.sources, run.notebooks),
         "anomalies": run.anomalies,
     }, stopped is not None
 
@@ -237,7 +239,7 @@ def check(
     `text` is what `restore` adds in place of the page.
     """
     run = _Run(vault, nblm, runner)
-    read, stopped = run.read()
+    stopped = run.read()
     # What the vault's other notes hold is the sweep's to report.
     run.anomalies = run.anomalies if stopped else []
     sources: list[dict[str, Any]] = []
@@ -248,7 +250,7 @@ def check(
         sources = [asdict(item.done)]
     return {
         "stopped": stopped,
-        "counts": read["counts"],
+        "counts": counts(run.sources, run.notebooks),
         "sources": sources,
         "anomalies": run.anomalies,
     }, stopped is not None

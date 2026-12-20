@@ -44,8 +44,9 @@ Either way, an exit 1 means `Sources/` could not be read, the entry under `Sourc
 
 **A third invocation is not a rescue at all**, and it is the one case where a source that is *not* `blocked` belongs here: a web source whose notebook lost its original, whose `url` has since gone walled, and which the routine's notebook-health step therefore reported it could not restore.
 What it needs is the browsers this skill drives, not the DLQ — and since a walled `url` is usually a sign-in wall, expect step 2's order to end at Chrome.
-Follow kboat-notes [Procedure: restore a source's original into its notebook](../kboat-notes/references/procedures.md#procedure-restore-a-sources-original-into-its-notebook), step 3, which owns that branch and states it end to end; do not reassemble it from the steps below.
-What those steps lend it is the browser: pick it as step 2 below does, capture the article as step 3 does, then add it into the notebook the note already names rather than creating one, and verify with the `source wait` and extraction checks step 5 below runs — the capture alone is not the verification, and skipping the wait is what leaves a `pasted_text` upload carrying the note's `title` that every later check reads as the healthy original.
+Pick the browser as step 2 below does and capture the article into a temp file as step 3 does, then run `kboat-notebooks check <slug> --text <file>` in place of step 5, with the Bash tool's `timeout` at its maximum of `600000`.
+It adds the text into the notebook the note already names, checks it, and takes it out again unless it is the article; kboat-notes [How a check ends](../kboat-notes/references/procedures.md#how-a-check-ends) says what each `outcome` is owed, and nothing is written to the note.
+Where it ends `walled`, the capture was still not the article; where the original has come back meanwhile, it ends `healthy` and adds nothing.
 Do not set `blocked` to bring the source into this skill's usual path — that reaches no rescue, and the gate below is what would send it back.
 
 **Read `notebooklm_id` before going further on either of the first two openings** — not on the third, whose source carries one by definition and whose whole errand is to put content back into the notebook that id names, never calling `create` at all.
