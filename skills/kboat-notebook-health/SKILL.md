@@ -71,7 +71,7 @@ End the run with a summary covering:
 
 - Which of the three phase reports the run was given, naming any that reads `not_given`.
 - Counts by `outcome`, beside `counts`.
-  - Keep `retry` apart from the rest: it asks nothing of the reader.
+  - Keep a sweep's `retry` apart from the rest: it asks nothing of the reader.
 - Every source that was not `healthy`, by slug and title, with its outcome, its `reason`, what found it, its `warnings`, and its way on.
   - A source whose original was gone is a loss even where it was `restored`: the article came back, but whatever the reader built on that notebook meanwhile was built over a gap, so do not report a clean run.
 - **Everything in any source's `left`**, as needing a human whatever the outcome beside it.
