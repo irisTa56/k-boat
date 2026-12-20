@@ -35,7 +35,7 @@ Fields are ordered for reading — the links you open and the `reading` checkbox
 
 There is deliberately no `tags` field (unlike a source or Kindle note): it would only duplicate `topics` + `language` + `summary`, so the open keyword signal is `topics` alone.
 
-Lists (`language`, `topics`, `domain`) are written **inline** (flow style, `topics: [a, b, c]`) so every top-level field is a single line — which is what lets `refresh` rewrite a field by replacing its one line and leave the judgement layer and body untouched.
+Lists (`language`, `topics`, `domain`) are written **inline** (flow style, `topics: [a, b, c]`).
 
 ## Naming and de-dup
 

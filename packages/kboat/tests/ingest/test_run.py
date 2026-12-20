@@ -82,7 +82,7 @@ def test_a_note_without_a_notebook_gets_one_and_keeps_what_it_held(world: World)
         {"url": "https://example.com/another"},
         {"url": "\n  - https://example.com/post"},
         {"blocked": "true\nblocked: false"},
-        {"notebooklm_id": ">-\n  nb-0"},
+        {"notebooklm_id": "\n  nested: nb-0"},
     ],
     ids=["another page", "url unreadable", "field twice", "field unmodelled"],
 )
@@ -611,6 +611,14 @@ def test_a_note_holding_none_of_what_is_compared_is_left_for_a_person(world: Wor
 
 PAGE_LINK = f"{URL}#:~:text=Gleam"
 PDF_LINK = f"[[{SLUG}.pdf#page=7]]"
+
+
+def test_a_reading_link_held_as_a_block_survives_an_ingest(world: World) -> None:
+    world.put_note(reading_link=f"|\n  {PAGE_LINK}", title="My title")
+
+    assert world.ingest(rebuild=True).outcome is Outcome.INGESTED
+    note = world.note()
+    assert note is not None and note["reading_link"] == PAGE_LINK
 
 
 @pytest.mark.parametrize("kind", ["web page", "pdf", "pdf capture"])

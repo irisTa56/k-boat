@@ -272,9 +272,9 @@ def test_a_filter_does_not_hide_a_note_it_could_not_read(
     assert _anomaly_paths(report) == ["Sources/bad.md"]
 
 
-def _block_scalar_note(vault: Path, slug: str, *, blocked: str = "false") -> None:
+def _nested_summary_note(vault: Path, slug: str, *, blocked: str = "false") -> None:
     (vault / "Sources" / f"{slug}.md").write_text(
-        f"---\ntitle: T\nsummary: |\n  line one\n  line two\nblocked: {blocked}\n---\n",
+        f"---\ntitle: T\nsummary:\n  nested: line\nblocked: {blocked}\n---\n",
         encoding="utf-8",
     )
 
@@ -284,7 +284,7 @@ def test_a_field_the_reader_does_not_model_is_reported_not_dropped(
 ) -> None:
     # The note is listed, but without the entry its `summary` would read as one
     # the note does not have.
-    _block_scalar_note(vault, "blk")
+    _nested_summary_note(vault, "blk")
 
     code, report = _list(vault, capsys)
 
@@ -302,8 +302,8 @@ def test_a_field_the_reader_does_not_model_is_reported_not_dropped(
 def test_an_unmodelled_field_is_reported_only_where_the_answer_would_show_it(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _block_scalar_note(vault, "blk")
-    _block_scalar_note(vault, "dlq", blocked="true")
+    _nested_summary_note(vault, "blk")
+    _nested_summary_note(vault, "dlq", blocked="true")
 
     # Not asked for: nothing is hidden.
     code, report = _list(vault, capsys, "--field", "title")

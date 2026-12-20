@@ -186,7 +186,7 @@ def test_an_unreadable_url_says_so_rather_than_blaming_a_hash_clash(tmp_path: Pa
     slug = url_slug(str(CU))
     (tmp_path / "Feeds").mkdir()
     (tmp_path / "Feeds" / f"{slug}.md").write_text(
-        "---\ntype: feed\ntitle: T\nurl: >-\n  https://example.com/post\n"
+        "---\ntype: feed\ntitle: T\nurl:\n  nested: https://example.com/post\n"
         "shelved: false\ndismissed: false\nwall: false\n"
         "feed_kind: article\nsite_id: ex\nsummary:\nadded_date: 2026-07-01\n---\n",
         encoding="utf-8",

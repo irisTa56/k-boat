@@ -598,7 +598,7 @@ def test_a_shadow_of_a_written_key_cannot_outlive_the_value_written(vault: Path)
 @pytest.mark.parametrize(
     ("held", "why"),
     [
-        ("url: >-\n  https://example.com/post", "a folded scalar the reader cannot decode"),
+        ("url:\n  nested: https://example.com/post", "a nested mapping"),
         ('"url": https://example.com/post', "a quoted key, outside the key grammar"),
         ("url : https://example.com/post", "a space before the colon, likewise"),
         # What Obsidian writes when a property's type is set to List — two
@@ -649,7 +649,7 @@ def test_an_unreadable_identity_with_nothing_to_compare_is_not_a_refusal(vault: 
     path = vault / "Feeds" / f"{F}.md"
     path.write_text(
         path.read_text().replace(
-            "url: https://example.com/post", "url: >-\n  https://example.com/post"
+            "url: https://example.com/post", "url:\n  nested: https://example.com/post"
         ),
         encoding="utf-8",
     )
@@ -663,7 +663,7 @@ def test_an_unreadable_identity_with_nothing_to_compare_is_not_a_refusal(vault: 
 
     assert result["status"] == "updated"
     text = path.read_text()
-    assert "url: >-\n  https://example.com/post" in text
+    assert "url:\n  nested: https://example.com/post" in text
     assert parse_frontmatter(text)["summary"] == "new"
 
 
@@ -822,7 +822,7 @@ def test_a_none_schema_still_refuses_to_author_a_body(vault: Path) -> None:
     assert body_after_frontmatter((vault / "Feeds" / f"{F}.md").read_text()).strip() == ""
 
 
-def test_a_field_the_record_provides_wins_over_its_unmodellable_block(vault: Path) -> None:
+def test_a_field_the_record_provides_wins_over_its_multiline_block(vault: Path) -> None:
     # `summary` held as a block scalar cannot survive alongside the value being
     # written, or the note would carry the key twice and Obsidian would read one
     # of them arbitrarily.

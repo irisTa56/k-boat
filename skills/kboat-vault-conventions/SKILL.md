@@ -75,8 +75,7 @@ For a note named from a human-derived string rather than a hash, ASIN, or date, 
 
 - Property keys and enum values use `snake_case`.
 - A date-valued property carries a `_date` suffix (`added_date`, `filed_date`, `refreshed_date`) and uses `YYYY-MM-DD`.
-- A list that must stay on one line is written inline (flow style, `topics: [a, b, c]`) so a mechanical rewrite can replace that field's single line without touching the rest; a list that need not be single-line is written block style.
-  - The choice is the field's `list_style` in `kboat.schema`.
+- A list is written inline (flow style, `topics: [a, b, c]`) or block style, as its field's `list_style` in `kboat.schema` says.
 - Frontmatter is machine-written (see "The write contract"): field order, YAML quoting, and empty-value rendering are the writer's job, never hand-assembled.
 
 ## Schema authority and validation

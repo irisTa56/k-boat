@@ -278,7 +278,7 @@ def test_resolve_exits_1_with_its_report_where_sources_could_not_be_read(
 
 def _unmodelled_title(vault: Path, slug: str, *, notebook: str, reading: bool) -> None:
     text = (
-        "---\ntype: source\ntitle: |\n  a block scalar\nsource_type: web_page\n"
+        "---\ntype: source\ntitle:\n  nested: x\nsource_type: web_page\n"
         f"url: https://example.com/{slug}\nreading: {str(reading).lower()}\n"
         f"distill: false\ndismiss: false\nblocked: false\nnotebooklm_id: {notebook}\n---\n"
     )

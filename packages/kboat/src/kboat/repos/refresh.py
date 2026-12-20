@@ -128,17 +128,15 @@ def _failure(note_rel: str, owner_repo: str, *, reason: Reason, error: str) -> d
 
 
 def set_fields(text: str, updates: Mapping[str, object]) -> str:
-    """Rewrite the named top-level frontmatter lines in place.
+    """Rewrite the named top-level frontmatter fields in place.
 
     Each key in `updates` must already exist as one readable top-level line
     (refresh targets always-present GitHub-derived fields); any other key is a
     `FrontmatterError` (`kboat.frontmatter.set_fields` says which), not a silent
     insert. The field order, every other field, and the body survive.
 
-    An in-place line rewrite rather than a re-write of the whole note, which is
-    what makes the judgement layer and the body untouchable here. It works
-    because every repo list (`language`, `topics`, `domain`) is inline
-    (`topics: [a, b]`), so each top-level field occupies exactly one line.
+    An in-place rewrite rather than a re-write of the whole note, which is
+    what makes the judgement layer and the body untouchable here.
     """
     rendered = {key: render_field(REPO.get(key), value) for key, value in updates.items()}
     return _set_rendered_fields(text, rendered)
