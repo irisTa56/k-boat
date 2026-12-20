@@ -202,7 +202,7 @@ Each source's `outcome` is one of these, and `reason` says why it is not simply 
 - `mismatch` — NotebookLM typed what it fetched as something the note does not say it is, such as a PDF under a `web_page` note.
   - Which of the note and the `url` is now wrong is the reader's to settle; there is no way on to name.
 - `ambiguous` — the notebook holds something that could be the original and is not shown to be, so nothing was added beside it.
-  - Repeating the report does not end it. `reason` says what the notebook holds, and a human looking at it beside the note finds one of these:
+  - No later run ends it: a human looks at the notebook beside the note, `reason` saying what it holds, and finds one of these:
     - **A leftover** an earlier run could not take out, which `notebooklm --quiet source delete <source_id> --notebook <notebooklm_id> -y --json 2>/dev/null` removes.
     - **The original in a failed state**, which the same command removes, so that the next check restores it.
     - **The original under an identity the rule can no longer match**, most likely a rescued page whose note `title` has moved.
@@ -210,7 +210,8 @@ Each source's `outcome` is one of these, and `reason` says why it is not simply 
       - Prefer that to moving the note's `title` back, which is what the Sources Base shows and `kboat-recall` searches.
     - **The original twice**, of which one is removed.
 - `gone` — the account no longer lists the notebook, and it does list others the vault names, so [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook) is the way on and costs nothing.
-- `needs_human` — something no run clears by itself, which `reason` names: a note that cannot be read or names no notebook, a `url` NotebookLM may not be sent, a text it could not process.
+- `needs_human` — something no run clears by itself, which `reason` names: a note that cannot be read, a `url` NotebookLM may not be sent, a text it could not process.
+  - Where the note names no notebook there is nothing to check, and the way to have one is [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), or `kboat-rescue` on a `blocked` note.
 
 **An entry in a source's `left` needs a human whatever the outcome beside it.**
 It is a source the restore added, or may have added, that is still in the notebook.
