@@ -71,9 +71,6 @@ from .core import (
 )
 from .health import PHASES, check, health
 
-# How long after its start a run still starts a restore. The agent that runs it is cut off
-# at ten minutes, and the rest is for what the last restore started may take.
-RESTORE_WITHIN_SECONDS = 120
 _SLUG = re.compile(r"[\w-]+")
 
 
@@ -172,7 +169,6 @@ def _cmd_live(vault: Path, args: argparse.Namespace) -> int:
                     nblm=nblm,
                     runner=runner,
                     reported=reported,
-                    seconds=RESTORE_WITHIN_SECONDS,
                 )
             else:
                 report, stopped = check(

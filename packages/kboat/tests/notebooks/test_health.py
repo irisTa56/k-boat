@@ -20,6 +20,7 @@ from kboat.nblm import (
     Waited,
     WaitStatus,
 )
+from kboat.notebooks import health as checking
 from kboat.notebooks import restore as restoring
 from kboat.notebooks.health import check, health
 
@@ -137,11 +138,9 @@ def _files(vault: Path) -> dict[str, bytes]:
 
 
 def _health(
-    vault: Path, account: Account, *answers: dict[str, Any] | str, seconds: float = 60, **said: Any
+    vault: Path, account: Account, *answers: dict[str, Any] | str, **said: Any
 ) -> dict[str, Any]:
-    report, _ = health(
-        vault, nblm=account, runner=FakeRunner(*answers), reported=said, seconds=seconds
-    )
+    report, _ = health(vault, nblm=account, runner=FakeRunner(*answers), reported=said)
     return report
 
 
@@ -206,9 +205,7 @@ def test_another_accounts_listing_stops_the_run(vault: Path) -> None:
     _note(vault, "a", "nb-a")
     account = Account(nb_stranger=[])
 
-    report, stopped = health(
-        vault, nblm=account, runner=FakeRunner(), reported={"pick": ["a"]}, seconds=60
-    )
+    report, stopped = health(vault, nblm=account, runner=FakeRunner(), reported={"pick": ["a"]})
 
     assert stopped
     assert "no notebook the vault names" in report["stopped"]
@@ -227,7 +224,7 @@ def test_a_run_that_cannot_read_either_side_says_so_and_stops(vault: Path, cause
         (vault / "Sources").rmdir()
 
     for report, stopped in (
-        health(vault, nblm=account, runner=FakeRunner(), reported={}, seconds=60),
+        health(vault, nblm=account, runner=FakeRunner(), reported={}),
         check(vault, "a", nblm=account, runner=FakeRunner()),
     ):
         assert stopped
@@ -627,12 +624,15 @@ def test_a_failed_add_whose_listings_fail_too_names_what_is_not_known(vault: Pat
 # A run over several
 
 
-def test_a_restore_is_not_started_past_the_time_limit(vault: Path) -> None:
+def test_a_restore_is_not_started_past_the_time_limit(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(checking, "RESTORE_WITHIN_SECONDS", 0)
     _note(vault, "a", "nb-a")
     _note(vault, "b", "nb-b")
     account = Account(nb_a=[], nb_b=[PAGE])
 
-    report = _health(vault, account, seconds=0)
+    report = _health(vault, account)
 
     assert {s["slug"]: s["outcome"] for s in report["sources"]} == {"a": "retry", "b": "healthy"}
     assert account.sent == []
@@ -650,3 +650,164 @@ def test_one_restore_is_checked_before_the_next_begins(vault: Path) -> None:
     assert {s["slug"]: s["outcome"] for s in report["sources"]} == {"a": "walled", "b": "restored"}
     assert max(unchecked) == 1
     assert [len(s["calls"]) for s in report["sources"]] == [2, 1]
+
+
+def test_a_restore_out_of_time_takes_back_what_it_added(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Killed instead, it would leave a source every later run takes for the original."""
+    _note(vault, "a", "nb-a")
+    monkeypatch.setattr(checking, "STEP_WITHIN_SECONDS", 0)
+    account = Account(nb_a=[TALK])
+
+    done = _check(vault, account)
+
+    assert done["outcome"] == "retry"
+    assert "time limit" in done["reason"]
+    assert [kind for kind, *_ in account.sent] == ["url"]
+    assert account.holding["nb-a"] == [TALK]
+
+
+def test_one_look_that_broke_does_not_end_the_others(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _note(vault, "a", "nb-a")
+    _note(vault, "b", "nb-b")
+    account = Account(nb_a=[PAGE], nb_b=[PAGE])
+    listed = account.sources
+
+    def sources(notebook_id: str) -> tuple[Held, ...]:
+        if notebook_id == "nb-a":
+            raise KeyError("unforeseen")
+        return listed(notebook_id)
+
+    monkeypatch.setattr(account, "sources", sources)
+
+    report = _health(vault, account)
+
+    assert {s["slug"]: s["outcome"] for s in report["sources"]} == {
+        "a": "needs_human",
+        "b": "healthy",
+    }
+
+
+# What could not be looked at, or is not as expected
+
+
+def _failing_once(account: Account, held: list[str]) -> None:
+    """Fail every listing made once the notebook holds `held`."""
+
+    def fail() -> None:
+        now = [h.id for h in account.holding["nb-a"]]
+        account.failing = {"sources"} if now == held else set()
+
+    account.on_listing = fail
+
+
+def test_a_restore_already_judged_survives_a_last_listing_that_fails(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    _failing_once(account, ["talk", "new"])
+
+    done = _check(vault, account, ARTICLE)
+
+    assert done["outcome"] == "restored"
+    assert "not listed" in done["warnings"][0]
+    assert _restored(account)
+
+
+def test_a_deletion_no_listing_could_confirm_is_said(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[])
+    delete = account.delete_source
+
+    def deleting(notebook_id: str, source_id: str) -> None:
+        delete(notebook_id, source_id)
+        account.failing = {"sources"}
+
+    monkeypatch.setattr(account, "delete_source", deleting)
+
+    done = _check(vault, account, WALL, WALL)
+
+    assert done["left"] == []
+    assert "not confirmed" in done["warnings"][0]
+
+
+def test_a_page_typed_as_something_else_is_kept_with_a_warning(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[])
+    account.waited = Waited(WaitStatus.READY, "youtube")
+
+    done = _check(vault, account, ARTICLE)
+
+    assert done["outcome"] == "restored"
+    assert "youtube" in done["warnings"][0]
+
+
+def test_a_captured_text_notebooklm_could_not_process_needs_a_human(vault: Path) -> None:
+    """The page is not what failed, so it is no wall to send back to the browser."""
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    _wait_error(account)
+
+    assert _check(vault, account, text=PROSE)["outcome"] == "needs_human"
+    assert account.holding["nb-a"] == [TALK]
+
+
+def test_a_captured_text_is_not_added_without_a_title_to_know_it_by(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+    note = vault / "Sources" / "a.md"
+    note.write_text(note.read_text().replace("title: A post\n", ""))
+    account = Account(nb_a=[])
+
+    assert _check(vault, account, text=PROSE)["outcome"] == "needs_human"
+    assert account.sent == []
+
+
+def test_a_pdf_file_that_could_not_be_read_is_not_a_bad_file(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _note(vault, "a", "nb-a", source_type="pdf")
+
+    def refused(path: Path) -> bool:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(restoring, "pdf_stands", refused)
+
+    assert _check(vault, Account(nb_a=[]))["outcome"] == "needs_human"
+
+
+def test_an_original_that_came_back_before_its_restore_is_not_deleted(vault: Path) -> None:
+    """The look found it gone, and the reader added it again before the restore began."""
+    _note(vault, "a", "nb-a")
+    back = Held("back", "web_page", URL, "A post")
+    account = Account(nb_a=[TALK])
+    account.add_fails = True
+    listings = 0
+
+    def readd() -> None:
+        nonlocal listings
+        listings += 1
+        if listings == 2 and back not in account.holding["nb-a"]:
+            account.holding["nb-a"].append(back)
+
+    account.on_listing = readd
+
+    (done,) = _health(vault, account, WALL, WALL)["sources"]
+
+    assert back in account.holding["nb-a"]
+    assert done["outcome"] not in {"walled", "needs_human"}
+
+
+def test_a_second_look_that_broke_starts_no_restore(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[])
+    looks = iter([()])
+    monkeypatch.setattr(account, "sources", lambda _notebook_id: next(looks))
+
+    assert _check(vault, account)["outcome"] == "needs_human"
+    assert account.sent == []

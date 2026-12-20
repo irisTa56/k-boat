@@ -25,6 +25,12 @@ PHASES = ("backfill", "distill", "pick")
 _SWEEP = "sweep"
 _WORKERS = 4
 
+# How long after its start a run still starts a restore, and a step of one. The agent that
+# runs it is cut off at ten minutes; the rest is for what was started last, and for deleting
+# what was added.
+RESTORE_WITHIN_SECONDS = 120
+STEP_WITHIN_SECONDS = 300
+
 # What a look that found no original to restore leaves the source.
 _ENDS = {
     State.AMBIGUOUS: Outcome.AMBIGUOUS,
@@ -61,6 +67,10 @@ class _Item:
     source: Identity
     look: Look | None = None
 
+    @property
+    def lost(self) -> bool:
+        return self.look is not None and self.look.state is State.LOST
+
 
 class _Run:
     """One run over the notebooks of one account."""
@@ -69,6 +79,7 @@ class _Run:
         self.vault = vault
         self.nblm = nblm
         self.runner = runner
+        self.started = time.monotonic()
         self.anomalies: list[dict[str, str]] = []
         # Every notebook id the vault's sources name.
         self.stored: frozenset[str] = frozenset()
@@ -125,7 +136,8 @@ class _Run:
     def look(self, item: _Item) -> None:
         """Look into the notebook, ending the check unless its original is to be restored."""
         done = item.done
-        if done.reason is not None:
+        item.look = None
+        if done.outcome is not Outcome.HEALTHY:
             return
         try:
             item.look = look(self.nblm, done.notebooklm_id or "", item.source, self.stored)
@@ -138,9 +150,13 @@ class _Run:
             done.outcome = _ENDS[item.look.state]
 
     def restore(self, item: _Item, text: str | None = None) -> None:
-        """Restore the original, where the look found it gone."""
+        """Restore the original, where the look found it gone and it still is."""
         done = item.done
-        if item.look is None or item.look.state is not State.LOST:
+        if not item.lost:
+            return
+        # It may have come back since, and a restore takes what it finds for its own.
+        self.look(item)
+        if item.look is None or not item.lost:
             return
         done.evidence["lost"] = item.look.reason
         calls = Calls(self.runner)
@@ -152,6 +168,7 @@ class _Run:
             nblm=self.nblm,
             calls=calls,
             stored=self.stored,
+            until=self.started + STEP_WITHIN_SECONDS,
             text=text,
         )
         done.outcome = ended.outcome
@@ -167,19 +184,17 @@ def health(
     nblm: NotebookLM,
     runner: Runner,
     reported: Mapping[str, Sequence[str] | None],
-    seconds: float,
 ) -> tuple[dict[str, Any], bool]:
     """The report of a run over the sources being read and those `reported`, and whether
     the run was stopped before it looked into any notebook.
 
     `reported` holds, for each of `PHASES`, the slugs it named, or None where the caller
-    did not say. No restore is started later than `seconds` from now, and restores go one
-    at a time, so a run cut off leaves at most one notebook with a source unchecked.
+    did not say. Restores go one at a time, so a run cut off leaves at most one notebook
+    with a source unchecked.
 
     The report's `unreferenced` is None where no list could be made, which is not an
     account with no such notebook.
     """
-    until = time.monotonic() + seconds
     run = _Run(vault, nblm, runner)
     swept, stopped = run.read()
     items: list[_Item] = []
@@ -197,8 +212,7 @@ def health(
         with ThreadPoolExecutor(_WORKERS) as pool:
             list(pool.map(run.look, items))
         for item in items:
-            lost = item.look is not None and item.look.state is State.LOST
-            if lost and time.monotonic() >= until:
+            if item.lost and time.monotonic() >= run.started + RESTORE_WITHIN_SECONDS:
                 item.done.outcome = Outcome.RETRY
                 item.done.evidence["lost"] = item.done.reason
                 item.done.reason = "not restored: the run's time limit had passed"

@@ -81,6 +81,7 @@ def restore(
     nblm: NotebookLM,
     calls: Calls,
     stored: Collection[str],
+    until: float,
     text: str | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Restore:
@@ -89,9 +90,12 @@ def restore(
     The notebook holds nothing but saved dialogues, which `look` has said: any other source
     found in it later is taken for new. `text` is the article as a person's browser
     showed it, added in place of the page at the URL.
+
+    No step of the check starts once `time.monotonic()` has passed `until`: a run killed
+    with a source unchecked would leave it to read as the original from then on.
     """
     done = Restore()
-    run = _Run(done, slug, source, notebook_id, vault, nblm, calls, stored, text, sleep)
+    run = _Run(done, slug, source, notebook_id, vault, nblm, calls, stored, until, text, sleep)
     kept = False
     try:
         run.fill()
@@ -122,6 +126,7 @@ class _Run:
     nblm: NotebookLM
     calls: Calls
     stored: Collection[str]
+    until: float
     text: str | None
     sleep: Callable[[float], None]
     # The sources this restore put into the notebook.
@@ -190,8 +195,6 @@ class _Run:
             stands = pdf_stands(file)
         except UnusablePdfError as exc:
             raise _StoppedError(Outcome.FILE_UNUSABLE, f"{shown} {exc}") from exc
-        except OSError as exc:
-            raise _StoppedError(Outcome.NEEDS_HUMAN, f"{shown} could not be read: {exc}") from exc
         if not stands:
             raise _StoppedError(Outcome.FILE_UNUSABLE, f"no file at {shown}")
         source_id = self._add(lambda: self.nblm.add_pdf(self.notebook_id, file))
@@ -200,7 +203,9 @@ class _Run:
             raise _StoppedError(Outcome.MISMATCH, f"NotebookLM typed the PDF {kind}")
         text = self._fulltext(source_id)
         try:
-            unusable = judge_extraction(self.calls, self.source.title or "", text)
+            unusable = self._ask(
+                "extraction", lambda: judge_extraction(self.calls, self.source.title or "", text)
+            )
         except NotJudgedError as exc:
             raise _StoppedError(Outcome.RETRY, f"the extracted text was not judged: {exc}") from exc
         self.done.evidence["extraction"] = unusable or "readable"
@@ -319,9 +324,10 @@ class _Run:
                 return
         self.done.left.append(f"{source_id}: still listed after its deletion")
 
-    @staticmethod
-    def _ask[T](step: str, call: Callable[[], T]) -> T:
-        """Make a NotebookLM call whose failure says nothing of the source itself."""
+    def _ask[T](self, step: str, call: Callable[[], T]) -> T:
+        """Take one step of the check, a NotebookLM failure in which says nothing of the source."""
+        if time.monotonic() >= self.until:
+            raise _StoppedError(Outcome.RETRY, f"the time limit had passed before the {step}")
         try:
             return call()
         except NotebookLMError as exc:
