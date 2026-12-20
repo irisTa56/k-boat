@@ -177,6 +177,16 @@ def test_a_run_checks_what_is_read_and_what_each_phase_named(vault: Path) -> Non
     assert report["reports"] == {"backfill": ["a", "b"], "distill": ["c"], "pick": []}
 
 
+def test_a_source_something_else_watches_is_left_to_it(vault: Path) -> None:
+    _note(vault, "parked", "nb-1", blocked="true")
+    _note(vault, "dropped", "nb-2", dismiss="true")
+    _note(vault, "discarded", None)
+    _note(vault, "distilled", "nb-3", distill="true", distilled_date="2026-10-01")
+    account = Account(nb_1=[PAGE], nb_2=[PAGE], nb_3=[PAGE])
+
+    assert [s["slug"] for s in _health(vault, account)["sources"]] == ["distilled"]
+
+
 def test_a_phase_that_was_not_passed_on_is_told_from_one_that_named_nothing(vault: Path) -> None:
     _note(vault, "a", "nb-a")
 
@@ -199,6 +209,25 @@ def test_a_notebook_no_note_names_is_listed_and_left(vault: Path) -> None:
     assert report["unreferenced"] == [{"id": "nb-x", "title": "nb-x title"}]
     assert report["counts"] == {"stored_ids": 1, "resolved_ids": 1}
     assert set(account.holding) == {"nb-a", "nb-x", "nb-shared"}
+
+
+def test_no_list_of_unnamed_notebooks_is_made_with_no_id_to_check_the_account_by(
+    vault: Path,
+) -> None:
+    _note(vault, "a", None)
+
+    assert _health(vault, Account(nb_x=[]))["unreferenced"] is None
+
+
+def test_a_note_that_could_not_be_read_is_named_beside_what_was_checked(vault: Path) -> None:
+    """It may be the one naming a notebook listed as one no note names."""
+    _note(vault, "a", "nb-a")
+    (vault / "Sources" / "torn.md").write_text("no frontmatter here\n")
+
+    report = _health(vault, Account(nb_a=[PAGE], nb_x=[]))
+
+    assert [a["path"] for a in report["anomalies"]] == ["Sources/torn.md"]
+    assert [n["id"] for n in report["unreferenced"]] == ["nb-x"]
 
 
 def test_another_accounts_listing_stops_the_run(vault: Path) -> None:

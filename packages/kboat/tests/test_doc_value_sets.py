@@ -26,6 +26,7 @@ import pytest
 
 from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome
+from kboat.notebooks.restore import Outcome as CheckOutcome
 from kboat.repos.gather import Verdict
 from kboat.repos.refresh import CollisionReason, Reason
 from kboat.schema import ReadmeMark
@@ -147,6 +148,11 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         tuple(outcome.value for outcome in Outcome),
         _NOTES_PROCEDURES,
         _bullets(_NOTES_PROCEDURES, r"^### How an ingest ends$"),
+    ),
+    "check-outcome-bullets": (
+        tuple(outcome.value for outcome in CheckOutcome),
+        _NOTES_PROCEDURES,
+        _bullets(_NOTES_PROCEDURES, r"^Each source's `outcome` is one of these"),
     ),
     # `filled` owes its reader nothing, so the list is of the others.
     "backfill-outcome-bullets": (

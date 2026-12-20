@@ -1,10 +1,9 @@
-"""The vault's stored `notebooklm_id`s, read against a saved NotebookLM listing.
+"""The vault's stored `notebooklm_id`s, read against the notebooks an account lists.
 
-Pure joins over two inputs the CLI has already read: the source notes'
-frontmatter and the `notebooks` array of `notebooklm list --json`. No NotebookLM
-call and no judgement — which absences mean a notebook is gone and which mean the
-listing is another account's is the caller's to decide from `counts`
-(`kboat-notes`, the restore procedure's step 1).
+Pure joins over two inputs the caller has already read. No NotebookLM call and no
+judgement — which absences mean a notebook is gone and which mean the listing is another
+account's is the caller's to decide from `counts` (`kboat-notes`, "Procedure: confirm a
+stored notebook id").
 """
 
 from collections.abc import Sequence
@@ -13,11 +12,9 @@ from dataclasses import dataclass
 from kboat.frontmatter import Value
 from kboat.nblm import Notebook
 
-# The id alone answers `resolve`; the sweep also reads what its set turns on, across
-# the vault, and what an entry shows of its note, which matters only on a note shown.
+# The id alone answers `resolve`; `in_sweep_set` turns on the rest as well.
 ID_FIELDS = ("notebooklm_id",)
 MEMBERSHIP_FIELDS = (*ID_FIELDS, "reading", "distill", "dismiss", "blocked", "distilled_date")
-SHOWN_FIELDS = ("title", "url", "source_type")
 
 
 class NotAListingError(ValueError):
@@ -28,7 +25,6 @@ class NotAListingError(ValueError):
 class Source:
     slug: str
     frontmatter: dict[str, Value]
-    shown: dict[str, Value]
 
     @property
     def notebook_id(self) -> str:
@@ -71,62 +67,35 @@ def in_sweep_set(fm: dict[str, Value]) -> bool:
     return not (fm.get("distill") is True and not fm.get("distilled_date"))
 
 
-def _counts(stored: Sequence[Source], listed: set[str]) -> dict[str, int]:
-    return {
-        "stored_ids": len(stored),
-        "resolved_ids": sum(1 for s in stored if s.notebook_id in listed),
-    }
-
-
-def sweep(sources: Sequence[Source], notebooks: Sequence[Notebook]) -> dict[str, object]:
+def counts(sources: Sequence[Source], notebooks: Sequence[Notebook]) -> dict[str, int]:
+    """How many notes store a notebook id, and how many of those the account lists."""
     listed = {nb.id for nb in notebooks}
-    stored = [s for s in sources if s.notebook_id]
-    sweep_set: list[dict[str, object]] = []
-    absent: list[dict[str, object]] = []
-    for source in stored:
-        fm = source.frontmatter
-        if source.notebook_id not in listed:
-            absent.append(
-                {
-                    "slug": source.slug,
-                    "title": source.shown.get("title"),
-                    "notebooklm_id": source.notebook_id,
-                    "in_sweep_set": in_sweep_set(fm),
-                }
-            )
-        elif in_sweep_set(fm):
-            sweep_set.append(
-                {
-                    "slug": source.slug,
-                    **{k: source.shown.get(k) for k in SHOWN_FIELDS},
-                    "notebooklm_id": source.notebook_id,
-                }
-            )
-    counts = _counts(stored, listed)
-    referenced = {s.notebook_id for s in stored}
-    return {
-        "sweep_set": sweep_set,
-        "absent": absent,
-        # No list where no stored id resolves: under another account every notebook
-        # listed is one no note names, and a vault holding no id gives the listing
-        # nothing to be checked against.
-        "unreferenced": [
-            {"id": nb.id, "title": nb.title}
-            for nb in notebooks
-            if nb.owned and nb.id not in referenced
-        ]
-        if counts["resolved_ids"]
-        else None,
-        "counts": counts,
-    }
+    stored = [s.notebook_id for s in sources if s.notebook_id]
+    return {"stored_ids": len(stored), "resolved_ids": sum(1 for i in stored if i in listed)}
+
+
+def unreferenced(
+    sources: Sequence[Source], notebooks: Sequence[Notebook]
+) -> list[dict[str, str]] | None:
+    """The account's own notebooks no note names.
+
+    None where no stored id resolves: under another account every notebook listed is one
+    no note names, and a vault holding no id gives the listing nothing to be checked
+    against.
+    """
+    if not counts(sources, notebooks)["resolved_ids"]:
+        return None
+    referenced = {s.notebook_id for s in sources}
+    return [
+        {"id": nb.id, "title": nb.title} for nb in notebooks if nb.owned and nb.id not in referenced
+    ]
 
 
 def resolve(
     sources: Sequence[Source], notebooks: Sequence[Notebook], ids: Sequence[str]
 ) -> dict[str, object]:
     listed = {nb.id for nb in notebooks}
-    stored = [s for s in sources if s.notebook_id]
     return {
         "ids": [{"notebooklm_id": i, "listed": i in listed} for i in ids],
-        "counts": _counts(stored, listed),
+        "counts": counts(sources, notebooks),
     }
