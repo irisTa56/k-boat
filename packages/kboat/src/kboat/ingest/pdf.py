@@ -10,6 +10,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from kboat.io_utils import file_present, name_occupied
 from kboat.json_text import display_text
 
 MAGIC = b"%PDF-"
@@ -32,6 +33,25 @@ def is_pdf_file(path: Path) -> bool:
     """Whether the file at `path` is a PDF by its bytes. Raises `OSError` where unread."""
     with path.open("rb") as file:
         return file.read(len(MAGIC)) == MAGIC and path.stat().st_size >= MIN_BYTES
+
+
+class UnusablePdfError(Exception):
+    """Something other than a usable PDF holds the name."""
+
+
+def pdf_stands(path: Path) -> bool:
+    """Whether a PDF holds the name `path`, False where nothing does.
+
+    Raises `UnusablePdfError` where anything else does, and `OSError` where the folder
+    or the file could not be read.
+    """
+    if not name_occupied(path):
+        return False
+    if not file_present(path):
+        raise UnusablePdfError("is held by something that is not a file")
+    if not is_pdf_file(path):
+        raise UnusablePdfError("is not a usable PDF")
+    return True
 
 
 def read_head(path: Path) -> PdfHead | str:
