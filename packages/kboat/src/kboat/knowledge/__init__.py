@@ -9,10 +9,11 @@ Two reads over `<knowledge root>/concepts/*.md`, both for `kboat-curate`:
 - `tag_census` -- how often each frontmatter facet tag is used, and which notes carry
   none.
 
-The notes are Basic Memory's rather than this package's, so their frontmatter is read
-with a YAML loader and not with `kboat.frontmatter`, whose scanner models only the
-shapes this package's own notes take. `BaseLoader` reads every scalar as the string written, so a
-title such as `yes` or `1.10` compares against its filename as text.
+The notes are Basic Memory's rather than this package's, so their frontmatter is
+read with a YAML loader and not with `kboat.frontmatter`, whose scanner models
+only the shapes this package's own notes take. `BaseLoader` reads every scalar
+as the string written, so a title such as `yes` or `1.10` compares against its
+filename as text.
 
 The directory is listed with `kboat.io_utils.list_note_dir`, which raises where the OS
 refuses the listing. A note whose frontmatter does not parse as a YAML mapping is

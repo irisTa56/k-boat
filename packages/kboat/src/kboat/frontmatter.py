@@ -10,20 +10,20 @@ The reader is a focused scanner, not a full YAML parser: it pulls top-level
 `key: value` scalars and top-level block lists (`key:` then indented `- item`
 lines), and an inline `key: []` empty list. Inline non-empty flow lists
 (`key: [a, b]`) parse as the raw string; a writer handed one back reads its items
-with `parse_flow_list` rather than splicing the source in. A string run over
-several lines — a block scalar (`key: |`), or a plain or quoted one continued
-below its key — is read by PyYAML, one entry at a time, and a block loses its
-final line breaks, which would follow a link or a date into every comparison.
-Because the scanner decodes less than it reads, `parse_entries` hands back every entry's verbatim
-source alongside the value — a whole-note writer puts back what it is not
-changing rather than re-rendering it out of a lossy read, which is the only way
-a property it does not understand survives. A key the scanner can only half-read
-— one whose value runs on into lines it cannot model — is reported as unmodelled
-rather than as its readable half, and so is absent from `parse_frontmatter`: a
-value the scanner cannot account for in full is not a value, and a consumer
-acting on the half would act on something the note does not say. The writers
-touch only the fields they are given inside the frontmatter block, so field order
-and the body always survive.
+with `parse_flow_list` rather than splicing the source in. A string run over several
+lines — a block scalar (`key: |`), or a plain or quoted one continued below its
+key — is read by PyYAML, one entry at a time, and a block loses its final line
+breaks, which would follow a link or a date into every comparison. Because the
+scanner decodes less than it reads, `parse_entries` hands back every entry's
+verbatim source alongside the value — a whole-note writer puts back what it is
+not changing rather than re-rendering it out of a lossy read, which is the only
+way a property it does not understand survives. A key the scanner can only
+half-read — one whose value runs on into lines it cannot model — is reported as
+unmodelled rather than as its readable half, and so is absent from
+`parse_frontmatter`: a value the scanner cannot account for in full is not a
+value, and a consumer acting on the half would act on something the note does
+not say. The writers touch only the fields they are given inside the frontmatter
+block, so field order and the body always survive.
 
 Reading is the exact inverse of `yaml_scalar`'s quoting, so a scalar with an
 embedded quote or backslash round-trips losslessly. (This unifies on the old
