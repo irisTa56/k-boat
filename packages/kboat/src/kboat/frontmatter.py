@@ -223,15 +223,17 @@ def _read_multiline(key: str, lines: Sequence[str]) -> str | bool | None:
         return None
     try:
         root = yaml.compose(source, Loader=yaml.BaseLoader)
-        if not isinstance(root, yaml.MappingNode) or len(root.value) != 1:
+        if not isinstance(root, yaml.MappingNode):
             return None
+        # Every line below the key is indented or inside its brackets, so this is
+        # the one pair there is.
         name, node = root.value[0]
         if name.value != key or not isinstance(node, yaml.ScalarNode):
             return None
         # A surrogate escape decodes to what no UTF-8 note can hold.
         node.value.encode("utf-8")
     # An escape past the last code point leaves PyYAML as `chr`'s own error.
-    except yaml.YAMLError, ValueError, OverflowError:
+    except yaml.YAMLError, ValueError:
         return None
     if node.style in ("|", ">"):
         return node.value.rstrip("\n")

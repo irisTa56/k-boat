@@ -332,6 +332,7 @@ def test_an_unmodellable_top_level_line_stands_alone(line: str, why: str) -> Non
         (("meta:", "  nested: x", "  other: y"), "a nested mapping, not a list"),
         (("desc: |", "  first\x85  second"), "PyYAML alone breaks a line there"),
         (('desc: "\\uD800', '  x"'), "a surrogate no note can be written back with"),
+        (("desc:a: 1", "  b"), "YAML reads the key as `desc:a`"),
         (('desc: "\\UFFFFFFFF', '  x"'), "an escape naming no character"),
         (("topics:", "  - a", "  stray: x"), "a list with a non-item line in the block"),
     ],
