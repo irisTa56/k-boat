@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from kboat.frontmatter import Value
+from kboat.nblm import Notebook
 
 # The id alone answers `resolve`; the sweep also reads what its set turns on, across
 # the vault, and what an entry shows of its note, which matters only on a note shown.
@@ -21,13 +22,6 @@ SHOWN_FIELDS = ("title", "url", "source_type")
 
 class NotAListingError(ValueError):
     """The file is not what `notebooklm list --json` prints on success."""
-
-
-@dataclass(frozen=True)
-class Notebook:
-    id: str
-    title: str
-    owned: bool
 
 
 @dataclass(frozen=True)

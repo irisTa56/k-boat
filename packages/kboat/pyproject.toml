@@ -68,7 +68,9 @@ filterwarnings = [
 ]
 
 [tool.ty.environment]
-root = ["src", "tests"]
+# The package's own directory rather than `tests`, so that `tests` is a package here as it is
+# under pytest, and a test can import a helper from the folder above its own.
+root = ["src", "."]
 
 [tool.coverage.run]
 source = ["src/kboat"]

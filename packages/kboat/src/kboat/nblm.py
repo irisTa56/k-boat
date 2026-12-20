@@ -31,6 +31,7 @@ from notebooklm import (
     NotebookLMError,
     SourceNotFoundError,
     SourceProcessingError,
+    SourceStatus,
     SourceTimeoutError,
 )
 
@@ -40,6 +41,7 @@ __all__ = [
     "PERSONA",
     "Guide",
     "Held",
+    "Notebook",
     "NotebookLM",
     "NotebookLMError",
     "NotebookLMUnavailableError",
@@ -79,6 +81,17 @@ class Held:
     kind: str
     url: str | None
     title: str
+    # Whether NotebookLM took it and could not process it, so it answers nothing.
+    failed: bool = False
+
+
+@dataclass(frozen=True)
+class Notebook:
+    """One notebook the account lists, a notebook another person shared into it included."""
+
+    id: str
+    title: str
+    owned: bool
 
 
 class WaitStatus(StrEnum):
@@ -185,16 +198,34 @@ class NotebookLM:
             self._client.sources.add_file, notebook_id, path, "application/pdf"
         ).id
 
+    def delete_source(self, notebook_id: str, source_id: str) -> None:
+        """Delete one source from a notebook for good. One already absent is no error."""
+        self._portal.call(self._client.sources.delete, notebook_id, source_id)
+
     def sources(self, notebook_id: str) -> tuple[Held, ...]:
-        """The sources a notebook holds, whatever state each is in."""
+        """The sources a notebook holds, whatever state each is in.
+
+        A row the library cannot read fails the call: left out, as the library does
+        unless told otherwise, it could be the one the caller finds missing.
+        """
+        listed = self._portal.call(lambda: self._client.sources.list(notebook_id, strict=True))
         return tuple(
-            Held(s.id, s.kind.value, s.url, display_text(s.title or ""))
-            for s in self._portal.call(self._client.sources.list, notebook_id)
+            Held(
+                s.id,
+                s.kind.value,
+                s.url,
+                display_text(s.title or ""),
+                failed=s.status is SourceStatus.ERROR,
+            )
+            for s in listed
         )
 
-    def notebook_ids(self) -> frozenset[str]:
-        """The id of every notebook the account lists."""
-        return frozenset(nb.id for nb in self._portal.call(self._client.notebooks.list))
+    def notebooks(self) -> tuple[Notebook, ...]:
+        """Every notebook the account lists."""
+        return tuple(
+            Notebook(nb.id, display_text(nb.title or ""), nb.is_owner)
+            for nb in self._portal.call(self._client.notebooks.list)
+        )
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         """Wait for a source to be processed, up to `timeout` seconds."""

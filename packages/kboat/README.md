@@ -63,7 +63,9 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - For the two note writers, the stdin record read and the mapping from outcome to exit code, so two contracts over one writer cannot drift apart.
 - `kboat.json_text` — the rule for a lone surrogate, which a decoded JSON string can hold and UTF-8 cannot encode.
 - `kboat.model_call` — one model call for a structured answer through the Claude Agent SDK, given no write tool; `kboat-ingest` and feed-filter's judges use it.
-- `kboat.nblm` — NotebookLM for K-Boat's code: the operations an ingest makes, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
+- `kboat.nblm` — NotebookLM for K-Boat's code: the operations it makes there, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
+- `kboat.judgement` — what a model is asked about a source NotebookLM holds, each call without a tool and on record with its session: whether a page's text holds the article, and whether a PDF's reads at all.
+- `kboat.run_report` — a report of a run that calls a model, printed with its calls cut short and kept whole under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`.
 
 ## Development
 

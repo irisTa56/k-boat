@@ -8,12 +8,12 @@ from typing import Any
 import httpx
 
 from kboat.frontmatter import parse_frontmatter
-from kboat.ingest.judgement import Calls
 from kboat.ingest.page import build_client
 from kboat.ingest.run import Ingest, ingest_page
+from kboat.judgement import Calls
 from kboat.model_call import RunOutput
 from kboat.naming import note_slug
-from kboat.nblm import Guide, Held, NotebookLM, NotebookLMError, Waited, WaitStatus
+from kboat.nblm import Guide, Held, Notebook, NotebookLM, NotebookLMError, Waited, WaitStatus
 
 URL = "https://example.com/post"
 SLUG = note_slug(URL)
@@ -36,7 +36,7 @@ class FakeNotebookLM(NotebookLM):
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
-        self.notebooks: dict[str, str] = {}
+        self.made: dict[str, str] = {}
         self.deleted: list[str] = []
         self.uploaded: list[bytes] = []
         self.waited = Waited(WaitStatus.READY, "web_page")
@@ -55,12 +55,12 @@ class FakeNotebookLM(NotebookLM):
         self._do("create_notebook")
         # Several captures make theirs at once, so the id has to be taken in one step.
         notebook_id = f"nb-{next(self._ids)}"
-        self.notebooks[notebook_id] = title
+        self.made[notebook_id] = title
         return notebook_id
 
     def delete_notebook(self, notebook_id: str) -> None:
         self._do("delete_notebook")
-        del self.notebooks[notebook_id]
+        del self.made[notebook_id]
         self.deleted.append(notebook_id)
 
     def set_persona(self, notebook_id: str) -> None:
@@ -79,14 +79,14 @@ class FakeNotebookLM(NotebookLM):
         self._do("sources")
         if notebook_id in self.earlier:
             return self.earlier[notebook_id]
-        if notebook_id not in self.notebooks:
+        if notebook_id not in self.made:
             raise NotebookLMError("Not found")
         landed = "add_url" not in self.failing or self.add_lands
         return (Held("src-1", "web_page", URL, "A post"),) if landed else ()
 
-    def notebook_ids(self) -> frozenset[str]:
-        self._do("notebook_ids")
-        return frozenset(self.notebooks) | frozenset(self.earlier)
+    def notebooks(self) -> tuple[Notebook, ...]:
+        self._do("notebooks")
+        return tuple(Notebook(i, "", True) for i in (*self.made, *self.earlier))
 
     def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
         self._do("wait")

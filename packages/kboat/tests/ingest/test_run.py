@@ -29,7 +29,7 @@ def test_a_page_becomes_a_note_with_its_own_notebook(world: World) -> None:
     assert note["summary"] == "要約。"
     assert note["topics"] == ["Gleam"]
     assert note["blocked"] is False
-    assert world.nblm.notebooks == {"nb-1": "A post"}
+    assert world.nblm.made == {"nb-1": "A post"}
     assert done.evidence["article"] == {"is_article": True, "quote": PROSE, "reason": "prose"}
 
 
@@ -60,7 +60,7 @@ def test_a_source_already_dealt_with_stops_before_anything_is_fetched(
 
     assert done.outcome is outcome
     assert world.requests == []
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
     assert world.note() == before
 
 
@@ -223,7 +223,7 @@ def test_a_notebooklm_failure_leaves_no_notebook_behind(world: World, operation:
 
     assert done.outcome is Outcome.RETRY
     assert f"{operation} refused" in (done.reason or "")
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 def test_a_page_whose_add_was_refused_goes_to_the_dlq(world: World) -> None:
@@ -271,7 +271,7 @@ def test_a_judgment_that_failed_blocks_nothing(world: World) -> None:
 
     assert done.outcome is Outcome.RETRY
     assert "overloaded" in (done.reason or "")
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 def test_a_persona_that_was_not_set_is_only_a_warning(world: World) -> None:
@@ -324,7 +324,7 @@ def test_a_vault_another_run_holds_is_tried_again(
         done = world.ingest()
 
     assert done.outcome is Outcome.RETRY
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 def test_a_notebook_whose_note_could_not_take_it_is_deleted(
@@ -484,7 +484,7 @@ def test_an_upload_that_failed_is_tried_again_from_the_file_it_left(world: World
     world.nblm.add_lands = True
 
     assert world.ingest().outcome is Outcome.RETRY
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
     world.nblm.failing = set()
     world.requests.clear()
 
@@ -519,7 +519,7 @@ def test_a_name_no_pdf_can_take_is_left_for_a_person(world: World, held: str) ->
     assert done.outcome is Outcome.NEEDS_HUMAN
     assert "PDFs" in (done.reason or "")
     assert world.note() is None
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 def test_a_file_left_by_a_web_source_of_the_same_page_does_not_make_it_a_pdf(world: World) -> None:
@@ -580,7 +580,7 @@ def test_a_rebuild_with_nothing_to_build_from_is_left_for_a_person(
     assert done.outcome is Outcome.NEEDS_HUMAN
     assert done.reason
     assert world.requests == []
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 @pytest.mark.parametrize(
@@ -597,7 +597,7 @@ def test_a_rebuild_stops_at_every_other_settled_note(
     world.put_note(**fields)
 
     assert world.ingest(rebuild=True).outcome is outcome
-    assert world.nblm.notebooks == {}
+    assert world.nblm.made == {}
 
 
 def test_a_note_holding_none_of_what_is_compared_is_left_for_a_person(world: World) -> None:
