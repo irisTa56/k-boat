@@ -313,9 +313,9 @@ class Entry:
     exactly as the human wrote it instead of re-rendering it from `value`.
     `modelled` says whether `value` actually represents those lines: it is False
     for a key the reader's grammar rejects (hyphenated, quoted), for a key whose
-    indented block is neither a list nor one string (a nested mapping), and for a
-    line that is no key at all — `key` is then the key the line names, or None
-    when there is none to name.
+    indented block is neither a list nor one scalar to PyYAML, and for a line
+    that is no key at all — `key` is then the key the line names, or None when
+    there is none to name.
     """
 
     lines: tuple[str, ...]
@@ -459,11 +459,10 @@ def parse_frontmatter(text: str) -> dict[str, Value]:
     """Parse the leading frontmatter into scalars and top-level block lists.
 
     A top-level `key: value` becomes a scalar (`true`/`false` → bool, empty →
-    None, quotes stripped), over however many lines it runs. A top-level `key:`
-    followed by indented `- item` lines becomes a `list[str]`; an inline `key: []`
-    becomes an empty list. The note body (after the closing fence) is ignored, and
-    so is anything the scanner cannot represent — `parse_entries` returns that
-    instead.
+    None, quotes stripped). A top-level `key:` followed by indented `- item`
+    lines becomes a `list[str]`; an inline `key: []` becomes an empty list. The
+    note body (after the closing fence) is ignored, and so is anything the
+    scanner cannot represent — `parse_entries` returns that instead.
     """
     return {e.key: e.value for e in parse_entries(text) if e.modelled and e.key is not None}
 
