@@ -90,7 +90,7 @@ It exposes twelve tools over a shared frontmatter core, a code-authoritative sch
 - `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement: the title, whether the text is the article or reads at all, and the summary and topics.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape the distill pass branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
-- `kboat-notebooks` — reads the vault's stored notebook ids against a saved NotebookLM listing, for the notebook-health sweep and for any step confirming a notebook exists.
+- `kboat-notebooks` — checks that source notebooks still hold their originals and adds a lost one back, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.
 

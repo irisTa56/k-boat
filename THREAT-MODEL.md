@@ -82,7 +82,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S4 Capture queue and ingest
 
-- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/judgement.py`, `packages/kboat/src/kboat/run_report.py`, `packages/kboat/src/kboat/ingest/**`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
+- paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/judgement.py`, `packages/kboat/src/kboat/run_report.py`, `packages/kboat/src/kboat/ingest/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
 - reached by: P2, P4, P5
 - input: the capture's title and URL; the page or PDF `kboat-ingest` fetches from that URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
@@ -92,9 +92,10 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I13 Notebook health treats what NotebookLM returns as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`.
   - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
-  - I23 A model call of an ingest gets no tool, so text from a page, a PDF or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`.
+  - I23 A model call of an ingest or a notebook restore gets no tool, so text from a page, a PDF or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`.
+  - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
   - I24 The only files an ingest writes or deletes are a PDF's, named by the slug of its URL (I8), its source note, and the capture that named it, and it writes a PDF only where nothing holds the name. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
-- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat), the page request, the `gh` calls, the PDF parser and the model calls of `kboat-ingest`, its log under `~/.k-boat/logs/`, queue file deletion, the agent's shell
+- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat), the page request, the `gh` calls, the PDF parser, the model calls of `kboat-ingest` and `kboat-notebooks`, their logs under `~/.k-boat/logs/`, queue file deletion, the agent's shell
 
 ### S5 GitHub repo catalogue
 

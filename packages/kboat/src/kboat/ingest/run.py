@@ -18,8 +18,8 @@ import httpx
 from kboat.canonical import canonical_url
 from kboat.ingest.judgement import Description, choose_pdf_title, choose_title, describe
 from kboat.ingest.page import Page, PageKind, fetch_page
-from kboat.ingest.pdf import is_pdf_file, read_head
-from kboat.io_utils import atomic_write_bytes, file_present, name_occupied, unread_dir
+from kboat.ingest.pdf import UnusablePdfError, pdf_stands, read_head
+from kboat.io_utils import atomic_write_bytes, unread_dir
 from kboat.json_text import display_text
 from kboat.judgement import Calls, NotJudgedError, judge_article, judge_extraction
 from kboat.lock import VaultLockedError, vault_lock
@@ -253,14 +253,9 @@ class _Run:
         """Whether a PDF holds the file's name. Stops where anything else does."""
         shown = f"{PDFS_DIR}/{self.file.name}"
         try:
-            if not name_occupied(self.file):
-                return False
-            if not file_present(self.file):
-                why = "is held by something that is not a file"
-            elif is_pdf_file(self.file):
-                return True
-            else:
-                why = "is not a usable PDF"
+            return pdf_stands(self.file)
+        except UnusablePdfError as exc:
+            why = str(exc)
         except OSError as exc:
             why = f"could not be read: {exc}"
         raise _StoppedError(Outcome.NEEDS_HUMAN, f"{shown} {why}")

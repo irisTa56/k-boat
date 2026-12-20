@@ -1,1 +1,1 @@
-"""`kboat-notebooks` — the vault's stored notebook ids read against a NotebookLM listing."""
+"""`kboat-notebooks` — whether the notebooks the vault names stand, and hold their originals."""

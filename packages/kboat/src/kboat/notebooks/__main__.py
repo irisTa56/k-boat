@@ -1,9 +1,35 @@
 """CLI entry point: `kboat-notebooks`.
 
-Two read-only subcommands over one join — the vault's stored `notebooklm_id`s
-against a NotebookLM listing the caller saved with
-`notebooklm --quiet list --json 2>/dev/null > <file>`. The tool calls NotebookLM
-itself never; both take the saved file as `--notebooks`.
+`health` and `check` open NotebookLM and look into sources' notebooks for the original
+each was made for, by the same code (`kboat.notebooks.health`). One that is gone is added
+back into its notebook, and deleted again unless it proves to be the article or the file.
+
+- `health --backfill <slugs|none> --distill <slugs|none> --pick <slugs|none>` checks every
+  source being read that nothing else watches, and those the three phases named, as
+  comma-separated slugs. Its report:
+  - `reports`, what each phase was said to have named, `not_given` where the flag was left
+    out;
+  - `stopped`, why no notebook was looked into, or null;
+  - `counts`, how many notes store a notebook id (`stored_ids`) and how many of those the
+    account lists (`resolved_ids`);
+  - `sources`, each with its `slug`, `title`, `notebooklm_id`, `found_by`, `outcome` (one of
+    `kboat.notebooks.restore.Outcome`), `reason`, `warnings`, `evidence`, `left` (what a
+    restore added that still stands) and `calls`;
+  - `unreferenced`, the owned notebooks no note references, or null where none of the
+    vault's ids resolved to compare with;
+  - `anomalies`, what could not be read;
+  - `log`, the file holding the same report with each call's answer and cost.
+- `check <slug or url> [--text <file>]` does it for one source, whatever its dispositions,
+  and prints the same keys but `reports` and `unreferenced`. With `--text`, an original
+  that is gone is restored from the file's text, for a page only a person's browser gets.
+
+Each exits 0 with its report, whatever became of each source, and 1 with it where
+`stopped` says why; 1 with no report where NotebookLM could not be opened; and 2 on a
+usage error. They write nothing to the vault and take no lock.
+
+The other two are read-only and call NotebookLM never. Both read the vault's stored
+`notebooklm_id`s against a listing the caller saved with
+`notebooklm --quiet list --json 2>/dev/null > <file>`, given as `--notebooks`.
 
 - `sweep` — `kboat-notebook-health`'s routine opening: the set to check, every
   stored id the listing lacks, the owned notebooks no note references, and the
@@ -21,11 +47,16 @@ empty stdout: nothing can be read against it.
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 from kboat.cli import add_vault_argument, vault_path
+from kboat.judgement import call_runner
+from kboat.naming import note_slug
+from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 from kboat.note.listing import list_notes
+from kboat.run_report import emit, short
 
 from .core import (
     ID_FIELDS,
@@ -38,6 +69,12 @@ from .core import (
     resolve,
     sweep,
 )
+from .health import PHASES, check, health
+
+# How long after its start a run still starts a restore. The agent that runs it is cut off
+# at ten minutes, and the rest is for what the last restore started may take.
+RESTORE_WITHIN_SECONDS = 120
+_SLUG = re.compile(r"[\w-]+")
 
 
 def _read_listing(path: Path) -> list[Notebook]:
@@ -90,13 +127,89 @@ def _cmd_sweep(vault: Path, notebooks: list[Notebook]) -> tuple[dict[str, object
     return output, unread or shown_unread
 
 
+def _slugs(value: str) -> list[str]:
+    """What a phase named: comma-separated slugs, or `none`."""
+    if value == "none":
+        return []
+    slugs = [s.strip() for s in value.split(",")]
+    if not all(_SLUG.fullmatch(s) for s in slugs):
+        raise argparse.ArgumentTypeError(f"not comma-separated slugs, or `none`: {value!r}")
+    return slugs
+
+
+def _slug(value: str) -> str:
+    """The slug `value` is, or the one of the URL it is."""
+    if "://" not in value:
+        if not _SLUG.fullmatch(value):
+            raise argparse.ArgumentTypeError(f"not a slug or a URL: {value!r}")
+        return value
+    try:
+        return note_slug(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not a usable URL: {value!r} ({exc})") from exc
+
+
+def _text(value: str) -> str:
+    """The article in the file `value` names."""
+    try:
+        text = Path(value).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise argparse.ArgumentTypeError(f"{value}: {exc}") from exc
+    if not text.strip():
+        raise argparse.ArgumentTypeError(f"{value}: the file holds no text")
+    return text
+
+
+def _cmd_live(vault: Path, args: argparse.Namespace) -> int:
+    """Run `health` or `check` against NotebookLM."""
+    runner = call_runner("notebooks")
+    try:
+        with open_notebooklm() as nblm:
+            if args.command == "health":
+                reported = {phase: getattr(args, phase) for phase in PHASES}
+                report, stopped = health(
+                    vault,
+                    nblm=nblm,
+                    runner=runner,
+                    reported=reported,
+                    seconds=RESTORE_WITHIN_SECONDS,
+                )
+            else:
+                report, stopped = check(
+                    vault, args.source, nblm=nblm, runner=runner, text=args.text
+                )
+    except NotebookLMUnavailableError as exc:
+        sys.stderr.write(f"NotebookLM could not be opened: {exc}\n")
+        return 1
+    emit("notebooks", report, {**report, "sources": [short(s) for s in report["sources"]]})
+    return 1 if stopped else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-notebooks",
-        description="Read the vault's stored notebook ids against a saved `notebooklm list --json`.",
+        description="Check the notebooks the vault's sources name, and restore a lost original.",
     )
     add_vault_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
+    p_health = sub.add_parser(
+        "health", help="Check the notebooks of the sources being read, restoring lost originals."
+    )
+    for phase in PHASES:
+        p_health.add_argument(
+            f"--{phase}",
+            type=_slugs,
+            metavar="SLUGS",
+            help=f"The slugs the {phase} phase reported, comma-separated, or `none`.",
+        )
+    p_check = sub.add_parser("check", help="Check one source's notebook, restoring its original.")
+    p_check.add_argument("source", type=_slug, metavar="SLUG_OR_URL")
+    p_check.add_argument(
+        "--text",
+        type=_text,
+        metavar="FILE",
+        help="Restore from this file's text rather than from the page at the URL.",
+    )
     p_sweep = sub.add_parser(
         "sweep",
         help="Print the notebook-health sweep set, the stored ids the listing lacks, and the notebooks no note references.",
@@ -123,6 +236,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
+    if args.command in ("health", "check"):
+        return _cmd_live(vault, args)
     try:
         notebooks = _read_listing(args.notebooks)
     except NotAListingError as exc:

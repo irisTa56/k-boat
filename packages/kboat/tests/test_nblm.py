@@ -59,6 +59,7 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "add_url": lambda n: n.add_url(NB, URL),
     "add_pdf": lambda n: n.add_pdf(NB, PDF),
     "sources": lambda n: n.sources(NB),
+    "add_text": lambda n: n.add_text(NB, "title", "text"),
     "delete_source": lambda n: n.delete_source(NB, SRC),
     "notebooks": lambda n: n.notebooks(),
     "wait": lambda n: n.wait(NB, SRC),
@@ -116,6 +117,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         client.sources: (
             "add_url",
             "add_file",
+            "add_text",
             "delete",
             "list",
             "wait_until_ready",
@@ -226,6 +228,15 @@ def test_a_pdf_is_uploaded_as_one(service: MagicMock) -> None:
         assert nblm.add_pdf(NB, PDF) == SRC
 
     service.sources.add_file.assert_awaited_once_with(NB, PDF, "application/pdf")
+
+
+def test_a_text_is_added_under_its_title(service: MagicMock) -> None:
+    service.sources.add_text.return_value = Source(id=SRC)
+
+    with open_notebooklm() as nblm:
+        assert nblm.add_text(NB, "題", "body") == SRC
+
+    service.sources.add_text.assert_awaited_once_with(NB, "題", "body")
 
 
 def test_a_notebooks_sources_are_listed_with_what_tells_them_apart(service: MagicMock) -> None:

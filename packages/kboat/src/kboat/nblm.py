@@ -198,6 +198,11 @@ class NotebookLM:
             self._client.sources.add_file, notebook_id, path, "application/pdf"
         ).id
 
+    def add_text(self, notebook_id: str, title: str, text: str) -> str:
+        """Add a text under `title` and return the source's id, not waiting for the
+        processing. One that fails may have landed, as `add_url` says."""
+        return self._portal.call(self._client.sources.add_text, notebook_id, title, text).id
+
     def delete_source(self, notebook_id: str, source_id: str) -> None:
         """Delete one source from a notebook for good. One already absent is no error."""
         self._portal.call(self._client.sources.delete, notebook_id, source_id)
