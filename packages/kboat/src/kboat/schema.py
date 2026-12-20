@@ -3,11 +3,11 @@
 This is the code-authoritative description of the *mechanical* frontmatter schema
 for each note type — field names, order, kinds, defaults, which fields are
 always-present booleans (the Obsidian Base filters depend on that), the enum
-domains, and which fields follow from another. The owning skill remains the source of truth for what each field *means*
-(semantics, lifecycle) and points here for the mechanical list: `kboat-notes` for
-the K-Boat types (`SOURCE`/`KINDLE`/`REPO`), `kboat-feed-notes` for the
-feed-filter type (`FEED`). The shared contract around this schema — the sync gate
-and `kboat-validate` — is the `kboat-vault-conventions` skill.
+domains, and which fields follow from another. The owning skill remains the source of
+truth for what each field *means* (semantics, lifecycle) and points here for the
+mechanical list: `kboat-notes` for the K-Boat types (`SOURCE`/`KINDLE`/`REPO`),
+`kboat-feed-notes` for the feed-filter type (`FEED`). The shared contract around this
+schema — the sync gate and `kboat-validate` — is the `kboat-vault-conventions` skill.
 
 The validator (which checks every vault note against its schema) and the note
 writers (which assemble a note in this field order) both read it; the field tuple

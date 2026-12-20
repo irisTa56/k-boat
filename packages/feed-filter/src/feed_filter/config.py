@@ -118,7 +118,10 @@ def selection_path() -> Path:
 
 
 def log_dir() -> Path:
-    """Where the code-driven run and replay commands write their reports. Overridable via ``FEED_FILTER_LOG_DIR``."""
+    """Where the code-driven run and replay commands write their reports.
+
+    Overridable via ``FEED_FILTER_LOG_DIR``.
+    """
     override = os.environ.get(ENV_LOG_DIR)
     return Path(override) if override else PACKAGE_ROOT / "logs"
 

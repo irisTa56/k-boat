@@ -139,7 +139,10 @@ _README_SKIP_PREFIXES = ("#", "![", "<", "|", "[!", ">", "---", "===")
 
 
 def first_paragraphs(readme: str, max_chars: int = 1200) -> str:
-    """Pull a few paragraphs of plain prose from a README, dropping badges, HTML, tables, headers."""
+    """Pull a few paragraphs of plain prose from a README.
+
+    Badges, HTML, tables, and headers are dropped.
+    """
     if not readme:
         return ""
     out: list[str] = []

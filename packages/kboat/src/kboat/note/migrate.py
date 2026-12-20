@@ -75,8 +75,9 @@ class Skipped:
 
     Two populations, told apart by the reason and reported apart on stderr: a note
     the oracle has no answer for, and a note *directory* that could not be read —
-    absent, not a directory, or refused — whose `path` is the directory and whose remedy is the vault rather than any
-    note. One of the second kind stands for however many notes went unseen.
+    absent, not a directory, or refused — whose `path` is the directory and whose remedy
+    is the vault rather than any note. One of the second kind stands for however many
+    notes went unseen.
     """
 
     path: str
@@ -210,9 +211,10 @@ def _file_there(path: Path) -> bool:
 
     One refusal is an answer rather than a refusal: a name too long for the
     filesystem. A long title-derived slug produces one as its PDF name once the
-    note's own name is at the limit. The kernel will not look such a name up, so nothing can be held under
-    it, and "no file" is known rather than guessed. Refusing there would make a
-    permanent conflict of exactly the long names this repair exists to move.
+    note's own name is at the limit. The kernel will not look such a name up, so nothing
+    can be held under it, and "no file" is known rather than guessed. Refusing there
+    would make a permanent conflict of exactly the long names this repair exists to
+    move.
     """
     try:
         return file_present(path)

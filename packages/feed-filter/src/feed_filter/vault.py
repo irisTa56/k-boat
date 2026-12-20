@@ -14,9 +14,10 @@ and `upsert` keeps the existing value.
 `write_feed_note`'s failure contract is never-lost: a write that cannot complete
 raises — `VaultError` for a refused write, `VaultLockedError` for a vault another run
 still held when the wait expired, `VaultLockUnavailableError` for a lock that could not
-be operated at all, or the `OSError`/`BadInputError` the shared writer raises itself — so the CLI records nothing seen and the next run retries, never-lost
-over never-duplicated. The CLI reports all four the same way; whichever it is, it is
-raised before the seen-record.
+be operated at all, or the `OSError`/`BadInputError` the shared writer raises itself —
+so the CLI records nothing seen and the next run retries, never-lost over
+never-duplicated. The CLI reports all four the same way; whichever it is, it is raised
+before the seen-record.
 
 The write is held under the shared vault lock (`kboat.lock`), so feed-filter and a
 K-Boat run cannot interleave over the same vault. It takes the lock on the shared
@@ -44,13 +45,14 @@ class VaultError(Exception):
     a `url` the reader cannot decode, so it cannot be shown to be this page at
     all — distinguished by the record's `reason`, and both needing a human. A note
     naming a key on more than one line is refused as the subclass
-    `VaultRepeatedKeyError` below. Any other refusal is raised too rather than read as a write: what makes never-lost
-    hold is that nothing is recorded seen unless a note landed, so a status this
-    module does not recognise must not be the one that slips through. Also raised
-    when an existing note cannot be read at all, which a human repairs the same way. An
-    `OSError` from the writer (disk full, permission, a slug held by something that
-    is not a note) is left to propagate; the CLI maps both to a non-zero exit and
-    skips the seen-record, so the entry is retried rather than silently lost.
+    `VaultRepeatedKeyError` below. Any other refusal is raised too rather than read as a
+    write: what makes never-lost hold is that nothing is recorded seen unless a note
+    landed, so a status this module does not recognise must not be the one that slips
+    through. Also raised when an existing note cannot be read at all, which a human
+    repairs the same way. An `OSError` from the writer (disk full, permission, a slug
+    held by something that is not a note) is left to propagate; the CLI maps both to a
+    non-zero exit and skips the seen-record, so the entry is retried rather than
+    silently lost.
     """
 
 
