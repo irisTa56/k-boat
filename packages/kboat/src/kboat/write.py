@@ -441,8 +441,9 @@ def upsert(
     top-level line as `repeated_key`, with those keys under `keys`. Returns
     `{status, slug, path}` or one of the refusals; a record that does not say a
     note — a slug that is no filename, a field name that is no property key, a
-    derived field supplied by hand — raises `BadInputError` and writes nothing. A slug held by something that is not a
-    file, and a probe the vault refuses, raise an `OSError` and write nothing.
+    derived field supplied by hand — raises `BadInputError` and writes nothing. A slug
+    held by something that is not a file, and a probe the vault refuses, raise an
+    `OSError` and write nothing.
     """
     slug = filename_slug(record.get("slug"))
     fields_in = record.get("fields", {})

@@ -1,8 +1,8 @@
 """Shared I/O helpers.
 
 `atomic_write_bytes`, and `atomic_write_text` over it, is the single writer for every
-durable file this workspace's tools write. A file an agent authors with its own editor is outside it, as
-`kboat-vault-conventions` records. Four guarantees:
+durable file this workspace's tools write. A file an agent authors with its own editor
+is outside it, as `kboat-vault-conventions` records. Four guarantees:
 
 - A crash mid-write never leaves a truncated note at the target path.
 - iCloud (the vault is iCloud-synced) sees the new content appear in one step,

@@ -62,8 +62,8 @@ def isolate_env_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     ``EXA_API_KEY`` is the same hazard with worse stakes: a suite started under a
     secret manager or from a shell that exported the live API secret would let a
     test reaching the real ``exa.search`` spend real credit and capture the key
-    into an assertion or a failure dump. Clear it here so "a test never sees the real key" is a property of the
-    harness; ``test_exa`` sets its own fake.
+    into an assertion or a failure dump. Clear it here so "a test never sees the real
+    key" is a property of the harness; ``test_exa`` sets its own fake.
     """
     monkeypatch.delenv("OBSIDIAN_VAULT_PATH", raising=False)
     monkeypatch.delenv("EXA_API_KEY", raising=False)

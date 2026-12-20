@@ -18,9 +18,9 @@ filename as text.
 The directory is listed with `kboat.io_utils.list_note_dir`, which raises where the OS
 refuses the listing. A note whose frontmatter does not parse as a YAML mapping is
 refused rather than left out: a census that skipped it would describe a base it never
-read in full, and read as empty, it would pass for a note with no title and no tags, and the curate pass would
-add a second `tags:` block to a note that already has one while its real break went
-unfixed.
+read in full, and read as empty, it would pass for a note with no title and no tags, and
+the curate pass would add a second `tags:` block to a note that already has one while
+its real break went unfixed.
 """
 
 import re
@@ -107,7 +107,10 @@ def title_is_flagged(title: object, stem: str) -> bool:
 
 
 def flagged_titles(notes: Iterable[ConceptNote]) -> list[dict[str, str | None]]:
-    """`{file, title}` for each flagged note; `title` is null where it is missing or not a string."""
+    """`{file, title}` for each flagged note.
+
+    `title` is null where it is missing or not a string.
+    """
     flagged: list[dict[str, str | None]] = []
     for note in notes:
         title = note.frontmatter.get("title")

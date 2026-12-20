@@ -1230,11 +1230,11 @@ def cmd_run_forum(args: argparse.Namespace) -> int:
     """Run one forum pass from code: gather, judge each candidate, write its disposition.
 
     The gather is ``gather_forums``; each disposition is written by ``forum_run``,
-    which advances each polled topic once every unit of it is written. A Rule-A opening post is judged on
-    ``TOPIC_MODEL`` and each Rule-B trigger post on ``POST_MODEL``. The report, also
-    written under the log dir, carries each unit's outcome with its SDK session, the
-    gather's per-site status and ``discourse_fetches``; the run summary is the
-    calling session's. Exits 1 when the run stopped, as ``run-articles`` does.
+    which advances each polled topic once every unit of it is written. A Rule-A opening
+    post is judged on ``TOPIC_MODEL`` and each Rule-B trigger post on ``POST_MODEL``.
+    The report, also written under the log dir, carries each unit's outcome with its SDK
+    session, the gather's per-site status and ``discourse_fetches``; the run summary is
+    the calling session's. Exits 1 when the run stopped, as ``run-articles`` does.
     """
     vault = _probed_vault()
     criteria = _criteria() if vault is not None else None

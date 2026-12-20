@@ -68,7 +68,8 @@ def test_a_failed_pass_outranks_an_anomaly_and_the_article_pass_the_forum_pass()
 
 @pytest.mark.parametrize("phase", ["articles", "forum"])
 def test_an_unclassified_error_alone_calls_for_a_look(phase: str) -> None:
-    # A site whose gather raises every run never becomes persistent, so only this flag tells a person.
+    # A site whose gather raises every run never becomes persistent, so only this flag
+    # tells a person.
     odd = PassResult(0, _report(sites=[_site(unexpected_error=True)]))
     passes = (odd, CLEAN) if phase == "articles" else (CLEAN, odd)
 

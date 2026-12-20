@@ -53,7 +53,12 @@ target-version = "py315"
 # whose reason is stated there. Nothing is silenced repo-wide, so `ignore` is empty and
 # absent — an accidental confusable or a stray blind catch has nowhere to hide.
 [tool.ruff.lint]
-extend-select = ["I", "UP", "B", "SIM", "N", "RUF", "E4", "E7", "F"]
+extend-select = ["I", "UP", "B", "SIM", "N", "RUF", "E4", "E7", "F", "W5"]
+
+# The formatter wraps code to `line-length` but never prose, so W505 reports an overlong
+# docstring line or standalone comment. It stays silent unless this length is set.
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 100
 
 [tool.ruff.lint.isort]
 known-first-party = ["kboat", "feed_filter"]
