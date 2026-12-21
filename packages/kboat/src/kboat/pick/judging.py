@@ -11,6 +11,7 @@ prompts restate for a model that cannot open it; change that spec first, then th
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -305,19 +306,31 @@ def read_body(
 _URL = re.compile(r"https?://\S+")
 
 
+def _attaches(char: str) -> bool:
+    return unicodedata.combining(unicodedata.normalize("NFKD", char)[0]) != 0
+
+
 def _letters(text: str) -> tuple[str, list[int]]:
     """`squeezed(text)` with URLs left out, and where in `text` each of its letters is."""
     urls = [m.span() for m in _URL.finditer(text)]
     letters: list[str] = []
     where: list[int] = []
-    for i, char in enumerate(text):
+    i = 0
+    while i < len(text):
         while urls and urls[0][1] <= i:
             urls.pop(0)
         if urls and urls[0][0] <= i:
+            i = urls[0][1]
             continue
-        for c in squeezed(char):
+        # A character with the marks NFKC may compose into it, such as a half-width
+        # katakana voiced mark, which is not itself a combining character.
+        end = i + 1
+        while end < len(text) and _attaches(text[end]):
+            end += 1
+        for c in squeezed(text[i:end]):
             letters.append(c)
             where.append(i)
+        i = end
     return "".join(letters), where
 
 

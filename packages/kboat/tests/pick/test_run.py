@@ -656,3 +656,27 @@ def test_a_body_whose_sentences_hold_link_urls_in_the_text_is_still_read_across_
     assert not failed
     assert report["reads"][0]["outcome"] == "read"
     assert report["reads"][0]["body_chars"] == len(body)
+
+
+@pytest.mark.parametrize(
+    ("first_raw", "first_given"),
+    [
+        ("ﾊﾟｿｺﾝは安い。", "パソコンは安い。"),
+        ("Cafe\u0301 opens early.", "Café opens early."),
+    ],
+    ids=["half-width-katakana-mark", "combining-accent"],
+)
+def test_a_body_whose_first_sentence_is_composed_by_nfkc_is_still_read_across_its_span(
+    vault: Path, account: Account, first_raw: str, first_given: str
+) -> None:
+    middle = "Each step is checked against the goal before the next one starts."
+    body = f"{first_raw} {middle} {LAST}"
+    account.texts["src-web1"] = f"{CHROME}{body}\nFooter links\n"
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    reading = Reader(web1=read(first=first_given, last=LAST))
+
+    report, failed = go(vault, deciding, reading, account)
+
+    assert not failed
+    assert report["reads"][0]["outcome"] == "read"
+    assert report["reads"][0]["body_chars"] == len(body)
