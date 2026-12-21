@@ -21,7 +21,7 @@ its vault I/O one step at a time:
     its `slug`;
   - `written`, the `set` report with `assessed` beside it, a `{status: locked, holder}`
     or `{status: lock_unavailable, error}` record where the lock was not had, or null in
-    a dry run;
+    a dry run and wherever `stopped` is set;
   - `anomalies`, what could not be read;
   - `log`, the file holding the same report with each call's answer and cost.
 

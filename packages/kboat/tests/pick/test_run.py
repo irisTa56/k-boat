@@ -215,8 +215,8 @@ def test_the_chosen_sources_are_picked_and_each_body_read_is_recorded(
     assert [(p["slug"], p["reason"]) for p in report["picks"]] == [
         ("web1", "web1 answers question 1")
     ]
-    assert [(d["slug"], d["reason"]) for d in report["dropped"]] == [
-        ("web2", "web2 is a long read")
+    assert [(d["slug"], d["stage"], d["reason"]) for d in report["dropped"]] == [
+        ("web2", "final", "web2 is a long read")
     ]
     assert report["interests"] == INTERESTS
     sessions = sorted(c["session_id"] for c in report["calls"])
@@ -528,3 +528,60 @@ def test_an_empty_shortlist_beside_candidates_in_a_tier_stops_the_run_and_keeps_
     assert isinstance(report["stopped"], str)
     assert reading.calls == []
     assert picked(vault) == {"old"}
+
+
+def test_a_body_read_whose_record_the_note_refuses_is_reported_and_not_counted(
+    vault: Path, account: Account
+) -> None:
+    note = vault / "Sources" / "web1.md"
+    note.write_text(
+        _source("web1").replace("picked: false", "picked: false\nbody_chars: 1\nbody_chars: 2"),
+        encoding="utf-8",
+    )
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, _ = go(vault, deciding, Reader(web1=read()), account)
+
+    assert report["written"]["assessed"] == []
+    assert [a["path"] for a in report["written"]["anomalies"]] == ["Sources/web1.md"]
+
+
+def test_a_body_whose_last_sentence_stands_only_before_its_first_is_not_read(
+    vault: Path, account: Account
+) -> None:
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    backwards = read(first=LAST, last=FIRST)
+
+    report, _ = go(vault, deciding, Reader(web1=backwards), account)
+
+    assert report["reads"][0]["outcome"] == "not_read"
+    assert "body_chars" not in frontmatter(vault, "web1")
+
+
+def test_a_candidate_whose_note_names_no_notebook_is_judged_on_its_summary_and_not_lost(
+    vault: Path, account: Account
+) -> None:
+    (vault / "Sources" / "web1.md").write_text(
+        _source("web1", notebooklm_id="''"), encoding="utf-8"
+    )
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, _ = go(vault, deciding, Reader(), account)
+
+    assert report["reads"][0]["why"] == "the note names no notebook"
+    assert report["notebooks"] == []
+
+
+def test_a_body_not_read_this_run_takes_the_length_a_past_read_recorded(
+    vault: Path, account: Account
+) -> None:
+    (vault / "Sources" / "web1.md").write_text(
+        _source("web1", body_chars="30000", act_early="'no'"), encoding="utf-8"
+    )
+    account.failing.add("fulltext nb-web1")
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    go(vault, deciding, Reader(), account)
+
+    (shown,) = json.loads(_shown_shortlist(deciding))
+    assert (shown["reading_minutes"], shown["long"]) == (20, True)
