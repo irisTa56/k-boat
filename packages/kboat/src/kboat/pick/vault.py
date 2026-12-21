@@ -1,7 +1,7 @@
 """The daily pick's vault I/O: the candidates report, and the two writes a pick makes.
 
-Every source note is read through one scan, so the candidates, `set` and the record of
-a body read agree on which notes there are and what could not be read.
+Every source note is read through one scan, so the candidates, `set_picks` and the record
+of a body read agree on which notes there are and what could not be read.
 """
 
 from datetime import date

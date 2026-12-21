@@ -13,9 +13,10 @@ from typing import Any
 
 import pytest
 
-from kboat.lock import vault_lock
+from kboat.lock import lock_file, vault_lock
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError, NotebookLMUnavailableError
+from kboat.pick import run as run_module
 from kboat.pick.notes import parse_frontmatter
 from kboat.pick.run import run
 from kboat.schema import QUESTIONS_FILE
@@ -452,6 +453,53 @@ def test_a_held_vault_keeps_the_judged_report_and_fails_the_run(
     assert report["written"]["status"] == "locked"
     assert [p["slug"] for p in report["picks"]] == ["web1"]
     assert picked(vault) == {"old"}
+
+
+def test_a_vault_whose_lock_cannot_be_opened_keeps_the_judged_report_and_fails_the_run(
+    vault: Path, account: Account
+) -> None:
+    # Nobody holds the vault: the lock itself cannot be operated, so there is no holder
+    # to name and the record says so rather than inviting a retry.
+    lock_file(vault).mkdir()
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, failed = go(vault, deciding, Reader(web1=read()), account)
+
+    assert failed
+    assert report["written"]["status"] == "lock_unavailable"
+    assert "holder" not in report["written"]
+    assert [p["slug"] for p in report["picks"]] == ["web1"]
+    assert picked(vault) == {"old"}
+
+
+def test_the_sources_scan_of_the_write_happens_inside_the_hold(
+    vault: Path,
+    account: Account,
+    lock_is_held: Callable[[Path], bool],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `set_picks` and `record_read` read every source to decide which notes change, and
+    # that read belongs under the same hold as the writes it feeds.
+    held: dict[str, list[bool]] = {"set_picks": [], "record_read": []}
+
+    def watch(name: str) -> None:
+        real = getattr(run_module, name)
+
+        def spy(*args: Any, **kw: Any) -> Any:
+            held[name].append(lock_is_held(vault))
+            return real(*args, **kw)
+
+        monkeypatch.setattr(run_module, name, spy)
+
+    watch("set_picks")
+    watch("record_read")
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    _, failed = go(vault, deciding, Reader(web1=read()), account)
+
+    assert not failed
+    assert held["set_picks"] == [True]
+    assert held["record_read"] == [True]
 
 
 def test_no_call_is_given_a_tool_and_every_outside_text_is_marked_as_data(

@@ -13,16 +13,15 @@ The step only reads the notes — it never writes one, so they stay human-author
 
 **Input — your open-questions backlog.**
 A standing list of questions you are chewing on over weeks, not the next day — kept as a flat bullet list in `Boards/Questions.md`, beside your dashboard notes rather than among the notes above.
-`kboat-pick candidates` parses it and returns the questions in a `questions` array, ordered by list position: each entry is `{rank, question, note}`, where `rank` is 1-based and a smaller one (higher in the list) is a stronger interest — this ordering *is* the priority you set — and `note` is the question's nested sub-bullets joined as free context (`""` when none).
+`kboat-pick run` parses it into the questions in list order, each with a 1-based `rank`, where a smaller one (higher in the list) is a stronger interest — this ordering *is* the priority you set — and a `note`, the question's nested sub-bullets joined as free context (`""` when none).
 The list holds only open questions: you resolve one by deleting its line, and that is the whole lifecycle, so there is no separate staleness flag; the routine only reads the file, never adding, resolving, or reordering a question.
 Like the notes it is local-only (the interest signals need no network, and the pick reaches NotebookLM only for the shortlisted candidates' bodies, Stage 2 below), and a question-less file is an empty backlog — no signal this run.
-Unlike the notes it is required: a file the tool cannot read at all fails `kboat-pick candidates` rather than reading as an empty backlog, and the step makes no pick that run (kboat-vault-conventions "Vault preconditions").
+Unlike the notes it is required: a file the command cannot read at all stops it rather than reading as an empty backlog, and the step makes no pick that run (kboat-vault-conventions "Vault preconditions").
 
 **Look-back — a bounded window.**
-`kboat-pick candidates` returns the notes last modified within a look-back window ending today — the last two weeks by default (`--lookback-days`, default 14, inclusive of both ends) — newest-modified first, each with its name, the day it was last modified, and its body (frontmatter stripped).
+`kboat-pick run` reads the notes last modified within a look-back window ending today — the last two weeks by default (`--lookback-days`, default 14, inclusive of both ends) — newest-modified first, each with its name, the day it was last modified, and its body (frontmatter stripped).
 Recency is the modification time, not the name or the creation time, so adding to an old note brings it back into scope and a note named for a recent day but untouched since drops out.
 The window keeps the pick anchored to what you are engaged with now; notes older than it are out of scope, so a stretch with no recent notes yields no picks rather than dredging up stale interests.
-The window the tool used is echoed back as `lookback_days` in its JSON.
 
 **Output — at most two `web_page` picks, marked `picked`.**
 With no web candidates the step makes no pick (still clearing any stale `picked`).
@@ -30,7 +29,7 @@ With candidates but neither an open question nor an in-window note there is no i
 Otherwise the step infers your current interests from the open questions and the in-window notes, then chooses in two stages — a cheap local pre-filter that shortlists candidates, then a body-read final judgment over that shortlist:
 
 **Stage 1 — local pre-filter (no NotebookLM).**
-Rank the active web inbox (`!reading && !distill && !keep && !dismiss && !blocked && source_type == "web_page"`, the candidate set `kboat-pick` returns) from each candidate's `summary`/`topics` alone (for a Japanese note this leans on the Japanese `summary`, since `topics` is English), in the three tiers below — an act-early tier that needs no interest match, above the two relevance tiers — and keep a **shortlist** of the top handful — about three to five, wider than the cap so the body read has room to choose two.
+Rank the active web inbox (`!reading && !distill && !keep && !dismiss && !blocked && source_type == "web_page"`, the candidate set `kboat-pick run` reads) from each candidate's `summary`/`topics` alone (for a Japanese note this leans on the Japanese `summary`, since `topics` is English), in the three tiers below — an act-early tier that needs no interest match, above the two relevance tiers — and keep a **shortlist** of the top handful — about three to five, wider than the cap so the body read has room to choose two.
 This stage is local and bounds the cost: the act-early recognition reads only `summary`/`topics` too, and only the shortlist is ever fetched.
 If nothing clears any tier — no act-early candidate and nothing on-interest — the pick is empty and no body is fetched.
 
@@ -50,7 +49,7 @@ Then pick at most two from the body-refined ranking, applying the two diversific
 
 **What a body read leaves behind.**
 Each body read is recorded on its source: the length as `body_chars`, and whether the body's value is perishable (the Tier 0 test) as `act_early`.
-Both describe the body, which does not change while the source waits, so `kboat-pick candidates` returns them and later runs reuse them.
+Both describe the body, which does not change while the source waits, so later runs reuse them.
 A recorded `act_early: no` keeps a candidate out of Tier 0 in Stage 1, which stops a summary that reads like an advisory or a release from sending the same body to Stage 2 every day; the candidate still enters Tier 1 or Tier 2 when it matches that day's interests.
 The relevance verdict is not recorded: it is a judgment against the day's interest signals and the other candidates, which change from run to run, so a candidate on the shortlist again is read again.
 
@@ -80,6 +79,6 @@ Each pick is reported with what it matched — the open question, the note by it
 PDFs are never picked: a pick is for choosing the next web read, while anything you are already mid-read — PDF or web — surfaces in the Today view via `reading` instead.
 An in-progress web page is excluded from the candidate set (the `!reading` term above), not just from the result, for that same reason: it already shows in the Today view whatever `picked` says, so spending one of the two slots on it would surface nothing new, and keeping both slots on unstarted reads keeps the pick a pull toward what to start next rather than a nudge to grow the in-progress pile.
 So the candidate set is the Web inbox minus its in-progress reads, a strict subset of what the Web view shows.
-Each run `kboat-pick set --slugs` first resets `picked` to `false` on every source, then sets it `true` on the new choices, so yesterday's spotlight never lingers.
+Each run first resets `picked` to `false` on every source, then sets it `true` on the new choices, so yesterday's spotlight never lingers.
 
 The result is read in the Today view of the [Sources Base](bases.md#sources-base), not in your notes — web picks and started reads side by side, which works on mobile where the project CLIs do not.

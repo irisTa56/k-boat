@@ -74,3 +74,19 @@ def test_a_run_that_stopped_exits_1_with_its_report(
 ) -> None:
     assert cli.main(["--vault", "/vault", "run", "--today", "2026-01-01"]) == 1
     assert json.loads(capsys.readouterr().out)["stopped"] is None
+
+
+def test_a_negative_look_back_is_refused_before_the_run_starts(
+    given: list[dict[str, Any]],
+) -> None:
+    with pytest.raises(SystemExit) as exc:  # argparse's `parser.error` exits with code 2
+        cli.main(["--vault", "/vault", "run", "--lookback-days", "-1"])
+
+    assert exc.value.code == 2
+    assert given == []
+
+
+def test_a_look_back_of_zero_is_given_to_the_run(given: list[dict[str, Any]]) -> None:
+    cli.main(["--vault", "/vault", "run", "--lookback-days", "0"])
+
+    assert given[0]["lookback_days"] == 0
