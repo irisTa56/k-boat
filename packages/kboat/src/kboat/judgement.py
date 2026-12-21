@@ -21,7 +21,7 @@ _MODEL = "haiku"
 CALL_SECONDS = 90
 # Past this the text is cut. Far above any article seen; it keeps a runaway page inside
 # the model's context.
-_MAX_TEXT = 300_000
+MAX_TEXT = 300_000
 # A shorter passage, such as a menu item, can be found in a wall as well.
 _MIN_QUOTE = 20
 # What is shown of an extraction, from its start, its middle and its end.
@@ -99,14 +99,14 @@ _EXTRACTION_SCHEMA = answer_schema(
 )
 
 
-def call_runner(command: str) -> SdkRunner:
-    """What calls the model for `command`'s judgments, each in a session under `/tmp`."""
+def call_runner(command: str, *, model: str = _MODEL, timeout: float = CALL_SECONDS) -> SdkRunner:
+    """What calls `model` for `command`'s judgments, each in a session under `/tmp`."""
     cwd = Path("/tmp") / f"kboat-{command}"
-    return SdkRunner(model=_MODEL, cwd=cwd, server="kboat", timeout=CALL_SECONDS)
+    return SdkRunner(model=model, cwd=cwd, server="kboat", timeout=timeout)
 
 
 class NotJudgedError(Exception):
-    """The model gave no verdict."""
+    """The model gave no usable answer, which is not an answer of "nothing"."""
 
 
 class Calls:
@@ -197,7 +197,7 @@ def judge_article(calls: Calls, title: str, text: str, guide: Callable[[], Guide
     """
     if not text.strip():
         return Article(False, None, "NotebookLM extracted no text")
-    body = f"<title>{title}</title>\n<page_text>\n{text[:_MAX_TEXT]}\n</page_text>"
+    body = f"<title>{title}</title>\n<page_text>\n{text[:MAX_TEXT]}\n</page_text>"
     first = _look(calls, "article", body, text)
     if isinstance(first, str) or first.quote is not None:
         return first

@@ -1,7 +1,29 @@
 """CLI entry point: `kboat-pick`.
 
-Three deterministic subcommands behind the daily pick (the relevance ranking is the
-LLM step in `kboat-recall`; this tool does the mechanical I/O around it):
+`run` makes the whole daily pick (`kboat.pick.run`); three deterministic subcommands do
+its vault I/O one step at a time:
+
+- `run [--dry-run] [--model M]` — shortlist the candidates `candidates` reads, read the
+  shortlisted bodies from NotebookLM, choose at most two, then record each body read
+  and set `picked` as `assess` and `set` do, under one hold of the vault lock. `--model`
+  is the model that shortlists and chooses; each body is read by a cheaper one. With
+  `--dry-run` nothing is written. Its report:
+  - `stopped`, why no pick was made, or null;
+  - `interests`, what the reader was inferred to want, each with its signal;
+  - `picks` and `dropped`, each candidate with its `reason`, a dropped one with the
+    `stage` (`shortlist` or `final`) that left it out;
+  - `reads`, each shortlisted body read: its `outcome` (`read`, `no_body`, `not_read`),
+    `why` where it was not read, and what the read found;
+  - `notebooks`, each candidate whose notebook no longer holds its original, with its
+    `state` (`lost`, `ambiguous`, `gone`), for the notebook-health phase;
+  - `notebooklm`, why NotebookLM could not be opened, or null;
+  - `calls`, each model call's `purpose`, `session_id` and `error`, a body read's with
+    its `slug`;
+  - `written`, the `set` report with `assessed` beside it, a `{status: locked, holder}`
+    or `{status: lock_unavailable, error}` record where the lock was not had, or null in
+    a dry run and wherever `stopped` is set;
+  - `anomalies`, what could not be read;
+  - `log`, the file holding the same report with each call's answer and cost.
 
 - `candidates` — read the two interest signals (the bodies of the notes in `Notes/`
   modified within a `--lookback-days` window, newest-first, and the open-questions
@@ -16,8 +38,11 @@ LLM step in `kboat-recall`; this tool does the mechanical I/O around it):
   of one candidate found on its source note (kboat-notes "Daily pick"), under the
   vault lock like `set`.
 
-Each defaults the vault to `$OBSIDIAN_VAULT_PATH`, and `candidates` accepts
+Each defaults the vault to `$OBSIDIAN_VAULT_PATH`, and `candidates` and `run` accept
 `--today` for reproducibility, mirroring `kboat-lifecycle`.
+
+`run` exits 0 with its report, 1 with it where `stopped` says why, where the lock was not
+had, or where `Sources/` could not be read by the time `picked` was set.
 
 A required input `candidates` or `set` could not read — `Sources/` absent, not a directory, or
 refused, or for `candidates` a `Boards/Questions.md` it could not read — is an `anomalies`
@@ -38,122 +63,39 @@ from kboat.cli import (
     add_vault_argument,
     emit_lock_unavailable,
     emit_locked,
-    scan_required_dir,
     vault_path,
 )
-from kboat.io_utils import atomic_write_text
+from kboat.judgement import call_runner
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.schema import DIR_BY_TYPE, NOTES_DIR, QUESTIONS_FILE
+from kboat.nblm import open_notebooklm
+from kboat.run_report import emit
 from kboat.write import BadInputError, filename_slug
 
-from .candidates import candidate_from, is_active_web
-from .notes import NOTE_READ_ERRORS, Value, parse_frontmatter, set_assessment, set_picked
-from .questions import QuestionsUnreadableError, extract_questions
-from .recentnotes import DEFAULT_LOOKBACK_DAYS, extract_recent_notes
+from .recentnotes import DEFAULT_LOOKBACK_DAYS
+from .run import run
+from .vault import gather, record_read, set_picks
+
+# The model that makes the shortlist and the final choice, and how long one such call may
+# take; it reads every candidate and the recent notes, so it is given longer than a body read.
+DECIDING_MODEL = "opus"
+DECIDING_SECONDS = 180
 
 
-def _load_sources(
-    vault: Path,
-) -> tuple[list[tuple[str, str, dict[str, Value]]], list[dict[str, str]], bool]:
-    """Parse every `Sources/*.md` note. Returns `(notes, anomalies, unread)` where each
-    note is `(slug, rel_path, frontmatter)` and `unread` is whether `Sources/` itself
-    could not be read."""
-    notes: list[tuple[str, str, dict[str, Value]]] = []
-    found, anomalies, unread = scan_required_dir(vault, DIR_BY_TYPE["source"])
-    for path in found:
-        rel = path.relative_to(vault).as_posix()
-        try:
-            fm = parse_frontmatter(path.read_text(encoding="utf-8"))
-        except NOTE_READ_ERRORS as exc:
-            anomalies.append({"path": rel, "error": str(exc)})
-            continue
-        notes.append((path.stem, rel, fm))
-    return notes, anomalies, unread
-
-
-def _cmd_candidates(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, object], bool]:
-    """The candidates report, and whether a required input — `Sources/` or the
-    questions file — could not be read. The notes scan never sets it: the pick
-    degrades over the recent notes by design, so what could not be read there is
-    only reported.
-    """
-    notes, anomalies, unread = _load_sources(vault)
-    candidates = [
-        candidate_from(slug, rel, fm).to_json() for slug, rel, fm in notes if is_active_web(fm)
-    ]
-    recent, unreadable_notes = extract_recent_notes(vault / NOTES_DIR, today, lookback_days)
-    recent_notes = [{"name": n.name, "modified": n.modified, "body": n.body} for n in recent]
-    anomalies.extend(unreadable_notes)
-    try:
-        questions = [
-            {"rank": q.rank, "question": q.question, "note": q.note}
-            for q in extract_questions(vault / QUESTIONS_FILE)
-        ]
-    except QuestionsUnreadableError as exc:
-        questions = []
-        anomalies.append({"path": QUESTIONS_FILE, "error": str(exc)})
-        unread = True
-    return {
-        "today": today.isoformat(),
-        "vault": str(vault),
-        "lookback_days": lookback_days,
-        "recent_notes": recent_notes,
-        "questions": questions,
-        "candidates": candidates,
-        "counts": {
-            "candidates_total": len(candidates),
-            "recent_notes_total": len(recent_notes),
-            "questions_total": len(questions),
-        },
-        "anomalies": anomalies,
-    }, unread
-
-
-def _cmd_set(vault: Path, slugs: list[str]) -> tuple[dict[str, object], bool]:
-    chosen = set(slugs)
-    notes, anomalies, unread = _load_sources(vault)
-    present = {slug for slug, _, _ in notes}
-    picked: list[str] = []
-    reset = 0
-    for slug, rel, _ in notes:
-        want = slug in chosen
-        path = vault / rel
-        try:
-            text = path.read_text(encoding="utf-8")
-            new_text = set_picked(text, want)
-            if new_text != text:
-                atomic_write_text(path, new_text)
-            if want:
-                picked.append(slug)
-            else:
-                reset += 1
-        except NOTE_READ_ERRORS as exc:
-            anomalies.append({"path": rel, "error": f"picked write failed: {exc}"})
-    return {
-        "vault": str(vault),
-        "requested": sorted(chosen),
-        "picked": sorted(picked),
-        # A slug is missing only from a `Sources/` that was read: an unread one
-        # holds nothing this pass could look for, and `missing` is read as a slug
-        # the ranker named that the vault does not hold.
-        "missing": [] if unread else sorted(chosen - present),
-        "reset": reset,
-        "anomalies": anomalies,
-    }, unread
-
-
-def _cmd_assess(vault: Path, slug: str, body_chars: int, act_early: bool) -> dict[str, object]:
-    rel = f"{DIR_BY_TYPE['source']}/{slug}.md"
-    path = vault / rel
-    anomalies: list[dict[str, str]] = []
-    try:
-        text = path.read_text(encoding="utf-8")
-        new_text = set_assessment(text, body_chars, act_early)
-        if new_text != text:
-            atomic_write_text(path, new_text)
-    except NOTE_READ_ERRORS as exc:
-        anomalies.append({"path": rel, "error": f"assessment write failed: {exc}"})
-    return {"vault": str(vault), "slug": slug, "assessed": not anomalies, "anomalies": anomalies}
+def _cmd_run(vault: Path, args: argparse.Namespace) -> int:
+    report, failed = run(
+        vault,
+        today=args.today,
+        lookback_days=args.lookback_days,
+        deciding=call_runner("pick", model=args.model, timeout=DECIDING_SECONDS),
+        reading=call_runner("pick"),
+        open_nblm=open_notebooklm,
+        dry_run=args.dry_run,
+    )
+    # Each call cut to what finds it again, and the candidate a body read was of.
+    kept = ("purpose", "slug", "session_id", "error")
+    calls = [{k: c[k] for k in kept if k in c} for c in report["calls"]]
+    emit("pick", report, {**report, "calls": calls})
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -203,6 +145,26 @@ def main(argv: list[str] | None = None) -> int:
         help="Whether the body's value is perishable (the Tier 0 test).",
     )
 
+    p_run = sub.add_parser(
+        "run",
+        help="Run the whole daily pick: shortlist, read the bodies, choose, and write the pick.",
+    )
+    add_today_argument(p_run)
+    p_run.add_argument(
+        "--lookback-days",
+        type=int,
+        default=DEFAULT_LOOKBACK_DAYS,
+        help=f"As for `candidates` (default {DEFAULT_LOOKBACK_DAYS}).",
+    )
+    p_run.add_argument(
+        "--model",
+        default=DECIDING_MODEL,
+        help=f"The model that shortlists and makes the final choice (default {DECIDING_MODEL}).",
+    )
+    p_run.add_argument(
+        "--dry-run", action="store_true", help="Write nothing; print the report a run would make."
+    )
+
     args = parser.parse_args(argv)
 
     vault = vault_path(parser, args)
@@ -211,11 +173,15 @@ def main(argv: list[str] | None = None) -> int:
     # gives at its own: the scan reports absent, not-a-directory and refused
     # itself, where an `is_dir()` answered "no such directory" for all three and
     # ended the run with no JSON.
+    if args.command == "run":
+        if args.lookback_days < 0:
+            parser.error(f"--lookback-days must be >= 0, got {args.lookback_days}")
+        return _cmd_run(vault, args)
     if args.command == "candidates":
         today = date.fromisoformat(args.today)
         if args.lookback_days < 0:
             parser.error(f"--lookback-days must be >= 0, got {args.lookback_days}")
-        output, unread = _cmd_candidates(vault, today, args.lookback_days)
+        output, unread = gather(vault, today, args.lookback_days)
     elif args.command == "assess":
         # The slug is joined under `Sources/`, so the writer's own check of a
         # filename keeps one naming a path from writing anywhere else.
@@ -227,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--body-chars must be >= 0, got {args.body_chars}")
         try:
             with vault_lock(vault):
-                output = _cmd_assess(vault, args.slug, args.body_chars, args.act_early == "yes")
+                output = record_read(vault, args.slug, args.body_chars, args.act_early == "yes")
         except VaultLockedError as exc:
             return emit_locked(exc)
         except VaultLockUnavailableError as exc:
@@ -239,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         slugs = [s.strip() for s in args.slugs.split(",") if s.strip()]
         try:
             with vault_lock(vault):
-                output, unread = _cmd_set(vault, slugs)
+                output, unread = set_picks(vault, slugs)
         except VaultLockedError as exc:
             return emit_locked(exc)
         except VaultLockUnavailableError as exc:

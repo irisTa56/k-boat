@@ -43,7 +43,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 ## How a writer takes it
 
-- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick candidates`, `kboat-queue list`, and `kboat-validate` all read a vault another run is writing.
+- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick candidates` and `run --dry-run`, `kboat-queue list`, and `kboat-validate` all read a vault another run is writing.
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
@@ -60,6 +60,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - For feed-filter the entry is simply not written, and its never-lost contract carries it: nothing is recorded seen, so the next gather rediscovers it.
     - That is why the wait matters more to it than to a K-Boat phase, whose work survives being deferred — the dispositions, the cooldown clock and the queue are all still on disk and every phase is idempotent.
   - `kboat-ingest` prints its own report instead, with a refusal as a source's outcome `retry` and a lock that cannot be taken as `needs_human`, since by then it may have written notes and has more to say than who holds the vault.
+  - `kboat-pick run` prints its own report too, with a refusal as its `written` holding the `locked` record and a lock that cannot be taken as `{"status": "lock_unavailable", "error": …}` there, since by then it has its model calls' sessions to report.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
   - The report-shaped CLIs (`kboat-lifecycle`, `kboat-pick set` and `assess`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; the note writers fold it into their `write failed: …`, and feed-filter into its `error: …`.
