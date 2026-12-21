@@ -41,11 +41,17 @@ def test_the_run_is_given_the_vault_the_day_and_whether_to_write(
 def test_the_deciding_model_is_the_one_asked_for_and_each_body_is_read_by_haiku(
     given: list[dict[str, Any]],
 ) -> None:
-    cli.main(["--vault", "/vault", "run", "--model", "sonnet"])
+    cli.main(["--vault", "/vault", "run", "--model", "opus"])
 
-    assert given[0]["deciding"].model == "sonnet"
+    assert given[0]["deciding"].model == "opus"
     assert given[0]["reading"].model == "haiku"
     assert given[0]["dry_run"] is False
+
+
+def test_without_a_model_asked_for_sonnet_decides(given: list[dict[str, Any]]) -> None:
+    cli.main(["--vault", "/vault", "run"])
+
+    assert given[0]["deciding"].model == "sonnet"
 
 
 def test_the_report_names_each_session_and_the_log_holding_each_answer(

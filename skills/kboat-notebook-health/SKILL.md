@@ -23,7 +23,7 @@ One sliver escapes all three — an ambiguous source (`dismiss` beside `keep` or
 
 - **The summary backfill** — the `lost` and `ambiguous` entries of `kboat-ingest queue`'s `backfill`.
 - **Distillation** (`kboat-distill` Phase B, step 2) — the only route in for a ripe source, which the third exclusion holds back.
-- **The daily pick** (`kboat-recall` "Daily pick mode", steps 5 and 7) — read-only against NotebookLM, so it reports and this skill acts.
+- **The daily pick** (`kboat-recall` "Daily pick mode") — read-only against NotebookLM, so it reports and this skill acts.
 
 A source never marked `reading` that no phase reports enters no set.
 That is the deliberate shape: this skill watches what the reader has opened.

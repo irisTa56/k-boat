@@ -77,7 +77,7 @@ from .vault import gather, record_read, set_picks
 
 # The model that makes the shortlist and the final choice, and how long one such call may
 # take; it reads every candidate and the recent notes, so it is given longer than a body read.
-DECIDING_MODEL = "opus"
+DECIDING_MODEL = "sonnet"
 DECIDING_SECONDS = 180
 
 
