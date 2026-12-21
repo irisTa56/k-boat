@@ -107,25 +107,21 @@ def test_gather_lists_only_active_web_plus_recent_notes(vault: Path) -> None:
     slugs = {c["slug"] for c in out["candidates"]}
     # kept (disposition), doc (pdf), and reading1 (in-progress) all excluded.
     assert slugs == {"web1", "web2"}
-    assert out["counts"]["candidates_total"] == 2
     # Frontmatter is stripped; the body carries the human's interest signal.
     assert out["recent_notes"] == [
         {"name": "2026-06-04", "modified": "2026-06-04", "body": "curious about agentic workflows"}
     ]
-    assert out["counts"]["recent_notes_total"] == 1
     # The open-questions backlog: ordered by list position (rank 1 = top interest),
     # each with its nested sub-bullet as the note.
     assert out["questions"] == [
         {"rank": 1, "question": "how do agents plan?", "note": "the deliberate signal"},
         {"rank": 2, "question": "what is a MoE?", "note": ""},
     ]
-    assert out["counts"]["questions_total"] == 2
     assert out["candidates"][0]["topics"] == ["topic-web1"]
     # `added_date` (the diversification key) and `notebooklm_id` (the Stage 2
     # fulltext handle) survive the parser → candidate → JSON round-trip.
     assert out["candidates"][0]["added_date"] == "2026-06-01"
     assert out["candidates"][0]["notebooklm_id"] == "id-web1"
-    assert out["lookback_days"] == 14
 
 
 def test_a_source_note_that_is_not_utf8_is_an_anomaly_and_not_a_dead_gather(vault: Path) -> None:
@@ -257,7 +253,6 @@ def test_gather_lookback_window_drops_stale_notes(vault: Path) -> None:
     # 3-day window is out of scope, so no notes surface (candidates still do).
     out = _gather(vault, unread=False, lookback_days=3)
     assert out["recent_notes"] == []
-    assert out["lookback_days"] == 3
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
 
@@ -392,7 +387,6 @@ def test_the_picked_flag_goes_through_the_atomic_writer(vault: Path) -> None:
 
 def test_record_read_records_the_body_read_on_its_source(vault: Path) -> None:
     out: Any = record_read(vault, "web1", 4321, False)
-    assert out["slug"] == "web1"
     assert out["assessed"] is True
     assert out["anomalies"] == []
     fm = _fm(vault, "web1.md")

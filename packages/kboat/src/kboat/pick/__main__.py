@@ -104,10 +104,6 @@ def main(argv: list[str] | None = None) -> int:
 
     vault = vault_path(parser, args)
 
-    # No gate on `Sources/` ahead of the scan, for the reason `kboat-lifecycle`
-    # gives at its own: the scan reports absent, not-a-directory and refused
-    # itself, where an `is_dir()` answered "no such directory" for all three and
-    # ended the run with no JSON.
     if args.lookback_days < 0:
         parser.error(f"--lookback-days must be >= 0, got {args.lookback_days}")
     return _cmd_run(vault, args)
