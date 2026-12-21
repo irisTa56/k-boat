@@ -164,12 +164,14 @@ def _entries(
                 "added_date": candidate["added_date"],
                 "age": "older" if i in older else "newer",
                 "shortlisted": {"tier": why.tier, "matched": why.matched, "reason": why.reason},
+                # The body read is the act-early test where there was one, over the
+                # tier its summary earned (`kboat-notes`' "Daily pick").
+                "act_early": why.tier == "act_early" if body is None else body.act_early,
                 "body": (
                     {"not_read": done.why}
                     if body is None
                     else {
                         "relevance": body.relevance,
-                        "act_early": body.act_early,
                         "matched": body.matched,
                         "reason": body.reason,
                     }

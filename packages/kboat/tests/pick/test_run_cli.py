@@ -9,6 +9,7 @@ import pytest
 from kboat.pick import __main__ as cli
 
 CALL = {"purpose": "shortlist", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+BODY_CALL = {**CALL, "purpose": "body", "slug": "web1", "session_id": "r-1"}
 
 
 @pytest.fixture
@@ -18,7 +19,7 @@ def given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict[str, Any
 
     def run(*args: Any, **kw: Any) -> tuple[dict[str, Any], bool]:
         runs.append({"args": args, **kw})
-        return {"stopped": None, "calls": [CALL]}, kw["today"] == "2026-01-01"
+        return {"stopped": None, "calls": [CALL, BODY_CALL]}, kw["today"] == "2026-01-01"
 
     monkeypatch.setattr(cli, "run", run)
     return runs
@@ -55,8 +56,11 @@ def test_the_report_names_each_session_and_the_log_holding_each_answer(
     report = json.loads(capsys.readouterr().out)
     (log,) = (tmp_path / "logs").iterdir()
     assert report["log"] == str(log)
-    assert report["calls"] == [{"purpose": "shortlist", "session_id": "s-1", "error": None}]
-    assert json.loads(log.read_text())["calls"] == [CALL]
+    assert report["calls"] == [
+        {"purpose": "shortlist", "session_id": "s-1", "error": None},
+        {"purpose": "body", "slug": "web1", "session_id": "r-1", "error": None},
+    ]
+    assert json.loads(log.read_text())["calls"] == [CALL, BODY_CALL]
 
 
 def test_a_run_that_stopped_exits_1_with_its_report(

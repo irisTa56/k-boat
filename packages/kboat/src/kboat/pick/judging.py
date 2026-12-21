@@ -101,8 +101,9 @@ shortlisted and what reading its body found, or why the body was not read. Judge
 candidate whose body was not read on its summary and topics.
 
 Choose at most {PICK_MAX}. Relevance comes first: a candidate whose body is `oversold` is \
-demoted or dropped, one that `delivers` is confirmed. An `act_early` candidate takes a \
-slot ahead of an interest match, newest added first, up to both slots. Two is a cap, not \
+demoted or dropped, one that `delivers` is confirmed. A candidate whose `act_early` is \
+true takes a slot ahead of an interest match, newest added first, up to both slots; one \
+whose `act_early` is false has no such priority, whatever tier it was shortlisted in. Two is a cap, not \
 a quota: where nothing left is act-early or in the field of the interests, choose fewer.
 
 Two preferences break ties between candidates that already qualify, and never pull in one \

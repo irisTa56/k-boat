@@ -591,3 +591,42 @@ def test_a_body_not_read_this_run_takes_the_length_a_past_read_recorded(
 
     (shown,) = json.loads(_shown_shortlist(deciding))
     assert (shown["reading_minutes"], shown["long"]) == (20, True)
+
+
+def test_the_final_choice_is_shown_one_act_early_the_body_read_decides_where_there_was_one(
+    vault: Path, account: Account
+) -> None:
+    answer = {
+        "interests": INTERESTS,
+        "candidates": assessed("web1", tier="act_early") + assessed("web2"),
+        "shortlist": ["web1", "web2"],
+    }
+    deciding = FakeRunner(answer, choice(["web2"], ["web1"]))
+    account.failing.add("fulltext nb-web2")
+
+    go(vault, deciding, Reader(web1=read(act_early=False)), account)
+
+    shown = {e["slug"]: e for e in json.loads(_shown_shortlist(deciding))}
+    assert shown["web1"]["act_early"] is False
+    assert shown["web2"]["act_early"] is False
+    assert "act_early" not in shown["web1"]["body"]
+
+
+def test_a_notebook_holding_only_what_may_be_another_page_is_reported_ambiguous(
+    vault: Path, account: Account
+) -> None:
+    account.holding["nb-web1"] = [Held("x", "web_page", "https://example.com/elsewhere", "X")]
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, _ = go(vault, deciding, Reader(), account)
+
+    assert [(n["slug"], n["state"]) for n in report["notebooks"]] == [("web1", "ambiguous")]
+
+
+def test_each_body_is_read_against_the_inferred_interests(vault: Path, account: Account) -> None:
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    reading = Reader(web1=read())
+
+    go(vault, deciding, reading, account)
+
+    assert "how agents plan (question 1)" in reading.calls[0]["prompt"]
