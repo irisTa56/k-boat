@@ -27,6 +27,7 @@ import pytest
 from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome
 from kboat.notebooks.restore import Outcome as CheckOutcome
+from kboat.pick.run import _NOTEBOOK_STATES
 from kboat.repos.gather import Verdict
 from kboat.repos.refresh import CollisionReason, Reason
 from kboat.schema import ReadmeMark
@@ -39,6 +40,7 @@ _INGEST_SKILL = "kboat-ingest/SKILL.md"
 _REPOS_SKILL = "kboat-repos/SKILL.md"
 _REPOS_REFRESH_REPORT = "kboat-repos/references/refresh-report.md"
 _NOTES_PROCEDURES = "kboat-notes/references/procedures.md"
+_RECALL_SKILL = "kboat-recall/SKILL.md"
 _REPO_NOTE = "kboat-notes/references/repo-note.md"
 
 _BACKTICKED = re.compile(r"`([^`]+)`")
@@ -159,6 +161,11 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         tuple(outcome.value for outcome in Filled if outcome is not Filled.FILLED),
         _INGEST_SKILL,
         _bullets(_INGEST_SKILL, r"^- \*\*Each `backfill` entry that did not end `filled`\*\*"),
+    ),
+    "pick-notebook-state-inline": (
+        tuple(_NOTEBOOK_STATES.values()),
+        _RECALL_SKILL,
+        _bullets(_RECALL_SKILL, r"^- \*\*Every `notebooks` entry\*\*"),
     ),
     "repo-readme-inline": (
         tuple(mark.value for mark in ReadmeMark),

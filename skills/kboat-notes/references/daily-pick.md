@@ -1,12 +1,12 @@
 # Daily pick
 
 The daily-pick step turns "what do I read first?" from scanning a flat inbox into a pull: the routine reads two signals of what you want to read now — your recently modified notes (the ambient signal) and your standing open-questions backlog (the deliberate one) — infers your current interests from both, and surfaces the sources that fit.
-Two pieces implement it: the `kboat-pick` tool does the deterministic, purely-local vault I/O — `kboat-pick candidates` reads both interest signals (the recent note bodies and the open-questions backlog) and the web inbox, `kboat-pick set` writes `picked`, `kboat-pick assess` records what each body read found — and `kboat-recall` infers the interests from those signals, ranks the candidates between them, and reads the shortlisted candidates' NotebookLM fulltext for the final judgment.
-The routine runs the whole step after distillation; this section is the spec all three follow.
+`kboat-pick run` carries the step out, calling a model only for its judgments — inferring the interests and shortlisting, reading each shortlisted body, and making the final choice — and `kboat-recall` "Daily pick mode" runs it after distillation and reports what it did.
+This section is the spec the command follows.
 
 **Input — your recent notes, no prescribed format.**
 The step reads the bodies of the notes directly in your `Notes/` folder that were modified within the look-back window — date-named daily notes and topic notes alike, whatever you wrote, in any structure — along with each note's name, which for a topic note is its title.
-There is no required heading: an explicit question or wish becomes a strong signal, but a passing note of a topic you are chewing on counts too, and `kboat-recall` infers your interests from that content.
+There is no required heading: an explicit question or wish becomes a strong signal, but a passing note of a topic you are chewing on counts too, and the interests are inferred from that content.
 The notes also hold what says nothing about what you want to read or learn — errands, shopping lists, schedules, done tasks, unrelated journaling — and that is meant to be set aside, not ranked on.
 A note is a signal only for the interests it shows: one that shows none adds nothing, and one that mixes an interest with errands adds only the interest.
 The step only reads the notes — it never writes one, so they stay human-authored.
@@ -27,7 +27,7 @@ The window the tool used is echoed back as `lookback_days` in its JSON.
 **Output — at most two `web_page` picks, marked `picked`.**
 With no web candidates the step makes no pick (still clearing any stale `picked`).
 With candidates but neither an open question nor an in-window note there is no interest signal, so the step surfaces only an act-early candidate if one exists (Tier 0 below) and otherwise makes no pick.
-Otherwise `kboat-recall` infers your current interests from the open questions and the in-window notes, then chooses in two stages — a cheap local pre-filter that shortlists candidates, then a body-read final judgment over that shortlist:
+Otherwise the step infers your current interests from the open questions and the in-window notes, then chooses in two stages — a cheap local pre-filter that shortlists candidates, then a body-read final judgment over that shortlist:
 
 **Stage 1 — local pre-filter (no NotebookLM).**
 Rank the active web inbox (`!reading && !distill && !keep && !dismiss && !blocked && source_type == "web_page"`, the candidate set `kboat-pick` returns) from each candidate's `summary`/`topics` alone (for a Japanese note this leans on the Japanese `summary`, since `topics` is English), in the three tiers below — an act-early tier that needs no interest match, above the two relevance tiers — and keep a **shortlist** of the top handful — about three to five, wider than the cap so the body read has room to choose two.
@@ -44,12 +44,12 @@ If nothing clears any tier — no act-early candidate and nothing on-interest �
   - This is the deliberate relaxation: the pick should not stay empty when a genuinely on-topic read is sitting in the inbox.
 
 **Stage 2 — body-read final judgment (NotebookLM).**
-For the shortlist only, read the actual content: resolve each candidate's source id by matching its `url` (then `title`) in `notebooklm --quiet source list --notebook <notebooklm_id> --json 2>/dev/null` (the original source — see [One notebook per source](source-note.md#one-notebook-per-source-11); `--quiet --json` so the status output does not corrupt the JSON), fetch the extract with `source fulltext` and search it for the body as the article check does ([Procedure: verify a source in its notebook](procedures.md#procedure-verify-a-source-in-its-notebook)), and re-judge genuine relevance from the body rather than the summary — a candidate the summary suggested answers a question but the body does not is demoted or dropped; one that truly delivers is confirmed.
+For the shortlist only, read the actual content: find each candidate's original source in its notebook (see [One notebook per source](source-note.md#one-notebook-per-source-11)), fetch its extract, and search it for the body as the article check does ([Procedure: verify a source in its notebook](procedures.md#procedure-verify-a-source-in-its-notebook)), and re-judge genuine relevance from the body rather than the summary — a candidate the summary suggested answers a question but the body does not is demoted or dropped; one that truly delivers is confirmed.
 The body also gives each candidate's length, used by the long-read tie-breaker below: the body's character count, not the extract's, which page chrome can make several times as long.
 Then pick at most two from the body-refined ranking, applying the two diversification preferences.
 
 **What a body read leaves behind.**
-Each body read is recorded on its source with `kboat-pick assess`: the length as `body_chars`, and whether the body's value is perishable (the Tier 0 test) as `act_early`.
+Each body read is recorded on its source: the length as `body_chars`, and whether the body's value is perishable (the Tier 0 test) as `act_early`.
 Both describe the body, which does not change while the source waits, so `kboat-pick candidates` returns them and later runs reuse them.
 A recorded `act_early: no` keeps a candidate out of Tier 0 in Stage 1, which stops a summary that reads like an advisory or a release from sending the same body to Stage 2 every day; the candidate still enters Tier 1 or Tier 2 when it matches that day's interests.
 The relevance verdict is not recorded: it is a judgment against the day's interest signals and the other candidates, which change from run to run, so a candidate on the shortlist again is read again.
@@ -60,7 +60,7 @@ If only some candidates' fulltext fails (or a candidate's `notebooklm_id` is emp
 **Two outcomes are outside this fallback and must not be folded into it.**
 The first is a candidate whose notebook no longer holds its original — Stage 2's resolution came back with nothing, or with nothing the rule identifies as the original.
 The second is one whose `notebooklm_id` names no notebook at all, which the candidate predicate does not exclude: the listing then fails with a message that reads like an auth problem, and this mode is the only place in a run that meets such a source, so folding it into the fallback loses the only route to it.
-`kboat-recall` step 5 owns how to tell them apart.
+`kboat-pick run` tells the two apart and reports each in its `notebooks`.
 That is a loss of content, not a call that failed, and the degraded judgment it produces is indistinguishable from a healthy one, so the pick records it separately and the routine's notebook-health step is what acts on it (`kboat-notebook-health`).
 Judging the candidate on `summary`/`topics` is still right; letting the fallback be the whole of the response is not.
 So the pick runs (degraded) even on a NotebookLM-bad day, and fully whenever NotebookLM is up — including when distillation defers because Basic Memory is down.

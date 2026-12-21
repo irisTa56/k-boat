@@ -58,7 +58,7 @@ A capture is removed on every outcome but the last two.
 ## Procedure: verify a source in its notebook
 
 The checks a source gets once it has been added to a notebook by hand, or is about to be read out of one.
-`kboat-ingest` and `kboat-notebooks` make the same checks in code; what runs them by hand is a rescue, distillation's re-check of a ripe source, and the daily pick.
+`kboat-ingest`, `kboat-notebooks` and `kboat-pick run` make the same checks in code; what runs them by hand is a rescue and distillation's re-check of a ripe source.
 What a failed check is owed is the calling procedure's to say.
 
 ### Wait for the add
@@ -89,7 +89,7 @@ A **successful fetch** means the source's text is the real article — not empty
 - Write the text to a temp file with `notebooklm --quiet source fulltext <source_id> --notebook <id> -o <tmpfile> --force` and read it — `-o`, not stdout, which truncates at 2000 chars, and `--force`, without which an existing file at that path is kept and the text lands under a renamed one.
   - `<tmpfile>` is a path unique to this source — name it by the slug or the `source_id`, never a fixed name reused across sources.
     - With `--force` in play, a write to a shared path clobbers whatever is already there instead of renaming around it, so two callers sharing one name overwrite each other's extract and each judges the other's text.
-    - This binds every site that hands the path to a subagent that can run alongside another working a different source — `kboat-recall`'s per-candidate daily-pick subagent among them.
+    - This binds every site that hands the path to a subagent that can run alongside another working a different source.
 - Judge wall-vs-article by reading, not by keyword: page chrome such as a `Log in` link or a noscript `enable JavaScript` notice alongside the real text is normal.
 - **Search the extract for the article's body; do not judge it from its head.**
   - A page's template can put a long run of chrome ahead of the post — a cookie-preference block, navigation, related-post lists, a blog's whole tag index — and more of it inside and after the post, so in a large extract the body can start most of the way down.
