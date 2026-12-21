@@ -11,7 +11,7 @@ prompts restate for a model that cannot open it; change that spec first, then th
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from kboat.judgement import (
@@ -49,7 +49,7 @@ Then put every candidate in one tier, judging from its summary and topics alone:
 - `act_early`: its value is perishable or front-loaded, so reading it sooner brings the \
 benefit sooner, whatever the interests: a security advisory or vulnerability, a release or \
 new feature of a tool or product, a best practice or tooling write-up worth adopting now. \
-A candidate marked `act_early_read="no"` was read before and found not perishable, so it \
+A candidate carrying `<act_early_read>no</act_early_read>` was read before and found not perishable, so it \
 is never `act_early`.
 - `interest`: it directly matches a current interest: it answers an open question, or \
 matches a clear topic in the recent notes.
@@ -236,8 +236,6 @@ def shortlist(
         held = assessed.get(slug)
         if held is None or held.tier == "none" or (not signal and held.tier != "act_early"):
             raise NotJudgedError(f"not one to shortlist: {slug!r}")
-        if held.tier == "act_early" and by_slug[slug]["act_early"] == "no":
-            raise NotJudgedError(f"read before as not act-early: {slug!r}")
     if len(slugs) > SHORTLIST_MAX or len(set(slugs)) != len(slugs):
         raise NotJudgedError(f"not a shortlist: {slugs!r}")
     # An answer that puts a candidate in a tier to shortlist from and shortlists nothing
@@ -246,6 +244,14 @@ def shortlist(
         a.tier != "none" and (signal or a.tier == "act_early") for a in assessed.values()
     ):
         raise NotJudgedError("an empty shortlist beside candidates in a tier")
+    # A body a past run read as not perishable is never `act_early`, so a candidate the
+    # model put there anyway is left off the shortlist, which costs that one candidate the
+    # day rather than the whole pick.
+    for slug, held in list(assessed.items()):
+        if held.tier == "act_early" and by_slug[slug]["act_early"] == "no":
+            assessed[slug] = replace(held, reason=f"read before as not act-early: {held.reason}")
+            if slug in slugs:
+                slugs.remove(slug)
     interests = [
         {"interest": one_line(i.get("interest")), "signal": one_line(i.get("signal"))}
         for i in got.get("interests") or []

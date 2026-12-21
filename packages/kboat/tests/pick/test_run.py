@@ -392,7 +392,7 @@ def test_without_questions_or_notes_only_an_act_early_candidate_is_shortlisted(
     assert "not one to shortlist" in report["stopped"]
 
 
-def test_a_body_read_before_as_not_act_early_is_not_shortlisted_as_act_early(
+def test_a_body_read_before_as_not_act_early_is_left_off_an_act_early_shortlist(
     vault: Path, account: Account
 ) -> None:
     (vault / "Sources" / "web1.md").write_text(
@@ -401,13 +401,19 @@ def test_a_body_read_before_as_not_act_early_is_not_shortlisted_as_act_early(
     answer = {
         "interests": [],
         "candidates": assessed("web1", "web2", tier="act_early"),
-        "shortlist": ["web1"],
+        "shortlist": ["web1", "web2"],
     }
+    deciding = FakeRunner(answer, choice(["web2"]))
 
-    report, failed = go(vault, FakeRunner(answer), Reader(), account)
+    report, failed = go(vault, deciding, Reader(web2=read(act_early=True)), account)
 
-    assert failed
-    assert "read before as not act-early" in report["stopped"]
+    assert not failed
+    assert picked(vault) == {"web2"}
+    (left,) = [d for d in report["dropped"] if d["slug"] == "web1"]
+    assert left["stage"] == "shortlist"
+    assert "read before as not act-early" in left["reason"]
+    assert "<act_early_read>no</act_early_read>" in deciding.calls[0]["prompt"]
+    assert "<act_early_read>no</act_early_read>" in deciding.calls[0]["system_prompt"]
 
 
 def test_a_body_whose_sentences_are_not_in_the_text_is_not_recorded(
