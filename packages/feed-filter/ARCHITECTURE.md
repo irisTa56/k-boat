@@ -34,7 +34,7 @@ Pure primitives:
 
 Deterministic httpx ingestion:
 
-- `fetch.py` — sync `httpx` fetch; retries throttling statuses (`429`/`503`) up to a bounded count, honoring `Retry-After`, so the forum gather loop survives Discourse rate limits instead of shedding topics to the next run.
+- `fetch.py` — sync `httpx` fetch; retries throttling statuses (`429`/`503`) up to a bounded count, honoring `Retry-After`, so the forum gather loop survives Discourse rate limits instead of shedding topics to the next run, and has httpx's transport retry a connection that could not be established.
 - `feeds.py` — feed parsing (`feedparser`).
   - The entry `summary` is the richest available body flattened to plain text (`html_to_text`) and capped at `MAX_BODY_CHARS` (50k): a full-text feed (WordPress/Medium/Substack, e.g. thenewstack.io) ships the whole article in `content:encoded` (exposed by feedparser as `entry.content`) while `<description>` (`entry.summary`) is a truncated excerpt, so `_entry_body` prefers `content:encoded` and falls back to `<description>`.
     - Handing the judge the full body lets it assess depth from the feed itself instead of forcing a per-article fetch that a gated site (Cloudflare) returns as a wall; the cap only guards against a pathological megabyte-scale body, never a normal article.
@@ -183,7 +183,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - An OP that is both interesting and popular is recorded under **both** axes, but yields **one** note: both writes hash-name by the same topic URL, so the second upserts the same `Feeds/` note the first wrote — one note per topic, each disposition still recorded.
 - **Seen-store is the dedupe authority at gather time (for non-forum sources).**
   - Dedupe happens in `seen.py`/`pipeline.py` on `canonical_url`; the sink now also dedupes (a hash-named `kboat.write.upsert` is idempotent), but the seen-store remains the authority that stops an already-processed article from being re-gathered and re-judged.
-  - A gather-time fetch failure records nothing, so the next run retries — there is no *cross-run* backoff (within a single fetch, `fetch.py` does retry transient `429`/`503` throttling per `Retry-After`).
+  - A gather-time fetch failure records nothing, so the next run retries — there is no *cross-run* backoff (within a single fetch, `fetch.py` does retry transient `429`/`503` throttling per `Retry-After`, and a connection that could not be established).
   - **Forum carve-out:** the forum adapter is a second, post-grain dedupe authority in `forum_store.py` / `forum_post_seen`.
     - Post-grain re-reminding is deliberate (a later post on a watched topic crosses the like bar); this suspends the "seen is final" invariant for forum sources only, leaving `seen.py` and every non-forum path untouched.
 - **A query gather offers, never records.**
@@ -220,8 +220,9 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - A path the per-site boundary caught still counts the requests it made toward `discourse_fetches`, because the CLI holds that count in one run-wide `FetchTally` that the pipeline increments before each request, rather than in a result the raise would discard.
 - **Operational notices never become notes.**
   - The `Feeds/` folder holds only user-facing page notes (`vault.py`); self-heal and per-site errors are reported in the run's summary, not as feed notes.
-- **Scrape self-heal.** The `zero_links` signal (`pipeline.py`) means the gather read the index without error and the stored `article_url_pattern` matched nothing on it.
-  - That is usually a pattern that no longer fits the live index, but one odd response looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 2).
+- **Scrape self-heal.** The `zero_links` signal (`pipeline.py`) means the gather read the index without error and the stored `article_url_pattern` matched nothing on it, on a first read and again on a second read a few seconds later.
+  - The second read is there because a CDN can serve a stale copy of an index with no article links and the fresh one moments later, and `zero_links` alone raises a scheduled run's notification (`scheduled.py`).
+  - That is usually a pattern that no longer fits the live index, but an odd response that outlasts both reads looks the same, so the run gathers the site once more before healing and heals only where it is still flagged (`kboat-feed-run` step 2).
   - `heal-site` (`cli.py`) re-scrapes under the new pattern and snapshots the matches as seen *before* rewriting `sites.toml` (snapshot-first / config-last, so a fetch failure never leaves a pattern with no snapshot under it).
   - The run heals only where discovery read the page the gather reads and an article cluster can be named in what came back (`kboat-feed-run` step 2), so `cmd_discover`'s plain-HTTP fetch is part of this contract rather than an implementation detail.
   - Giving that command the browser transport would make a `requires_browser` site heal-able and falsify the condition wherever it is stated — in `kboat-feed-run`, in `kboat-add-feed-site`'s browser section, and in README's "Failure and self-heal behavior".
@@ -247,7 +248,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
     - It also increments when `admit_from_feeds` itself raised, which returns no reachability verdict at all and so must not be allowed to reset the streak.
     - It resets on any run whose admission reached the site, and a dead-topic retirement, a partial feed failure, or a raise inside the Rule-B gather does **not** increment.
       - The last of those is deliberate: the admission already reported the site reachable, so a chronically raising Rule-B gather is surfaced every run through `unexpected_error` instead.
-    - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
+    - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered twice, a few seconds apart, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
   - `cmd_new_entries` mirrors this for article sites, which fetch a single feed/index: it increments when `gathered.error is not None` and resets otherwise, and a `zero_links` scrape (a pattern that matched nothing, not an outage) does **not** increment — the flag itself rather than this counter surfaces the site.
   - At `DEFAULT_PERSISTENT_FAILURE_RUNS` (3) the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways: `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do), and both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all.
   - The CLI never auto-disables — a persistent failure is as often a recoverable migration (the elixirforum subdomain move) as a dead site, so termination stays a human decision.

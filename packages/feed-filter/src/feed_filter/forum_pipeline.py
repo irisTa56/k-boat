@@ -69,8 +69,8 @@ from feed_filter.discourse import (
     topic_id_from_url,
     topic_json_url,
 )
-from feed_filter.feeds import parse_feed
-from feed_filter.fetch import FetchError, fetch
+from feed_filter.feeds import Entry, parse_feed
+from feed_filter.fetch import FetchError, fetch, pause_before_refetch
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
 
@@ -169,7 +169,8 @@ class AdmitResult:
     ``parse_feed`` could recover nothing from still counts as reachable, since the
     fetch succeeded.
     ``zero_links`` is the zero-admission signal, the forum counterpart of the
-    article path's: ``latest.rss`` answered, yet listed no topic.  It is what
+    article path's: ``latest.rss`` answered, yet listed no topic, on a first
+    request and on a second one after ``pause_before_refetch``.  It is what
     separates a host that no longer serves the forum (a moved domain answering
     200 with a landing page) from a quiet run, whose ``latest.rss`` still lists
     the forum's newest topics even when none of them is new.  A run whose
@@ -297,6 +298,13 @@ def admit_from_feeds(
         tally.count += 1
         result = fetch(latest_feed_url(forum_url), client=client)
         latest_entries = parse_feed(result.content, result.final_url, sort=False)
+        if not _lists_a_topic(latest_entries):
+            # One answer listing nothing is fetched again before it counts as
+            # zero_links; a failure of the second request is latest.rss failing.
+            pause_before_refetch()
+            tally.count += 1
+            result = fetch(latest_feed_url(forum_url), client=client)
+            latest_entries = parse_feed(result.content, result.final_url, sort=False)
         any_feed_succeeded = True
         latest_answered = True
     except FetchError as exc:
@@ -376,9 +384,13 @@ def admit_from_feeds(
         all_feeds_failed=not any_feed_succeeded,
         # Keyed on latest.rss alone: the top feeds cover a period, so a quiet
         # forum's can be empty, while latest lists its newest topics regardless.
-        zero_links=latest_answered
-        and not any(topic_id_from_url(e.canonical_url) is not None for e in latest_entries),
+        zero_links=latest_answered and not _lists_a_topic(latest_entries),
     )
+
+
+def _lists_a_topic(entries: list[Entry]) -> bool:
+    """Whether a discovery feed's entries include at least one forum topic."""
+    return any(topic_id_from_url(e.canonical_url) is not None for e in entries)
 
 
 # ---------------------------------------------------------------------------

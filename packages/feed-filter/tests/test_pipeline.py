@@ -108,6 +108,21 @@ def test_broken_pattern_sets_zero_links(tmp_path: Path) -> None:
     assert result.entries == []
 
 
+def test_index_listing_nothing_once_is_fetched_again(tmp_path: Path) -> None:
+    # A CDN can serve a stale copy of the index with no article links, then the
+    # fresh one moments later; one empty answer is not yet a broken pattern.
+    pages = iter([_index(["/about"]), _index(["/blog/a", "/blog/b"])])
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=next(pages), headers={"content-type": "text/html"})
+
+    with contextlib.closing(open_db(tmp_path / "db")) as conn, _client(handler) as client:
+        result = _gather(conn, _SCRAPE, client=client)
+
+    assert result.index_matches == 2
+    assert result.zero_links is False
+
+
 def test_quiet_healthy_scrape_is_not_zero_links(tmp_path: Path) -> None:
     # Pattern still matches (index_matches > 0); everything just happens to be
     # seen already. That is a quiet day, NOT a broken pattern — no heal.

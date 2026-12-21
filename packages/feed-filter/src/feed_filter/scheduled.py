@@ -42,9 +42,9 @@ def _anomalous(report: dict[str, Any] | None) -> bool:
     A ``persistent`` site has failed run after run; an ``unexpected_error`` one
     failed in a way the gather could not classify, which a forum's Rule-B gather
     can do every run without its site ever turning ``persistent``; a
-    ``zero_links`` one answered and listed nothing, which only a person can tell
-    from a pattern that broke; a ``repeated_key`` entry comes back every run until
-    a person fixes its note.
+    ``zero_links`` one answered and listed nothing on two reads a few seconds
+    apart, which only a person can tell from a pattern that broke; a
+    ``repeated_key`` entry comes back every run until a person fixes its note.
     """
     if report is None:
         return False
