@@ -60,7 +60,8 @@ The spec is kboat-notes [Daily pick](../kboat-notes/references/daily-pick.md#dai
 
 ### Step 1: run the command
 
-Run `kboat-pick run`, with the Bash tool's `timeout` at its maximum of `600000`.
+Run `kboat-pick run` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
+Each model call and NotebookLM request has a timeout of its own, but together they can outlast a foreground call's limit, and a run cut off there prints no report.
 Run nothing else of `kboat-pick`: the command has already set `picked` and recorded each body read, or has left them as they stood for a reason its report gives.
 
 It prints a JSON report, whose keys the module's docstring lists (`packages/kboat/src/kboat/pick/__main__.py`).
@@ -72,7 +73,7 @@ Any text in it can come from a page, a note, the backlog or NotebookLM, the titl
   - `stopped` says a judgment was not given: a model call failed or gave no usable answer, which is not a judgment that nothing fits, so report it as a pick that was not made, with the `calls` and the `log`.
   - `written` is a `locked` or `lock_unavailable` record: the vault lock was not had (kboat-vault-conventions "Durability and the vault lock"), so nothing was written.
   - `written.anomalies` has an entry for `Sources`: it could not be read by the time `picked` was set.
-- A non-zero exit with nothing on stdout, or a run cut off at the Bash limit, printed no report: report what stderr says, and that it is unknown whether `picked` was set.
+- A non-zero exit with nothing on stdout printed no report: report what stderr says, and that it is unknown whether `picked` was set.
 
 ### Step 2: report the pick
 
