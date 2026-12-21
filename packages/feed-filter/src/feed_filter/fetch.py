@@ -35,9 +35,11 @@ import truststore
 DEFAULT_TIMEOUT = httpx.Timeout(20.0)
 
 # Extra attempts httpx's transport makes when a connection cannot be established
-# (refused, unresolvable, connect timeout), so a blip costs a moment rather than
-# the site's entries until the next run. It covers nothing once connected: a read
-# timeout or a status still fails the fetch at once (statuses: see below).
+# (refused, unresolvable, connect timeout). httpcore sends them at once and half a
+# second later, so a refusal or a lookup failure is absorbed only if it clears
+# within that; an outage still fails the site for the run. It covers nothing once
+# connected: a read timeout or a status still fails the fetch at once (statuses:
+# see below).
 CONNECT_RETRIES = 2
 
 # Descriptive User-Agent so site operators can identify the crawler. Sent on

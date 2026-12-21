@@ -14,7 +14,7 @@ import httpx
 import pytest
 from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
 
-from feed_filter import browser
+from feed_filter import browser, fetch
 from feed_filter.config import DEFAULT_PER_SITE_CAP
 from feed_filter.pipeline import FetchOutcome, GatherResult, fetch_site, filter_gathered
 from feed_filter.seen import count, open_db, snapshot
@@ -108,12 +108,18 @@ def test_broken_pattern_sets_zero_links(tmp_path: Path) -> None:
     assert result.entries == []
 
 
-def test_index_listing_nothing_once_is_fetched_again(tmp_path: Path) -> None:
+def test_index_listing_nothing_once_is_fetched_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A CDN can serve a stale copy of the index with no article links, then the
-    # fresh one moments later; one empty answer is not yet a broken pattern.
+    # fresh one moments later; one empty answer is not yet a broken pattern. The
+    # second request waits first, since one sent at once can get the same copy.
     pages = iter([_index(["/about"]), _index(["/blog/a", "/blog/b"])])
+    events: list[object] = []
+    monkeypatch.setattr(fetch, "_sleep", lambda seconds: events.append(("sleep", seconds)))
 
     def handler(_: httpx.Request) -> httpx.Response:
+        events.append("get")
         return httpx.Response(200, text=next(pages), headers={"content-type": "text/html"})
 
     with contextlib.closing(open_db(tmp_path / "db")) as conn, _client(handler) as client:
@@ -121,6 +127,7 @@ def test_index_listing_nothing_once_is_fetched_again(tmp_path: Path) -> None:
 
     assert result.index_matches == 2
     assert result.zero_links is False
+    assert events == ["get", ("sleep", fetch.EMPTY_REFETCH_WAIT), "get"]
 
 
 def test_index_failing_on_its_second_fetch_is_an_error(tmp_path: Path) -> None:

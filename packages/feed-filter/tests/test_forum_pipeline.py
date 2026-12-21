@@ -30,7 +30,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from feed_filter import forum_store, seen
+from feed_filter import fetch, forum_store, seen
 from feed_filter.forum_pipeline import (
     FetchTally,
     RuleACandidate,
@@ -429,12 +429,17 @@ def test_admit_latest_listing_no_topic_sets_zero_links(conn: sqlite3.Connection)
     assert result.zero_links is True
 
 
-def test_admit_latest_listing_no_topic_once_is_fetched_again(conn: sqlite3.Connection) -> None:
-    """One latest.rss answer with no topic is fetched again before it is flagged,
-    and the second request counts toward the run's Discourse requests."""
+def test_admit_latest_listing_no_topic_once_is_fetched_again(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One latest.rss answer with no topic is fetched again, after a pause, before it
+    is flagged, and the second request counts toward the run's Discourse requests."""
     latest_answers = iter([_landing_page_handler, _no_json_handler])
+    events: list[object] = []
+    monkeypatch.setattr(fetch, "_sleep", lambda seconds: events.append(("sleep", seconds)))
 
     def handler(request: httpx.Request) -> httpx.Response:
+        events.append(request.url.path)
         if request.url.path == "/latest.rss":
             return next(latest_answers)(request)
         return _no_json_handler(request)
@@ -447,6 +452,7 @@ def test_admit_latest_listing_no_topic_once_is_fetched_again(conn: sqlite3.Conne
     assert result.zero_links is False
     assert result.candidates != []
     assert tally.count == 4
+    assert events[:3] == ["/latest.rss", ("sleep", fetch.EMPTY_REFETCH_WAIT), "/latest.rss"]
 
 
 def test_admit_latest_failing_on_its_second_fetch_is_an_error(conn: sqlite3.Connection) -> None:
