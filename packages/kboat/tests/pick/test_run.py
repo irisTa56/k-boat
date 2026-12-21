@@ -507,3 +507,24 @@ def test_a_body_whose_sentences_are_not_in_the_text_is_not_shown_as_read(
     shown = {e["slug"]: e for e in json.loads(_shown_shortlist(deciding))}
     assert "relevance" not in shown["web1"]["body"]
     assert report["reads"][0]["outcome"] != "read"
+
+
+def test_an_empty_shortlist_beside_candidates_in_a_tier_stops_the_run_and_keeps_the_last_pick(
+    vault: Path, account: Account
+) -> None:
+    contradiction = {
+        "interests": INTERESTS,
+        "candidates": [
+            {"slug": "web1", "tier": "interest", "matched": "how do agents plan?", "reason": "r"},
+            {"slug": "web2", "tier": "act_early", "matched": "how do agents plan?", "reason": "r"},
+        ],
+        "shortlist": [],
+    }
+    reading = Reader()
+
+    report, failed = go(vault, FakeRunner(contradiction), reading, account)
+
+    assert failed
+    assert isinstance(report["stopped"], str)
+    assert reading.calls == []
+    assert picked(vault) == {"old"}

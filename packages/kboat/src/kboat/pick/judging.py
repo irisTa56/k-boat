@@ -240,6 +240,12 @@ def shortlist(
             raise NotJudgedError(f"read before as not act-early: {slug!r}")
     if len(slugs) > SHORTLIST_MAX or len(set(slugs)) != len(slugs):
         raise NotJudgedError(f"not a shortlist: {slugs!r}")
+    # An answer that puts a candidate in a tier to shortlist from and shortlists nothing
+    # contradicts itself, which is no answer of "nothing to pick".
+    if not slugs and any(
+        a.tier != "none" and (signal or a.tier == "act_early") for a in assessed.values()
+    ):
+        raise NotJudgedError("an empty shortlist beside candidates in a tier")
     interests = [
         {"interest": one_line(i.get("interest")), "signal": one_line(i.get("signal"))}
         for i in got.get("interests") or []
