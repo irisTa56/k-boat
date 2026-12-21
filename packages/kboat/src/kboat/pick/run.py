@@ -14,13 +14,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from kboat.judgement import Calls
+from kboat.judgement import Calls, NotJudgedError
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
 from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
 
-from .judging import Assessed, BodyRead, NotJudgedError, choose, read_body, shortlist
+from .judging import Assessed, BodyRead, choose, read_body, shortlist
 from .vault import gather, load_sources, record_read, set_picks
 
 # Reading speed, in characters a minute, and what makes a read long (`kboat-notes`' "Daily

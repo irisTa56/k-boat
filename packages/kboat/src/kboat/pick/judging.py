@@ -14,12 +14,18 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from kboat.judgement import STRING, UNTRUSTED, Calls, answer_schema, one_line
+from kboat.judgement import (
+    MAX_TEXT,
+    STRING,
+    UNTRUSTED,
+    Calls,
+    NotJudgedError,
+    answer_schema,
+    one_line,
+)
 
 SHORTLIST_MAX = 5
 PICK_MAX = 2
-# Past this a body is cut, as `kboat.judgement` cuts a page.
-_MAX_TEXT = 300_000
 
 TIERS = ("act_early", "interest", "field", "none")
 RELEVANCE = ("delivers", "partial", "oversold")
@@ -136,10 +142,6 @@ _READ_SCHEMA = answer_schema(
 _CHOOSE_SCHEMA = answer_schema(
     picks={"type": "array", "items": _PICK}, dropped={"type": "array", "items": _PICK}
 )
-
-
-class NotJudgedError(Exception):
-    """The model gave no usable answer, which is not an answer of "nothing"."""
 
 
 @dataclass(frozen=True)
@@ -266,7 +268,7 @@ def read_body(
         + _tag("summary", candidate["summary"])
         + "\n"
         + _tag("shortlisted_for", f"{why.tier}: {why.matched}")
-        + f"\n<page_text>\n{text[:_MAX_TEXT]}\n</page_text>"
+        + f"\n<page_text>\n{text[:MAX_TEXT]}\n</page_text>"
     )
     got = calls.ask("body", system_prompt=_READ, prompt=prompt, schema=_READ_SCHEMA)
     if isinstance(got, str):
