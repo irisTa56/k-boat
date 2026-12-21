@@ -99,10 +99,10 @@ _EXTRACTION_SCHEMA = answer_schema(
 )
 
 
-def call_runner(command: str) -> SdkRunner:
-    """What calls the model for `command`'s judgments, each in a session under `/tmp`."""
+def call_runner(command: str, *, model: str = _MODEL, timeout: float = CALL_SECONDS) -> SdkRunner:
+    """What calls `model` for `command`'s judgments, each in a session under `/tmp`."""
     cwd = Path("/tmp") / f"kboat-{command}"
-    return SdkRunner(model=_MODEL, cwd=cwd, server="kboat", timeout=CALL_SECONDS)
+    return SdkRunner(model=model, cwd=cwd, server="kboat", timeout=timeout)
 
 
 class NotJudgedError(Exception):
