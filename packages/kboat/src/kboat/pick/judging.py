@@ -22,6 +22,7 @@ from kboat.judgement import (
     NotJudgedError,
     answer_schema,
     one_line,
+    squeezed,
 )
 
 SHORTLIST_MAX = 5
@@ -299,20 +300,48 @@ def read_body(
     )
 
 
-def _found(text: str, sentence: object, start: int = 0) -> list[re.Match[str]]:
-    """Each place `sentence` stands in `text` from `start`, whatever whitespace it has."""
-    words = sentence.split() if isinstance(sentence, str) else []
-    if not words:
-        return []
-    return list(re.compile(r"\s+".join(re.escape(w) for w in words)).finditer(text, start))
+# NotebookLM's text of a web page puts each link's URL on a line after the link's words,
+# where a sentence read off the page has none.
+_URL = re.compile(r"https?://\S+")
+
+
+def _letters(text: str) -> tuple[str, list[int]]:
+    """`squeezed(text)` with URLs left out, and where in `text` each of its letters is."""
+    urls = [m.span() for m in _URL.finditer(text)]
+    letters: list[str] = []
+    where: list[int] = []
+    for i, char in enumerate(text):
+        while urls and urls[0][1] <= i:
+            urls.pop(0)
+        if urls and urls[0][0] <= i:
+            continue
+        for c in squeezed(char):
+            letters.append(c)
+            where.append(i)
+    return "".join(letters), where
 
 
 def _span(text: str, first: object, last: object) -> tuple[int, int] | None:
-    """Where the body runs from `first` to the end of `last`, both found in `text`."""
-    heads = _found(text, first)
-    tails = _found(text, last, heads[0].start()) if heads else []
+    """Where the body runs from `first` to the end of `last`, both found in `text`.
+
+    Sentences are matched on their letters and digits, as an ingest quote is, since the
+    model gives them as the page reads rather than as the text marks them up.
+    """
+    if not isinstance(first, str) or not isinstance(last, str):
+        return None
+    letters, where = _letters(text)
+    head, tail = _letters(first)[0], _letters(last)[0]
+    start = letters.find(head) if head else -1
     # The last place `last` stands, since a body can repeat its sentences.
-    return (heads[0].start(), tails[-1].end()) if tails else None
+    end = letters.rfind(tail, start) if tail and start >= 0 else -1
+    if end < 0:
+        return None
+    stop = where[end + len(tail) - 1] + 1
+    # The punctuation that closes `last`, where the text has it too.
+    closing = re.search(r"[^\w\s]*$", last.rstrip())
+    if closing and text.startswith(closing.group(), stop):
+        stop += len(closing.group())
+    return where[start], stop
 
 
 def choose(

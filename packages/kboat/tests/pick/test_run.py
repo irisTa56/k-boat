@@ -630,3 +630,29 @@ def test_each_body_is_read_against_the_inferred_interests(vault: Path, account: 
     go(vault, deciding, reading, account)
 
     assert "how agents plan (question 1)" in reading.calls[0]["prompt"]
+
+
+def test_a_body_whose_sentences_hold_link_urls_in_the_text_is_still_read_across_its_span(
+    vault: Path, account: Account
+) -> None:
+    first_raw = (
+        "This article tells the story of how model checking was implemented in "
+        "\nLynx\nhttps://dashbit.co/blog/formally-verify\n."
+    )
+    middle = "Each step is checked against the goal before the next one starts."
+    last_raw = "The planner retries a \nstep\nhttps://example.com/retry\n that failed twice."
+    body = f"{first_raw} {middle} {last_raw}"
+    account.texts["src-web1"] = f"{CHROME}{body}\nFooter links\n"
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    reading = Reader(
+        web1=read(
+            first="This article tells the story of how model checking was implemented in Lynx.",
+            last="The planner retries a step that failed twice.",
+        )
+    )
+
+    report, failed = go(vault, deciding, reading, account)
+
+    assert not failed
+    assert report["reads"][0]["outcome"] == "read"
+    assert report["reads"][0]["body_chars"] == len(body)
