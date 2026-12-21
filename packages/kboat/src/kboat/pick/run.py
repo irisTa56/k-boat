@@ -51,6 +51,8 @@ class _Read:
     calls: list[dict[str, Any]] = field(default_factory=list)
     # What a look found of a notebook that no longer holds the original, or None.
     notebook: dict[str, str] | None = None
+    # Why the model gave no usable reading of a body it was given, or None.
+    unjudged: str | None = None
 
     def shown(self) -> dict[str, Any]:
         body = self.body
@@ -108,14 +110,16 @@ def _read_one(
     got = read_body(calls, interests, candidate, why, text)
     done.calls = [{**c, "slug": done.slug} for c in calls.records]
     if isinstance(got, str):
-        done.why = f"the body was not judged: {got}"
+        done.unjudged = got
     elif got is None:
         done.outcome, done.why = "no_body", "the text holds no body"
+    elif got.span is None:
+        # The body is shown by sentences the text holds, as an article is at ingest.
+        done.why = "the sentences the model gave as the body's are not in the text"
     else:
         done.outcome, done.body = "read", got
-        if got.span is not None:
-            done.text = text[got.span[0] : got.span[1]]
-            done.body_chars = len(done.text)
+        done.text = text[got.span[0] : got.span[1]]
+        done.body_chars = len(done.text)
     return done
 
 
@@ -265,6 +269,10 @@ def run(
             report["reads"] = [r.shown() for r in reads]
             report["notebooks"] = [r.notebook for r in reads if r.notebook is not None]
             body_calls = [c for r in reads for c in r.calls]
+            if unjudged := [f"{r.slug}: {r.unjudged}" for r in reads if r.unjudged]:
+                report["calls"] = calls.records + body_calls
+                report["stopped"] = f"a body was not judged: {'; '.join(unjudged)}"
+                return report, True
             try:
                 chosen, left = choose(calls, listed.interests, _entries(shortlisted, reads))
             except NotJudgedError as exc:

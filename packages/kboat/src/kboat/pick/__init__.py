@@ -1,1 +1,1 @@
-"""kboat-pick: deterministic mechanics for the K-Boat daily pick."""
+"""kboat-pick: the K-Boat daily pick, and the vault I/O behind it."""

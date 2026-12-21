@@ -419,7 +419,7 @@ def test_a_body_whose_sentences_are_not_in_the_text_is_not_recorded(
     report, failed = go(vault, deciding, reading, account)
 
     assert not failed
-    assert report["reads"][0]["outcome"] == "read"
+    assert report["reads"][0]["outcome"] == "not_read"
     assert report["reads"][0]["body_chars"] is None
     assert report["written"]["assessed"] == []
     assert "body_chars" not in frontmatter(vault, "web1")
@@ -476,3 +476,34 @@ def test_the_final_choice_is_shown_each_candidates_age_half_and_reading_time(
     assert shown["web1"]["reading_minutes"] == 1
     assert shown["web2"]["reading_minutes"] == 15
     assert shown["web2"]["long"] is True
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["the model refused", read(relevance="great")],
+    ids=["call_failed", "unusable_answer"],
+)
+def test_a_body_read_the_model_did_not_give_stops_the_run(
+    vault: Path, account: Account, answer: dict[str, Any] | str
+) -> None:
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    before = picked(vault)
+
+    report, failed = go(vault, deciding, Reader(web1=answer), account)
+
+    assert failed
+    assert isinstance(report["stopped"], str)
+    assert picked(vault) == before == {"old"}
+
+
+def test_a_body_whose_sentences_are_not_in_the_text_is_not_shown_as_read(
+    vault: Path, account: Account
+) -> None:
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+    reading = Reader(web1=read(first="A sentence the page never had."))
+
+    report, _ = go(vault, deciding, reading, account)
+
+    shown = {e["slug"]: e for e in json.loads(_shown_shortlist(deciding))}
+    assert "relevance" not in shown["web1"]["body"]
+    assert report["reads"][0]["outcome"] != "read"
