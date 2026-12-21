@@ -147,9 +147,8 @@ def build_client() -> httpx.Client:
     return httpx.Client(
         timeout=DEFAULT_TIMEOUT,
         headers={"User-Agent": USER_AGENT},
-        # The client's own ``verify`` still reaches the proxy transports httpx
-        # builds from the environment; the explicit transport needs it too.
-        verify=ctx,
+        # Given an explicit transport, httpx builds no proxy transport from the
+        # environment, so this one carries every request and its TLS context.
         transport=httpx.HTTPTransport(verify=ctx, retries=CONNECT_RETRIES),
     )
 

@@ -234,33 +234,24 @@ def test_build_client_verifies_via_os_trust_store(monkeypatch: pytest.MonkeyPatc
     # TLS verification is delegated to the OS trust store (truststore) rather
     # than the default certifi bundle, so an incomplete server chain still
     # verifies. Guards against a regression that drops back to certifi (or, far
-    # worse, disables verification): the ``verify`` context handed to the client
-    # must be a truststore one. Spy on the constructor kwargs rather than httpx
-    # internals so the assertion survives httpx version changes.
+    # worse, disables verification): the ``verify`` context handed to the
+    # transport the client is built over, which carries every request, must be a
+    # truststore one. Spy on the constructor kwargs rather than httpx internals so
+    # the assertion survives httpx version changes.
     import truststore
 
     from feed_filter import fetch
 
-    # The explicit transport carries the requests themselves, so its context is
-    # checked as well as the client's (which reaches environment proxies).
     captured: dict[str, Any] = {}
-    transport_captured: dict[str, Any] = {}
-    real_client = httpx.Client
     real_transport = httpx.HTTPTransport
 
-    def _spy(**kwargs: Any) -> httpx.Client:
+    def _spy(**kwargs: Any) -> httpx.HTTPTransport:
         captured.update(kwargs)
-        return real_client(**kwargs)
-
-    def _spy_transport(**kwargs: Any) -> httpx.HTTPTransport:
-        transport_captured.update(kwargs)
         return real_transport(**kwargs)
 
-    monkeypatch.setattr(fetch.httpx, "Client", _spy)
-    monkeypatch.setattr(fetch.httpx, "HTTPTransport", _spy_transport)
+    monkeypatch.setattr(fetch.httpx, "HTTPTransport", _spy)
     client = build_client()
     try:
         assert isinstance(captured["verify"], truststore.SSLContext)
-        assert isinstance(transport_captured["verify"], truststore.SSLContext)
     finally:
         client.close()

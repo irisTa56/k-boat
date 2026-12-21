@@ -449,6 +449,25 @@ def test_admit_latest_listing_no_topic_once_is_fetched_again(conn: sqlite3.Conne
     assert tally.count == 4
 
 
+def test_admit_latest_failing_on_its_second_fetch_is_an_error(conn: sqlite3.Connection) -> None:
+    """A second latest.rss request that fails is latest.rss failing this run: it is
+    reported in ``error``, not as zero_links, and the top feeds keep the site reached."""
+    latest_answers = iter([_landing_page_handler, lambda _: httpx.Response(500, text="boom")])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/latest.rss":
+            return next(latest_answers)(request)
+        return _no_json_handler(request)
+
+    site = _forum_site(daily_watch_count=3, weekly_watch_count=3)
+    with _client_from_handler(handler) as client:
+        result = admit_from_feeds(conn, site, client=client, now=NOW, tally=FetchTally())
+
+    assert result.error is not None
+    assert result.zero_links is False
+    assert result.all_feeds_failed is False
+
+
 def test_admit_quiet_run_is_not_zero_links(conn: sqlite3.Connection) -> None:
     """A run with nothing new to judge still lists the forum's topics, so it is not
     flagged: every topic was admitted and judged on an earlier run."""

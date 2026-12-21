@@ -123,6 +123,26 @@ def test_index_listing_nothing_once_is_fetched_again(tmp_path: Path) -> None:
     assert result.zero_links is False
 
 
+def test_index_failing_on_its_second_fetch_is_an_error(tmp_path: Path) -> None:
+    # The second read settles nothing, so the site is reported as a gather error,
+    # which the consecutive-failure counter handles, rather than as zero_links.
+    answers = iter(
+        [
+            httpx.Response(200, text=_index(["/about"]), headers={"content-type": "text/html"}),
+            httpx.Response(500, text="boom"),
+        ]
+    )
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return next(answers)
+
+    with contextlib.closing(open_db(tmp_path / "db")) as conn, _client(handler) as client:
+        result = _gather(conn, _SCRAPE, client=client)
+
+    assert result.error is not None
+    assert result.zero_links is False
+
+
 def test_quiet_healthy_scrape_is_not_zero_links(tmp_path: Path) -> None:
     # Pattern still matches (index_matches > 0); everything just happens to be
     # seen already. That is a quiet day, NOT a broken pattern — no heal.
