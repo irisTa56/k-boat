@@ -30,7 +30,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from feed_filter import forum_store, seen
+from feed_filter import fetch, forum_store, seen
 from feed_filter.forum_pipeline import (
     FetchTally,
     RuleACandidate,
@@ -427,6 +427,51 @@ def test_admit_latest_listing_no_topic_sets_zero_links(conn: sqlite3.Connection)
 
     assert result.error is None
     assert result.zero_links is True
+
+
+def test_admit_latest_listing_no_topic_once_is_fetched_again(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One latest.rss answer with no topic is fetched again, after a pause, before it
+    is flagged, and the second request counts toward the run's Discourse requests."""
+    latest_answers = iter([_landing_page_handler, _no_json_handler])
+    events: list[object] = []
+    monkeypatch.setattr(fetch, "_sleep", lambda seconds: events.append(("sleep", seconds)))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        events.append(request.url.path)
+        if request.url.path == "/latest.rss":
+            return next(latest_answers)(request)
+        return _no_json_handler(request)
+
+    site = _forum_site(daily_watch_count=3, weekly_watch_count=3)
+    tally = FetchTally()
+    with _client_from_handler(handler) as client:
+        result = admit_from_feeds(conn, site, client=client, now=NOW, tally=tally)
+
+    assert result.zero_links is False
+    assert result.candidates != []
+    assert tally.count == 4
+    assert events[:3] == ["/latest.rss", ("sleep", fetch.EMPTY_REFETCH_WAIT), "/latest.rss"]
+
+
+def test_admit_latest_failing_on_its_second_fetch_is_an_error(conn: sqlite3.Connection) -> None:
+    """A second latest.rss request that fails is latest.rss failing this run: it is
+    reported in ``error``, not as zero_links, and the top feeds keep the site reached."""
+    latest_answers = iter([_landing_page_handler, lambda _: httpx.Response(500, text="boom")])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/latest.rss":
+            return next(latest_answers)(request)
+        return _no_json_handler(request)
+
+    site = _forum_site(daily_watch_count=3, weekly_watch_count=3)
+    with _client_from_handler(handler) as client:
+        result = admit_from_feeds(conn, site, client=client, now=NOW, tally=FetchTally())
+
+    assert result.error is not None
+    assert result.zero_links is False
+    assert result.all_feeds_failed is False
 
 
 def test_admit_quiet_run_is_not_zero_links(conn: sqlite3.Connection) -> None:

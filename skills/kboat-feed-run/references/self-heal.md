@@ -1,7 +1,7 @@
 # Step 2: Self-heal flagged scrape sites
 
-For each site in `sites` with `zero_links == true`, the gather read the index page without error and its stored `article_url_pattern` matched no link on it — not merely a quiet day.
-Usually the pattern no longer fits the live page, but one odd response can produce the same flag, and healing on it overwrites a pattern that still works.
+For each site in `sites` with `zero_links == true`, the gather read the index page twice, a few seconds apart, without error and its stored `article_url_pattern` matched no link on either read — not merely a quiet day.
+Usually the pattern no longer fits the live page, but an odd response that outlasts both reads can produce the same flag, and healing on it overwrites a pattern that still works.
 
 - First re-run the gather for that site alone, `feed-filter new-entries --site-id <id>`, and read the site's `zero_links` in its output.
   - Where it is now `false`, the flag was transient: run neither discovery nor `heal-site`, and report the site as transient rather than unhealed.

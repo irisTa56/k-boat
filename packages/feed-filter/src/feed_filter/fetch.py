@@ -18,7 +18,8 @@ forum gather loop polls ``/t/<id>.json`` once per due topic in a tight sequence
 and trips Discourse's anonymous rate limit, so this client-side
 back-off keeps a run complete instead of shedding throttled topics to the next
 run. httpx's own transport ``retries`` covers only connection failures, not
-status codes, so the status-based retry lives here at the single fetch boundary.
+status codes, so the status-based retry lives here at the single fetch boundary,
+and ``build_client`` sets the transport's for the connection failures.
 """
 
 import ssl
@@ -32,6 +33,14 @@ import truststore
 # Generous timeout: a slow feed is worth waiting for in a batch routine that
 # runs infrequently. Applied via the client built by ``build_client``.
 DEFAULT_TIMEOUT = httpx.Timeout(20.0)
+
+# Extra attempts httpx's transport makes when a connection cannot be established
+# (refused, unresolvable, connect timeout). httpcore sends them at once and half a
+# second later, so a refusal or a lookup failure is absorbed only if it clears
+# within that; an outage still fails the site for the run. It covers nothing once
+# connected: a read timeout or a status still fails the fetch at once (statuses:
+# see below).
+CONNECT_RETRIES = 2
 
 # Descriptive User-Agent so site operators can identify the crawler. Sent on
 # every request regardless of which client the caller injects.
@@ -57,6 +66,20 @@ MAX_RETRY_WAIT = 30.0
 # test patches ``feed_filter.fetch._sleep`` to a no-op, which is scoped to fetch
 # and leaves the global ``time.sleep`` untouched for every other caller.
 _sleep = time.sleep
+
+# Wait before fetching again a page that answered but listed nothing. A CDN can
+# serve a stale copy of an index with no article links and the fresh copy a few
+# seconds later, so one empty answer is fetched again before it is reported.
+EMPTY_REFETCH_WAIT = 5.0
+
+
+def pause_before_refetch() -> None:
+    """Wait ``EMPTY_REFETCH_WAIT`` seconds before fetching an empty page again.
+
+    Goes through the ``_sleep`` seam, so a test that neuters the back-off
+    neuters this wait too.
+    """
+    _sleep(EMPTY_REFETCH_WAIT)
 
 
 def _retry_after_seconds(resp: httpx.Response, attempt: int) -> float:
@@ -126,7 +149,9 @@ def build_client() -> httpx.Client:
     return httpx.Client(
         timeout=DEFAULT_TIMEOUT,
         headers={"User-Agent": USER_AGENT},
-        verify=ctx,
+        # Given an explicit transport, httpx builds no proxy transport from the
+        # environment, so this one carries every request and its TLS context.
+        transport=httpx.HTTPTransport(verify=ctx, retries=CONNECT_RETRIES),
     )
 
 

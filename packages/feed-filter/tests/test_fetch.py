@@ -180,6 +180,48 @@ def test_timeout_raises_without_status() -> None:
     assert excinfo.value.status is None
 
 
+def test_build_client_survives_a_refused_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A connection the network refuses once is tried again inside the same fetch,
+    # rather than failing the site for this run. The socket layer is the network
+    # boundary, so the refusal is injected there, against a real local server.
+    import http.server
+    import socket
+    import threading
+
+    class _Ok(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("content-type", "text/plain")
+            self.send_header("content-length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Ok)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    real_connect = socket.create_connection
+    refusals = iter([ConnectionRefusedError("refused once")])
+
+    def _refuse_once(*args: Any, **kwargs: Any) -> socket.socket:
+        for exc in refusals:
+            raise exc
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(socket, "create_connection", _refuse_once)
+    client = build_client()
+    try:
+        result = fetch(f"http://127.0.0.1:{server.server_port}/", client=client)
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+
+    assert result.text == "ok"
+
+
 def test_build_client_sets_user_agent() -> None:
     client = build_client()
     try:
@@ -192,21 +234,22 @@ def test_build_client_verifies_via_os_trust_store(monkeypatch: pytest.MonkeyPatc
     # TLS verification is delegated to the OS trust store (truststore) rather
     # than the default certifi bundle, so an incomplete server chain still
     # verifies. Guards against a regression that drops back to certifi (or, far
-    # worse, disables verification): the ``verify`` context handed to the client
-    # must be a truststore one. Spy on the constructor kwargs rather than httpx
-    # internals so the assertion survives httpx version changes.
+    # worse, disables verification): the ``verify`` context handed to the
+    # transport the client is built over, which carries every request, must be a
+    # truststore one. Spy on the constructor kwargs rather than httpx internals so
+    # the assertion survives httpx version changes.
     import truststore
 
     from feed_filter import fetch
 
     captured: dict[str, Any] = {}
-    real_client = httpx.Client
+    real_transport = httpx.HTTPTransport
 
-    def _spy(**kwargs: Any) -> httpx.Client:
+    def _spy(**kwargs: Any) -> httpx.HTTPTransport:
         captured.update(kwargs)
-        return real_client(**kwargs)
+        return real_transport(**kwargs)
 
-    monkeypatch.setattr(fetch.httpx, "Client", _spy)
+    monkeypatch.setattr(fetch.httpx, "HTTPTransport", _spy)
     client = build_client()
     try:
         assert isinstance(captured["verify"], truststore.SSLContext)

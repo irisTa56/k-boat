@@ -33,7 +33,7 @@ from feed_filter import browser
 from feed_filter.browser import BrowserFetchError
 from feed_filter.config import DEFAULT_PER_SITE_CAP
 from feed_filter.feeds import Entry, NotAFeedError, parse_feed_strict
-from feed_filter.fetch import FetchError, fetch
+from feed_filter.fetch import FetchError, fetch, pause_before_refetch
 from feed_filter.scrape import scrape_index
 from feed_filter.seen import is_seen
 from feed_filter.sites import SiteConfig
@@ -129,11 +129,19 @@ def fetch_site(site: SiteConfig, *, client: httpx.Client) -> FetchOutcome:
     ``error`` with an empty entry list; nothing is recorded seen, so the next run
     retries naturally.
 
+    A scrape index that answers with no matching link is fetched once more after
+    ``pause_before_refetch``, so ``zero_links`` reflects two reads rather than one
+    response a CDN may have served stale; a failure of that second fetch is the
+    site's ``error`` like any other.
+
     A ``requires_browser`` site still routes through Playwright, whose sync API is
     not thread-safe — ``cmd_new_entries`` keeps those fetches on the main thread.
     """
     try:
         entries = fetch_entries(site, client=client)
+        if site.kind == "scrape" and not entries:
+            pause_before_refetch()
+            entries = fetch_entries(site, client=client)
     except (FetchError, BrowserFetchError, NotAFeedError) as exc:
         return FetchOutcome(entries=[], error=str(exc))
     return FetchOutcome(entries=entries, error=None)
