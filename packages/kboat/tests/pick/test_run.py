@@ -502,6 +502,44 @@ def test_the_sources_scan_of_the_write_happens_inside_the_hold(
     assert held["record_read"] == [True]
 
 
+def _before_the_picks_are_set(monkeypatch: pytest.MonkeyPatch, act: Callable[[], object]) -> None:
+    real = run_module.set_picks
+
+    def first_act(*args: Any, **kw: Any) -> Any:
+        act()
+        return real(*args, **kw)
+
+    monkeypatch.setattr(run_module, "set_picks", first_act)
+
+
+def test_sources_unread_when_the_picks_are_set_fails_the_run_and_is_reported(
+    vault: Path, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone = vault / "Sources-away"
+    _before_the_picks_are_set(monkeypatch, lambda: (vault / "Sources").rename(gone))
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, failed = go(vault, deciding, Reader(web1=read()), account)
+
+    assert failed
+    assert "Sources" in [a["path"] for a in report["written"]["anomalies"]]
+    assert report["written"]["picked"] == []
+
+
+def test_a_chosen_source_gone_by_the_write_is_reported_missing(
+    vault: Path, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _before_the_picks_are_set(monkeypatch, (vault / "Sources" / "web1.md").unlink)
+    deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
+
+    report, failed = go(vault, deciding, Reader(web1=read()), account)
+
+    assert not failed
+    assert report["written"]["missing"] == ["web1"]
+    assert report["written"]["reset"] == 2
+    assert picked(vault) == set()
+
+
 def test_no_call_is_given_a_tool_and_every_outside_text_is_marked_as_data(
     vault: Path, account: Account
 ) -> None:
