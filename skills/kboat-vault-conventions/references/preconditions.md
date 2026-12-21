@@ -33,7 +33,7 @@ What the check is for, and the rule a command reading the same set holds itself 
     - A directory the OS refuses to list is what a scan reads as an empty one unless it was written not to: `Path.glob` swallows the refusal, and `is_dir()` still answers `True` because that `stat` goes through the parent.
   - Within the scanned set, it is what stops the run before each phase's own scan reports the folder separately.
   - Outside that set only the phase's own scan reports one.
-    - `Notes/` is the case — read by the daily pick and deliberately no precondition of it — so `kboat-pick candidates` reports an unreadable `Notes/` itself, since this check never will.
+    - `Notes/` is the case — read by the daily pick and deliberately no precondition of it — so `kboat-pick run` reports an unreadable `Notes/` itself, since this check never will.
   - The pair splits by what a refusal actually costs rather than by which directory it is in, because a doctor failure stops the whole routine.
     - A note directory **fails** however it is unreadable: its listing is a phase's input.
     - An asset directory that is unlistable but still **traversable** only warns.

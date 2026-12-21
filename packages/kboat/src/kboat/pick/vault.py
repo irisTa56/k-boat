@@ -1,7 +1,7 @@
-"""The daily pick's vault I/O: the candidates report, and the two writes a pick makes.
+"""The daily pick's vault I/O: what a pick is made from, and the two writes it makes.
 
-Every source note is read through one scan, so the candidates, `set` and the record of
-a body read agree on which notes there are and what could not be read.
+Every source note is read through one scan, so the candidates, `set_picks` and the record
+of a body read agree on which notes there are and what could not be read.
 """
 
 from datetime import date
@@ -37,8 +37,9 @@ def load_sources(
 
 
 def gather(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, object], bool]:
-    """The candidates report, and whether a required input — `Sources/` or the
-    questions file — could not be read. The notes scan never sets it: the pick
+    """What a pick is made from (the candidates, the recent notes, the questions, and what
+    could not be read), and whether a required input — `Sources/` or the questions
+    file — could not be read. The notes scan never sets it: the pick
     degrades over the recent notes by design, so what could not be read there is
     only reported.
     """
@@ -59,17 +60,9 @@ def gather(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, obje
         anomalies.append({"path": QUESTIONS_FILE, "error": str(exc)})
         unread = True
     return {
-        "today": today.isoformat(),
-        "vault": str(vault),
-        "lookback_days": lookback_days,
         "recent_notes": recent_notes,
         "questions": questions,
         "candidates": candidates,
-        "counts": {
-            "candidates_total": len(candidates),
-            "recent_notes_total": len(recent_notes),
-            "questions_total": len(questions),
-        },
         "anomalies": anomalies,
     }, unread
 
@@ -95,8 +88,6 @@ def set_picks(vault: Path, slugs: list[str]) -> tuple[dict[str, object], bool]:
         except NOTE_READ_ERRORS as exc:
             anomalies.append({"path": rel, "error": f"picked write failed: {exc}"})
     return {
-        "vault": str(vault),
-        "requested": sorted(chosen),
         "picked": sorted(picked),
         # A slug is missing only from a `Sources/` that was read: an unread one
         # holds nothing this pass could look for, and `missing` is read as a slug
@@ -118,4 +109,4 @@ def record_read(vault: Path, slug: str, body_chars: int, act_early: bool) -> dic
             atomic_write_text(path, new_text)
     except NOTE_READ_ERRORS as exc:
         anomalies.append({"path": rel, "error": f"assessment write failed: {exc}"})
-    return {"vault": str(vault), "slug": slug, "assessed": not anomalies, "anomalies": anomalies}
+    return {"assessed": not anomalies, "anomalies": anomalies}

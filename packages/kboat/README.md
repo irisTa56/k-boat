@@ -10,7 +10,6 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-repos` — the repo catalogue's mechanics: `gather` and `refresh` over the `gh` CLI, `write` over the shared writer, and `backfill`, which gives each repo note written before the `readme` or `gone` field existed that field at its default.
 - `kboat-pick` — the daily pick.
   - `run` makes it whole: a model shortlists the candidates and makes the final choice from what reading each shortlisted body in NotebookLM found, and the command records each body read and sets `picked`; `--dry-run` writes nothing, and the module's docstring has the report's keys and exit codes.
-  - `candidates`, `set` and `assess` are its vault I/O one step at a time, with no model and no NotebookLM.
 - `kboat-validate` — checks every vault note against `kboat.schema` and prints violations as JSON; `--stats` adds the backlog-health counts.
 - `kboat-doctor` — checks the vault's environment preconditions before a run:
   - that the environment the run uses matches the checkout's lock;
