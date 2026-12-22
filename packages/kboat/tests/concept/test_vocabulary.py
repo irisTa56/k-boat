@@ -120,6 +120,7 @@ def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, r
         NOTE.replace("## Folded tags (avoid -> use)", "## Folded"),
         NOTE.replace("## Observations", "## Log"),
         NOTE.replace("- gpu, cuda\n", ""),
+        NOTE + "\n## Canonical tags\n",
         NOTE.replace("- gpu, cuda\n", "- gpu\n- cuda\n"),
         NOTE.replace("| inference |", "| Two words |"),
         NOTE.replace("| inference |", "| snake_case |"),

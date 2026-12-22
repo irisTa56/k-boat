@@ -54,7 +54,6 @@ class Heading(NamedTuple):
     level: int
     text: str
     line: int  # 0-based line of the body it starts on
-    nested: bool  # inside a list item or a block quote
 
 
 def headings(body: str) -> list[Heading]:
@@ -65,7 +64,6 @@ def headings(body: str) -> list[Heading]:
             level=int(token.tag[1:]),
             text=tokens[index + 1].content.strip(),
             line=token.map[0] if token.map else 0,
-            nested=token.level > 0,
         )
         for index, token in enumerate(tokens)
         if token.type == "heading_open"

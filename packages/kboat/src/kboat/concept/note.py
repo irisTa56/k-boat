@@ -37,9 +37,12 @@ _TITLE_BYTES = 200
 
 _CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
 _RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
+_FENCE_RE = re.compile(r"\s*(?:```|~~~)")
+#: What a page's title can hold that acts in a note: a wikilink's brackets, a tag's `#`.
+_TITLE_MARKUP_RE = re.compile(r"\[(?=\[)|(?<=\[)\[|(?<!\S)#")
 _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
-#: How Basic Memory tells an observation, in a paragraph as in a list item.
+#: Basic Memory reads what starts so as an observation, in a paragraph as in a list item.
 _OBSERVATION_RE = re.compile(r"\[[^\[\]]*\]\s")
 _TAG_RE = re.compile(TAG)
 
@@ -91,6 +94,8 @@ class Claim:
             raise FormatError(f"not an observation category: {self.category!r}")
         if not self.text.strip():
             raise FormatError("a claim says nothing")
+        if any(_FENCE_RE.match(line) for line in self.text.splitlines()):
+            raise FormatError(f"a claim is one line, which a code block is not: {self.text!r}")
         if _GROUNDING_RE.search(self.text):
             raise FormatError(f"a claim carries a grounding tag of its own: {self.text!r}")
 
@@ -117,7 +122,8 @@ class Reading:
     def line(self) -> str:
         """The provenance line that closes this reading's claims."""
         locator = self.locator if self.locator.startswith("ASIN:") else f"<{self.locator}>"
-        return f"{SOURCE}{_one_line(self.title)} — {locator}"
+        title = _TITLE_MARKUP_RE.sub(r"\\\g<0>", _one_line(self.title))
+        return f"{SOURCE}{title} — {locator}"
 
 
 @dataclass(frozen=True)
@@ -168,7 +174,7 @@ def _parse(text: str) -> _Note:
         (OBSERVATIONS_LEVEL, RELATIONS_TEXT),
     ]:
         raise NoteShapeError("the note's sections are not `## Observations`, then `## Relations`")
-    if any(h.nested or not lines[h.line].startswith("#") for h in found):
+    if any(not lines[h.line].startswith("#") for h in found):
         raise NoteShapeError("a heading is not a `#` line of its own")
     if len({h.text for h in found}) < len(found):
         raise NoteShapeError("two headings share one text")
@@ -244,7 +250,7 @@ def _opening(text: str) -> list[str]:
 def _add_relations(section: list[str], relations: Sequence[Relation]) -> None:
     """Add the lines of `relations` that `section` does not hold."""
     lines = dict.fromkeys(relation.line for relation in relations)
-    if new := [line for line in lines if line not in section]:
+    if new := [line for line in lines if not any(held.startswith(line) for held in section)]:
         _extend(section, new)
 
 

@@ -5,6 +5,7 @@ from itertools import product
 
 import pytest
 import yaml
+from markdown_it import MarkdownIt
 
 from kboat.concept.note import (
     Claim,
@@ -216,6 +217,19 @@ def test_new_relations_follow_the_ones_there_and_a_held_one_is_not_repeated() ->
     assert accrete(GROUPED, FIRST, relations=relations) == GROUPED + "- uses [[vLLM]]\n"
 
 
+@pytest.mark.parametrize("after", [" ", " (for serving)"], ids=["a space", "a context"])
+def test_a_relation_held_with_something_after_it_is_not_added_again(after: str) -> None:
+    held = "- managed_by [[PagedAttention]]"
+    note = GROUPED.replace(f"{held}\n", f"{held}{after}\n")
+    relations = [
+        Relation("managed_by", "PagedAttention"),
+        Relation("managed_by", "PagedAttention 2"),
+    ]
+    assert accrete(note, FIRST, relations=relations) == (
+        note + "- managed_by [[PagedAttention 2]]\n"
+    )
+
+
 def test_a_relation_given_twice_is_added_once_in_the_order_given() -> None:
     uses, extends = Relation("uses", "vLLM"), Relation("extends", "Paging")
     assert accrete(GROUPED, FIRST, relations=[uses, extends, uses]) == (
@@ -346,11 +360,50 @@ def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
         ("limit", "  "),
         ("limit", "Something #grounded"),
         ("limit", "Something #dialogue, said twice"),
+        # Flattened to one line, the code's statements would run together.
+        ("limit", "Size:\n```\na = 1\nb = a * 2\n```"),
+        ("limit", "Size:\n~~~\na = 1\nb = a * 2\n~~~"),
     ],
 )
 def test_a_claim_that_would_read_as_something_else_is_refused(category: str, text: str) -> None:
     with pytest.raises(FormatError):
         Claim(category, text, grounded=False)
+
+
+@pytest.mark.parametrize("text", ["Size is `b = a * 2`", "Size is $$b = a \\times 2$$"])
+def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> None:
+    assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
+
+
+def _rendered(line: str) -> str:
+    """The characters CommonMark shows for `line`."""
+    return "".join(
+        child.content
+        for token in MarkdownIt("commonmark").parse(line)
+        if token.type == "inline"
+        for child in token.children or []
+    )
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "[[KV cache]] explained",
+        "Nested [[[x]]]",
+        "What #include does",
+        "Why an answer is #grounded",
+    ],
+)
+def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
+    line = Reading(title, THIRD.locator).line
+    assert "[[" not in line
+    assert [word for word in line.split() if word.startswith("#")] == []
+    assert _rendered(line) == f"[source] {title} — {THIRD.locator}"
+
+
+def test_a_title_that_holds_no_markup_is_written_as_it_is() -> None:
+    title = "C# in depth [2nd ed.]"
+    assert Reading(title, THIRD.locator).line == f"- [source] {title} — <{THIRD.locator}>"
 
 
 def test_a_claim_and_a_reading_take_one_line_each() -> None:
@@ -372,7 +425,21 @@ def test_a_reading_no_line_could_name_is_refused(title: str, locator: str) -> No
 
 
 @pytest.mark.parametrize(
-    "target", ["CPU/GPU", "C#", "a--b", ".NET", "tail-", "", "a|b", "x" * 201, "あ" * 70, "a\x07b"]
+    "target",
+    [
+        "CPU/GPU",
+        "C#",
+        "a--b",
+        ".NET",
+        "tail-",
+        "",
+        "a|b",
+        "x" * 201,
+        "あ" * 70,
+        "a  b",
+        " a",
+        "a\x07b",
+    ],
 )
 def test_a_relation_to_a_title_no_note_can_have_is_refused(target: str) -> None:
     with pytest.raises(FormatError):
