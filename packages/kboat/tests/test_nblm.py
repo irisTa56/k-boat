@@ -65,6 +65,8 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "wait": lambda n: n.wait(NB, SRC),
     "fulltext": lambda n: n.fulltext(NB, SRC),
     "guide": lambda n: n.guide(NB, SRC),
+    "history": lambda n: n.history(NB),
+    "summary": lambda n: n.summary(NB),
 }
 
 
@@ -112,8 +114,8 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """A fake library client in the opened one's place, its async operations mocked."""
     client = MagicMock()
     for api, names in {
-        client.notebooks: ("create", "delete", "list"),
-        client.chat: ("configure",),
+        client.notebooks: ("create", "delete", "list", "get_summary"),
+        client.chat: ("configure", "get_history"),
         client.sources: (
             "add_url",
             "add_file",
@@ -294,10 +296,26 @@ def test_what_notebooklm_wrote_comes_back_fit_for_a_note(service: MagicMock) -> 
     half = "a\ud83d"
     service.sources.get_fulltext.return_value = MagicMock(content=half)
     service.sources.get_guide.return_value = SourceGuide(half, (half, "題"))
+    service.chat.get_history.return_value = [(half, "答"), ("問", half)]
+    service.notebooks.get_summary.return_value = half
 
     with open_notebooklm() as nblm:
         assert nblm.fulltext(NB, SRC) == "a?"
         assert nblm.guide(NB, SRC) == Guide("a?", ("a?", "題"))
+        assert nblm.history(NB) == (("a?", "答"), ("問", "a?"))
+        assert nblm.summary(NB) == "a?"
+
+
+def test_a_long_chat_is_asked_for_whole(service: MagicMock) -> None:
+    service.chat.get_history.return_value = []
+
+    with open_notebooklm() as nblm:
+        nblm.history(NB)
+
+    # The library's limit counts single messages, and it drops the older ones unsaid.
+    asked = service.chat.get_history.await_args
+    limit = asked.kwargs.get("limit", asked.args[1] if len(asked.args) > 1 else 100)
+    assert limit >= 1000
 
 
 def test_threads_share_the_one_client(service: MagicMock) -> None:

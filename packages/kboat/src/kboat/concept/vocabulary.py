@@ -14,6 +14,9 @@ from kboat.concept import OBSERVATIONS_TEXT, headings
 from kboat.concept.note import TAG, FormatError, NoteShapeError, check_shown, check_tag
 from kboat.frontmatter import strip_frontmatter
 
+#: Where the note is, under the knowledge root.
+VOCABULARY_FILE = "meta/Tag vocabulary.md"
+
 CANONICAL_TEXT = "Canonical tags"
 FOLDED_TEXT = "Folded tags (avoid -> use)"
 

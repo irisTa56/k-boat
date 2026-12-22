@@ -1,0 +1,818 @@
+"""What a model is asked in distilling one reading, and the checks on each answer.
+
+Two judgments. The first draws the claims out of what was read, and names the notes they
+may belong to. The second is shown those notes and says where each claim goes. Each is one
+prompt holding everything it judges and no tool (`kboat.judgement`).
+
+Code decides what code can: every claim drawn is accounted for once, a claim called a
+repeat names the line it repeats, and every note is composed before any is written. An
+answer that fails a check goes back to the model with the reasons, since what is wrong is
+most often a detail of its form.
+
+The format of a note is the `kboat-notes` skill's, "Concept notes", which these prompts
+restate for a model that cannot open it; change that spec first, then them.
+"""
+
+import json
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from kboat.concept.note import (
+    Claim,
+    FormatError,
+    HeldClaim,
+    NoteShapeError,
+    Reading,
+    Relation,
+    accrete,
+    check_shown,
+    claims_held,
+    new_note,
+)
+from kboat.concept.vocabulary import add_tag, read_vocabulary
+from kboat.frontmatter import strip_frontmatter
+from kboat.judgement import STRING, UNTRUSTED, Calls, NotJudgedError, answer_schema, one_line
+
+from .base import Base
+from .material import Material
+from .review import WRITTEN_BEFORE, noted
+
+#: How many notes one reading may create; the rest wait for a later run. The
+#: `kboat-distill` skill's accretion policy sets the same value for its own pass.
+CREATE_CAP = 5
+#: How many existing notes the first judgment may ask to see.
+RELATED_MAX = 20
+#: How many times one judgment is asked, the times its answer is sent back included.
+ATTEMPTS = 3
+
+_CLAIMS = """\
+How to write a claim:
+
+- One sentence or two on one line, saying one thing, understandable without the article.
+- The knowledge base has one language, the one the titles in `<existing_titles>` are written in. \
+Write `name`, `text` and `code` in it, translating where the article, a dialogue or \
+`<note_summary>` is in another. Only `gist` and `set_aside` are for the reader's review and \
+in the language of `<note_summary>`.
+- `category` is one lower-case word for what kind of statement it is, such as `definition`, \
+`mechanism`, `insight`, `technique`, `limitation`, `result`, `example` or `rationale`.
+- Outside a code span, a page drops what looks like an HTML tag, so write `Vec<T>` in backticks.
+- Put a formula or named quantity in backticks where plain ASCII says it faithfully, and between \
+`$` signs as LaTeX where it needs mathematical typography. A symbol merely mentioned stays bare.
+- `code` is empty, or an example or formula of several lines, without a fence; the claim's text \
+then says in words what it shows.
+"""
+
+_EXTRACT = (
+    f"""You distil what one reader learned from one article into claims for their knowledge base, \
+whose notes each hold one concept.
+
+You are given the article, the dialogues the reader had about it with a fast model, which may \
+draw on knowledge outside the article, NotebookLM's account of it, and the titles of the \
+notes that exist.
+
+Draw the claims worth keeping, grouped by the concept each is about.
+
+- A concept is specific and clearly named: an algorithm, a system, a protocol, a technique, a \
+method. Where an existing note is about the same concept, give its title exactly as `name`.
+- Draw what the article teaches, with the mechanism, the reason, the condition or the figure \
+that makes it useful, and leave out announcements, asides and what any reader knows. The claims \
+of one concept together let someone who never read the article understand its point.
+- Put a claim under one concept only, the one it says most about.
+
+{_CLAIMS}
+Where a claim comes from:
+
+- `grounding` is `grounded` where the article itself supports the claim, and `dialogue` where \
+only a dialogue does. The article's own text is the authority: a dialogue saying that the \
+article says so is not enough.
+- `dialogue` is `no` where the claim comes from the article; `as_stated` where a dialogue made \
+it and it holds; `corrected` where a dialogue made it wrongly and you are sure of the \
+correction. A corrected claim keeps the reader's point and changes only what was wrong.
+- Check every claim of a dialogue against the article and what you know. One you can neither \
+confirm nor surely correct is no claim: put it in `set_aside`.
+- `gist` is empty where `dialogue` is `no`. Otherwise it says the claim in a short phrase, and \
+for a corrected one what was changed, in the language of `<note_summary>`.
+
+`related` lists the existing titles, copied exactly and at most {RELATED_MAX}, whose notes must be \
+seen before anything is written: every one that may be about a concept you drew, under whatever \
+name, or may already state one of the claims, and those a concept plainly connects to.
+
+Where `<approved>` is given, the reader wants a note on each concept it names: draw the claims \
+of each under exactly that `name`. Draw every other claim as you would without it, whatever an \
+earlier pass over this reading may have written.
+
+`set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
+out that the reader may want to decide on: a concept too broad or vague for a note, and a \
+dialogue's claim you could not settle. Where you draw no claim at all, say here why.
+"""
+    + UNTRUSTED
+)
+
+_RECONCILE = (
+    f"""You place claims drawn from one reading into a knowledge base whose notes each hold one \
+concept, and write the reader's review of the reading.
+
+You are given the claims, each with an id, the existing notes they may belong to, the tag \
+vocabulary, and the reading itself. In the notes, each claim already held is marked with an \
+id such as `(n12)`.
+
+Account for every claim id exactly once, in `notes`, `repeated` or `left`.
+
+`repeated`: a claim one of the notes states already, in whatever words and whichever note. \
+`line` is the id of the claim that states it, and `phrase` says in short what was repeated \
+and in which note. A `grounded` claim is no repeat of one marked `#dialogue` in the note, \
+unless this same reading placed it; write that claim.
+
+`notes`: each note to write, with the ids of the claims it takes in `claims`.
+
+- `append` adds to an existing note, whose title is copied exactly. Prefer it: a claim about \
+a concept that has a note goes there.
+- `create` makes a note, only for a specific, clearly named concept that no note given is \
+about. List the notes to create with the most valuable first, since at most {CREATE_CAP} are made. \
+Where `<approved>` is given, create exactly the notes it names, each under exactly that title, \
+and no other: a claim that belongs in none of them and in no note given goes in `left`.
+- `title` of a new note is what the concept is called, with none of the characters \
+/ \\ < > : " | ? * # ^ [ ] in it and no `--`, and no `.` or `-` at either end.
+- `heading`, for an `append`, says in a few words what this reading taught about the concept, \
+not the concept's name again. It is unlike any heading the note has, and holds no `/`. Empty for a `create`.
+- `earlier_heading`, for an `append` to a note with claims under no `###` heading, says in the \
+same way what those claims taught. Empty otherwise.
+- `opening` is the prose above the claims: plain paragraphs saying what the concept is, with no \
+list, heading or tag. A `create` needs it. For an `append` leave it empty, unless this \
+reading's grounded claims change what the concept is or where it stands; then give the whole \
+new prose. What you write there carries no mark of where it came from, so take in no claim \
+marked `#dialogue` and state nothing that no `#grounded` claim in the note, or one you add, \
+states. Only a new note without such a claim is told by what the concept is and no more.
+- `tags`, for a `create`, are from the canonical tags of the vocabulary. Only where none fits, use \
+a new one and list it in `new_tags` with the family it belongs to and the reason for it. Empty for an `append`.
+- `relations` link to other notes, each either given here or created by you: `kind` is \
+lower-case words joined by `_`, such as `part_of`, `uses`, `contrasts_with` or `related_to`, and \
+`target` is the note's exact title. Give those that hold in substance.
+- `added` says in a short phrase what the note gained, or for a `create` what the concept is, \
+so that a reader who has seen only its title can decide whether they want the note. `why` says \
+in one sentence why the claims go there.
+- Where a claim is `repeated` by a note that has claims under no `###` heading and others under \
+one, list that note too, with its `earlier_heading`, even where it takes no claim.
+
+`left`: claims about something too vague or broad for a note of its own that belong in no \
+existing note. `phrase` names it.
+
+Two languages are in use. `title`, `heading`, `earlier_heading` and `opening` go into the \
+knowledge base and are in the language of the claims and notes given, whatever the rest is in. \
+The reader's review is in the language of `<note_summary>`: write \
+`phrase`, `added`, `summary` and `merge_candidates` in the language of `<note_summary>`, \
+keeping the names of notes and established technical terms as they are, and following that \
+language's own writing conventions.
+
+`summary` is what the reader will read to fix the reading in memory, one point to an entry:
+
+- the key points of the article, each understandable on its own: say plainly what the article \
+says in words that need its context;
+- what the reader was after, from the questions they asked and the points they doubted;
+- what the dialogues added, with `dialogue` true. It is true for every point the article does \
+not itself state.
+- Do not repeat `<note_summary>`, which the reader has.
+- Where `<approved>` is given, leave `summary` empty: the reader has it from the earlier pass.
+
+`related` names the notes given here that this reading connects to in a way worth noticing, \
+each with a `phrase` saying how. `merge_candidates` names pairs of the notes given here that \
+seem to be about one concept. Each is short, or empty.
+
+In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in backticks.
+"""
+    + UNTRUSTED
+)
+
+_ORIGINS = ("no", "as_stated", "corrected")
+
+
+def _list(item: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "array", "items": item}
+
+
+def _one_of(*values: str) -> dict[str, Any]:
+    return {"type": "string", "enum": list(values)}
+
+
+_EXTRACT_SCHEMA = answer_schema(
+    concepts=_list(
+        answer_schema(
+            name=STRING,
+            claims=_list(
+                answer_schema(
+                    category=STRING,
+                    text=STRING,
+                    code=STRING,
+                    grounding=_one_of("grounded", "dialogue"),
+                    dialogue=_one_of(*_ORIGINS),
+                    gist=STRING,
+                )
+            ),
+        )
+    ),
+    related=_list(STRING),
+    set_aside=_list(STRING),
+)
+_RECONCILE_SCHEMA = answer_schema(
+    notes=_list(
+        answer_schema(
+            title=STRING,
+            action=_one_of("create", "append"),
+            why=STRING,
+            claims=_list(STRING),
+            heading=STRING,
+            earlier_heading=STRING,
+            opening=STRING,
+            tags=_list(STRING),
+            relations=_list(answer_schema(kind=STRING, target=STRING)),
+            added=STRING,
+        )
+    ),
+    repeated=_list(answer_schema(claim=STRING, line=STRING, phrase=STRING)),
+    left=_list(answer_schema(claims=_list(STRING), phrase=STRING)),
+    new_tags=_list(answer_schema(tag=STRING, family=STRING, reason=STRING)),
+    summary=_list(answer_schema(text=STRING, dialogue={"type": "boolean"})),
+    related=_list(answer_schema(title=STRING, phrase=STRING)),
+    merge_candidates=_list(STRING),
+)
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A claim drawn from the reading."""
+
+    concept: str
+    claim: Claim
+    # `no`, or how the dialogue that made it had it: `as_stated` or `corrected`.
+    dialogue: str
+    gist: str
+
+
+@dataclass(frozen=True)
+class Extraction:
+    claims: dict[str, Drawn]
+    related: list[str]
+    set_aside: list[str]
+
+
+@dataclass(frozen=True)
+class NewTag:
+    tag: str
+    family: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class Creation:
+    title: str
+    text: str
+    claims: list[str]
+    new_tags: list[NewTag]
+    why: str
+    about: str
+
+
+@dataclass(frozen=True)
+class Addition:
+    """What one existing note gains; no claims where it only gains the provenance line."""
+
+    title: str
+    read: str
+    compose: Callable[[str], str]
+    claims: list[str]
+    added: str
+    why: str
+    # Whether the prose above the claims is rewritten too.
+    revised: bool
+    # Whether it gains the line saying this reading fed it.
+    provenance: bool
+
+
+@dataclass(frozen=True)
+class Deferred:
+    """A note past the cap, whose claims are written nowhere."""
+
+    title: str
+    about: str
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Where every claim goes, each note composed."""
+
+    creations: list[Creation]
+    deferred: list[Deferred]
+    additions: list[Addition]
+    skipped: list[str]
+    left: list[str]
+    summary: list[tuple[str, bool]]
+    related: list[str]
+    merges: list[str]
+    warnings: list[str] = field(default_factory=list)
+
+
+class _RefusedError(Exception):
+    """An answer to send back, with everything found wrong in it."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+def _settled[T](
+    calls: Calls,
+    purpose: str,
+    *,
+    system_prompt: str,
+    prompt: Callable[[], str],
+    schema: dict[str, Any],
+    read: Callable[[dict[str, Any]], T],
+) -> T:
+    """What `read` makes of the answer, sending back one it refuses.
+
+    Raises `NotJudgedError` where no attempt gave an answer it takes.
+    """
+    sent_back = ""
+    refused = ""
+    for _ in range(ATTEMPTS):
+        got = calls.ask(
+            purpose, system_prompt=system_prompt, prompt=prompt() + sent_back, schema=schema
+        )
+        if isinstance(got, str):
+            raise NotJudgedError(got)
+        try:
+            return read(got)
+        except _RefusedError as exc:
+            refused = str(exc)
+            calls.records[-1]["refused"] = exc.problems
+            problems = "\n".join(f"- {p}" for p in exc.problems)
+            sent_back = (
+                f"\n<previous_answer>\n{json.dumps(got, ensure_ascii=False)}\n</previous_answer>\n"
+                f"<problems>\n{problems}\n</problems>\n"
+                "Your previous answer was refused for these problems. Answer again in full, "
+                "with them corrected and the rest as it was."
+            )
+    raise NotJudgedError(f"no answer passed the checks: {refused}")
+
+
+class _Problems:
+    """Collects what is wrong with an answer, so that it goes back once with all of it."""
+
+    def __init__(self) -> None:
+        self.found: list[str] = []
+
+    def add(self, problem: str) -> None:
+        self.found.append(problem)
+
+    def phrase(self, value: str, where: str) -> str:
+        """A phrase for the review, which its page must show whole and on one line."""
+        text = one_line(value)
+        if ";" in text or "%%" in text:
+            self.add(f"{where}: `;` or `%%` in {text!r}")
+        try:
+            check_shown(text)
+        except FormatError as exc:
+            self.add(f"{where}: {exc}")
+        return text
+
+    def told(self, value: str, where: str) -> str:
+        """A phrase the review cannot go without, being all it says of a claim or a note."""
+        text = self.phrase(value, where)
+        if not text:
+            self.add(f"{where}: a phrase is missing")
+        return text
+
+    def phrases(self, values: list[str], where: str) -> list[str]:
+        return [text for value in values if (text := self.phrase(value, where))]
+
+    def settle(self) -> None:
+        if self.found:
+            raise _RefusedError(self.found)
+
+
+def _material(material: Material) -> str:
+    dialogues = "".join(f"<dialogue>\n{d}\n</dialogue>\n" for d in material.dialogues)
+    chat = "".join(f"<dialogue>\nReader: {q}\nModel: {a}\n</dialogue>\n" for q, a in material.chat)
+    return (
+        f"<title>{material.reading.title}</title>\n"
+        f"<article>\n{material.text}\n</article>\n{dialogues}{chat}"
+        f"<notebooklm_account>\n{material.account}\n</notebooklm_account>\n"
+        f"<note_summary>\n{material.note_summary}\n</note_summary>\n"
+    )
+
+
+def _asked_for(approved: Sequence[str] | None) -> str:
+    if approved is None:
+        return ""
+    return "<approved>\n{}\n</approved>\n".format("\n".join(approved))
+
+
+def _without(titles: Iterable[str], others: Iterable[str]) -> list[str]:
+    """Those of `titles` not among `others`, told apart as the base tells titles apart."""
+    there = {title.casefold() for title in others}
+    return [title for title in titles if title.casefold() not in there]
+
+
+def extract(
+    calls: Calls, material: Material, base: Base, approved: Sequence[str] | None = None
+) -> Extraction:
+    """The claims worth keeping of one reading, and the notes to see before writing any.
+
+    `approved` are the concepts to have a note, where the reader has settled that.
+    Raises `NotJudgedError` without a usable answer.
+    """
+    titles = "\n".join(sorted(base.notes))
+    prompt = f"<existing_titles>\n{titles}\n</existing_titles>\n{_asked_for(approved)}"
+    prompt += _material(material)
+
+    def read(got: dict[str, Any]) -> Extraction:
+        problems = _Problems()
+        claims: dict[str, Drawn] = {}
+        for concept in got["concepts"]:
+            for entry in concept["claims"]:
+                try:
+                    claim = Claim(
+                        entry["category"].strip(),
+                        entry["text"],
+                        entry["grounding"] == "grounded",
+                        entry["code"],
+                    )
+                except FormatError as exc:
+                    problems.add(f"a claim of {concept['name']!r}: {exc}")
+                    continue
+                gist = problems.phrase(entry["gist"], "gist")
+                if entry["dialogue"] != "no" and not gist:
+                    problems.add(f"no gist of a claim from a dialogue: {claim.text!r}")
+                if entry["dialogue"] == "no" and not claim.grounded:
+                    problems.add(f"neither the article's nor a dialogue's: {claim.text!r}")
+                claims[f"c{len(claims) + 1}"] = Drawn(
+                    one_line(concept["name"]), claim, entry["dialogue"], gist
+                )
+        if undrawn := _without(approved or (), (d.concept for d in claims.values())):
+            problems.add(f"no claim of a concept in `<approved>`: {undrawn}")
+        if unknown := [t for t in got["related"] if t not in base.notes]:
+            problems.add(f"`related` names no existing title: {unknown}")
+        if len(got["related"]) > RELATED_MAX:
+            problems.add(f"`related` names more than {RELATED_MAX} titles")
+        set_aside = problems.phrases(got["set_aside"], "set_aside")
+        if not claims and not set_aside:
+            # Taken as it is, it would discard the notebook with nothing kept and no word of it.
+            problems.add("no claim drawn, and `set_aside` does not say why")
+        problems.settle()
+        return Extraction(claims, list(dict.fromkeys(got["related"])), set_aside)
+
+    return _settled(
+        calls,
+        "extract",
+        system_prompt=_EXTRACT,
+        prompt=lambda: prompt,
+        schema=_EXTRACT_SCHEMA,
+        read=read,
+    )
+
+
+class _Shown:
+    """The existing notes the second judgment sees, each held claim under an id."""
+
+    def __init__(self, base: Base, reading: Reading, titles: list[str]) -> None:
+        self._base = base
+        self._reading = reading
+        self.held: dict[str, tuple[str, HeldClaim]] = {}
+        self.texts: dict[str, str] = {}
+        for title in titles:
+            self.add(title)
+
+    def add(self, title: str) -> None:
+        text = self._base.notes[title]
+        try:
+            found = claims_held(text, self._reading)
+        except NoteShapeError as exc:
+            raise NotJudgedError(f"the note {title!r} is in no shape to read: {exc}") from exc
+        lines = text.split("\n")
+        for claim in found:
+            mark = f"n{len(self.held) + 1}"
+            self.held[mark] = (title, claim)
+            lines[claim.line] = f"- ({mark}) {lines[claim.line].removeprefix('- ')}"
+        self.texts[title] = strip_frontmatter("\n".join(lines))
+
+    def prompt(self) -> str:
+        return "\n".join(
+            f'<note title="{title}">\n{text.strip()}\n</note>' for title, text in self.texts.items()
+        )
+
+
+def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
+    """The notes asked for, those named as a drawn concept is, and those this reading fed
+    before, which say what an earlier run cut short already wrote."""
+    named = [base.held_as(d.concept) for d in extraction.claims.values()]
+    fed = [title for title, text in base.notes.items() if reading.locator in text]
+    return list(dict.fromkeys([*fed, *(t for t in named if t), *extraction.related]))
+
+
+def reconcile(
+    calls: Calls,
+    material: Material,
+    base: Base,
+    extraction: Extraction,
+    today: str,
+    approved: Sequence[str] | None = None,
+) -> Plan:
+    """Where each claim of `extraction` goes, every note composed and none written.
+
+    Where `approved` is given, a note of each title in it is made and no other, whatever the
+    cap, and what an earlier pass over this reading wrote or told is not told again.
+    Raises `NotJudgedError` without a usable answer.
+    """
+    shown = _Shown(base, material.reading, _to_show(base, material.reading, extraction))
+    claims = "\n".join(
+        json.dumps(
+            {
+                "id": key,
+                "concept": d.concept,
+                "claim": d.claim.line.removeprefix("- "),
+                "code": d.claim.code,
+            },
+            ensure_ascii=False,
+        )
+        for key, d in extraction.claims.items()
+    )
+
+    def prompt() -> str:
+        return (
+            f"<claims>\n{claims}\n</claims>\n<notes>\n{shown.prompt()}\n</notes>\n"
+            f"<tag_vocabulary>\n{strip_frontmatter(base.vocabulary)}\n</tag_vocabulary>\n"
+            f"{_asked_for(approved)}{_material(material)}"
+        )
+
+    return _settled(
+        calls,
+        "reconcile",
+        system_prompt=_RECONCILE,
+        prompt=prompt,
+        schema=_RECONCILE_SCHEMA,
+        read=lambda got: _Reconciled(
+            got, material.reading, base, extraction, shown, today, approved
+        ).plan(),
+    )
+
+
+class _Reconciled:
+    """One answer of the second judgment, checked and turned into a plan."""
+
+    def __init__(
+        self,
+        got: dict[str, Any],
+        reading: Reading,
+        base: Base,
+        extraction: Extraction,
+        shown: _Shown,
+        today: str,
+        approved: Sequence[str] | None,
+    ) -> None:
+        self.got = got
+        self.approved = approved
+        self.reading = reading
+        self.base = base
+        self.claims = extraction.claims
+        self.shown = shown
+        self.today = date.fromisoformat(today)
+        self.problems = _Problems()
+        self.warnings: list[str] = []
+
+    def plan(self) -> Plan:
+        notes = self.got["notes"]
+        self._account_for_claims()
+        repeats = self._repeats()
+        new_tags = self._new_tags()
+        # As the base tells titles apart, since one file would hold both.
+        titles = [note["title"].casefold() for note in notes]
+        if twice := sorted({n["title"] for n in notes if titles.count(n["title"].casefold()) > 1}):
+            self.problems.add(f"a note listed twice: {twice}")
+        made = [note for note in notes if note["action"] == "create"]
+        past_cap = made[CREATE_CAP:] if self.approved is None else []
+        if self.approved is not None:
+            named = [note["title"] for note in made]
+            if unmade := _without(self.approved, named):
+                self.problems.add(f"not created, though in `<approved>`: {unmade}")
+            if unasked := _without(named, self.approved):
+                self.problems.add(f"created, though not in `<approved>`: {unasked}")
+        deferred = [note["title"] for note in past_cap]
+        kept = {note["title"] for note in made} - set(deferred)
+        creations = [self._creation(note, kept, deferred, new_tags) for note in made]
+        additions = [
+            self._addition(note, repeats.pop(note["title"], None), kept, deferred)
+            for note in notes
+            if note["action"] == "append"
+        ]
+        # What is left repeats claims in a note the answer writes nothing to.
+        additions += [self._provenance(title, groups) for title, groups in repeats.items()]
+        phrase, phrases = self.problems.phrase, self.problems.phrases
+        summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
+        if self.approved is None and not any(text for text, _ in summary):
+            self.problems.add("`summary` says nothing")
+        plan = Plan(
+            creations=[c for c in creations if c is not None and c.title in kept],
+            deferred=[
+                Deferred(n["title"], self.problems.told(n["added"], "added")) for n in past_cap
+            ],
+            # A replay repeats what it placed before, which leaves the note as it is.
+            additions=[a for a in additions if a is not None and a.compose(a.read) != a.read],
+            skipped=self._skipped(),
+            left=[self.problems.told(entry["phrase"], "left") for entry in self.got["left"]],
+            summary=[(text, said) for text, said in summary if text],
+            related=self._related(),
+            merges=phrases(self.got["merge_candidates"], "merge_candidates"),
+            warnings=self.warnings,
+        )
+        self.problems.settle()
+        return plan
+
+    def _account_for_claims(self) -> None:
+        placed = [
+            *(c for note in self.got["notes"] for c in note["claims"]),
+            *(r["claim"] for r in self.got["repeated"]),
+            *(c for entry in self.got["left"] for c in entry["claims"]),
+        ]
+        if unknown := sorted(set(placed) - set(self.claims)):
+            self.problems.add(f"no such claim: {unknown}")
+        if missing := [c for c in self.claims if c not in placed]:
+            self.problems.add(f"claims not accounted for: {missing}")
+        if twice := [c for c in self.claims if placed.count(c) > 1]:
+            self.problems.add(f"claims accounted for more than once: {twice}")
+
+    def _repeats(self) -> dict[str, set[str]]:
+        """The groups of each note that hold a claim this reading repeated."""
+        repeats: dict[str, set[str]] = {}
+        for entry in self.got["repeated"]:
+            held = self.shown.held.get(entry["line"].strip("()"))
+            if held is None:
+                self.problems.add(f"no claim in the notes has the id {entry['line']!r}")
+                continue
+            title, claim = held
+            drawn = self.claims.get(entry["claim"])
+            if drawn and drawn.claim.grounded and claim.dialogue and not claim.own:
+                self.problems.add(
+                    f"{entry['claim']} is grounded and {entry['line']} only a dialogue's, "
+                    "so it is no repeat: write it"
+                )
+            repeats.setdefault(title, set()).add(claim.group)
+        return repeats
+
+    def _skipped(self) -> list[str]:
+        told: list[str] = []
+        for entry in self.got["repeated"]:
+            phrase = self.problems.told(entry["phrase"], "repeated")
+            _, claim = self.shown.held.get(entry["line"].strip("()"), (None, None))
+            if claim is None or not claim.own:
+                told.append(phrase)
+            elif self.approved is None:
+                # Taking back such a skip would write a second copy of this reading's claim.
+                told.append(f"{phrase} — {WRITTEN_BEFORE}")
+        return told
+
+    def _new_tags(self) -> dict[str, NewTag]:
+        found: dict[str, NewTag] = {}
+        text = self.base.vocabulary
+        for entry in self.got["new_tags"]:
+            new = NewTag(entry["tag"], entry["family"], entry["reason"])
+            try:
+                text = add_tag(text, new.tag, new.family, new.reason, self.today)
+            except FormatError as exc:
+                self.problems.add(f"new_tags: {exc}")
+            found[new.tag] = new
+        return found
+
+    def _claims(self, note: dict[str, Any]) -> list[Claim]:
+        return [self.claims[c].claim for c in note["claims"] if c in self.claims]
+
+    def _relations(
+        self, note: dict[str, Any], made: set[str], deferred: list[str]
+    ) -> list[Relation]:
+        found: list[Relation] = []
+        for entry in note["relations"]:
+            target = entry["target"]
+            if target in deferred:
+                self.warnings.append(
+                    f"{note['title']!r} was not linked to {target!r}, which was not made"
+                )
+                continue
+            if target == note["title"] or not (target in self.base.notes or target in made):
+                self.problems.add(f"{note['title']!r}: no other note to link to: {target!r}")
+                continue
+            try:
+                found.append(Relation(entry["kind"], target))
+            except FormatError as exc:
+                self.problems.add(f"{note['title']!r}: {exc}")
+        return found
+
+    def _creation(
+        self,
+        note: dict[str, Any],
+        made: set[str],
+        deferred: list[str],
+        new_tags: dict[str, NewTag],
+    ) -> Creation | None:
+        title, tags = note["title"], note["tags"]
+        if (held := self.base.held_as(title)) is not None:
+            self.shown.add(held)
+            self.problems.add(f"a note {held!r} exists: append to it, now that it is given")
+            return None
+        canonical = {
+            tag for tags in read_vocabulary(self.base.vocabulary).families.values() for tag in tags
+        }
+        if not tags:
+            self.problems.add(f"{title!r}: a new note needs a tag")
+        if unknown := [t for t in tags if t not in canonical and t not in new_tags]:
+            self.problems.add(f"{title!r}: tags neither canonical nor in new_tags: {unknown}")
+        try:
+            text = new_note(
+                title,
+                opening=note["opening"],
+                tags=tags,
+                reading=self.reading,
+                claims=self._claims(note),
+                relations=self._relations(note, made, deferred),
+            )
+        except FormatError as exc:
+            self.problems.add(f"{title!r}: {exc}")
+            return None
+        used = [new for tag, new in new_tags.items() if tag in tags]
+        # The review names it so where the write fails; one put off is checked as it is listed.
+        about = "" if title in deferred else self.problems.phrase(note["added"], "added")
+        return Creation(title, text, note["claims"], used, one_line(note["why"]), about)
+
+    def _addition(
+        self,
+        note: dict[str, Any],
+        groups: set[str] | None,
+        made: set[str],
+        deferred: list[str],
+    ) -> Addition | None:
+        title = note["title"]
+        if title not in self.shown.texts:
+            self.problems.add(f"not one of the notes given: {title!r}")
+            return None
+        claims = self._claims(note)
+        if not claims and groups is None:
+            self.problems.add(f"{title!r}: nothing to add")
+            return None
+        earlier = note["earlier_heading"]
+        relations = self._relations(note, made, deferred)
+
+        def composing(opening: str) -> Callable[[str], str]:
+            return lambda text: accrete(
+                text,
+                self.reading,
+                claims=claims,
+                heading=note["heading"],
+                earlier_heading=earlier,
+                repeats=None if groups is None else {g or earlier for g in groups},
+                relations=relations,
+                opening=opening,
+            )
+
+        read = self.base.notes[title]
+        opening = note["opening"].strip()
+        if opening and not any(c.grounded for c in claims):
+            self.warnings.append(
+                f"the opening of {title!r} was not revised: the article grounds no claim added"
+            )
+            opening = ""
+        compose = composing(opening)
+        try:
+            try:
+                compose(read)
+            except NoteShapeError as exc:
+                # The one thing in the note's own shape that bars an append to a note
+                # `claims_held` could read is an opening that is not prose alone.
+                compose = composing("")
+                compose(read)
+                self.warnings.append(f"the opening of {title!r} was not revised: {exc}")
+            grown = compose(read)
+            revised = grown != composing("")(read)
+            provenance = grown.count(self.reading.line) > read.count(self.reading.line)
+        except FormatError as exc:
+            self.problems.add(f"{title!r}: {exc}")
+            return None
+        added = self.problems.told(note["added"], "added") if claims else ""
+        why = one_line(note["why"])
+        return Addition(title, read, compose, note["claims"], added, why, revised, provenance)
+
+    def _provenance(self, title: str, groups: set[str]) -> Addition | None:
+        """The line that says this reading repeated what the note holds."""
+        note = {"title": title, "claims": [], "heading": "", "earlier_heading": "", "opening": ""}
+        why = "it states already what the reading brought"
+        got = self._addition(note | {"relations": [], "added": "", "why": why}, groups, set(), [])
+        if got is None:
+            self.problems.add(f"list {title!r} in `notes` with its `earlier_heading`")
+        return got
+
+    def _related(self) -> list[str]:
+        found: list[str] = []
+        for entry in self.got["related"]:
+            if entry["title"] not in self.shown.texts:
+                self.problems.add(f"`related`: not one of the notes given: {entry['title']!r}")
+            found.append(noted(entry["title"], self.problems.told(entry["phrase"], "related")))
+        return found

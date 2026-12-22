@@ -32,7 +32,7 @@ Every Basic Memory call passes `project="k-boat-knowledge"` (see the top of [SKI
   - **The opening prose may follow the claims.** Where this reading's `#grounded` claims change what the concept is or where it stands — not where they only add a detail — revise the prose above `## Observations` to take them in (kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path)).
     - Use `bm_edit(command="find_replace")` with the paragraph as `bm_read` returned it, after the placement and only where the placement landed.
     - Take in no `#dialogue` claim, so a dialogue record never revises it; kboat-notes says what else the prose may state, and why.
-    - Note the revision in this note's `（…）` under `appended-to:`.
+    - Mark the note `opening revised` under `appended-to:` ([Review report](review-report.md)).
     - A replay that finds the prose already taking these claims in leaves it as it is.
     - A revision that does not land is reported in the run summary and nothing more: the claims it would have described did land, so it neither goes under `uncreated candidates:` nor keeps the source ripe (Phase B step 6).
   - **A `bm_edit` that cannot resolve its anchor returns an error** and changes nothing, so read any error the call returns as these claims not having landed.
@@ -42,10 +42,11 @@ Every Basic Memory call passes `project="k-boat-knowledge"` (see the top of [SKI
   - A create that did not land — the `bm_write` call returned an error — goes under `uncreated candidates:` marked `create not made` and keeps its source ripe (Phase B step 6), as an append not made does.
     - Read the note back before marking it: a `bm_write` that timed out can still have created the note, and one that exists carrying this source's claims was created, whatever the call returned.
   - Title it with none of the characters kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path) forbids in a title, and open its content under no `# <title>` heading, as that section also says.
-- **Cap creates per source.** `create_cap` is **5** new concept notes for each ripe source or Kindle book, counting the notes this pass creates for that one source; this skill is the one place the value is set, so adjust it here.
+- **Cap creates per source.** `create_cap` is **5** new concept notes for each ripe source or Kindle book, counting the notes this pass creates for that one source; this skill's pass takes the value from here and `kboat-distill source` from `CREATE_CAP` in `kboat.distill.judging`, so adjust both.
   - Once a source has had `create_cap` notes created for it, stop creating for that source and finish its appends; the next source or book starts with the whole cap again.
   - Log each concept left to create under `uncreated candidates:` marked `deferred (create cap reached)`.
   - A deferred concept keeps its source ripe (Phase B step 6), and the run summary names it for a human: which concept the ceiling left is a judgement it made blindly, and no later pass is bound to arrive at that same concept again.
+  - `kboat-distill source` settles a deferred concept otherwise, by a list the reader edits ([Review report](review-report.md#the-list-kboat-distill-source-writes)).
 - **Ground every claim.** Treat the **original** source's `fulltext` (and the source-grounded NotebookLM `summary`) as the authority.
   - Tag each distilled observation by grounding: `#grounded` when the original source supports it, `#dialogue` when it is external knowledge the conversation brought in — a saved dialogue note (an extra notebook source, see Extract) or an uncited Gemini answer in `history`.
   - Never let a `#dialogue` claim read as if it came from the source.
@@ -74,14 +75,14 @@ Every Basic Memory call passes `project="k-boat-knowledge"` (see the top of [SKI
   - The project's `bm_write` does not overwrite by default, so never issue a second `bm_write` for the same concept — use the reading-group inserts above.
   - Before inserting, read the note's `## Observations` and `## Relations` and write only what it does not already hold:
     - Skip a claim the section already states — the same assertion, in whatever words and under whichever `###` group — and log it under the report's `skipped (dup of):`, naming what it duplicates.
-      - Where that is this source's own claim from an earlier pass, say so: a skip is logged for the human to reverse, and reversing this one would write a second copy.
+      - Where that is this source's own claim from an earlier pass, mark it `already written by an earlier pass`: a skip is logged for the human to reverse, and reversing this one would write a second copy.
       - A claim another reading's provenance holds only as `#dialogue` is not a copy of one this source grounds: write it, tagged `#grounded`, as this reading's claim.
         - This source's own `#dialogue` copy is a duplicate like any other, whatever this pass now judges its grounding.
       - The check only keeps a second copy out; where a claim that is not there yet goes is still the placement judgement above.
     - Follow what a replay does place with this source's provenance line, as "Always record provenance" says, even where the note already carries one from the earlier pass: placed after that line with none of its own, a claim would read as the next reading's.
       - A replay whose claims are all present places nothing, provenance included, its line being there already.
     - A **reading the note does not yet name** owes its provenance line even where every claim it brought was already there: two readings landing on the same point is what `related in KB:` is watching for, and this line is the only record that the second one fed the concept.
-      - Place it at the end of the group holding the claims it repeated (the last such group where they sit in several, and directly above `## Relations` on a flat note), opening no group and so owing no heading, and report the note under `appended-to:` saying that its provenance alone was added.
+      - Place it at the end of the group holding the claims it repeated (the last such group where they sit in several, and directly above `## Relations` on a flat note), opening no group and so owing no heading, and report the note under `appended-to:` marked `provenance only`.
       - Where that one insert does not land, the source is not held ripe for it (Phase B step 6), since the source note still carries the title and URL the line would have said: report it in the run summary, as a relation that did not land is, and leave `appended-to:` to the notes that grew.
     - Skip a relation `## Relations` already carries, the same relation to the same target.
       - This keeps a replay from doubling a relation; it is not a retry path for one that did not land, since that on its own does not keep the source ripe ([Run summary](../SKILL.md#run-summary)), so usually no replay comes back for it.

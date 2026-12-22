@@ -27,6 +27,11 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - `url <url> [--title <link text>]` takes one, and `--rebuild` gives a source whose note stands without a notebook a new one; a GitHub URL is refused (exit 2) without it.
   - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
+- `kboat-distill` — distils what was read into the knowledge base.
+  - `source <slug>` takes one ripe source: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep`.
+    - The number of notes one reading creates is capped; the review lists the rest, and the next run makes those the reader has left on the list.
+  - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
+  - `--dry-run` writes and discards nothing, takes a source that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.
   - That answer is the branch `kboat-distill` takes before adding to one.
@@ -65,7 +70,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - The `--vault` and `--today` flags every vault CLI takes, feed-filter's note-writing subcommands too, so a date reaching the writer has been validated the same way whatever CLI it arrived at.
   - For the two note writers, the stdin record read and the mapping from outcome to exit code, so two contracts over one writer cannot drift apart.
 - `kboat.json_text` — the rule for a lone surrogate, which a decoded JSON string can hold and UTF-8 cannot encode.
-- `kboat.model_call` — one model call for a structured answer through the Claude Agent SDK, given no write tool; `kboat-ingest` and feed-filter's judges use it.
+- `kboat.model_call` — one model call for a structured answer through the Claude Agent SDK, given no write tool.
 - `kboat.nblm` — NotebookLM for K-Boat's code: the operations it makes there, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
 - `kboat.judgement` — what a model is asked about a source NotebookLM holds, each call without a tool and on record with its session: whether a page's text holds the article, and whether a PDF's reads at all.
 - `kboat.run_report` — a report of a run that calls a model, printed with its calls cut short and kept whole under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`.

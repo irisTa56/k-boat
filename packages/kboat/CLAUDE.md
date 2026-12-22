@@ -5,7 +5,7 @@ This file covers only what is specific to working on the library; the K-Boat pro
 
 ## What this package is
 
-The library surface — its twelve console scripts and thirteen shared modules (`kboat.frontmatter`, `kboat.schema`, `kboat.canonical`, `kboat.naming`, `kboat.write`, `kboat.io_utils`, `kboat.lock`, `kboat.cli`, `kboat.json_text`, `kboat.model_call`, `kboat.nblm`, `kboat.judgement`, `kboat.run_report`) — is described in [README.md](README.md).
+The library surface — its thirteen console scripts and thirteen shared modules (`kboat.frontmatter`, `kboat.schema`, `kboat.canonical`, `kboat.naming`, `kboat.write`, `kboat.io_utils`, `kboat.lock`, `kboat.cli`, `kboat.json_text`, `kboat.model_call`, `kboat.nblm`, `kboat.judgement`, `kboat.run_report`) — is described in [README.md](README.md).
 Its **spec** is split (both at the repo-root `skills/`): the shared vault contract — naming, the schema/validate/write contract, durability and the vault lock, Base discipline — is the `kboat-vault-conventions` skill, and K-Boat's note-type field semantics and lifecycle are the `kboat-notes` skill.
 
 ## Working on it
@@ -16,6 +16,7 @@ Its **spec** is split (both at the repo-root `skills/`): the shared vault contra
 - `kboat.lock` and `kboat.io_utils` are the vault's concurrency and durability floor.
   - Take the lock at a CLI edge, never inside a writer: an `flock` is per open file description, so a nested acquisition waits out its own hold.
     - `kboat.ingest` takes it around each write instead, since a notebook takes minutes between two of them, so a caller of `ingest_page`, `backfill` or `drain` must not hold it.
+    - `kboat.distill` takes it only once the model has judged, so a caller of `distil_source` must not hold it either.
   - Never add a second file-writing path beside `atomic_write_bytes`, which `atomic_write_text` goes through.
 - `kboat.io_utils` also owns whether a name is free, which is not what `Path.exists()` or a glob answers: both swallow a refusal, and `exists()` follows a dangling symlink.
   - Ask its probes rather than `pathlib`; they raise rather than guessing, so a caller owes a boundary.
