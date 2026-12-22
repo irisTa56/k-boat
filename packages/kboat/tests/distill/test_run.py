@@ -349,6 +349,16 @@ APPEND = placed("Page table", "append", ["c1"])
         ({"notes": [APPEND, HUGE, placed("Page table", "append", [])]}, "listed twice"),
         ({"notes": [APPEND, HUGE | {"claims": ["c1", "c2", "c3"]}]}, "more than once: ['c1']"),
         ({"notes": [APPEND, HUGE | {"claims": ["c2", "c3", "c9"]}]}, "no such claim: ['c9']"),
+        (
+            {
+                "notes": [
+                    APPEND,
+                    HUGE | {"claims": ["c2"]},
+                    placed("Cache miss", "create", ["c3"]),
+                ]
+            },
+            "of 'Huge page' split among new notes: ['Cache miss', 'Huge page']",
+        ),
         ({"summary": []}, "says nothing"),
         ({"summary": [{"text": "a %% b", "dialogue": False}]}, "`;` or `%%`"),
         ({"merge_candidates": ["Vec<T>"]}, "not shown as written"),
@@ -445,8 +455,8 @@ def test_a_second_pass_over_what_the_first_wrote_changes_no_concept_note(
 def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
     world: World, account: Account
 ) -> None:
-    claims = [drawn(f"Kind {n} is a page.") for n in range(6)]
-    many = extraction(concepts=[{"name": "Kinds", "claims": claims}])
+    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
+    many = extraction(concepts=kinds)
     notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
     notes[0]["relations"] = [{"kind": "uses", "target": "Kind 5"}]
     untold = [*notes[:5], notes[5] | {"added": ""}]
@@ -989,7 +999,11 @@ def test_two_new_notes_sharing_a_new_tag_are_both_made(world: World, account: Ac
         HUGE | {"claims": ["c2"], "tags": ["tlb"]},
         placed("Cache misses", "create", ["c3"], tags=["tlb"]),
     ]
-    report = run(world, account, extraction(), reconciliation(notes=notes, new_tags=[new]))
+    said = extraction()
+    said["concepts"].append(
+        {"name": "Cache misses", "claims": [said["concepts"][1]["claims"].pop()]}
+    )
+    report = run(world, account, said, reconciliation(notes=notes, new_tags=[new]))
     assert report["not_made"] == []
     assert [c["title"] for c in report["created"]] == ["Huge page", "Cache misses"]
     assert "- memory, paging, tlb\n" in world.vocabulary.read_text(encoding="utf-8")

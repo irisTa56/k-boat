@@ -136,9 +136,11 @@ unless this same reading placed it; write that claim.
 - `append` adds to an existing note, whose title is copied exactly. Prefer it: a claim about \
 a concept that has a note goes there.
 - `create` makes a note, only for a specific, clearly named concept that no note given is \
-about. List the notes to create with the most valuable first, since at most {CREATE_CAP} are made. \
-Where `<approved>` is given, create exactly the notes it names, each under exactly that title, \
-and no other: a claim that belongs in none of them and in no note given goes in `left`.
+about. The claims given under one `concept` make one new note at most, so split off none for \
+something they mention. List the notes to create with the most valuable first, since at most \
+{CREATE_CAP} are made. Where `<approved>` is given, create exactly the notes it names, each under \
+exactly that title, and no other: a claim that belongs in none of them and in no note given goes \
+in `left`.
 - `title` of a new note is what the concept is called, with none of the characters \
 / \\ < > : " | ? * # ^ [ ] in it and no `--`, and no `.` or `-` at either end.
 - `heading`, for an `append`, says in a few words what this reading taught about the concept, \
@@ -613,6 +615,8 @@ class _Reconciled:
                 self.problems.add(f"not created, though in `<approved>`: {unmade}")
             if unasked := _without(named, self.approved):
                 self.problems.add(f"created, though not in `<approved>`: {unasked}")
+        else:
+            self._one_new_note_each(made)
         deferred = [note["title"] for note in past_cap]
         kept = {note["title"] for note in made} - set(deferred)
         creations = [self._creation(note, kept, deferred, new_tags) for note in made]
@@ -643,6 +647,20 @@ class _Reconciled:
         )
         self.problems.settle()
         return plan
+
+    def _one_new_note_each(self, made: list[dict[str, Any]]) -> None:
+        """The first judgment gave a concept only to what the reading says enough about, which a
+        note split off here for something its claims mention would undo."""
+        into: dict[str, set[str]] = {}
+        for note in made:
+            for claim in note["claims"]:
+                if claim in self.claims:
+                    into.setdefault(self.claims[claim].concept, set()).add(note["title"])
+        for concept, titles in into.items():
+            if len(titles) > 1:
+                self.problems.add(
+                    f"the claims of {concept!r} split among new notes: {sorted(titles)}"
+                )
 
     def _account_for_claims(self) -> None:
         placed = [

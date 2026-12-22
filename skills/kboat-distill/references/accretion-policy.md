@@ -10,6 +10,7 @@ A distillation is unattended, so nobody approves a note before it is written: ev
 - **Create only specific concepts.** Make a note only for a clearly named concept: an algorithm, a system, a protocol, a paper.
   - A vague or broad concept gets none, and is logged as an "uncreated candidate" for the human to promote.
   - Nor does one the reading only touches on, in a sentence or two: it is logged the same way, and what the reading says of it goes under the concept it was mentioned for, where it bears on that one.
+    - The claims drawn for one concept therefore make one new note at most, and placing them never splits off a note for something they mention.
     - This holds back only what nobody asked for: a note the reader approved from the list of notes put off is made all the same, and `kboat-record-dialogue`, whose user confirms each note, proposes one however short.
   - Title it with none of the characters kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path) forbids in a title, and open its content under no `# <title>` heading, as that section also says.
 - **Cap creates per reading.** One source or book creates at most `CREATE_CAP` notes (`kboat.distill.judging`) in the run that first distils it, the most valuable first, whatever the other readings of that run created.
