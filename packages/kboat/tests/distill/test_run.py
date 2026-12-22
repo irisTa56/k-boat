@@ -256,13 +256,25 @@ def test_notebooklm_not_opening_defers_the_source(world: World, account: Account
     assert "no login" in report["reason"]
 
 
-def test_what_besides_the_original_cannot_be_read_is_told_and_the_rest_distilled(
+@pytest.mark.parametrize("call", ["fulltext chat", "history"])
+def test_a_dialogue_that_cannot_be_read_defers_the_source(
+    world: World, account: Account, call: str
+) -> None:
+    account.failing.add(call)
+    before = world.snapshot()
+    report = run(world, account)
+    assert report["outcome"] == "not_distilled"
+    assert f"{call} refused" in report["reason"]
+    assert left_alone(world, account, before)
+
+
+def test_an_account_notebooklm_does_not_give_is_told_and_the_rest_distilled(
     world: World, account: Account
 ) -> None:
-    account.failing |= {"fulltext chat", "history", "summary"}
+    account.failing.add("summary")
     report = run(world, account)
     assert report["outcome"] == "distilled"
-    assert len(report["warnings"]) == 3
+    assert len(report["warnings"]) == 1
 
 
 def test_the_model_is_shown_the_reading_and_each_held_claim_under_an_id(

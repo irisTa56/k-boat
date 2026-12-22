@@ -9,7 +9,7 @@ from kboat.notebooks.original import Identity, Look, is_original
 
 
 class UnreadableError(Exception):
-    """The original's text could not be had, so there is nothing to distil from."""
+    """The original or a dialogue about it could not be read, so the reading is not whole."""
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class Material:
     # NotebookLM's account of the notebook, and the one on the reader's own note.
     account: str
     note_summary: str
-    # What besides the original could not be read.
+    # What could not be read and is not missed: NotebookLM's own account.
     unread: list[str] = field(default_factory=list)
 
 
@@ -39,7 +39,7 @@ def read_material(
     """Read the notebook whose original `found` names.
 
     `guide` is the account of the source its note keeps, for telling an article from a
-    wall. Raises `UnreadableError` where the original's own text is not to be had.
+    wall. Raises `UnreadableError` where the original's text or a dialogue is not to be had.
     """
     if found.original is None:
         raise UnreadableError(found.reason or "the notebook does not hold the original")
@@ -49,29 +49,23 @@ def read_material(
         raise UnreadableError(f"the original's text could not be fetched: {exc}") from exc
     _check(calls, identity, text, guide)
 
-    unread: list[str] = []
-    dialogues: list[str] = []
+    # Discarding the notebook loses the dialogues with it, so none may go unread.
     try:
-        others = [h for h in nblm.sources(notebook_id) if not is_original(h, identity)]
-    except NotebookLMError as exc:
-        unread.append(f"the saved dialogues could not be listed: {exc}")
-        others = []
-    for held in others:
-        try:
-            dialogues.append(nblm.fulltext(notebook_id, held.id))
-        except NotebookLMError as exc:
-            unread.append(f"the saved dialogue {held.title!r} could not be read: {exc}")
-    chat: tuple[tuple[str, str], ...] = ()
-    try:
+        dialogues = tuple(
+            nblm.fulltext(notebook_id, held.id)
+            for held in nblm.sources(notebook_id)
+            if not is_original(held, identity)
+        )
         chat = nblm.history(notebook_id)
     except NotebookLMError as exc:
-        unread.append(f"the chat could not be read: {exc}")
+        raise UnreadableError(f"the reader's dialogues could not be read: {exc}") from exc
+    unread: list[str] = []
     account = ""
     try:
         account = nblm.summary(notebook_id)
     except NotebookLMError as exc:
         unread.append(f"NotebookLM's summary could not be read: {exc}")
-    return Material(reading, text, tuple(dialogues), chat, account, guide.summary, unread)
+    return Material(reading, text, dialogues, chat, account, guide.summary, unread)
 
 
 def _check(calls: Calls, identity: Identity, text: str, guide: Guide) -> None:
