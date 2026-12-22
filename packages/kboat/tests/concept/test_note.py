@@ -90,6 +90,38 @@ CLAIMS_IN_PROSE = [
     "Lead.\n\n[limit] sneaked in",
 ]
 
+#: Markup that acts when the note is opened, each mid-line. None holds a `/`, which a heading
+#: is refused for on its own.
+ACTING_IN_A_HEADING = [
+    "See ![p](x.png)",
+    "See <img src=x>",
+    "A Vec<T> grows",
+    "Lead <!-- hidden -->",
+    "Lead %% hidden",
+    "See ![[Other note]]",
+]
+ACTING = [*ACTING_IN_A_HEADING, "See ![p](https://example.com/x.png)"]
+
+#: What shows such markup without acting on it, or only looks like it.
+INERT_IN_A_HEADING = [
+    "A `Vec<T>` grows",
+    "Run `%%time` first",
+    "Write `![[x]]` to embed",
+    "Write `![p](x.png)` to show",
+    "Write `<img src=x>` to show",
+    "Write `<!-- hidden -->` to hide",
+    "See [[Other note]]",
+    "Where a < b holds",
+    "Where $a<b$ holds",
+    "Up by 5% a year",
+]
+INERT = [
+    *INERT_IN_A_HEADING,
+    "Write `![p](https://example.com/x.png)` to show",
+    "See [a](https://example.com)",
+    "See <https://example.com>",
+]
+
 
 def test_a_new_reading_opens_a_group_above_relations() -> None:
     assert accrete(GROUPED, THIRD, claims=[NEW], heading="What the third taught") == (
@@ -188,6 +220,15 @@ def test_code_that_looks_like_the_notes_own_lines_stays_code(code: str) -> None:
     assert [token.content for token in tokens if token.type == "fence"] == [f"{code}\n"]
     grown = accrete(text, SECOND, claims=[NEW], heading="Second", earlier_heading="First")
     assert "\n".join(claim.lines) in grown
+
+
+def test_a_line_of_code_that_ends_in_a_url_names_no_reading() -> None:
+    code = f"curl {THIRD.locator}"
+    claim = Claim("example", "How to fetch it", grounded=True, code=code)
+    note = accrete(GROUPED, SECOND, claims=[claim])
+    grown = accrete(note, THIRD, claims=[NEW], heading="What the third taught")
+    assert "### What the third taught" in grown
+    assert THIRD.line in accrete(note, THIRD, repeats=["What the second reading taught"])
 
 
 def test_a_flat_note_stays_flat_for_the_reading_it_came_from() -> None:
@@ -389,6 +430,53 @@ def test_an_opening_that_holds_a_claim_or_its_tag_is_refused(opening: str) -> No
         accrete(GROUPED, FIRST, opening=opening)
 
 
+@pytest.mark.parametrize("opening", ACTING)
+def test_an_opening_whose_markup_would_act_is_refused(opening: str) -> None:
+    with pytest.raises(FormatError):
+        accrete(GROUPED, FIRST, opening=opening)
+
+
+@pytest.mark.parametrize("heading", ACTING_IN_A_HEADING)
+def test_a_group_heading_whose_markup_would_act_is_refused(heading: str) -> None:
+    with pytest.raises(FormatError):
+        accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+
+
+@pytest.mark.parametrize("heading", ACTING_IN_A_HEADING)
+def test_an_earlier_heading_whose_markup_would_act_is_refused(heading: str) -> None:
+    with pytest.raises(FormatError):
+        accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
+
+
+@pytest.mark.parametrize("text", INERT)
+def test_a_claim_whose_markup_does_not_act_is_accepted(text: str) -> None:
+    assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
+
+
+@pytest.mark.parametrize("opening", INERT)
+def test_an_opening_whose_markup_does_not_act_is_accepted(opening: str) -> None:
+    opening = f"Lead. {opening}"
+    assert accrete(GROUPED, FIRST, opening=opening) == GROUPED.replace("A lead paragraph.", opening)
+    text = new_note("A", opening=opening, tags=[], reading=FIRST, claims=[NEW])
+    assert f"\n\n{opening}\n\n## Observations\n" in text
+
+
+@pytest.mark.parametrize("heading", INERT_IN_A_HEADING)
+def test_a_heading_whose_markup_does_not_act_is_accepted(heading: str) -> None:
+    grown = accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+    assert f"\n### {heading}\n" in grown
+    headed = accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
+    assert f"\n### {heading}\n" in headed
+
+
+def test_markup_in_a_claims_code_is_accepted() -> None:
+    code = "\n".join(ACTING)
+    claim = Claim("example", "What acts in a note", grounded=True, code=code)
+    text = new_note("A", opening="Lead.", tags=[], reading=FIRST, claims=[claim])
+    assert "\n".join(claim.lines) in text
+    assert "\n".join(claim.lines) in accrete(FLAT, FIRST, claims=[claim])
+
+
 def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
     opening = (
         "A lead paragraph.\n\n[vLLM](https://example.com) serves models.\n\n"
@@ -412,6 +500,7 @@ def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
         # Flattened to one line, the code's statements would run together.
         ("limit", "Size:\n```\na = 1\nb = a * 2\n```"),
         ("limit", "Size:\n~~~\na = 1\nb = a * 2\n~~~"),
+        *(("limit", text) for text in ACTING),
     ],
 )
 def test_a_claim_that_would_read_as_something_else_is_refused(category: str, text: str) -> None:
@@ -577,6 +666,7 @@ def test_a_title_yaml_reads_as_something_else_stays_the_title() -> None:
         ("A", "Lead.", []),
         ("A", "# A\n\nLead.", [NEW]),
         *(("A", opening, [NEW]) for opening in CLAIMS_IN_PROSE),
+        *(("A", opening, [NEW]) for opening in ACTING),
     ],
 )
 def test_a_new_note_outside_the_format_is_refused(

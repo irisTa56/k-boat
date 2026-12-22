@@ -80,6 +80,16 @@ def paragraphs(body: str) -> list[str] | None:
     return [token.content for token in tokens if token.type == "inline"]
 
 
+def acts(text: str) -> bool:
+    """Whether inline `text` holds, outside code, what does more than show text when the
+    note is opened: an image, raw HTML, an Obsidian embed or an Obsidian comment."""
+    tokens = [child for token in _MARKDOWN.parseInline(text) for child in token.children or []]
+    if any(token.type in ("image", "html_inline") for token in tokens):
+        return True
+    shown = "".join(" " if token.type == "code_inline" else token.content for token in tokens)
+    return "%%" in shown or "![[" in shown
+
+
 def classify(text: str) -> str | None:
     """`GROUPED` where the note's Observations section already carries `###` groups, else `FLAT`.
 

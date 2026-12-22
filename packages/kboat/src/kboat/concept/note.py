@@ -19,6 +19,7 @@ from kboat.concept import (
     GROUP_HEADING_LEVEL,
     OBSERVATIONS_LEVEL,
     OBSERVATIONS_TEXT,
+    acts,
     headings,
     paragraphs,
 )
@@ -58,6 +59,11 @@ class FormatError(ValueError):
 
 def _one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def _check_inert(text: str) -> None:
+    if acts(text):
+        raise FormatError(f"an image, embed, HTML tag or `%%` outside a code span: {text!r}")
 
 
 def check_title(title: str) -> None:
@@ -103,6 +109,7 @@ class Claim:
             raise FormatError(f"a code block inside a claim's line: {self.text!r}")
         if _GROUNDING_RE.search(self.text):
             raise FormatError(f"a claim carries a grounding tag of its own: {self.text!r}")
+        _check_inert(self.text)
 
     @property
     def line(self) -> str:
@@ -263,6 +270,8 @@ def _opening(text: str) -> list[str]:
         raise FormatError("the opening prose is not paragraphs alone")
     if any(_OBSERVATION_RE.match(p) or _GROUNDING_RE.search(p) for p in prose):
         raise FormatError("the opening prose holds a claim or a grounding tag")
+    for paragraph in prose:
+        _check_inert(paragraph)
     return ["", *lines, ""]
 
 
@@ -284,6 +293,7 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a group needs a heading of one line: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
+    _check_inert(heading)
     return [f"### {heading}", "", *lines, ""]
 
 
