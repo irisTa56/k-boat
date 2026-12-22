@@ -52,6 +52,20 @@ def test_the_canonical_tags_are_read_by_family_and_the_folded_ones_apart() -> No
     assert vocabulary.folded == {"inference", "memory"}
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        "|   inference   | llm-inference | |",
+        "| `inference` | llm-inference | |",
+        "|inference|llm-inference||",
+    ],
+    ids=["padded", "backticked", "unspaced"],
+)
+def test_a_folded_tag_is_read_however_its_cell_is_written(row: str) -> None:
+    text = NOTE.replace("| inference | llm-inference | |", row)
+    assert read_vocabulary(text).folded == {"inference", "memory"}
+
+
 def test_a_tag_joins_its_family_and_says_why_at_the_top_of_the_observations() -> None:
     assert add_tag(NOTE, "triton", "GPU and kernels", "no tag\nnamed it", TODAY) == NOTE.replace(
         "gpu, cuda", "gpu, cuda, triton"
@@ -71,6 +85,13 @@ def test_a_tag_can_open_a_family() -> None:
         "## Observations\n\n"
         "- [reference] Added `dns` (2026-12-22) as a new Naming family — no tag named it #meta\n",
     )
+
+
+def test_a_new_log_entry_comes_first_where_no_blank_line_follows_the_heading() -> None:
+    text = NOTE.replace("## Observations\n\n", "## Observations\n")
+    grown = add_tag(text, "triton", "GPU and kernels", "no tag named it", TODAY)
+    below = grown.split("## Observations\n")[1].lstrip("\n")
+    assert below.startswith("- [reference] Added `triton`")
 
 
 @pytest.mark.parametrize(
@@ -99,6 +120,9 @@ def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, r
         NOTE.replace("## Folded tags (avoid -> use)", "## Folded"),
         NOTE.replace("## Observations", "## Log"),
         NOTE.replace("- gpu, cuda\n", ""),
+        NOTE.replace("| inference |", "| Two words |"),
+        NOTE.replace("| inference |", "| snake_case |"),
+        NOTE.replace("| inference |", "|  |"),
     ],
 )
 def test_a_note_that_is_not_the_vocabulary_is_refused(text: str) -> None:

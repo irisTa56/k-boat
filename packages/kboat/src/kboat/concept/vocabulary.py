@@ -11,16 +11,16 @@ from dataclasses import dataclass
 from datetime import date
 
 from kboat.concept import OBSERVATIONS_TEXT, headings
-from kboat.concept.note import FormatError, NoteShapeError
+from kboat.concept.note import TAG, FormatError, NoteShapeError, check_tag
 from kboat.frontmatter import strip_frontmatter
 
 CANONICAL_TEXT = "Canonical tags"
 FOLDED_TEXT = "Folded tags (avoid -> use)"
 
-_TAG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
-_TAG_RE = re.compile(_TAG)
-_TAGS_LINE_RE = re.compile(rf"- {_TAG}(?:, {_TAG})*")
-_FOLDED_RE = re.compile(rf"\| ({_TAG}) \|")
+_TAG_RE = re.compile(TAG)
+_TAGS_LINE_RE = re.compile(rf"- {TAG}(?:, {TAG})*")
+# What a folded-tags table holds in its first column besides a tag.
+_TABLE_HEAD_RE = re.compile(r"Avoid|:?-+:?")
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,19 @@ def _families(sections: list[_Section]) -> list[_Section]:
     return [section for section in _under(sections, CANONICAL_TEXT) if section.level > 2]
 
 
+def _folded(lines: list[str]) -> Iterator[str]:
+    """The tags in the first column of the tables in `lines`."""
+    for line in lines:
+        if not line.lstrip().startswith("|"):
+            continue
+        cell = line.split("|")[1].strip().strip("`")
+        if _TABLE_HEAD_RE.fullmatch(cell):
+            continue
+        if not _TAG_RE.fullmatch(cell):
+            raise NoteShapeError(f"a row of the folded tags names no tag: {line!r}")
+        yield cell
+
+
 def read_vocabulary(text: str) -> Vocabulary:
     """The tags in the vocabulary note `text`; `NoteShapeError` where it is not one."""
     sections = _sections(text)
@@ -84,10 +97,9 @@ def read_vocabulary(text: str) -> Vocabulary:
             for family in _families(sections)
         },
         folded={
-            match[1]
+            tag
             for section in _under(sections, FOLDED_TEXT)
-            for line in lines[section.start : section.end]
-            if (match := _FOLDED_RE.match(line))
+            for tag in _folded(lines[section.start : section.end])
         },
     )
 
@@ -96,8 +108,7 @@ def add_tag(text: str, tag: str, family: str, reason: str, on: date) -> str:
     """The vocabulary note with `tag` in `family`, opened where there is none, and a line
     saying `reason`."""
     vocabulary = read_vocabulary(text)
-    if not _TAG_RE.fullmatch(tag):
-        raise FormatError(f"a tag is lower-case words joined by `-`: {tag!r}")
+    check_tag(tag)
     if tag in vocabulary.folded or any(tag in tags for tags in vocabulary.families.values()):
         raise FormatError(f"the vocabulary already names {tag!r}")
     if not reason.strip():
@@ -108,11 +119,12 @@ def add_tag(text: str, tag: str, family: str, reason: str, on: date) -> str:
     sections = _sections(text)
     lines = text.split("\n")
     # From the bottom up, so that no insertion moves a line still to be found.
-    observations = next(_under(sections, OBSERVATIONS_TEXT)).start
+    log = next(_under(sections, OBSERVATIONS_TEXT))
+    first = next((n for n in range(log.start + 1, log.end) if lines[n].strip()), log.end)
     known = {section.text: section for section in _families(sections)}
     placed = f"to the {family} family" if family in known else f"as a new {family} family"
     entry = f"- [reference] Added `{tag}` ({on}) {placed} — {' '.join(reason.split())} #meta"
-    lines.insert(observations + 2, entry)
+    lines.insert(first, entry)
     if family in known:
         lines[_tags_line(lines, known[family])] += f", {tag}"
     elif any(section.text == family for section in sections):

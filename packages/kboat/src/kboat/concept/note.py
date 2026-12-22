@@ -26,6 +26,8 @@ from kboat.knowledge import WIKILINK_SYNTAX
 
 RELATIONS_TEXT = "Relations"
 SOURCE = "- [source] "
+#: A facet tag, as a regular expression.
+TAG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 
 #: Characters Basic Memory's `sanitize_for_filename` replaces in a title's filename.
 _NOT_IN_A_FILENAME = '/\\<>:"|?*'
@@ -36,6 +38,8 @@ _CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
 _RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
 _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
+_OBSERVATION_RE = re.compile(r"^\s*[-*+] \[", re.MULTILINE)
+_TAG_RE = re.compile(TAG)
 
 
 class NoteShapeError(ValueError):
@@ -63,6 +67,12 @@ def check_title(title: str) -> None:
         raise FormatError(f"a title is not empty, and no `.` or `-` is at its ends: {title!r}")
     if len(title.encode()) > _TITLE_BYTES:
         raise FormatError(f"a title too long for a filename: {title!r}")
+
+
+def check_tag(tag: str) -> None:
+    """Raise `FormatError` where `tag` is not lower-case words joined by `-`."""
+    if not _TAG_RE.fullmatch(tag):
+        raise FormatError(f"a tag is lower-case words joined by `-`: {tag!r}")
 
 
 @dataclass(frozen=True)
@@ -151,13 +161,11 @@ def _parse(text: str) -> _Note:
         raise NoteShapeError("the note has no frontmatter")
     lines = body.split("\n")
     found = headings(body)
-    if [h.text for h in found if h.level <= OBSERVATIONS_LEVEL] != [
-        OBSERVATIONS_TEXT,
-        RELATIONS_TEXT,
+    if [(h.level, h.text) for h in found if h.level <= OBSERVATIONS_LEVEL] != [
+        (OBSERVATIONS_LEVEL, OBSERVATIONS_TEXT),
+        (OBSERVATIONS_LEVEL, RELATIONS_TEXT),
     ]:
-        raise NoteShapeError(
-            "the note's level-1 and level-2 headings are not Observations, then Relations"
-        )
+        raise NoteShapeError("the note's sections are not `## Observations`, then `## Relations`")
     if any(h.nested or not lines[h.line].startswith("#") for h in found):
         raise NoteShapeError("a heading is not a `#` line of its own")
     if len({h.text for h in found}) < len(found):
@@ -213,6 +221,21 @@ def _extend(block: list[str], lines: Sequence[str]) -> None:
     block.extend([*lines, ""])
 
 
+def _opening(text: str) -> list[str]:
+    """The prose above Observations. A claim in it would be credited to the note's oldest
+    reading, whose provenance line is the first below."""
+    if _OBSERVATION_RE.search(text) or _GROUNDING_RE.search(text):
+        raise FormatError("the opening prose holds a claim or a grounding tag")
+    return ["", *text.strip().splitlines(), ""]
+
+
+def _add_relations(section: list[str], relations: Sequence[Relation]) -> None:
+    """Add the lines of `relations` that `section` does not hold."""
+    lines = dict.fromkeys(relation.line for relation in relations)
+    if new := [line for line in lines if line not in section]:
+        _extend(section, new)
+
+
 def _heading_text(block: list[str]) -> str:
     return headings(block[0])[0].text
 
@@ -255,30 +278,31 @@ def accrete(
     `heading` names the group a reading new to the note opens, and `earlier_heading` the
     claims that stand under none; each is used only where the note calls for it.
     `repeats` names the groups holding the claims a reading new to the note repeated, for
-    one that adds no claim. `opening` replaces the prose above `## Observations`.
+    one that adds no claim, `earlier_heading` among them. `opening` replaces the prose
+    above `## Observations`.
     """
     note = _parse(text)
     blocks = [note.bare, *note.groups]
+    own = [block for block in blocks if _holds_claims_of(block, reading)]
+    named = any(_names(line, reading) for block in blocks for line in block)
     if claims:
         added = [*(claim.line for claim in claims), reading.line]
-        own = [block for block in blocks if _holds_claims_of(block, reading)]
         if own:
             _extend(own[-1], added)
         else:
             note.groups.append(_group(heading, added))
-    elif not any(_names(line, reading) for block in blocks for line in block):
+    # Before `repeats` is read, since the claims headed here may be those repeated.
+    if note.groups and (unheaded := _held(note.bare)):
+        note.groups.insert(0, _group(earlier_heading, unheaded))
+        note.bare = [note.bare[0], ""]
+    if not claims and not named:
         repeated = [block for block in note.groups if _heading_text(block) in repeats]
         if note.groups and not repeated:
             raise FormatError(f"no group of the note is among those repeated: {sorted(repeats)}")
         _extend((repeated or [note.bare])[-1], [reading.line])
-    if note.groups and (unheaded := _held(note.bare)):
-        note.groups.insert(0, _group(earlier_heading, unheaded))
-        note.bare = [note.bare[0], ""]
-    new_relations = [r.line for r in relations if r.line not in note.relations]
-    if new_relations:
-        _extend(note.relations, new_relations)
+    _add_relations(note.relations, relations)
     if opening.strip():
-        note.opening = ["", *opening.strip().splitlines(), ""]
+        note.opening = _opening(opening)
     return _composed(note)
 
 
@@ -293,11 +317,14 @@ def new_note(
 ) -> str:
     """The text of a concept note `reading` is the first to feed.
 
-    It carries no `permalink`, which Basic Memory adds when it indexes the file.
+    It carries no `permalink`, which Basic Memory adds when it indexes the file. Whether
+    the vocabulary holds each of `tags` is the caller's to ask.
     """
     check_title(title)
     if not opening.strip() or not claims:
         raise FormatError(f"a new note needs opening prose and a claim: {title!r}")
+    for tag in tags:
+        check_tag(tag)
     fields = yaml.safe_dump(
         {"title": title, "type": "note", "tags": list(tags)},
         sort_keys=False,
@@ -306,12 +333,11 @@ def new_note(
     )
     note = _Note(
         front=["---", *fields.splitlines(), "---"],
-        opening=["", *opening.strip().splitlines(), ""],
+        opening=_opening(opening),
         bare=[f"## {OBSERVATIONS_TEXT}", ""],
         groups=[],
         relations=[f"## {RELATIONS_TEXT}", ""],
     )
     _extend(note.bare, [*(claim.line for claim in claims), reading.line])
-    if relations:
-        _extend(note.relations, [relation.line for relation in relations])
+    _add_relations(note.relations, relations)
     return _composed(note)

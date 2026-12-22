@@ -68,6 +68,16 @@ FAKE_SECTIONS = f"Lead.\n\n## Observations\n\n- [a] b\n{SECOND.line}\n\n## Relat
 
 NEW = Claim("limit", "It grows", grounded=True)
 
+#: Prose that holds what only a claim under Observations may.
+CLAIMS_IN_PROSE = [
+    "Lead.\n\n- [limit] sneaked in",
+    "Lead.\n\n  - [limit] sneaked in",
+    "Lead.\n\n* [limit] sneaked in",
+    "Lead.\n\n+ [limit] sneaked in",
+    "Lead, sneaked in. #grounded",
+    "Lead, sneaked in. #dialogue",
+]
+
 
 def test_a_new_reading_opens_a_group_above_relations() -> None:
     assert accrete(GROUPED, THIRD, claims=[NEW], heading="What the third taught") == (
@@ -124,6 +134,15 @@ def test_a_reading_named_by_its_provenance_alone_still_opens_a_group() -> None:
     )
 
 
+def test_a_kindle_reading_the_note_names_goes_on_in_its_own_group() -> None:
+    book = Reading("A book", "ASIN:B0ABCDEFGH")
+    note = accrete(GROUPED, book, claims=[NEW], heading="What the book taught")
+    again = accrete(note, book, claims=[Claim("cost", "It is dear", grounded=True)])
+    assert again == note.replace(
+        f"{book.line}\n", f"{book.line}\n- [cost] It is dear #grounded\n{book.line}\n"
+    )
+
+
 def test_a_reading_that_repeats_a_group_leaves_its_line_at_that_groups_end() -> None:
     assert accrete(GROUPED, THIRD, repeats=["What the first reading taught"]) == GROUPED.replace(
         "<https://example.com/a>\n",
@@ -134,6 +153,14 @@ def test_a_reading_that_repeats_a_group_leaves_its_line_at_that_groups_end() -> 
 def test_a_repeat_of_several_groups_is_recorded_once_in_the_last_of_them() -> None:
     both = ["What the second reading taught", "What the first reading taught"]
     assert accrete(GROUPED, THIRD, repeats=both) == accrete(GROUPED, THIRD, repeats=both[:1])
+
+
+def test_a_repeat_of_claims_left_bare_heads_them_and_is_recorded_under_them() -> None:
+    half_landed = GROUPED.replace("### What the first reading taught\n\n", "")
+    earlier = "What the first reading taught"
+    assert accrete(half_landed, THIRD, earlier_heading=earlier, repeats=[earlier]) == accrete(
+        GROUPED, THIRD, repeats=[earlier]
+    )
 
 
 def test_a_repeat_on_a_flat_note_leaves_it_flat() -> None:
@@ -150,6 +177,13 @@ def test_a_reading_with_nothing_to_add_to_a_note_that_names_it_changes_nothing()
 def test_new_relations_follow_the_ones_there_and_a_held_one_is_not_repeated() -> None:
     relations = [Relation("managed_by", "PagedAttention"), Relation("uses", "vLLM")]
     assert accrete(GROUPED, FIRST, relations=relations) == GROUPED + "- uses [[vLLM]]\n"
+
+
+def test_a_relation_given_twice_is_added_once_in_the_order_given() -> None:
+    uses, extends = Relation("uses", "vLLM"), Relation("extends", "Paging")
+    assert accrete(GROUPED, FIRST, relations=[uses, extends, uses]) == (
+        GROUPED + "- uses [[vLLM]]\n- extends [[Paging]]\n"
+    )
 
 
 def test_a_relation_goes_into_a_section_that_has_none() -> None:
@@ -178,6 +212,10 @@ def test_an_opening_with_other_line_endings_is_written_with_the_notes_own() -> N
         pytest.param(FLAT.replace("## Observations", "## Notes"), id="no Observations"),
         pytest.param(FLAT + "\n## Observations\n", id="Observations twice"),
         pytest.param(FLAT.replace("A lead", "# KV cache\n\nA lead"), id="a level-1 heading"),
+        pytest.param(
+            FLAT.replace("## Observations", "# Observations"), id="a level-1 Observations"
+        ),
+        pytest.param(FLAT.replace("## Relations", "# Relations"), id="a level-1 Relations"),
         pytest.param(FLAT.replace("A lead", "### Early\n\nA lead"), id="a group outside"),
         pytest.param(
             FLAT.replace("\n\n## Relations", f"\n- ### Nested\n{SECOND.line}\n\n## Relations"),
@@ -245,6 +283,12 @@ def test_an_opening_that_would_change_the_notes_headings_is_refused(opening: str
         accrete(FLAT, FIRST, opening=opening)
 
 
+@pytest.mark.parametrize("opening", CLAIMS_IN_PROSE)
+def test_an_opening_that_holds_a_claim_or_its_tag_is_refused(opening: str) -> None:
+    with pytest.raises(FormatError):
+        accrete(GROUPED, FIRST, opening=opening)
+
+
 @pytest.mark.parametrize(
     ("category", "text"),
     [
@@ -280,7 +324,9 @@ def test_a_reading_no_line_could_name_is_refused(title: str, locator: str) -> No
         Reading(title, locator)
 
 
-@pytest.mark.parametrize("target", ["CPU/GPU", "C#", "a--b", ".NET", "tail-", "", "a|b", "x" * 201])
+@pytest.mark.parametrize(
+    "target", ["CPU/GPU", "C#", "a--b", ".NET", "tail-", "", "a|b", "x" * 201, "あ" * 70, "a\x07b"]
+)
 def test_a_relation_to_a_title_no_note_can_have_is_refused(target: str) -> None:
     with pytest.raises(FormatError):
         Relation("uses", target)
@@ -361,6 +407,7 @@ def test_a_title_yaml_reads_as_something_else_stays_the_title() -> None:
         ("A", " ", [NEW]),
         ("A", "Lead.", []),
         ("A", "# A\n\nLead.", [NEW]),
+        *(("A", opening, [NEW]) for opening in CLAIMS_IN_PROSE),
     ],
 )
 def test_a_new_note_outside_the_format_is_refused(
@@ -368,3 +415,22 @@ def test_a_new_note_outside_the_format_is_refused(
 ) -> None:
     with pytest.raises(FormatError):
         new_note(title, opening=opening, tags=[], reading=FIRST, claims=claims)
+
+
+@pytest.mark.parametrize("tag", ["Two Words", "snake_case", "", "Upper", "-led", "a--b"])
+def test_a_new_note_with_a_tag_that_is_not_one_is_refused(tag: str) -> None:
+    with pytest.raises(FormatError):
+        new_note("A", opening="Lead.", tags=[tag], reading=FIRST, claims=[NEW])
+
+
+def test_a_new_note_holds_a_relation_given_twice_once() -> None:
+    uses, extends = Relation("uses", "vLLM"), Relation("extends", "Paging")
+    text = new_note(
+        "A",
+        opening="Lead.",
+        tags=[],
+        reading=FIRST,
+        claims=[NEW],
+        relations=[uses, extends, uses],
+    )
+    assert text.split("## Relations\n\n")[1] == "- uses [[vLLM]]\n- extends [[Paging]]\n"
