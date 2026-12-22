@@ -306,6 +306,18 @@ def test_what_notebooklm_wrote_comes_back_fit_for_a_note(service: MagicMock) -> 
         assert nblm.summary(NB) == "a?"
 
 
+def test_a_long_chat_is_asked_for_whole(service: MagicMock) -> None:
+    service.chat.get_history.return_value = []
+
+    with open_notebooklm() as nblm:
+        nblm.history(NB)
+
+    # The library's limit counts single messages, and it drops the older ones unsaid.
+    asked = service.chat.get_history.await_args
+    limit = asked.kwargs.get("limit", asked.args[1] if len(asked.args) > 1 else 100)
+    assert limit >= 1000
+
+
 def test_threads_share_the_one_client(service: MagicMock) -> None:
     """Every call runs on the loop that opened the client, whichever thread makes it."""
     loops: list[asyncio.AbstractEventLoop] = []

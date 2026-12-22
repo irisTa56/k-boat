@@ -10,7 +10,7 @@ skill's.
 """
 
 import contextlib
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -41,7 +41,14 @@ from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 from .base import Base, BaseUnreadError, read_base
 from .judging import Addition, Creation, Extraction, Plan, extract, reconcile
 from .material import Material, UnreadableError, read_material
-from .review import OPENING_REVISED, PROVENANCE_ONLY, Section, append, noted
+from .review import (
+    NO_CLAIM_ADDED,
+    OPENING_REVISED,
+    PROVENANCE_ONLY,
+    Section,
+    append,
+    noted,
+)
 
 # What can keep one write from landing, a note changed under the run among them.
 _NOT_WRITTEN = (
@@ -83,12 +90,14 @@ def distil_source(
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool,
+    approved: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Distil the source at `slug` and return its report.
 
     `judging` draws and places the claims, `checking` tells an article from a wall. With
-    `dry_run` nothing is written and the source need not be ripe. Raises
-    `UnknownSourceError` where there is no such source to report on.
+    `dry_run` nothing is written and the source need not be ripe. `approved` are titles of
+    notes the reader asked for, made whatever the cap; one the base holds asks for nothing.
+    Raises `UnknownSourceError` where there is no such source to report on.
 
     Two distillations at once would make one concept twice, so a run holds a lock of its
     own on the knowledge base throughout. The vault lock is taken only once the model has
@@ -120,15 +129,27 @@ def distil_source(
             if unripe is not None and not dry_run:
                 raise _StoppedError(unripe)
             base = _base(knowledge)
+            wanted = [title for title in approved if base.held_as(title) is None]
             with _opened(open_nblm) as nblm:
                 material = _read(nblm, checks, vault, source, stored, report)
-                extraction, plan = _judge(deciding, material, base, today)
+                extraction, plan = _judge(deciding, material, base, today, wanted)
                 report["warnings"] += plan.warnings
-                report["deferred"] = plan.deferred
+                report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
                 if dry_run:
                     _plan_report(report, material, extraction, plan)
                     return report
-                _carry_out(vault, today, nblm, source, material, base, extraction, plan, report)
+                _carry_out(
+                    vault,
+                    today,
+                    nblm,
+                    source,
+                    material,
+                    base,
+                    extraction,
+                    plan,
+                    report,
+                    again=bool(approved),
+                )
     except _StoppedError as stop:
         report["reason"] = str(stop)
     finally:
@@ -219,10 +240,12 @@ def _guide(vault: Path, source: Source) -> Guide:
     )
 
 
-def _judge(calls: Calls, material: Material, base: Base, today: str) -> tuple[Extraction, Plan]:
+def _judge(
+    calls: Calls, material: Material, base: Base, today: str, approved: Sequence[str]
+) -> tuple[Extraction, Plan]:
     try:
-        extraction = extract(calls, material, base)
-        return extraction, reconcile(calls, material, base, extraction, today)
+        extraction = extract(calls, material, base, approved)
+        return extraction, reconcile(calls, material, base, extraction, today, approved)
     except NotJudgedError as exc:
         raise _StoppedError(f"the reading was not judged: {exc}") from exc
 
@@ -250,7 +273,11 @@ def _carry_out(
     extraction: Extraction,
     plan: Plan,
     report: dict[str, Any],
+    *,
+    again: bool,
 ) -> None:
+    """Write everything, then discard the notebook. `again` says that the reader asked for
+    this from the day's review, which so holds a section of the source already."""
     try:
         # Taken before the concept notes are written, though they lie outside the vault: a
         # vault held by another run would leave them told in no review.
@@ -262,11 +289,13 @@ def _carry_out(
             report["not_made"] = written.not_made
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
             section = _section(material, extraction, plan, written)
-            if append(vault, today, section):
+            if append(vault, today, section) and not again:
                 report["warnings"].append("the day's review already held a section of this source")
             report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
             if unfinished or plan.deferred:
-                report["reason"] = f"not every claim was written: {unfinished + plan.deferred}"
+                report["reason"] = (
+                    f"not every claim was written: {unfinished + [d.title for d in plan.deferred]}"
+                )
                 return
             _stamp(vault, source, {"distilled_date": today}, today)
             report["outcome"] = "distilled"
@@ -334,7 +363,7 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
         material.reading,
         plan.summary,
         created=[c.title for c in written.created],
-        cap_reached=bool(plan.deferred),
+        deferred=[noted(d.title, d.about) for d in plan.deferred],
         appended=[_grown(a) for a in written.added],
         related=plan.related,
         # One the source states too is the source's, and needs no word of the dialogue.
@@ -342,7 +371,6 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
         corrected=[d.gist for d in drawn if d.dialogue == "corrected"],
         skipped=plan.skipped,
         candidates=[
-            *(f"{title} — deferred (create cap reached)" for title in plan.deferred),
             *not_made,
             *plan.left,
             *extraction.set_aside,
@@ -353,7 +381,7 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
 
 def _grown(addition: Addition) -> str:
     if not addition.claims:
-        return f"{addition.title} — {PROVENANCE_ONLY}"
+        return f"{addition.title} — {PROVENANCE_ONLY if addition.provenance else NO_CLAIM_ADDED}"
     entry = noted(addition.title, addition.added)
     return f"{entry} — {OPENING_REVISED}" if addition.revised else entry
 

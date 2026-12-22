@@ -24,17 +24,21 @@ Where the file already exists — a later write of the run, a crash that left it
 A replay on a later day appends its section to that day's file and leaves the earlier day's report as it was; a second pass the same day appends below the first, which stands untouched as the record a human may already have read.
 
 Before writing, look for this source's section in the day's own file, by its `Source:` line (`ASIN:<asin>` for a book) — and only there, since no earlier day's report bears on what this pass writes.
-Finding one is an **anomaly** to report, never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
+Finding one is an **anomaly** to report, unless this pass is making notes the reader approved (`kboat-distill source --create`), and never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
 
 - Name the source in the run summary as an anomaly.
 - Write this pass's section as any other, and say nothing in it about the earlier one; comparing the two is the reader's, and the pass knows nothing about why the day has both.
 
-Each distilled source (and Kindle book) gets its own `###` section under the report, laid out for scanning — a one-line reference to the original, then a bulleted **Summary**, then the **Basic Memory Report** (the decision log):
+Each distilled source (and Kindle book) gets its own `###` section under the report, laid out for scanning — a one-line reference to the original, then the **Deferred notes** where the create cap put any off, then a bulleted **Summary**, then the **Basic Memory Report** (the decision log):
 
 ```markdown
 ### {title}
 
 Source: <url> (for a Kindle book: ASIN:<asin>)
+
+#### Deferred notes
+
+- one concept to a line, its title then a `（…）` note of what it is; leave the subsection out where the cap put nothing off
 
 #### Summary
 
@@ -52,7 +56,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 - `kept from dialogue:` external (`#dialogue`) claims accreted as the dialogue stated them (a dialogue claim you kept as-is that the source grounds needs no dialogue-audit line — it is source knowledge that folds into `created:`/`appended-to:`; a *corrected* claim keeps its `corrected from dialogue:` line either way).
 - `corrected from dialogue:` claims accreted after you fixed an error the fast reading model made — whether the fix lands them `#grounded` (the source now supports it) or `#dialogue` (external) — each with what you changed, so the human can audit the correction.
 - `skipped (dup of):` observations dropped as duplicates.
-- `uncreated candidates:` concepts this pass did not write. Three marks keep the source ripe, their claims being grounded in the notebook and nowhere else: a concept the create cap deferred, marked `deferred (create cap reached)`, and one whose create or append did not land, marked `create not made` or `append not made`. The run summary names those three for a human. Everything else here — a vague or broad concept, a `#dialogue` claim you could neither confirm nor confidently correct — is the human's to promote from this report.
+- `uncreated candidates:` concepts this pass did not write. Two marks keep the source ripe, the claims being grounded in the notebook and nowhere else: `create not made` and `append not made`, for a concept whose create or append did not land. The run summary names both for a human. Everything else here — a vague or broad concept, a `#dialogue` claim you could neither confirm nor confidently correct — is the human's to promote from this report.
 - `merge candidates:` pairs flagged for `kboat-curate`.
 ```
 
@@ -61,7 +65,10 @@ Each key holds **one line**, its top-level items separated by `; `, so a `、` i
 
 - `created:` — the new concept-note names as plain text, never `[[wikilinks]]` (they can't resolve from `Reviews/` in the vault root to the concept notes in the separate `KBOAT_KNOWLEDGE_PATH` root, the same reason provenance uses a URL).
 - `appended-to:` — the concept-note names that grew (same plain-text rule), each optionally followed by a `（…）` note of what was added.
-  - Two marks can follow it, after an em dash with a space on either side: `provenance only` where the note gained this source's provenance line and no claim, and `opening revised` where the prose above its claims was rewritten.
+  - A mark can follow it, after an em dash with a space on either side:
+    - `provenance only` where the note gained this source's provenance line and no claim;
+    - `no claim added` where it gained neither, such as a relation alone;
+    - `opening revised` where the prose above its claims was rewritten.
 - `related in KB:` — the related concept-note names as plain text (same rule as `appended-to:`), each with a short `（…）` note of the connection or why it recurs.
 - `kept from dialogue:`, `corrected from dialogue:`, `uncreated candidates:`, `skipped (dup of):`, `merge candidates:` — short, self-contained Japanese phrases.
   - A claim skipped because an earlier pass over this same source wrote it takes the mark `already written by an earlier pass`, set off the same way.
@@ -69,11 +76,12 @@ Each key holds **one line**, its top-level items separated by `; `, so a `、` i
 Every mark is a fixed literal, as the keys are, never translated.
 
 Write `none` for any of these keys when there is nothing to report.
-Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and mark each concept it deferred under `uncreated candidates:` with a uniform `deferred (create cap reached)` rather than restating the count.
+Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and list each concept it deferred under `#### Deferred notes`, first in the section.
+A deferred concept keeps the source ripe too, and the reader picks from that list the ones to have made at once (`kboat-distill source --create`), so it stands apart from the candidates nobody has to act on; the next run distils the source again for what they leave.
 
 When composing the report's prose — the Summary, and any prose-valued keys in the Basic Memory Report — follow the writing conventions of the language it is written in: invoke a matching writing skill for that language up front if the environment offers one, and follow its conventions rather than drafting from memory of the rules.
 Then, before finalizing the prose you just drafted, re-read it once against that skill's own self-check as a distinct pass, rather than trusting that you kept the rules in mind while drafting.
 
-A **Kindle book** (Phase C) uses the same two-subsection layout, with `ASIN:<asin>` as the reference and its Summary drawn from the book and the reader's own `#dialogue` commentary in the body.
+A **Kindle book** (Phase C) uses the same layout, with `ASIN:<asin>` as the reference and its Summary drawn from the book and the reader's own `#dialogue` commentary in the body.
 
 Everything operational stays out of the report and goes to the run summary only — the [Run summary](../SKILL.md#run-summary) section is the authoritative list of what to report there.

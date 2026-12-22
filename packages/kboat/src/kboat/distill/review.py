@@ -16,6 +16,7 @@ from kboat.schema import REVIEWS_DIR
 
 CAP_REACHED = "(create cap reached)"
 PROVENANCE_ONLY = "provenance only"
+NO_CLAIM_ADDED = "no claim added"
 OPENING_REVISED = "opening revised"
 WRITTEN_BEFORE = "already written by an earlier pass"
 
@@ -25,8 +26,9 @@ class Section:
     reading: Reading
     # Each point, and whether it came from the dialogue rather than the source.
     summary: list[tuple[str, bool]]
+    # The notes the cap put off, which the reader may ask for at once.
+    deferred: list[str] = field(default_factory=list)
     created: list[str] = field(default_factory=list)
-    cap_reached: bool = False
     appended: list[str] = field(default_factory=list)
     related: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
@@ -37,15 +39,17 @@ class Section:
 
     @property
     def text(self) -> str:
-        created = _items(self.created) + (f" {CAP_REACHED}" if self.cap_reached else "")
+        created = _items(self.created) + (f" {CAP_REACHED}" if self.deferred else "")
         # Obsidian hides what stands between two `%%`.
         title = as_text(self.reading.title).replace("%%", r"%\%")
+        deferred = ["#### Deferred notes", "", *(f"- {note}" for note in self.deferred), ""]
         return "\n".join(
             [
                 f"### {title}",
                 "",
                 _source_line(self.reading),
                 "",
+                *(deferred if self.deferred else []),
                 "#### Summary",
                 "",
                 *(f"- {text}{' #dialogue' if said else ''}" for text, said in self.summary),

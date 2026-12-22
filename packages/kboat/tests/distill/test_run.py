@@ -18,6 +18,7 @@ from kboat.write import upsert
 from ..fake_runner import FakeRunner
 from .world import (
     ARTICLE,
+    SENTENCE,
     SLUG,
     TODAY,
     URL,
@@ -60,6 +61,7 @@ def run(
     account: Account,
     *judged: dict[str, Any] | str,
     dry_run: bool = False,
+    approved: tuple[str, ...] = (),
     checked: tuple[dict[str, Any] | str, ...] = (ARTICLE,),
     judge: FakeRunner | None = None,
 ) -> dict[str, Any]:
@@ -76,6 +78,7 @@ def run(
         checking=FakeRunner(*checked),
         open_nblm=opened,
         dry_run=dry_run,
+        approved=approved,
     )
 
 
@@ -445,15 +448,21 @@ def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
 ) -> None:
     claims = [drawn(f"Kind {n} is a page.") for n in range(6)]
     many = extraction(concepts=[{"name": "Kinds", "claims": claims}])
-    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"]) for n in range(6)]
+    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
     notes[0]["relations"] = [{"kind": "uses", "target": "Kind 5"}]
-    report = run(world, account, many, reconciliation(notes=notes))
+    untold = [*notes[:5], notes[5] | {"added": ""}]
+    judge = FakeRunner(many, reconciliation(notes=untold), reconciliation(notes=notes))
+    report = run(world, account, judge=judge)
+    assert "phrase is missing" in judge.calls[2]["prompt"].split("<problems>")[1]
     assert report["outcome"] == "left_ripe"
-    assert report["deferred"] == ["Kind 5"]
+    assert report["deferred"] == [{"title": "Kind 5", "about": "kind 5"}]
     assert world.concept("Kind 4").exists()
     assert not world.concept("Kind 5").exists()
     assert "[[" not in world.concept("Kind 0").read_text(encoding="utf-8")
-    assert "Kind 5 — deferred (create cap reached)" in world.review.read_text(encoding="utf-8")
+    review = world.review.read_text(encoding="utf-8")
+    first = "#### Deferred notes\n\n- Kind 5（kind 5）\n\n#### Summary"  # noqa: RUF001
+    assert f"Source: {URL}\n\n{first}" in review
+    assert "Kind 4 (create cap reached)\n" in review
     assert not fields(world).get("distilled_date")
     assert not account.deleted
 
@@ -830,3 +839,107 @@ def test_the_vault_is_held_while_the_note_lets_go_of_its_notebook(
     monkeypatch.setattr("kboat.distill.run.upsert", watched)
     run(world, account)
     assert held == [True, True]
+
+
+def test_a_replay_that_only_adds_a_relation_says_no_claim_was_added(
+    world: World, account: Account
+) -> None:
+    run(world, account)
+    world.note.write_text(source(), encoding="utf-8")
+    before = world.concept("Page table").read_text(encoding="utf-8")
+    # In the order the notes are shown in: Huge page's two claims, then Page table's two.
+    repeated = [
+        {"claim": claim, "line": line, "phrase": claim}
+        for claim, line in (("c1", "n4"), ("c2", "n1"), ("c3", "n2"))
+    ]
+    link = [{"kind": "related_to", "target": "Huge page"}]
+    related = placed("Page table", "append", [], heading="", earlier_heading="", added="")
+    answer = reconciliation(notes=[related | {"relations": link}], repeated=repeated)
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    after = world.concept("Page table").read_text(encoding="utf-8")
+    assert after != before
+    assert after.replace("- related_to [[Huge page]]\n", "").rstrip() == before.rstrip()
+    assert review_items(world, "appended-to") == ["Page table — no claim added"]
+
+
+def test_a_note_that_could_not_be_created_holds_the_date_back(
+    world: World, account: Account
+) -> None:
+    taken = page_note("Huge page")
+    judge = Judge(
+        extraction(),
+        reconciliation(),
+        meanwhile=lambda: world.concept("Huge page").write_text(taken, encoding="utf-8"),
+    )
+    report = run(world, account, judge=judge)
+    assert report["outcome"] == "left_ripe", report
+    assert [(n["title"], n["action"]) for n in report["not_made"]] == [("Huge page", "create")]
+    assert "Huge page — create not made" in world.review.read_text(encoding="utf-8")
+    assert not fields(world).get("distilled_date")
+    assert not account.deleted
+
+
+def test_a_source_note_naming_a_key_twice_is_not_distilled(world: World, account: Account) -> None:
+    doubled = source().replace("keep: false\n", "keep: false\nkeep: false\n")
+    world.note.write_text(doubled, encoding="utf-8")
+    before = world.snapshot()
+    report = run(world, account)
+    assert (report["outcome"], report["calls"]) == ("not_distilled", []), report
+    assert "names a key twice: keep" in report["reason"]
+    assert left_alone(world, account, before)
+
+
+def test_two_new_notes_sharing_a_new_tag_are_both_made(world: World, account: Account) -> None:
+    new = {"tag": "tlb", "family": "Memory", "reason": "translation caches"}
+    notes = [
+        APPEND,
+        HUGE | {"claims": ["c2"], "tags": ["tlb"]},
+        placed("Cache misses", "create", ["c3"], tags=["tlb"]),
+    ]
+    report = run(world, account, extraction(), reconciliation(notes=notes, new_tags=[new]))
+    assert report["not_made"] == []
+    assert [c["title"] for c in report["created"]] == ["Huge page", "Cache misses"]
+    assert "- memory, paging, tlb\n" in world.vocabulary.read_text(encoding="utf-8")
+
+
+def test_a_title_asked_to_be_seen_that_no_note_has_goes_back_with_the_reason(
+    world: World, account: Account
+) -> None:
+    judge = FakeRunner(extraction(related=["Nowhere"]), extraction(), reconciliation())
+    assert run(world, account, judge=judge)["outcome"] == "distilled"
+    assert "no existing title: ['Nowhere']" in judge.calls[1]["prompt"].split("<problems>")[1]
+
+
+def test_a_note_named_as_a_drawn_concept_is_shown_though_not_asked_for(
+    world: World, account: Account
+) -> None:
+    # An answer that writes nothing to the note, so it is taken whether or not the note was shown.
+    elsewhere = reconciliation(
+        notes=[HUGE], left=[{"claims": ["c1"], "phrase": "paging"}], related=[]
+    )
+    judge = FakeRunner(extraction(related=[]), elsewhere)
+    assert run(world, account, judge=judge)["outcome"] == "distilled"
+    assert '<note title="Page table">' in judge.calls[1]["prompt"]
+
+
+def test_the_second_judgment_is_given_the_article_and_the_dialogues(
+    world: World, account: Account
+) -> None:
+    account.texts["chat"] = "A saved talk about page walks."
+    judge = FakeRunner(extraction(), reconciliation())
+    run(world, account, judge=judge)
+    second = judge.calls[1]["prompt"]
+    for shown in (SENTENCE, "A saved talk about page walks.", "Why four?"):
+        assert shown in second
+
+
+def test_a_vocabulary_in_no_shape_to_read_defers_the_source(world: World, account: Account) -> None:
+    world.vocabulary.write_text("---\ntitle: Tag vocabulary\n---\n\nSoon.\n", encoding="utf-8")
+    before = world.snapshot()
+    report = run(world, account)
+    assert (report["outcome"], report["calls"]) == ("not_distilled", []), report
+    assert "knowledge base could not be read" in report["reason"]
+    assert left_alone(world, account, before)

@@ -52,6 +52,9 @@ __all__ = [
     "refuse_internal",
 ]
 
+# How many messages of a chat to ask for, far more than a reading's holds.
+_CHAT_MESSAGES = 1000
+
 # Every notebook's chat persona; what it is for is `kboat-notes`' "Procedure: set the
 # notebook chat persona", whose copy of it the steps that use the CLI read.
 PERSONA = """\
@@ -263,7 +266,9 @@ class NotebookLM:
 
         Empty where nothing was asked, or where the dialogue was only saved as sources.
         """
-        turns = self._portal.call(self._client.chat.get_history, notebook_id)
+        # The library's own limit is 100 single messages, past which it drops the oldest
+        # without a word.
+        turns = self._portal.call(self._client.chat.get_history, notebook_id, _CHAT_MESSAGES)
         return tuple((display_text(asked), display_text(answer)) for asked, answer in turns)
 
     def summary(self, notebook_id: str) -> str:
