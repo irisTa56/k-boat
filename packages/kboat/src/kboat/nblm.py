@@ -258,6 +258,18 @@ class NotebookLM:
         guide = self._portal.call(self._client.sources.get_guide, notebook_id, source_id)
         return Guide(display_text(guide.summary), tuple(display_text(k) for k in guide.keywords))
 
+    def history(self, notebook_id: str) -> tuple[tuple[str, str], ...]:
+        """The questions asked in the notebook's chat with their answers, oldest first.
+
+        Empty where nothing was asked, or where the dialogue was only saved as sources.
+        """
+        turns = self._portal.call(self._client.chat.get_history, notebook_id)
+        return tuple((display_text(asked), display_text(answer)) for asked, answer in turns)
+
+    def summary(self, notebook_id: str) -> str:
+        """NotebookLM's own summary of the whole notebook."""
+        return display_text(self._portal.call(self._client.notebooks.get_summary, notebook_id))
+
 
 @contextmanager
 def open_notebooklm() -> Generator[NotebookLM]:
