@@ -292,12 +292,15 @@ def _heading_text(block: list[str]) -> str:
 def _group(heading: str, lines: Sequence[str]) -> list[str]:
     """A reading group. Basic Memory reads `/` in a heading's name as a path, and `[<n>]`
     at its end as an occurrence index."""
-    if not heading or heading != _one_line(heading) or heading[0] == "#" or heading[-1] == "#":
+    if not heading or heading != _one_line(heading):
         raise FormatError(f"a group needs a heading of one line: {heading!r}")
+    line = f"### {heading}"
+    if re.match(r"#+ ", heading) or [found.text for found in headings(line)] != [heading]:
+        raise FormatError(f"a heading with a `#` mark of its own at an end: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
     check_shown(heading)
-    return [f"### {heading}", "", *lines, ""]
+    return [line, "", *lines, ""]
 
 
 def _composed(note: _Note) -> str:

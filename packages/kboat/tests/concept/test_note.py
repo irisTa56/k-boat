@@ -392,6 +392,23 @@ def test_a_group_heading_an_anchor_could_not_name_is_refused(heading: str) -> No
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
 
 
+@pytest.mark.parametrize("heading", ["Interop with C#", "F# と C#"])
+def test_a_group_heading_that_ends_in_a_hash_reads_back_as_given(heading: str) -> None:
+    grown = accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+    tokens = MarkdownIt("commonmark").parse(grown.split("---\n", 2)[2])
+    shown = [tokens[i + 1].content for i, t in enumerate(tokens) if t.type == "heading_open"]
+    assert heading in shown
+    # A later pass finds the group by the same heading.
+    later = Reading("Fourth reading", "https://example.com/d")
+    assert f"{THIRD.line}\n{later.line}\n" in accrete(grown, later, repeats=[heading])
+
+
+def test_a_one_line_heading_is_not_refused_as_more_than_one_line() -> None:
+    with pytest.raises(FormatError) as refused:
+        accrete(GROUPED, THIRD, claims=[NEW], heading="Why C #")
+    assert "one line" not in str(refused.value)
+
+
 def test_a_blank_opening_leaves_the_prose_alone() -> None:
     assert accrete(GROUPED, FIRST, opening=" \n") == GROUPED
 
