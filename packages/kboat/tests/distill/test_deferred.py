@@ -89,7 +89,7 @@ def test_the_finishing_passs_section_holds_only_what_it_did(world: World, accoun
 ### How paging works
 
 Source: {URL}
-Continues: [[{TODAY}]]
+Continues: [[Reviews/{TODAY}|{TODAY}]]
 
 #### Basic Memory Report
 

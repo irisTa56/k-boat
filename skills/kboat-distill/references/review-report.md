@@ -91,5 +91,5 @@ Everything operational stays out of the report and goes to the run summary only 
 - **The next run**, whatever its day, creates exactly the concepts still listed, whatever the cap, and no other, so the source settles.
   - The list is the one in the newest section of the source that has the subsection or the suffix; where the lines or the whole subsection are gone, the suffix says that the reader wants none of them.
   - A claim of any other concept goes into an existing note where one is about it, and otherwise under `uncreated candidates:`.
-  - Its own section holds the Basic Memory Report alone, under a `Continues: [[<YYYY-MM-DD>]]` line below `Source:` that names the review the list was in, and leaves out of `skipped (dup of):` the claims the earlier run wrote.
+  - Its own section holds the Basic Memory Report alone, under a `Continues: [[Reviews/<YYYY-MM-DD>|<YYYY-MM-DD>]]` line below `Source:` that names the review the list was in, by its folder since a daily note can share the name, and leaves out of `skipped (dup of):` the claims the earlier run wrote.
   - Once the source is stamped, it takes the subsection and the suffix out of the earlier section, so that they bind no later distillation of the source; a run that did not finish leaves both.

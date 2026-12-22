@@ -55,7 +55,11 @@ class Section:
                 f"### {title}",
                 "",
                 _source_line(self.reading),
-                *([f"Continues: [[{self.continues}]]"] if self.continues else []),
+                *(
+                    [f"Continues: [[{REVIEWS_DIR}/{self.continues}|{self.continues}]]"]
+                    if self.continues
+                    else []
+                ),
                 "",
                 *(deferred if self.deferred else []),
                 *([] if self.continues else ["#### Summary", "", *summary, ""]),

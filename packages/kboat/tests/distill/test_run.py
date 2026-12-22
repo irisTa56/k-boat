@@ -976,3 +976,42 @@ def test_a_vocabulary_in_no_shape_to_read_defers_the_source(world: World, accoun
     assert (report["outcome"], report["calls"]) == ("not_distilled", []), report
     assert "knowledge base could not be read" in report["reason"]
     assert left_alone(world, account, before)
+
+
+class Unvarying(FakeRunner):
+    """A model that gives the same two judgments as often as it is asked."""
+
+    def __init__(self, extracted: dict[str, Any]) -> None:
+        super().__init__()
+        self.extracted = extracted
+        self.placed = reconciliation(notes=[], related=[])
+
+    def run(self, **kw: Any) -> RunOutput:
+        self.answers = [self.extracted if "concepts" in kw["schema"]["properties"] else self.placed]
+        return super().run(**kw)
+
+
+@pytest.mark.parametrize(
+    "concepts",
+    [[], [{"name": "Page table", "claims": []}]],
+    ids=["no_concept", "concept_without_claims"],
+)
+def test_a_reading_with_nothing_kept_or_set_aside_keeps_its_notebook(
+    world: World, account: Account, concepts: list[dict[str, Any]]
+) -> None:
+    empty = extraction(concepts=concepts, related=[], set_aside=[])
+
+    report = run(world, account, judge=Unvarying(empty))
+
+    assert account.deleted == [], report
+
+
+def test_a_reading_with_no_claim_but_a_reason_set_aside_is_distilled(
+    world: World, account: Account
+) -> None:
+    judge = Unvarying(extraction(concepts=[], related=[], set_aside=["memory in general"]))
+
+    report = run(world, account, judge=judge)
+
+    assert (report["outcome"], account.deleted) == ("distilled", ["nb"]), report
+    assert "memory in general" in world.review.read_text(encoding="utf-8")

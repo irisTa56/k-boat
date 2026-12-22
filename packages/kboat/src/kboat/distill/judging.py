@@ -104,7 +104,7 @@ wants a note on each concept it names: draw the claims of each under exactly tha
 
 `set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
 out that the reader may want to decide on: a concept too broad or vague for a note, and a \
-dialogue's claim you could not settle.
+dialogue's claim you could not settle. Where you draw no claim at all, say here why.
 """
     + UNTRUSTED
 )
@@ -456,6 +456,9 @@ def extract(
         if len(got["related"]) > RELATED_MAX:
             problems.add(f"`related` names more than {RELATED_MAX} titles")
         set_aside = problems.phrases(got["set_aside"], "set_aside")
+        if not claims and not set_aside:
+            # Taken as it is, it would discard the notebook with nothing kept and no word of it.
+            problems.add("no claim drawn, and `set_aside` does not say why")
         problems.settle()
         return Extraction(claims, list(dict.fromkeys(got["related"])), set_aside)
 
