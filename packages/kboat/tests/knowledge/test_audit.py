@@ -11,6 +11,7 @@ from kboat.knowledge import (
     frontmatter,
     read_concepts,
     tag_census,
+    without_permalink,
 )
 
 LONG_TITLE = (
@@ -141,3 +142,15 @@ def test_frontmatter_reads_scalars_as_the_strings_written() -> None:
         "flag": "true",
         "empty": "",
     }
+
+
+def test_the_notes_basic_memory_has_not_indexed_are_the_ones_with_no_permalink(
+    tmp_path: Path,
+) -> None:
+    _write(tmp_path, "Indexed", {"title": "Indexed", "permalink": "kb/concepts/indexed"})
+    _write(tmp_path, "Not yet", {"title": "Not yet"})
+    _write(tmp_path, "Blank", {"title": "Blank", "permalink": ""})
+    assert without_permalink(read_concepts(tmp_path)) == [
+        "concepts/Blank.md",
+        "concepts/Not yet.md",
+    ]

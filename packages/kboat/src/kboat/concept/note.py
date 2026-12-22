@@ -1,0 +1,317 @@
+"""Compose a concept note's text: a new note, or what one more reading adds to one.
+
+The format is specified by the `kboat-notes` skill, "Concept notes" and "Reading groups".
+What a claim says, how a group is headed and which claims repeat are its caller's to
+decide; where each line goes is decided here. Nothing here reads or writes a file.
+
+A note whose text is not in that format raises `NoteShapeError` rather than being
+appended to on a guess, and anything to write that would break it raises `FormatError`.
+"""
+
+import re
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from itertools import pairwise
+
+import yaml
+
+from kboat.concept import (
+    GROUP_HEADING_LEVEL,
+    OBSERVATIONS_LEVEL,
+    OBSERVATIONS_TEXT,
+    headings,
+)
+from kboat.frontmatter import strip_frontmatter
+from kboat.knowledge import WIKILINK_SYNTAX
+
+RELATIONS_TEXT = "Relations"
+SOURCE = "- [source] "
+
+#: Characters Basic Memory's `sanitize_for_filename` replaces in a title's filename.
+_NOT_IN_A_FILENAME = '/\\<>:"|?*'
+#: Short of the 255 bytes a filename may take, for `.md` and the atomic writer's suffix.
+_TITLE_BYTES = 200
+
+_CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
+_RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
+_LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
+_GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
+
+
+class NoteShapeError(ValueError):
+    """A note whose text is in no shape an append can be placed into."""
+
+
+class FormatError(ValueError):
+    """Something to write that the concept-note format does not admit."""
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def check_title(title: str) -> None:
+    """Raise `FormatError` where a wikilink written as `title` could not reach its note.
+
+    The rule is the `kboat-notes` skill's, "Concept notes".
+    """
+    if title != _one_line(title) or not title.isprintable():
+        raise FormatError(f"a title is one line of single-spaced text: {title!r}")
+    if any(char in title for char in _NOT_IN_A_FILENAME + WIKILINK_SYNTAX) or "--" in title:
+        raise FormatError(f"a character a title does not carry: {title!r}")
+    if not title or title[0] in ".-" or title[-1] in ".-":
+        raise FormatError(f"a title is not empty, and no `.` or `-` is at its ends: {title!r}")
+    if len(title.encode()) > _TITLE_BYTES:
+        raise FormatError(f"a title too long for a filename: {title!r}")
+
+
+@dataclass(frozen=True)
+class Claim:
+    """One observation, tagged by whether the reading's source supports it."""
+
+    category: str
+    text: str
+    grounded: bool
+
+    def __post_init__(self) -> None:
+        # One character between brackets is a checkbox, and `source` a provenance line.
+        if not _CATEGORY_RE.fullmatch(self.category) or self.category == "source":
+            raise FormatError(f"not an observation category: {self.category!r}")
+        if not self.text.strip():
+            raise FormatError("a claim says nothing")
+        if _GROUNDING_RE.search(self.text):
+            raise FormatError(f"a claim carries a grounding tag of its own: {self.text!r}")
+
+    @property
+    def line(self) -> str:
+        grounding = "grounded" if self.grounded else "dialogue"
+        return f"- [{self.category}] {_one_line(self.text)} #{grounding}"
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What was read: its title, and the URL or `ASIN:<asin>` that names it."""
+
+    title: str
+    locator: str
+
+    def __post_init__(self) -> None:
+        if not self.title.strip():
+            raise FormatError("a reading has no title")
+        if not _LOCATOR_RE.fullmatch(self.locator):
+            raise FormatError(f"neither a URL nor an ASIN: {self.locator!r}")
+
+    @property
+    def line(self) -> str:
+        """The provenance line that closes this reading's claims."""
+        locator = self.locator if self.locator.startswith("ASIN:") else f"<{self.locator}>"
+        return f"{SOURCE}{_one_line(self.title)} — {locator}"
+
+
+@dataclass(frozen=True)
+class Relation:
+    """A link to another concept note, by its title."""
+
+    kind: str
+    target: str
+
+    def __post_init__(self) -> None:
+        if not _RELATION_RE.fullmatch(self.kind):
+            raise FormatError(f"not a relation type: {self.kind!r}")
+        check_title(self.target)
+
+    @property
+    def line(self) -> str:
+        return f"- {self.kind} [[{self.target}]]"
+
+
+@dataclass
+class _Note:
+    """A note cut into parts, each a list of lines; joined, they are the note.
+
+    `bare`, each group and `relations` open with their own heading's line.
+    """
+
+    front: list[str]
+    opening: list[str]
+    bare: list[str]
+    groups: list[list[str]]
+    relations: list[str]
+
+    @property
+    def text(self) -> str:
+        parts = [self.front, self.opening, self.bare, *self.groups, self.relations]
+        return "\n".join(line for part in parts for line in part)
+
+
+def _parse(text: str) -> _Note:
+    body = strip_frontmatter(text)
+    front = text[: len(text) - len(body)].split("\n")[:-1]
+    if not front:
+        raise NoteShapeError("the note has no frontmatter")
+    lines = body.split("\n")
+    found = headings(body)
+    if [h.text for h in found if h.level <= OBSERVATIONS_LEVEL] != [
+        OBSERVATIONS_TEXT,
+        RELATIONS_TEXT,
+    ]:
+        raise NoteShapeError(
+            "the note's level-1 and level-2 headings are not Observations, then Relations"
+        )
+    if any(h.nested or not lines[h.line].startswith("#") for h in found):
+        raise NoteShapeError("a heading is not a `#` line of its own")
+    if len({h.text for h in found}) < len(found):
+        raise NoteShapeError("two headings share one text")
+    observations, relations = (h.line for h in found if h.level == OBSERVATIONS_LEVEL)
+    if not all(observations <= h.line <= relations for h in found):
+        raise NoteShapeError("a heading sits outside Observations")
+    groups = [h.line for h in found if h.level == GROUP_HEADING_LEVEL]
+    cuts = [*groups, relations]
+    note = _Note(
+        front=front,
+        opening=lines[:observations],
+        bare=lines[observations : cuts[0]],
+        groups=[lines[start:end] for start, end in pairwise(cuts)],
+        relations=lines[relations:],
+    )
+    blocks = note.groups if note.groups and not _held(note.bare) else [note.bare, *note.groups]
+    if any(not (held := _held(block)) or not held[-1].startswith(SOURCE) for block in blocks):
+        raise NoteShapeError("a run of claims is not closed by its provenance line")
+    return note
+
+
+def _held(block: list[str]) -> list[str]:
+    """The lines of `block` below its heading that say something."""
+    return [line for line in block[1:] if line.strip()]
+
+
+def _names(line: str, reading: Reading) -> bool:
+    """Whether `line` is a provenance line of `reading`."""
+    return line.startswith(SOURCE) and line.rstrip().endswith(
+        (f" <{reading.locator}>", f" {reading.locator}")
+    )
+
+
+def _holds_claims_of(block: list[str], reading: Reading) -> bool:
+    """Whether a provenance line of `reading` directly follows a claim in `block`.
+
+    One that follows another provenance line records that the reading repeated claims,
+    which gives it no group of its own.
+    """
+    return any(
+        _names(line, reading) and not before.startswith(SOURCE)
+        for before, line in pairwise(_held(block))
+    )
+
+
+def _extend(block: list[str], lines: Sequence[str]) -> None:
+    """Add `lines` at the end of `block`, above the blank line that closes it."""
+    while not block[-1].strip():
+        block.pop()
+    if len(block) == 1:
+        block.append("")
+    block.extend([*lines, ""])
+
+
+def _heading_text(block: list[str]) -> str:
+    return headings(block[0])[0].text
+
+
+def _group(heading: str, lines: Sequence[str]) -> list[str]:
+    """A reading group. Basic Memory reads `/` in a heading's name as a path, and `[<n>]`
+    at its end as an occurrence index."""
+    if not heading or heading != _one_line(heading) or heading[0] == "#" or heading[-1] == "#":
+        raise FormatError(f"a group needs a heading of one line: {heading!r}")
+    if "/" in heading or re.search(r"\[\d+\]$", heading):
+        raise FormatError(f"a heading an anchor could not name: {heading!r}")
+    return [f"### {heading}", "", *lines, ""]
+
+
+def _composed(note: _Note) -> str:
+    """The note's text, refused where it does not cut back into the parts it was put
+    together from, as with an opening that holds a heading or leaves a fence open."""
+    try:
+        read = _parse(note.text)
+    except NoteShapeError as exc:
+        raise FormatError(f"what was added breaks the note's structure: {exc}") from exc
+    if read != note:
+        raise FormatError("what was added changes where the note's sections begin")
+    return note.text
+
+
+def accrete(
+    text: str,
+    reading: Reading,
+    *,
+    claims: Sequence[Claim] = (),
+    heading: str = "",
+    earlier_heading: str = "",
+    repeats: Collection[str] = (),
+    relations: Sequence[Relation] = (),
+    opening: str = "",
+) -> str:
+    """`text` with what `reading` adds to it.
+
+    `heading` names the group a reading new to the note opens, and `earlier_heading` the
+    claims that stand under none; each is used only where the note calls for it.
+    `repeats` names the groups holding the claims a reading new to the note repeated, for
+    one that adds no claim. `opening` replaces the prose above `## Observations`.
+    """
+    note = _parse(text)
+    blocks = [note.bare, *note.groups]
+    if claims:
+        added = [*(claim.line for claim in claims), reading.line]
+        own = [block for block in blocks if _holds_claims_of(block, reading)]
+        if own:
+            _extend(own[-1], added)
+        else:
+            note.groups.append(_group(heading, added))
+    elif not any(_names(line, reading) for block in blocks for line in block):
+        repeated = [block for block in note.groups if _heading_text(block) in repeats]
+        if note.groups and not repeated:
+            raise FormatError(f"no group of the note is among those repeated: {sorted(repeats)}")
+        _extend((repeated or [note.bare])[-1], [reading.line])
+    if note.groups and (unheaded := _held(note.bare)):
+        note.groups.insert(0, _group(earlier_heading, unheaded))
+        note.bare = [note.bare[0], ""]
+    new_relations = [r.line for r in relations if r.line not in note.relations]
+    if new_relations:
+        _extend(note.relations, new_relations)
+    if opening.strip():
+        note.opening = ["", *opening.strip().splitlines(), ""]
+    return _composed(note)
+
+
+def new_note(
+    title: str,
+    *,
+    opening: str,
+    tags: Sequence[str],
+    reading: Reading,
+    claims: Sequence[Claim],
+    relations: Sequence[Relation] = (),
+) -> str:
+    """The text of a concept note `reading` is the first to feed.
+
+    It carries no `permalink`, which Basic Memory adds when it indexes the file.
+    """
+    check_title(title)
+    if not opening.strip() or not claims:
+        raise FormatError(f"a new note needs opening prose and a claim: {title!r}")
+    fields = yaml.safe_dump(
+        {"title": title, "type": "note", "tags": list(tags)},
+        sort_keys=False,
+        allow_unicode=True,
+        default_flow_style=False,
+    )
+    note = _Note(
+        front=["---", *fields.splitlines(), "---"],
+        opening=["", *opening.strip().splitlines(), ""],
+        bare=[f"## {OBSERVATIONS_TEXT}", ""],
+        groups=[],
+        relations=[f"## {RELATIONS_TEXT}", ""],
+    )
+    _extend(note.bare, [*(claim.line for claim in claims), reading.line])
+    if relations:
+        _extend(note.relations, [relation.line for relation in relations])
+    return _composed(note)

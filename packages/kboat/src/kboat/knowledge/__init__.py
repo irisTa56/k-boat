@@ -146,3 +146,8 @@ def tag_census(notes: Iterable[ConceptNote]) -> TagCensus:
         counts.update(tags)
     ordered = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
     return {"counts": ordered, "untagged": untagged}
+
+
+def without_permalink(notes: Iterable[ConceptNote]) -> list[str]:
+    """The notes Basic Memory has not indexed, which gives each note it indexes one."""
+    return [note.file for note in notes if not note.frontmatter.get("permalink")]

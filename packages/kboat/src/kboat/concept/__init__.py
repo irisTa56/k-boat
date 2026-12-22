@@ -26,6 +26,8 @@ heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
 
+from typing import NamedTuple
+
 from markdown_it import MarkdownIt
 
 from kboat.frontmatter import strip_frontmatter
@@ -46,11 +48,25 @@ GROUPED = "grouped"
 _MARKDOWN = MarkdownIt()
 
 
-def _headings(body: str) -> list[tuple[int, str]]:
-    """`(level, text)` of every heading in `body`, in document order."""
+class Heading(NamedTuple):
+    """One heading of a note's body."""
+
+    level: int
+    text: str
+    line: int  # 0-based line of the body it starts on
+    nested: bool  # inside a list item or a block quote
+
+
+def headings(body: str) -> list[Heading]:
+    """Every heading in `body`, in document order."""
     tokens = _MARKDOWN.parse(body)
     return [
-        (int(token.tag[1:]), tokens[index + 1].content.strip())
+        Heading(
+            level=int(token.tag[1:]),
+            text=tokens[index + 1].content.strip(),
+            line=token.map[0] if token.map else 0,
+            nested=token.level > 0,
+        )
         for index, token in enumerate(tokens)
         if token.type == "heading_open"
     ]
@@ -70,20 +86,20 @@ def classify(text: str) -> str | None:
     A note that has the section and nothing in it is still `FLAT`: there is simply
     nothing for a new group to wrap.
     """
-    headings = _headings(strip_frontmatter(text))
+    found = headings(strip_frontmatter(text))
     start = next(
         (
             index
-            for index, heading in enumerate(headings)
-            if heading == (OBSERVATIONS_LEVEL, OBSERVATIONS_TEXT)
+            for index, heading in enumerate(found)
+            if (heading.level, heading.text) == (OBSERVATIONS_LEVEL, OBSERVATIONS_TEXT)
         ),
         None,
     )
     if start is None:
         return None
-    for level, _ in headings[start + 1 :]:
-        if level <= OBSERVATIONS_LEVEL:
+    for heading in found[start + 1 :]:
+        if heading.level <= OBSERVATIONS_LEVEL:
             break
-        if level == GROUP_HEADING_LEVEL:
+        if heading.level == GROUP_HEADING_LEVEL:
             return GROUPED
     return FLAT
