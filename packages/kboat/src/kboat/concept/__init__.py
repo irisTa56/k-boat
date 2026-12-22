@@ -49,6 +49,8 @@ GROUPED = "grouped"
 _MARKDOWN = MarkdownIt()
 # With the one block Obsidian and Foam know that CommonMark reads as a paragraph.
 _WITH_TABLES = MarkdownIt().enable("table")
+# With an escaped character kept apart from the text around it, where it opens nothing.
+_WITH_ESCAPES = MarkdownIt().disable("text_join")
 
 
 class Heading(NamedTuple):
@@ -89,17 +91,18 @@ def acting(text: str) -> Counter[str]:
     """What in the note `text` does more than show text when it is opened, outside code:
     an image, inline HTML, an Obsidian embed (`![[`) or an Obsidian comment (`%%`).
 
-    A block of HTML is left out: nothing this package adds to a note can open one.
+    A mark with a character of it escaped is text. A block of HTML is left out: nothing
+    this package adds to a note can open one.
     """
     found: Counter[str] = Counter()
-    for block in _MARKDOWN.parse(strip_frontmatter(text)):
+    for block in _WITH_ESCAPES.parse(strip_frontmatter(text)):
         shown = ""
         for token in block.children or []:
             if token.type == "image":
                 found[f"![{token.content}]({token.attrGet('src')})"] += 1
             elif token.type == "html_inline":
                 found[token.content] += 1
-            shown += " " if token.type == "code_inline" else token.content
+            shown += " " if token.type in ("code_inline", "text_special") else token.content
         for mark in ("![[", "%%"):
             found[mark] += shown.count(mark)
     return found

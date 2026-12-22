@@ -1,6 +1,7 @@
 """Tests for `kboat.concept.note`: what an append and a new note look like on disk."""
 
 import re
+from collections.abc import Callable
 from itertools import product
 
 import pytest
@@ -581,6 +582,32 @@ def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
 def test_a_title_that_holds_no_markup_is_written_as_it_is() -> None:
     title = "C# in depth (2nd ed.)"
     assert Reading(title, THIRD.locator).line == f"- [source] {title} — <{THIRD.locator}>"
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        pytest.param(
+            lambda reading: accrete(GROUPED, reading, claims=[NEW], heading="Third"), id="accrete"
+        ),
+        pytest.param(
+            lambda reading: new_note("A", opening="Lead.", tags=[], reading=reading, claims=[NEW]),
+            id="new_note",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "title", ["Using %%time in Jupyter", "Embedding with ![[note]] in Obsidian"]
+)
+def test_a_reading_whose_title_holds_obsidian_markup_is_written(
+    title: str, write: Callable[[Reading], str]
+) -> None:
+    text = write(Reading(title, THIRD.locator))
+    assert f"\n{NEW.line}\n- [source] " in text
+    assert f" — <{THIRD.locator}>\n" in text
+    unescaped = re.sub(r"\\.", " ", text)
+    assert "%%" not in unescaped
+    assert "![[" not in unescaped
 
 
 def test_a_claim_and_a_reading_take_one_line_each() -> None:
