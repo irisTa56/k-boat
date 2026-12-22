@@ -26,6 +26,7 @@ heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
 
+from collections import Counter
 from typing import NamedTuple
 
 from markdown_it import MarkdownIt
@@ -73,21 +74,35 @@ def headings(body: str) -> list[Heading]:
 
 
 def paragraphs(body: str) -> list[str] | None:
-    """Each paragraph of `body`, or None where it holds any other kind of block."""
-    tokens = _WITH_TABLES.parse(body)
-    if any(t.type not in ("paragraph_open", "inline", "paragraph_close") for t in tokens):
+    """Each paragraph of `body`, or None where it holds anything else, a link reference
+    definition included."""
+    definitions: dict[str, object] = {}
+    tokens = _WITH_TABLES.parse(body, definitions)
+    if definitions.get("references") or any(
+        t.type not in ("paragraph_open", "inline", "paragraph_close") for t in tokens
+    ):
         return None
     return [token.content for token in tokens if token.type == "inline"]
 
 
-def acts(text: str) -> bool:
-    """Whether inline `text` holds, outside code, what does more than show text when the
-    note is opened: an image, raw HTML, an Obsidian embed or an Obsidian comment."""
-    tokens = [child for token in _MARKDOWN.parseInline(text) for child in token.children or []]
-    if any(token.type in ("image", "html_inline") for token in tokens):
-        return True
-    shown = "".join(" " if token.type == "code_inline" else token.content for token in tokens)
-    return "%%" in shown or "![[" in shown
+def acting(text: str) -> Counter[str]:
+    """What in the note `text` does more than show text when it is opened, outside code:
+    an image, inline HTML, an Obsidian embed (`![[`) or an Obsidian comment (`%%`).
+
+    A block of HTML is left out: nothing this package adds to a note can open one.
+    """
+    found: Counter[str] = Counter()
+    for block in _MARKDOWN.parse(strip_frontmatter(text)):
+        shown = ""
+        for token in block.children or []:
+            if token.type == "image":
+                found[f"![{token.content}]({token.attrGet('src')})"] += 1
+            elif token.type == "html_inline":
+                found[token.content] += 1
+            shown += " " if token.type == "code_inline" else token.content
+        for mark in ("![[", "%%"):
+            found[mark] += shown.count(mark)
+    return found
 
 
 def classify(text: str) -> str | None:

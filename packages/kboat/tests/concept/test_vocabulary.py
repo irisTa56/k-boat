@@ -104,12 +104,35 @@ def test_a_new_log_entry_comes_first_where_no_blank_line_follows_the_heading() -
         ("dns", "", "why"),
         ("dns", "Two\nlines", "why"),
         ("dns", "Naming #", "why"),
+        ("dns", "Naming", '![x](https://example.com/p.png\u3000"(")'),
         ("dns", "Naming", " "),
+        ("dns", "Naming", "See ![p](https://example.com/x.png)"),
+        ("dns", "Naming", "See <img src=x>"),
+        ("dns", "Naming", "See ![[Other note]]"),
+        ("dns", "Naming", "Lead %% hidden"),
+        ("dns", "See ![p](x.png)", "why"),
+        ("dns", "See <img src=x>", "why"),
+        ("dns", "See ![[Other note]]", "why"),
+        ("dns", "Lead %% hidden", "why"),
     ],
 )
 def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, reason: str) -> None:
     with pytest.raises(FormatError):
         add_tag(NOTE, tag, family, reason, TODAY)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Write `![p](https://example.com/x.png)` to show",
+        "Write `<img src=x>` to show",
+        "Write `![[x]]` to embed",
+        "Run `%%time` first",
+    ],
+)
+def test_a_reason_that_shows_markup_in_a_code_span_is_accepted(reason: str) -> None:
+    grown = add_tag(NOTE, "dns", "Naming", reason, TODAY)
+    assert f" — {reason} #meta\n" in grown
 
 
 @pytest.mark.parametrize(

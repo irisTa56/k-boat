@@ -19,7 +19,7 @@ from kboat.concept import (
     GROUP_HEADING_LEVEL,
     OBSERVATIONS_LEVEL,
     OBSERVATIONS_TEXT,
-    acts,
+    acting,
     headings,
     paragraphs,
 )
@@ -40,8 +40,9 @@ _CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
 _RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
 _FENCE_RE = re.compile(r"\s*(?:```|~~~)")
 #: What opens a link, an image, an HTML tag, an Obsidian comment or a tag in a page's title,
-#: and the backslash that would undo its escape.
-_TITLE_MARKUP_RE = re.compile(r"[\\\[<]|(?<!\S)#|%(?=%)|(?<=%)%")
+#: the backtick of a code span, where an escape would show, and the backslash that would undo
+#: an escape.
+_TITLE_MARKUP_RE = re.compile(r"[\\\[<`]|(?<!\S)#|%(?=%)|(?<=%)%")
 _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
 #: Basic Memory reads what starts so as an observation, in a paragraph as in a list item.
@@ -61,9 +62,15 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def _check_inert(text: str) -> None:
-    if acts(text):
-        raise FormatError(f"an image, embed, HTML tag or `%%` outside a code span: {text!r}")
+def check_inert(before: str, after: str) -> None:
+    """Raise `FormatError` where the note text `after` holds something `acting` finds and
+    `before` did not.
+
+    It is asked of the whole text as it will be written, since a part looked at alone can
+    turn into an image once its spaces are joined or another part defines its link.
+    """
+    if added := acting(after) - acting(before):
+        raise FormatError(f"an image, embed, HTML or `%%` outside code: {sorted(added)}")
 
 
 def check_title(title: str) -> None:
@@ -109,7 +116,6 @@ class Claim:
             raise FormatError(f"a code block inside a claim's line: {self.text!r}")
         if _GROUNDING_RE.search(self.text):
             raise FormatError(f"a claim carries a grounding tag of its own: {self.text!r}")
-        _check_inert(self.text)
 
     @property
     def line(self) -> str:
@@ -270,8 +276,6 @@ def _opening(text: str) -> list[str]:
         raise FormatError("the opening prose is not paragraphs alone")
     if any(_OBSERVATION_RE.match(p) or _GROUNDING_RE.search(p) for p in prose):
         raise FormatError("the opening prose holds a claim or a grounding tag")
-    for paragraph in prose:
-        _check_inert(paragraph)
     return ["", *lines, ""]
 
 
@@ -293,17 +297,17 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a group needs a heading of one line: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
-    _check_inert(heading)
     return [f"### {heading}", "", *lines, ""]
 
 
-def _composed(note: _Note) -> str:
-    """The note's text, refused where what was added leaves it in no shape the next
-    append could read, as with a heading that repeats another."""
+def _composed(note: _Note, before: str = "") -> str:
+    """The note's text, refused where what was added to `before` leaves it in no shape the
+    next append could read, as with a heading that repeats another, or acts when opened."""
     try:
         _parse(note.text)
     except NoteShapeError as exc:
         raise FormatError(f"what was added breaks the note's structure: {exc}") from exc
+    check_inert(before, note.text)
     return note.text
 
 
@@ -350,7 +354,7 @@ def accrete(
         if paragraphs("\n".join(note.opening)) is None:
             raise NoteShapeError("the opening to replace holds more than paragraphs")
         note.opening = _opening(opening)
-    return _composed(note)
+    return _composed(note, text)
 
 
 def new_note(

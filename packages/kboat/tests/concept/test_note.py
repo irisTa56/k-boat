@@ -102,6 +102,16 @@ ACTING_IN_A_HEADING = [
 ]
 ACTING = [*ACTING_IN_A_HEADING, "See ![p](https://example.com/x.png)"]
 
+#: In prose, an image can name its destination in a definition of its own.
+ACTING_IN_PROSE = [*ACTING, "Lead ![p].\n\n[p]: https://example.com/x.png"]
+
+#: Text that is an image only on the one line a claim is written as: CommonMark does not end
+#: a destination at these spaces, and flattening makes each an ASCII one.
+ACTING_ONCE_FLATTENED = [
+    '![x](https://example.com/p.png\u3000"(")',
+    '![x](https://example.com/p.png\xa0"(")',
+]
+
 #: What shows such markup without acting on it, or only looks like it.
 INERT_IN_A_HEADING = [
     "A `Vec<T>` grows",
@@ -333,6 +343,7 @@ def test_an_opening_with_other_line_endings_is_written_with_the_notes_own() -> N
         pytest.param("- one\n- two", id="a list"),
         pytest.param("```\na = 1\n```", id="a fenced block"),
         pytest.param("<!-- kept by hand -->", id="an HTML comment"),
+        pytest.param("[v]: https://example.com/v", id="a link reference definition"),
     ],
 )
 def test_an_opening_is_not_replaced_over_more_than_paragraphs(held: str) -> None:
@@ -430,7 +441,7 @@ def test_an_opening_that_holds_a_claim_or_its_tag_is_refused(opening: str) -> No
         accrete(GROUPED, FIRST, opening=opening)
 
 
-@pytest.mark.parametrize("opening", ACTING)
+@pytest.mark.parametrize("opening", ACTING_IN_PROSE)
 def test_an_opening_whose_markup_would_act_is_refused(opening: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, FIRST, opening=opening)
@@ -500,12 +511,31 @@ def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
         # Flattened to one line, the code's statements would run together.
         ("limit", "Size:\n```\na = 1\nb = a * 2\n```"),
         ("limit", "Size:\n~~~\na = 1\nb = a * 2\n~~~"),
-        *(("limit", text) for text in ACTING),
     ],
 )
 def test_a_claim_that_would_read_as_something_else_is_refused(category: str, text: str) -> None:
     with pytest.raises(FormatError):
         Claim(category, text, grounded=False)
+
+
+# The refusal may come where the claim is made or where it is written.
+@pytest.mark.parametrize("text", [*ACTING, *ACTING_ONCE_FLATTENED])
+def test_a_claim_whose_markup_would_act_is_refused(text: str) -> None:
+    with pytest.raises(FormatError):
+        accrete(GROUPED, FIRST, claims=[Claim("limit", text, grounded=False)])
+    with pytest.raises(FormatError):
+        claim = Claim("limit", text, grounded=False)
+        new_note("A", opening="Lead.", tags=[], reading=FIRST, claims=[claim])
+
+
+@pytest.mark.parametrize("start", [FLAT, GROUPED], ids=["flat", "grouped"])
+@pytest.mark.parametrize("text", ACTING)
+def test_a_note_holding_acting_markup_by_hand_still_takes_a_claim(start: str, text: str) -> None:
+    held = f"- [definition] {text} #grounded"
+    note = start.replace("- [definition] Something #grounded", held)
+    grown = accrete(note, SECOND, claims=[NEW], heading="Second", earlier_heading="First")
+    assert f"\n{held}\n" in grown
+    assert f"\n{NEW.line}\n{SECOND.line}\n" in grown
 
 
 @pytest.mark.parametrize("text", ["Size is `b = a * 2`", "Size is $$b = a \\times 2$$"])
@@ -530,6 +560,9 @@ def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> No
         r"\\<b>",
         "What %% does",
         "What %%% does",
+        "Why `Vec<T>` matters",
+        "`[]byte` in Go",
+        "`#include` and `%%time`",
     ],
 )
 def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
@@ -666,7 +699,7 @@ def test_a_title_yaml_reads_as_something_else_stays_the_title() -> None:
         ("A", "Lead.", []),
         ("A", "# A\n\nLead.", [NEW]),
         *(("A", opening, [NEW]) for opening in CLAIMS_IN_PROSE),
-        *(("A", opening, [NEW]) for opening in ACTING),
+        *(("A", opening, [NEW]) for opening in ACTING_IN_PROSE),
     ],
 )
 def test_a_new_note_outside_the_format_is_refused(

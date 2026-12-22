@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from kboat.concept import OBSERVATIONS_TEXT, headings
-from kboat.concept.note import TAG, FormatError, NoteShapeError, check_tag
+from kboat.concept.note import TAG, FormatError, NoteShapeError, check_inert, check_tag
 from kboat.frontmatter import strip_frontmatter
 
 CANONICAL_TEXT = "Canonical tags"
@@ -135,4 +135,5 @@ def add_tag(text: str, tag: str, family: str, reason: str, on: date) -> str:
     grown = "\n".join(lines)
     if read_vocabulary(grown).families.get(family, [])[-1:] != [tag]:
         raise FormatError(f"adding {tag!r} breaks the vocabulary's structure")
+    check_inert(text, grown)
     return grown
