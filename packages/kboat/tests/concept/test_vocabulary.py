@@ -135,6 +135,14 @@ def test_a_reason_that_shows_markup_in_a_code_span_is_accepted(reason: str) -> N
     assert f" — {reason} #meta\n" in grown
 
 
+@pytest.mark.parametrize("held", ["Lead %% hidden", "A line<br>break", "See ![[Other note]]"])
+def test_a_vocabulary_holding_acting_markup_by_hand_still_takes_a_tag(held: str) -> None:
+    note = NOTE.replace("The canonical tag set.", held)
+    grown = add_tag(note, "triton", "GPU and kernels", "why", TODAY)
+    assert f"\n{held}\n" in grown
+    assert "- gpu, cuda, triton\n" in grown
+
+
 @pytest.mark.parametrize(
     "text",
     [
