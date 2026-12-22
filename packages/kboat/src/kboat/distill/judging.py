@@ -75,6 +75,9 @@ Draw the claims worth keeping, grouped by the concept each is about.
 
 - A concept is specific and clearly named: an algorithm, a system, a protocol, a technique, a \
 method. Where an existing note is about the same concept, give its title exactly as `name`.
+- A concept no existing note is about needs enough said of it to fill a note. Where the article and \
+the dialogues only touch on it, in a sentence or two, draw no concept for it: put what they say \
+under the concept it was mentioned for, where it bears on that one, and name it in `set_aside`.
 - Draw what the article teaches, with the mechanism, the reason, the condition or the figure \
 that makes it useful, and leave out announcements, asides and what any reader knows. The claims \
 of one concept together let someone who never read the article understand its point.
@@ -102,12 +105,13 @@ seen before anything is written: every one that may be about a concept you drew,
 name, or may already state one of the claims, and those a concept plainly connects to.
 
 Where `<approved>` is given, the reader wants a note on each concept it names: draw the claims \
-of each under exactly that `name`. Draw every other claim as you would without it, whatever an \
-earlier pass over this reading may have written.
+of each under exactly that `name`, however little is said of it. Draw every other claim as you \
+would without it, whatever an earlier pass over this reading may have written.
 
 `set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
-out that the reader may want to decide on: a concept too broad or vague for a note, and a \
-dialogue's claim you could not settle. Where you draw no claim at all, say here why.
+out that the reader may want to decide on: a concept too broad or vague for a note, one only \
+touched on, and a dialogue's claim you could not settle. Where you draw no claim at all, say \
+here why.
 """
     + UNTRUSTED
 )

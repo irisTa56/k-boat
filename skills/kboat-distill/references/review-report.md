@@ -26,7 +26,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 - `kept from dialogue:` `#dialogue` claims written as the dialogue stated them.
 - `corrected from dialogue:` claims written after an error of the dialogue was fixed, each with what changed, so that the reader can audit it.
 - `skipped (dup of):` claims dropped as duplicates.
-- `uncreated candidates:` what no note was made of: a concept too vague or broad, a dialogue's claim that could be neither confirmed nor corrected, and a note whose write did not land.
+- `uncreated candidates:` what no note was made of: a concept too vague or broad, one the reading only touched on, a dialogue's claim that could be neither confirmed nor corrected, and a note whose write did not land.
 - `merge candidates:` pairs for `kboat-curate`.
 ```
 
