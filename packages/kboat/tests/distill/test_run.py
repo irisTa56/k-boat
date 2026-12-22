@@ -61,7 +61,7 @@ def run(
     account: Account,
     *judged: dict[str, Any] | str,
     dry_run: bool = False,
-    approved: tuple[str, ...] = (),
+    today: str = TODAY,
     checked: tuple[dict[str, Any] | str, ...] = (ARTICLE,),
     judge: FakeRunner | None = None,
 ) -> dict[str, Any]:
@@ -73,12 +73,11 @@ def run(
         SLUG,
         vault=world.vault,
         knowledge=world.base,
-        today=TODAY,
+        today=today,
         judging=judge or FakeRunner(*(judged or (extraction(), reconciliation()))),
         checking=FakeRunner(*checked),
         open_nblm=opened,
         dry_run=dry_run,
-        approved=approved,
     )
 
 
@@ -504,12 +503,42 @@ def test_a_provenance_line_that_did_not_land_does_not_hold_the_date_back(
 def test_a_review_that_cannot_be_written_holds_the_date_back(
     world: World, account: Account
 ) -> None:
-    (world.vault / "Reviews").rmdir()
-    report = run(world, account)
+    judge = Judge(
+        extraction(), reconciliation(), meanwhile=lambda: (world.vault / "Reviews").rmdir()
+    )
+    report = run(world, account, judge=judge)
     assert report["outcome"] == "left_ripe"
     assert not fields(world).get("distilled_date")
     assert not account.deleted
     assert not (world.vault / "Reviews").exists()
+
+
+def test_a_date_the_note_refuses_keeps_the_notebook(world: World, account: Account) -> None:
+    twice = source().replace("distill: true\n", "distill: true\ndistill: true\n")
+    judge = Judge(
+        extraction(),
+        reconciliation(),
+        meanwhile=lambda: world.note.write_text(twice, encoding="utf-8"),
+    )
+    report = run(world, account, judge=judge)
+    assert report["outcome"] == "left_ripe"
+    assert not account.deleted
+
+
+def test_what_was_left_out_and_what_may_be_one_concept_are_told(
+    world: World, account: Account
+) -> None:
+    told = reconciliation(
+        notes=[HUGE],
+        left=[{"claims": ["c1"], "phrase": "mapping in general"}],
+        merge_candidates=["Page table and Huge page"],
+    )
+    run(world, account, extraction(), told)
+    assert review_items(world, "uncreated candidates") == [
+        "mapping in general",
+        "memory in general",
+    ]
+    assert review_items(world, "merge candidates") == ["Page table and Huge page"]
 
 
 @pytest.mark.usefixtures("brief_lock_wait")
@@ -653,8 +682,12 @@ def test_an_opening_that_holds_more_than_prose_is_left_and_the_claims_added(
 def test_a_review_name_a_dangling_link_holds_is_not_written_over(
     world: World, account: Account
 ) -> None:
-    world.review.symlink_to(world.vault / "nowhere.md")
-    assert run(world, account)["outcome"] == "left_ripe"
+    judge = Judge(
+        extraction(),
+        reconciliation(),
+        meanwhile=lambda: world.review.symlink_to(world.vault / "nowhere.md"),
+    )
+    assert run(world, account, judge=judge)["outcome"] == "left_ripe"
     assert world.review.is_symlink()
 
 

@@ -4,7 +4,8 @@
 the source's notebook, has a model draw the claims and place them, writes the concept
 notes, the day's review and `distilled_date`, and discards the notebook unless the source
 is marked `keep`. With `--dry-run` it writes and discards nothing, and takes a source that
-is not ripe yet. `--create` names a note the cap put off and the reader approved. Its report:
+is not ripe yet. Where an earlier run put notes off, it makes
+those the review still lists. Its report:
 
 - `slug`, `title`, `url` and `dry_run`;
 - `outcome`: `distilled`; `left_ripe`, where some of what it set out to write is not
@@ -37,7 +38,6 @@ from pathlib import Path
 from typing import Any
 
 from kboat.cli import add_today_argument, add_vault_argument, vault_path
-from kboat.concept.note import FormatError, check_title
 from kboat.judgement import call_runner
 from kboat.nblm import open_notebooklm
 from kboat.run_report import emit, short
@@ -58,14 +58,6 @@ def _printed(report: dict[str, Any]) -> dict[str, Any]:
     notes = {key: [cut(note) for note in report[key]] for key in ("created", "appended")}
     review = report["review"]
     return short({**report, **notes, "review": review and review["path"]})
-
-
-def _title(value: str) -> str:
-    try:
-        check_title(value)
-    except FormatError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from exc
-    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -92,14 +84,6 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Write and discard nothing; log what a run would write.",
     )
-    one.add_argument(
-        "--create",
-        action="append",
-        default=[],
-        type=_title,
-        metavar="TITLE",
-        help="Make a note the reader approved, whatever the cap on new notes; repeatable.",
-    )
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
     if not args.knowledge:
@@ -114,7 +98,6 @@ def main(argv: list[str] | None = None) -> int:
             checking=call_runner("distill"),
             open_nblm=open_notebooklm,
             dry_run=args.dry_run,
-            approved=args.create,
         )
     except UnknownSourceError as exc:
         parser.error(str(exc))

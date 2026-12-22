@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from kboat.distill import __main__ as cli
-from kboat.distill.run import distil_source
 from kboat.nblm import NotebookLM
 
 from ..fake_runner import FakeRunner
@@ -78,21 +77,3 @@ def test_no_knowledge_base_named_is_a_usage_error(
     with pytest.raises(SystemExit) as exc:
         cli.main(["--vault", str(world.vault), "source", SLUG])
     assert exc.value.code == 2
-
-
-def test_a_note_is_approved_by_a_title_it_can_carry(
-    world: World, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    approved: list[list[str]] = []
-
-    def watched(*args: Any, **kw: Any) -> dict[str, Any]:
-        approved.append(kw["approved"])
-        return distil_source(*args, **kw)
-
-    monkeypatch.setattr(cli, "distil_source", watched)
-    assert call(world, "--create", "Huge page", "--create", "Page table") == 0
-    assert approved == [["Huge page", "Page table"]]
-    with pytest.raises(SystemExit) as exc:
-        call(world, "--create", "A/B")
-    assert exc.value.code == 2
-    assert "A/B" in capsys.readouterr().err

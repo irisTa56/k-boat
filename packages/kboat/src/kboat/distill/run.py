@@ -10,7 +10,7 @@ skill's.
 """
 
 import contextlib
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -45,9 +45,12 @@ from .review import (
     NO_CLAIM_ADDED,
     OPENING_REVISED,
     PROVENANCE_ONLY,
+    Listed,
     Section,
     append,
+    listed,
     noted,
+    take_out,
 )
 
 # What can keep one write from landing, a note changed under the run among them.
@@ -90,14 +93,15 @@ def distil_source(
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool,
-    approved: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Distil the source at `slug` and return its report.
 
     `judging` draws and places the claims, `checking` tells an article from a wall. With
-    `dry_run` nothing is written and the source need not be ripe. `approved` are titles of
-    notes the reader asked for, made whatever the cap; one the base holds asks for nothing.
-    Raises `UnknownSourceError` where there is no such source to report on.
+    `dry_run` nothing is written and the source need not be ripe. Raises
+    `UnknownSourceError` where there is no such source to report on.
+
+    Where an earlier run put notes off, this one makes those its review still lists and
+    settles the source.
 
     Two distillations at once would make one concept twice, so a run holds a lock of its
     own on the knowledge base throughout. The vault lock is taken only once the model has
@@ -129,26 +133,17 @@ def distil_source(
             if unripe is not None and not dry_run:
                 raise _StoppedError(unripe)
             base = _base(knowledge)
-            wanted = [title for title in approved if base.held_as(title) is None]
             with _opened(open_nblm) as nblm:
                 material = _read(nblm, checks, vault, source, stored, report)
-                extraction, plan = _judge(deciding, material, base, today, wanted)
+                found = _listed(vault, material.reading)
+                extraction, plan = _judge(deciding, material, base, today, found)
                 report["warnings"] += plan.warnings
                 report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
                 if dry_run:
-                    _plan_report(report, material, extraction, plan)
+                    _plan_report(report, material, extraction, plan, found)
                     return report
                 _carry_out(
-                    vault,
-                    today,
-                    nblm,
-                    source,
-                    material,
-                    base,
-                    extraction,
-                    plan,
-                    report,
-                    again=bool(approved),
+                    vault, today, nblm, source, material, base, extraction, plan, found, report
                 )
     except _StoppedError as stop:
         report["reason"] = str(stop)
@@ -240,9 +235,20 @@ def _guide(vault: Path, source: Source) -> Guide:
     )
 
 
+def _listed(vault: Path, reading: Reading) -> Listed | None:
+    try:
+        return listed(vault, reading)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise _StoppedError(f"the reviews could not be read: {exc}") from exc
+
+
 def _judge(
-    calls: Calls, material: Material, base: Base, today: str, approved: Sequence[str]
+    calls: Calls, material: Material, base: Base, today: str, found: Listed | None
 ) -> tuple[Extraction, Plan]:
+    # A listed note made since, by whatever hand, asks for nothing more.
+    approved = None
+    if found is not None:
+        approved = [title for title in found.titles if base.held_as(title) is None]
     try:
         extraction = extract(calls, material, base, approved)
         return extraction, reconcile(calls, material, base, extraction, today, approved)
@@ -251,7 +257,11 @@ def _judge(
 
 
 def _plan_report(
-    report: dict[str, Any], material: Material, extraction: Extraction, plan: Plan
+    report: dict[str, Any],
+    material: Material,
+    extraction: Extraction,
+    plan: Plan,
+    found: Listed | None,
 ) -> None:
     """What a run would write, each note with the text it would have."""
     report["outcome"] = "dry_run"
@@ -260,7 +270,8 @@ def _plan_report(
         {"title": a.title, "why": a.why, "text": a.compose(a.read)} for a in plan.additions
     ]
     written = _Written(plan.creations, plan.additions, [])
-    report["review"] = {"path": None, "text": _section(material, extraction, plan, written).text}
+    section = _section(material, extraction, plan, written, found)
+    report["review"] = {"path": None, "text": section.text}
 
 
 def _carry_out(
@@ -272,12 +283,9 @@ def _carry_out(
     base: Base,
     extraction: Extraction,
     plan: Plan,
+    found: Listed | None,
     report: dict[str, Any],
-    *,
-    again: bool,
 ) -> None:
-    """Write everything, then discard the notebook. `again` says that the reader asked for
-    this from the day's review, which so holds a section of the source already."""
     try:
         # Taken before the concept notes are written, though they lie outside the vault: a
         # vault held by another run would leave them told in no review.
@@ -288,8 +296,8 @@ def _carry_out(
             report["appended"] = [{"title": a.title, "why": a.why} for a in written.added]
             report["not_made"] = written.not_made
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
-            section = _section(material, extraction, plan, written)
-            if append(vault, today, section) and not again:
+            section = _section(material, extraction, plan, written, found)
+            if append(vault, today, section) and found is None:
                 report["warnings"].append("the day's review already held a section of this source")
             report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
             if unfinished or plan.deferred:
@@ -299,6 +307,8 @@ def _carry_out(
                 return
             _stamp(vault, source, {"distilled_date": today}, today)
             report["outcome"] = "distilled"
+            if found is not None:
+                _take_out(found, material.reading, report)
             # Read now, since the reader may have ticked `keep` while the run went on.
             retained = _retained(vault, source)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
@@ -351,7 +361,20 @@ def _write_notes(base: Base, plan: Plan, today: str) -> _Written:
     return done
 
 
-def _section(material: Material, extraction: Extraction, plan: Plan, written: _Written) -> Section:
+def _take_out(found: Listed, reading: Reading, report: dict[str, Any]) -> None:
+    try:
+        take_out(found, reading)
+    except (OSError, UnicodeDecodeError) as exc:
+        report["warnings"].append(f"the list dealt with still stands in {found.path.name}: {exc}")
+
+
+def _section(
+    material: Material,
+    extraction: Extraction,
+    plan: Plan,
+    written: _Written,
+    found: Listed | None,
+) -> Section:
     placed = [c for item in (*written.created, *written.added) for c in item.claims]
     drawn = [extraction.claims[c] for c in placed]
     not_made = [
@@ -376,6 +399,7 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
             *extraction.set_aside,
         ],
         merges=plan.merges,
+        continues=found.day if found is not None else None,
     )
 
 

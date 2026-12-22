@@ -20,11 +20,11 @@ read: false
 The block is **mandatory** and its fields are defined in kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd) (`type: review` keeps the report in `Reviews.base`, `read: false` is the human's read-tracking flag); set `date` to the run date (the same as the filename).
 Where the file already exists — a later write of the run, a crash that left it after a section was written, a second run the same day — never rewrite the frontmatter block, so a `read: true` the reader has since toggled is never clobbered.
 
-**Every pass writes its own section, carrying what that pass did**, and the report is only ever appended to — nothing here rewrites a section or a file.
+**Every pass writes its own section, carrying what that pass did**, and the report is only ever appended to — nothing here rewrites a section or a file, but for the `#### Deferred notes` list a finished pass takes out ([accretion policy](accretion-policy.md), "Cap creates per source").
 A replay on a later day appends its section to that day's file and leaves the earlier day's report as it was; a second pass the same day appends below the first, which stands untouched as the record a human may already have read.
 
 Before writing, look for this source's section in the day's own file, by its `Source:` line (`ASIN:<asin>` for a book) — and only there, since no earlier day's report bears on what this pass writes.
-Finding one is an **anomaly** to report, unless this pass is making notes the reader approved (`kboat-distill source --create`), and never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
+Finding one is an **anomaly** to report, unless this pass is finishing such a list, and never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
 
 - Name the source in the run summary as an anomaly.
 - Write this pass's section as any other, and say nothing in it about the earlier one; comparing the two is the reader's, and the pass knows nothing about why the day has both.
@@ -39,6 +39,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 #### Deferred notes
 
 - one concept to a line, its title then a `（…）` note of what it is; leave the subsection out where the cap put nothing off
+- the reader deletes the lines they do not want, and the next pass makes the rest
 
 #### Summary
 
@@ -77,7 +78,8 @@ Every mark is a fixed literal, as the keys are, never translated.
 
 Write `none` for any of these keys when there is nothing to report.
 Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and list each concept it deferred under `#### Deferred notes`, first in the section.
-A deferred concept keeps the source ripe too, and the reader picks from that list the ones to have made at once (`kboat-distill source --create`), so it stands apart from the candidates nobody has to act on; the next run distils the source again for what they leave.
+
+The pass that finishes a deferred list writes a shorter section, since the reader has the rest already: `Continues: [[<YYYY-MM-DD>]]` on the line under `Source:`, naming the review the list was in, and then the Basic Memory Report alone, with no Summary and without the claims the earlier pass wrote under `skipped (dup of):`.
 
 When composing the report's prose — the Summary, and any prose-valued keys in the Basic Memory Report — follow the writing conventions of the language it is written in: invoke a matching writing skill for that language up front if the environment offers one, and follow its conventions rather than drafting from memory of the rules.
 Then, before finalizing the prose you just drafted, re-read it once against that skill's own self-check as a distinct pass, rather than trusting that you kept the rules in mind while drafting.
