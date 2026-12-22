@@ -292,6 +292,9 @@ def test_an_answer_that_drops_a_claim_goes_back_with_the_reason(
     report = run(world, account, judge=judge)
     assert report["outcome"] == "distilled"
     assert "not accounted for: ['c2', 'c3']" in judge.calls[2]["prompt"]
+    first, second = report["calls"][-2:]
+    assert first["refused"] == ["claims not accounted for: ['c2', 'c3']"]
+    assert "refused" not in second
 
 
 def test_an_answer_never_put_right_leaves_everything_as_it_was(

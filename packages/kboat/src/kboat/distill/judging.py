@@ -50,8 +50,11 @@ ATTEMPTS = 3
 _CLAIMS = """\
 How to write a claim:
 
-- One sentence or two on one line, saying one thing, understandable without the article. \
-Write in the language the titles in `<existing_titles>` are in, whatever language the article is in.
+- One sentence or two on one line, saying one thing, understandable without the article.
+- The knowledge base has one language, the one the titles in `<existing_titles>` are written in. \
+Write `name`, `text` and `code` in it, translating where the article, a dialogue or \
+`<note_summary>` is in another. Only `gist` and `set_aside` are for the reader's review and \
+in the language of `<note_summary>`.
 - `category` is one lower-case word for what kind of statement it is, such as `definition`, \
 `mechanism`, `insight`, `technique`, `limitation`, `result`, `example` or `rationale`.
 - Outside a code span, a page drops what looks like an HTML tag, so write `Vec<T>` in backticks.
@@ -147,7 +150,9 @@ one, list that note too, with its `earlier_heading`, even where it takes no clai
 `left`: claims about something too vague or broad for a note of its own that belong in no \
 existing note. `phrase` names it.
 
-Write `heading`, `earlier_heading` and `opening` in the language the notes are in. Write \
+Two languages are in use. `title`, `heading`, `earlier_heading` and `opening` go into the \
+knowledge base and are in the language of the claims and notes given, whatever the rest is in. \
+The reader's review is in the language of `<note_summary>`: write \
 `phrase`, `added`, `summary` and `merge_candidates` in the language of `<note_summary>`, \
 keeping the names of notes and established technical terms as they are, and following that \
 language's own writing conventions.
@@ -319,6 +324,7 @@ def _settled[T](
             return read(got)
         except _RefusedError as exc:
             refused = str(exc)
+            calls.records[-1]["refused"] = exc.problems
             problems = "\n".join(f"- {p}" for p in exc.problems)
             sent_back = (
                 f"\n<previous_answer>\n{json.dumps(got, ensure_ascii=False)}\n</previous_answer>\n"
