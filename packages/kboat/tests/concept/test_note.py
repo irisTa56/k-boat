@@ -693,6 +693,23 @@ def test_a_url_that_reads_as_markup_lets_no_claim_add_it(
         write(Reading("Third reading", locator), Claim("limit", marked, grounded=True))
 
 
+@pytest.mark.parametrize("write", WRITERS)
+@pytest.mark.parametrize(
+    "title",
+    [
+        "How %*% and %*% differ in R",
+        "Using %_% and %_% helpers",
+        "Why *100%*% coverage lies",
+    ],
+)
+def test_a_reading_whose_title_holds_emphasis_marks_between_percent_signs_is_written(
+    title: str, write: Callable[[Reading, Claim], str]
+) -> None:
+    text = write(Reading(title, THIRD.locator), NEW)
+    assert f"\n{NEW.line}\n- [source] " in text
+    assert f" — <{THIRD.locator}>\n" in text
+
+
 def test_a_claim_and_a_reading_take_one_line_each() -> None:
     assert Claim("limit", "It\n grows ", grounded=True).line == NEW.line
     assert Reading("Third\nreading", THIRD.locator).line == THIRD.line

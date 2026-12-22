@@ -308,8 +308,9 @@ def _composed(note: _Note, reading: Reading, before: str = "") -> str:
         _parse(note.text)
     except NoteShapeError as exc:
         raise FormatError(f"what was added breaks the note's structure: {exc}") from exc
-    # The locator is written as the reading has it, so what it alone brings is let through.
-    check_inert(f"{before}\n\n<{reading.locator}>", note.text)
+    # The provenance line is let through: `Reading.line` has made its title text, and no
+    # caller could reword a title or a URL that only looks like markup.
+    check_inert(f"{before}\n\n{reading.line}", note.text)
     return note.text
 
 

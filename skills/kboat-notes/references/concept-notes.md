@@ -19,6 +19,7 @@ Nor does a concept title carry `#`, `^`, `[`, or `]`, which Basic Memory leaves 
 Provenance back to a source is different: the source note lives in the vault, a separate root, so a wikilink to it could not resolve.
 Record provenance instead as an observation carrying the source note's `url` as the note holds it, inside angle brackets: `- [source] An article — <https://example.com/article>`.
 A Kindle book's line carries its ASIN instead, without them: `- [source] A book — ASIN:B0ABCDEFGH`.
+The title comes off the page, so it stands as text: put a backslash before each `[`, `<`, backtick or backslash in it, before a `#` that starts a word, and before each `%` of a `%%`.
 This is root-independent, stable, and greppable.
 Tag each distilled observation by grounding — `#grounded` for claims the source supports, `#dialogue` for external knowledge the reading-time conversation surfaced — so a chat-derived claim is never mistaken for a source claim (kboat-distill defines how the two are sorted and verified).
 A claim can also reach the base with no source read at all, from an `ask-kboat` answer the reader chose to keep — [Dialogue records](#dialogue-records) below.
