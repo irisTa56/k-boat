@@ -86,6 +86,9 @@ Where a claim comes from:
 - `grounding` is `grounded` where the article itself supports the claim, and `dialogue` where \
 only a dialogue does. The article's own text is the authority: a dialogue saying that the \
 article says so is not enough.
+- A `grounded` claim is grounded in every part. Give no cause, contrast, purpose or consequence \
+that the article does not itself give, make nothing wider or more certain than it does, and keep \
+its qualifiers, such as "most", "can" or "by default". Leave out the part it does not state.
 - `dialogue` is `no` where the claim comes from the article; `as_stated` where a dialogue made \
 it and it holds; `corrected` where a dialogue made it wrongly and you are sure of the \
 correction. A corrected claim keeps the reader's point and changes only what was wrong.

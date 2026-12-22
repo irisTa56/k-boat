@@ -14,6 +14,7 @@ A distillation is unattended, so nobody approves a note before it is written: ev
   - The rest wait on a list in the review for the reader to cut, and the next run makes what is left of it ([The list of notes put off](review-report.md#the-list-of-notes-put-off)).
 - **Ground every claim.** The **original**'s own text is the authority.
   - Tag each observation by grounding: `#grounded` where the original supports it, `#dialogue` where only the conversation brought it in, from a dialogue saved into the notebook or an answer left in its chat.
+    - The tag covers the whole claim, so a `#grounded` one holds only what the original states or what plainly follows from it: leave out a cause, a contrast or a wider scope that the writer would add, and keep the original's own qualifiers.
   - Never let a `#dialogue` claim read as if it came from the source.
 - **Correct dialogue-derived claims; don't just reject them.**
   - A `#dialogue` claim is not source-grounded, and it came from the reading-time dialogue's speed-first model (Gemini Flash), so it is to be *upgraded* by a more capable one and not merely gated: repair what the fast model got wrong instead of discarding it, while still refusing the genuinely unverifiable.
