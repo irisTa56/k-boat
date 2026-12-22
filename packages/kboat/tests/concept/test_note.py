@@ -14,6 +14,7 @@ from kboat.concept.note import (
     Reading,
     Relation,
     accrete,
+    claims_held,
     new_note,
 )
 
@@ -712,3 +713,44 @@ def test_a_new_note_holds_a_tag_given_twice_once() -> None:
     tags = ["kv-cache", "attention", "kv-cache"]
     text = new_note("A", opening="Lead.", tags=tags, reading=FIRST, claims=[NEW])
     assert yaml.safe_load(text.split("---\n")[1])["tags"] == ["kv-cache", "attention"]
+
+
+def test_a_notes_claims_are_read_with_the_group_and_the_reading_each_stands_under() -> None:
+    other = Reading("Other", "https://example.com/other")
+    text = new_note(
+        "Paging",
+        opening="Memory in pages.",
+        tags=["memory"],
+        reading=other,
+        claims=[Claim("definition", "A page is fixed-size.", grounded=False, code="- [x] not one")],
+    )
+    text = accrete(
+        text,
+        SECOND,
+        claims=[Claim("fact", "Pages are 4 KiB.", grounded=True)],
+        heading="Sizes",
+        earlier_heading="What a page is",
+    )
+
+    held = claims_held(text, SECOND)
+
+    assert [(c.group, c.dialogue, c.own) for c in held] == [
+        ("What a page is", True, False),
+        ("Sizes", False, True),
+    ]
+    lines = text.split("\n")
+    assert [lines[c.line] for c in held] == [
+        "- [definition] A page is fixed-size. #dialogue",
+        "- [fact] Pages are 4 KiB. #grounded",
+    ]
+
+
+def test_a_claim_under_no_group_is_read_as_under_none() -> None:
+    text = new_note(
+        "Paging",
+        opening="Memory in pages.",
+        tags=["memory"],
+        reading=SECOND,
+        claims=[Claim("fact", "Pages are 4 KiB.", grounded=True)],
+    )
+    assert [c.group for c in claims_held(text, SECOND)] == [""]

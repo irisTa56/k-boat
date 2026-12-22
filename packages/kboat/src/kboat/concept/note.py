@@ -61,6 +61,11 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def as_text(title: str) -> str:
+    """A page's title on one line, with what Markdown would read in it escaped."""
+    return _TITLE_MARKUP_RE.sub(r"\\\g<0>", _one_line(title))
+
+
 def check_shown(text: str) -> None:
     """Raise `FormatError` where a page would show `text` with a piece missing, as
     `Vec<T>` outside a code span shows as `Vec`."""
@@ -149,8 +154,7 @@ class Reading:
     def line(self) -> str:
         """The provenance line that closes this reading's claims."""
         locator = self.locator if self.locator.startswith("ASIN:") else f"<{self.locator}>"
-        title = _TITLE_MARKUP_RE.sub(r"\\\g<0>", _one_line(self.title))
-        return f"{SOURCE}{title} — {locator}"
+        return f"{SOURCE}{as_text(self.title)} — {locator}"
 
 
 @dataclass(frozen=True)
@@ -245,6 +249,35 @@ def _holds_claims_of(block: list[str], reading: Reading) -> bool:
         _names(line, reading) and not before.startswith(SOURCE)
         for before, line in pairwise(_held(block))
     )
+
+
+@dataclass(frozen=True)
+class HeldClaim:
+    """One observation a note already holds."""
+
+    line: int  # 0-based, in the whole note
+    group: str  # its group's heading, or nothing where it stands under none
+    dialogue: bool
+    own: bool  # whether the reading asked about is the one that placed it
+
+
+def claims_held(text: str, reading: Reading) -> list[HeldClaim]:
+    """The claims of the note `text`, told apart by whether `reading` placed them."""
+    note = _parse(text)
+    at = len(note.front) + len(note.opening)
+    found: list[HeldClaim] = []
+    for block in [note.bare, *note.groups]:
+        group = "" if block is note.bare else _heading_text(block)
+        run: list[tuple[int, bool]] = []
+        for n, line in enumerate(block, at):
+            if line.startswith(SOURCE):
+                own = _names(line, reading)
+                found += [HeldClaim(n, group, dialogue, own) for n, dialogue in run]
+                run = []
+            elif line.startswith("- "):
+                run.append((n, "#dialogue" in line))
+        at += len(block)
+    return found
 
 
 def _lines(claims: Sequence[Claim]) -> list[str]:

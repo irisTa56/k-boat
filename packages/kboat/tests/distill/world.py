@@ -1,0 +1,222 @@
+"""A vault, a knowledge base and a NotebookLM account for the distillation tests.
+
+The model and NotebookLM lie outside the system and are faked; the notes are real files.
+"""
+
+from pathlib import Path
+from typing import Any
+
+from kboat.concept.note import Claim, Reading, new_note
+from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError
+
+TODAY = "2026-06-12"
+URL = "https://example.com/paging"
+SLUG = "0123456789ab"
+OTHER = Reading("An older article", "https://example.com/older")
+SENTENCE = "The kernel maps pages of four kibibytes to frames of memory."
+TEXT = f"Menu\n{SENTENCE} A translation cache holds recent mappings.\nFooter"
+
+VOCABULARY = """---
+title: Tag vocabulary
+type: guide
+---
+
+## Canonical tags
+
+### Memory
+
+- memory, paging
+
+## Folded tags (avoid -> use)
+
+| Avoid | Use |
+| --- | --- |
+| `mem` | memory |
+
+## Observations
+
+- [reference] The first entry #meta
+"""
+
+
+def source(**fields: str) -> str:
+    held = {
+        "type": "source",
+        "title": "How paging works",
+        "source_type": "web_page",
+        "url": URL,
+        "reading_link": URL,
+        "summary": "How a kernel pages memory.",
+        "topics": "\n  - paging",
+        "added_date": "2026-06-01",
+        "filed_date": "2026-06-02",
+        "distilled_date": "",
+        "reading": "true",
+        "distill": "true",
+        "keep": "false",
+        "dismiss": "false",
+        "blocked": "false",
+        "picked": "false",
+        "notebooklm_id": "nb",
+    } | fields
+    lines = [f"{k}:{v if v.startswith(chr(10)) else ' ' + v}".rstrip() for k, v in held.items()]
+    return "\n".join(["---", *lines, "---", "", "## Notes", "", "mine", ""])
+
+
+def page_note(title: str, *claims: Claim) -> str:
+    return new_note(
+        title,
+        opening=f"What {title} is.",
+        tags=["memory"],
+        reading=OTHER,
+        claims=claims or [Claim("definition", f"{title} is a thing.", grounded=True)],
+    )
+
+
+class World:
+    def __init__(self, root: Path) -> None:
+        self.vault, self.base = root / "vault", root / "base"
+        for folder in ("Sources", "Reviews", "Kindles"):
+            (self.vault / folder).mkdir(parents=True)
+        (self.base / "concepts").mkdir(parents=True)
+        (self.base / "meta").mkdir()
+        self.note.write_text(source(), encoding="utf-8")
+        self.vocabulary.write_text(VOCABULARY, encoding="utf-8")
+        self.concept("Page table").write_text(page_note("Page table"), encoding="utf-8")
+
+    @property
+    def note(self) -> Path:
+        return self.vault / "Sources" / f"{SLUG}.md"
+
+    @property
+    def vocabulary(self) -> Path:
+        return self.base / "meta" / "Tag vocabulary.md"
+
+    @property
+    def review(self) -> Path:
+        return self.vault / "Reviews" / f"{TODAY}.md"
+
+    def concept(self, title: str) -> Path:
+        return self.base / "concepts" / f"{title}.md"
+
+    def snapshot(self) -> dict[str, str]:
+        files = [*self.vault.rglob("*.md"), *self.base.rglob("*.md")]
+        return {str(p): p.read_text(encoding="utf-8") for p in files}
+
+
+class Account(NotebookLM):
+    """One account holding the source's notebook, with a dialogue saved beside the page."""
+
+    def __init__(self) -> None:
+        page = Held("page", "web_page", URL, "How paging works")
+        chat = Held("chat", "gemini_chat", None, "About huge pages")
+        self.holding = {"nb": [page, chat]}
+        self.texts = {"page": TEXT, "chat": "Huge pages cut cache misses."}
+        self.failing: set[str] = set()
+        self.deleted: list[str] = []
+
+    def _try(self, call: str) -> None:
+        if call in self.failing:
+            raise NotebookLMError(f"{call} refused")
+
+    def notebooks(self) -> tuple[Notebook, ...]:
+        self._try("notebooks")
+        return tuple(Notebook(i, i, True) for i in self.holding)
+
+    def sources(self, notebook_id: str) -> tuple[Held, ...]:
+        self._try("sources")
+        if notebook_id not in self.holding:
+            raise NotebookLMError("Not found")
+        return tuple(self.holding[notebook_id])
+
+    def fulltext(self, notebook_id: str, source_id: str) -> str:
+        self._try(f"fulltext {source_id}")
+        return self.texts[source_id]
+
+    def history(self, notebook_id: str) -> tuple[tuple[str, str], ...]:
+        self._try("history")
+        return (("Why four?", "Because of history."),)
+
+    def summary(self, notebook_id: str) -> str:
+        self._try("summary")
+        return "An account of paging."
+
+    def delete_notebook(self, notebook_id: str) -> None:
+        self._try("delete")
+        self.deleted.append(notebook_id)
+
+
+ARTICLE = {"reason": "prose", "verdict": "article", "quote": SENTENCE}
+
+
+def drawn(text: str, *, grounding: str = "grounded", **fields: Any) -> dict[str, Any]:
+    return {
+        "category": "mechanism",
+        "text": text,
+        "code": "",
+        "grounding": grounding,
+        "dialogue": "no",
+        "gist": "",
+    } | fields
+
+
+def extraction(**fields: Any) -> dict[str, Any]:
+    """An answer drawing two concepts, the second from the dialogue."""
+    return {
+        "concepts": [
+            {"name": "Page table", "claims": [drawn("A page table maps pages to frames.")]},
+            {
+                "name": "Huge page",
+                "claims": [
+                    drawn("A huge page is larger than four KiB."),
+                    drawn(
+                        "Huge pages cut cache misses.",
+                        grounding="dialogue",
+                        dialogue="as_stated",
+                        gist="fewer misses",
+                    ),
+                ],
+            },
+        ],
+        "related": ["Page table"],
+        "set_aside": ["memory in general"],
+    } | fields
+
+
+def placed(title: str, action: str, claims: list[str], **fields: Any) -> dict[str, Any]:
+    return {
+        "title": title,
+        "action": action,
+        "why": f"why {title}",
+        "claims": claims,
+        "heading": "What the kernel maps" if action == "append" else "",
+        "earlier_heading": "What a table is" if action == "append" else "",
+        "opening": "" if action == "append" else f"{title} is a kind of page.",
+        "tags": [] if action == "append" else ["memory"],
+        "relations": [],
+        "added": "the mapping" if action == "append" else "",
+    } | fields
+
+
+def reconciliation(**fields: Any) -> dict[str, Any]:
+    """An answer adding to one note and creating the other."""
+    return {
+        "notes": [
+            placed("Page table", "append", ["c1"]),
+            placed(
+                "Huge page",
+                "create",
+                ["c2", "c3"],
+                relations=[{"kind": "part_of", "target": "Page table"}],
+            ),
+        ],
+        "repeated": [],
+        "left": [],
+        "new_tags": [],
+        "summary": [
+            {"text": "Pages map to frames.", "dialogue": False},
+            {"text": "The reader asked why four.", "dialogue": True},
+        ],
+        "related": [{"title": "Page table", "phrase": "the same map"}],
+        "merge_candidates": [],
+    } | fields
