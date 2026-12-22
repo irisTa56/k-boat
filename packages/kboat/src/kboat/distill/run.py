@@ -575,10 +575,15 @@ def discard_dismissed(
     The note is read again first, since the reader may have changed it since it was listed.
     The caller holds no vault lock.
     """
-    sources, _, _ = load_sources(vault)
+    sources, anomalies, _ = load_sources(vault)
     listed_still = compute_plan(sources, date.fromisoformat(today)).dismiss_discard
     source = next((s for s in listed_still if s.slug == slug), None)
     if source is None:
+        folder = DIR_BY_TYPE["source"]
+        for unread in anomalies:
+            if unread["path"] in (folder, f"{folder}/{slug}.md"):
+                why = f"{unread['path']} could not be read: {unread['error']}"
+                return {"state": "discard_failed", "reason": why}
         return {"state": "retained", "reason": "the note changed under the run"}
     return _discard(vault, nblm, source, today)
 

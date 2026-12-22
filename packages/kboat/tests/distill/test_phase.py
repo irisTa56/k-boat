@@ -118,6 +118,13 @@ def test_ripe_sources_go_oldest_filed_first_and_then_the_books(
     assert account.deleted == ["nb", f"nb-{LATER_FILED}"]
 
 
+def test_the_order_is_by_filed_date_and_not_by_slug(world: World, account: Account) -> None:
+    another(world, account, filed_date="2026-06-01")
+    judged = (nothing_drawn(), nothing_placed()) * 2
+    report, _ = phase(world, account, *judged)
+    assert [e["slug"] for e in report["sources"]] == [LATER_FILED, SLUG]
+
+
 def test_a_later_source_is_held_against_what_an_earlier_one_wrote(
     world: World, account: Account
 ) -> None:
@@ -211,6 +218,22 @@ def test_a_disposition_changed_while_the_run_went_on_keeps_the_notebook(
 
     assert account.deleted == ["nb"]
     assert [d["state"] for d in report["discards"]] == ["discarded", "retained"]
+
+
+def test_a_note_unread_by_the_time_of_its_discard_is_not_told_as_changed(
+    world: World, account: Account
+) -> None:
+    dismissed(world)
+    late = another(world, account, "ffffffffffff", distill="false", dismiss="true")
+    account.while_deleting = lambda: late.chmod(0)
+    try:
+        report, _ = phase(world, account)
+    finally:
+        late.chmod(0o644)
+    assert account.deleted == ["nb"]
+    told = report["discards"][1]
+    assert told["state"] == "discard_failed"
+    assert "could not be read" in told["reason"]
 
 
 def test_a_discard_that_fails_is_reported_and_the_note_still_names_the_notebook(

@@ -8,6 +8,7 @@ import pytest
 
 from kboat.distill.run import UnknownSourceError, distil_book
 from kboat.frontmatter import parse_frontmatter
+from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 
 from ..fake_runner import FakeRunner
@@ -141,3 +142,12 @@ def test_a_claim_only_the_readers_comment_makes_is_a_dialogues(world: World) -> 
     run(world, FakeRunner(said, reconciliation()))
     text = world.concept("Huge page").read_text(encoding="utf-8")
     assert "- [mechanism] Larger pages waste memory. #dialogue\n" in text
+
+
+@pytest.mark.usefixtures("brief_lock_wait")
+def test_a_book_is_not_distilled_beside_another_distillation(world: World) -> None:
+    before = world.snapshot()
+    with vault_lock(world.base):
+        report = run(world)
+    assert "another distillation is running" in report["reason"]
+    assert world.snapshot() == before
