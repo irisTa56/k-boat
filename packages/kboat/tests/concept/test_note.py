@@ -1,7 +1,6 @@
 """Tests for `kboat.concept.note`: what an append and a new note look like on disk."""
 
 import re
-from collections.abc import Callable
 from itertools import product
 
 import pytest
@@ -91,46 +90,20 @@ CLAIMS_IN_PROSE = [
     "Lead.\n\n[limit] sneaked in",
 ]
 
-#: Markup that acts when the note is opened, each mid-line. None holds a `/`, which a heading
-#: is refused for on its own.
-ACTING_IN_A_HEADING = [
-    "See ![p](x.png)",
-    "See <img src=x>",
+#: Text a page shows with a piece missing, Markdown reading the piece as HTML.
+SHOWN_SHORT = [
     "A Vec<T> grows",
+    "<T> is a parameter",
+    "<div> is a block element",
     "Lead <!-- hidden -->",
-    "Lead %% hidden",
-    "See ![[Other note]]",
 ]
-ACTING = [*ACTING_IN_A_HEADING, "See ![p](https://example.com/x.png)"]
-
-#: In prose, an image can name its destination in a definition of its own.
-ACTING_IN_PROSE = [*ACTING, "Lead ![p].\n\n[p]: https://example.com/x.png"]
-
-#: Text that is an image only on the one line a claim is written as: CommonMark does not end
-#: a destination at these spaces, and flattening makes each an ASCII one.
-ACTING_ONCE_FLATTENED = [
-    '![x](https://example.com/p.png\u3000"(")',
-    '![x](https://example.com/p.png\xa0"(")',
-]
-
-#: What shows such markup without acting on it, or only looks like it.
-INERT_IN_A_HEADING = [
+SHOWN_WHOLE = [
     "A `Vec<T>` grows",
-    "Run `%%time` first",
-    "Write `![[x]]` to embed",
-    "Write `![p](x.png)` to show",
-    "Write `<img src=x>` to show",
     "Write `<!-- hidden -->` to hide",
-    "See [[Other note]]",
     "Where a < b holds",
     "Where $a<b$ holds",
-    "Up by 5% a year",
-]
-INERT = [
-    *INERT_IN_A_HEADING,
-    "Write `![p](https://example.com/x.png)` to show",
-    "See [a](https://example.com)",
-    "See <https://example.com>",
+    "Run %%time first",
+    "See [[Other note]]",
 ]
 
 
@@ -452,51 +425,51 @@ def test_an_opening_that_holds_a_claim_or_its_tag_is_refused(opening: str) -> No
         accrete(GROUPED, FIRST, opening=opening)
 
 
-@pytest.mark.parametrize("opening", ACTING_IN_PROSE)
-def test_an_opening_whose_markup_would_act_is_refused(opening: str) -> None:
+@pytest.mark.parametrize("opening", [*SHOWN_SHORT, "Lead.\n\n[p]: https://example.com/x"])
+def test_an_opening_that_would_show_short_is_refused(opening: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, FIRST, opening=opening)
+    with pytest.raises(FormatError):
+        new_note("A", opening=opening, tags=[], reading=FIRST, claims=[NEW])
 
 
-@pytest.mark.parametrize("heading", ACTING_IN_A_HEADING)
-def test_a_group_heading_whose_markup_would_act_is_refused(heading: str) -> None:
+@pytest.mark.parametrize("heading", SHOWN_SHORT)
+def test_a_heading_that_would_show_short_is_refused(heading: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
-
-
-@pytest.mark.parametrize("heading", ACTING_IN_A_HEADING)
-def test_an_earlier_heading_whose_markup_would_act_is_refused(heading: str) -> None:
     with pytest.raises(FormatError):
         accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
 
 
-@pytest.mark.parametrize("text", INERT)
-def test_a_claim_whose_markup_does_not_act_is_accepted(text: str) -> None:
-    assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
+@pytest.mark.parametrize("text", SHOWN_SHORT)
+def test_a_claim_that_would_show_short_is_refused(text: str) -> None:
+    with pytest.raises(FormatError):
+        Claim("limit", text, grounded=True)
 
 
-@pytest.mark.parametrize("opening", INERT)
-def test_an_opening_whose_markup_does_not_act_is_accepted(opening: str) -> None:
-    opening = f"Lead. {opening}"
-    assert accrete(GROUPED, FIRST, opening=opening) == GROUPED.replace("A lead paragraph.", opening)
-    text = new_note("A", opening=opening, tags=[], reading=FIRST, claims=[NEW])
-    assert f"\n\n{opening}\n\n## Observations\n" in text
+@pytest.mark.parametrize("text", [*SHOWN_WHOLE, "See <https://example.com>"])
+def test_text_that_shows_whole_is_written_as_it_is(text: str) -> None:
+    claim = Claim("limit", text, grounded=True)
+    assert claim.line == f"- [limit] {text} #grounded"
+    note = new_note("A", opening=text, tags=[], reading=FIRST, claims=[claim])
+    assert f"\n\n{text}\n\n## Observations\n\n{claim.line}\n" in note
 
 
-@pytest.mark.parametrize("heading", INERT_IN_A_HEADING)
-def test_a_heading_whose_markup_does_not_act_is_accepted(heading: str) -> None:
+@pytest.mark.parametrize("heading", SHOWN_WHOLE)
+def test_a_heading_that_shows_whole_is_written_as_it_is(heading: str) -> None:
     grown = accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
     assert f"\n### {heading}\n" in grown
-    headed = accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
-    assert f"\n### {heading}\n" in headed
 
 
-def test_markup_in_a_claims_code_is_accepted() -> None:
-    code = "\n".join(ACTING)
-    claim = Claim("example", "What acts in a note", grounded=True, code=code)
-    text = new_note("A", opening="Lead.", tags=[], reading=FIRST, claims=[claim])
-    assert "\n".join(claim.lines) in text
+def test_a_claims_code_may_hold_what_its_line_may_not() -> None:
+    claim = Claim("example", "What hides", grounded=True, code="\n".join(SHOWN_SHORT))
     assert "\n".join(claim.lines) in accrete(FLAT, FIRST, claims=[claim])
+
+
+def test_a_note_that_holds_html_by_hand_still_takes_a_claim() -> None:
+    held = "- [definition] A line<br>break #grounded"
+    note = GROUPED.replace("- [definition] Something #grounded", held)
+    assert f"\n{held}\n" in accrete(note, SECOND, claims=[NEW])
 
 
 def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
@@ -529,65 +502,6 @@ def test_a_claim_that_would_read_as_something_else_is_refused(category: str, tex
         Claim(category, text, grounded=False)
 
 
-# The refusal may come where the claim is made or where it is written.
-@pytest.mark.parametrize("text", [*ACTING, *ACTING_ONCE_FLATTENED])
-def test_a_claim_whose_markup_would_act_is_refused(text: str) -> None:
-    with pytest.raises(FormatError):
-        accrete(GROUPED, FIRST, claims=[Claim("limit", text, grounded=False)])
-    with pytest.raises(FormatError):
-        claim = Claim("limit", text, grounded=False)
-        new_note("A", opening="Lead.", tags=[], reading=FIRST, claims=[claim])
-
-
-@pytest.mark.parametrize("start", [FLAT, GROUPED], ids=["flat", "grouped"])
-@pytest.mark.parametrize("text", ACTING)
-def test_a_note_holding_acting_markup_by_hand_still_takes_a_claim(start: str, text: str) -> None:
-    held = f"- [definition] {text} #grounded"
-    note = start.replace("- [definition] Something #grounded", held)
-    grown = accrete(note, SECOND, claims=[NEW], heading="Second", earlier_heading="First")
-    assert f"\n{held}\n" in grown
-    assert f"\n{NEW.line}\n{SECOND.line}\n" in grown
-
-
-@pytest.mark.parametrize("added", ACTING)
-@pytest.mark.parametrize("held", ACTING)
-def test_a_note_holding_acting_markup_by_hand_takes_no_more_of_it(held: str, added: str) -> None:
-    note = GROUPED.replace("- [definition] Something #grounded", f"- [definition] {held} #grounded")
-    with pytest.raises(FormatError):
-        accrete(note, SECOND, claims=[Claim("limit", added, grounded=True)])
-
-
-def test_an_image_held_by_hand_cannot_be_pointed_elsewhere() -> None:
-    note = GROUPED.replace("A lead paragraph.", "See ![p](https://example.com/x.png)")
-    with pytest.raises(FormatError):
-        accrete(note, FIRST, opening="See ![p](https://example.com/y.png)")
-
-
-@pytest.mark.parametrize(
-    ("held", "other"),
-    [
-        pytest.param("See ![[Diagram]]", "See ![[Other note]]", id="an embed"),
-        pytest.param("Lead %% old", "Lead %% new", id="a comment"),
-    ],
-)
-def test_an_embed_or_a_comment_held_by_hand_cannot_be_swapped(held: str, other: str) -> None:
-    note = GROUPED.replace("A lead paragraph.", held)
-    with pytest.raises(FormatError):
-        accrete(note, FIRST, opening=other)
-
-
-@pytest.mark.parametrize(
-    ("held", "revised"),
-    [
-        pytest.param("See ![[Diagram]]", "Then study ![[Diagram]] closely.", id="an embed"),
-        pytest.param("Lead %% old", "A revised lead %% old", id="a comment"),
-    ],
-)
-def test_an_opening_that_keeps_a_held_embed_or_comment_is_written(held: str, revised: str) -> None:
-    note = GROUPED.replace("A lead paragraph.", held)
-    assert accrete(note, FIRST, opening=revised) == note.replace(held, revised)
-
-
 @pytest.mark.parametrize("text", ["Size is `b = a * 2`", "Size is $$b = a \\times 2$$"])
 def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> None:
     assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
@@ -609,17 +523,14 @@ def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> No
         r"\<b>",
         r"\\<b>",
         "What %% does",
-        "What %%% does",
         "Why `Vec<T>` matters",
         "`[]byte` in Go",
-        "`#include` and `%%time`",
     ],
 )
 def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
     line = Reading(title, THIRD.locator).line
     assert "[[" not in line
     assert [word for word in line.split() if word.startswith("#")] == []
-    assert "%%" not in line
     before, after = "- [source] ", f" — <{THIRD.locator}>"
     assert line.startswith(before) and line.endswith(after)
     written = line.removeprefix(before).removesuffix(after)
@@ -631,88 +542,6 @@ def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
 def test_a_title_that_holds_no_markup_is_written_as_it_is() -> None:
     title = "C# in depth (2nd ed.)"
     assert Reading(title, THIRD.locator).line == f"- [source] {title} — <{THIRD.locator}>"
-
-
-@pytest.mark.parametrize(
-    "write",
-    [
-        pytest.param(
-            lambda reading: accrete(GROUPED, reading, claims=[NEW], heading="Third"), id="accrete"
-        ),
-        pytest.param(
-            lambda reading: new_note("A", opening="Lead.", tags=[], reading=reading, claims=[NEW]),
-            id="new_note",
-        ),
-    ],
-)
-@pytest.mark.parametrize(
-    "title", ["Using %%time in Jupyter", "Embedding with ![[note]] in Obsidian"]
-)
-def test_a_reading_whose_title_holds_obsidian_markup_is_written(
-    title: str, write: Callable[[Reading], str]
-) -> None:
-    text = write(Reading(title, THIRD.locator))
-    assert f"\n{NEW.line}\n- [source] " in text
-    assert f" — <{THIRD.locator}>\n" in text
-    unescaped = re.sub(r"\\.", " ", text)
-    assert "%%" not in unescaped
-    assert "![[" not in unescaped
-
-
-#: URLs that read as Obsidian markup once a parser decodes them to show them.
-MARKED_LOCATORS = [
-    "https://example.com/a%%b",
-    "https://example.com/?id=%%email%%",
-    "https://example.com/?x=!%5B%5B",
-]
-WRITERS = [
-    pytest.param(
-        lambda reading, claim: accrete(GROUPED, reading, claims=[claim], heading="Third"),
-        id="accrete",
-    ),
-    pytest.param(
-        lambda reading, claim: new_note(
-            "A", opening="Lead.", tags=[], reading=reading, claims=[claim]
-        ),
-        id="new_note",
-    ),
-]
-
-
-@pytest.mark.parametrize("write", WRITERS)
-@pytest.mark.parametrize("locator", MARKED_LOCATORS)
-def test_a_reading_whose_url_reads_as_obsidian_markup_is_written(
-    locator: str, write: Callable[[Reading, Claim], str]
-) -> None:
-    text = write(Reading("Third reading", locator), NEW)
-    assert f"\n{NEW.line}\n- [source] Third reading — <{locator}>\n" in text
-
-
-@pytest.mark.parametrize("write", WRITERS)
-@pytest.mark.parametrize("marked", ["Run %%time first", "See ![[Other note]]"])
-@pytest.mark.parametrize("locator", MARKED_LOCATORS)
-def test_a_url_that_reads_as_markup_lets_no_claim_add_it(
-    locator: str, marked: str, write: Callable[[Reading, Claim], str]
-) -> None:
-    with pytest.raises(FormatError):
-        write(Reading("Third reading", locator), Claim("limit", marked, grounded=True))
-
-
-@pytest.mark.parametrize("write", WRITERS)
-@pytest.mark.parametrize(
-    "title",
-    [
-        "How %*% and %*% differ in R",
-        "Using %_% and %_% helpers",
-        "Why *100%*% coverage lies",
-    ],
-)
-def test_a_reading_whose_title_holds_emphasis_marks_between_percent_signs_is_written(
-    title: str, write: Callable[[Reading, Claim], str]
-) -> None:
-    text = write(Reading(title, THIRD.locator), NEW)
-    assert f"\n{NEW.line}\n- [source] " in text
-    assert f" — <{THIRD.locator}>\n" in text
 
 
 def test_a_claim_and_a_reading_take_one_line_each() -> None:
@@ -831,7 +660,6 @@ def test_a_title_yaml_reads_as_something_else_stays_the_title() -> None:
         ("A", "Lead.", []),
         ("A", "# A\n\nLead.", [NEW]),
         *(("A", opening, [NEW]) for opening in CLAIMS_IN_PROSE),
-        *(("A", opening, [NEW]) for opening in ACTING_IN_PROSE),
     ],
 )
 def test_a_new_note_outside_the_format_is_refused(
@@ -845,12 +673,6 @@ def test_a_new_note_outside_the_format_is_refused(
 def test_a_new_note_with_a_tag_that_is_not_one_is_refused(tag: str) -> None:
     with pytest.raises(FormatError):
         new_note("A", opening="Lead.", tags=[tag], reading=FIRST, claims=[NEW])
-
-
-@pytest.mark.parametrize("title", ["The %%time cell magic", "Mix %_% and %_% ops"])
-def test_a_new_note_under_a_title_no_relation_could_name_is_refused(title: str) -> None:
-    with pytest.raises(FormatError):
-        new_note(title, opening="Lead.", tags=[], reading=FIRST, claims=[NEW])
 
 
 def test_a_new_note_holds_a_relation_given_twice_once() -> None:

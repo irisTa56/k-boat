@@ -1,7 +1,7 @@
-"""Read a concept note's Markdown: its headings, its paragraphs, what in it acts when it is
-opened, and the shape of its `## Observations` section.
+"""Read a concept note's Markdown: its headings, its paragraphs, the HTML in a piece of its
+text, and the shape of its `## Observations` section.
 
-The first three (`headings`, `paragraphs`, `acting`) are what `kboat.concept.note` and
+The first three (`headings`, `paragraphs`, `html_in`) are what `kboat.concept.note` and
 `kboat.concept.vocabulary` compose a note with. The rest of this is about the last,
 `classify`, which answers for a writer that edits through Basic Memory.
 
@@ -31,8 +31,6 @@ heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
 
-import re
-from collections import Counter
 from typing import NamedTuple
 
 from markdown_it import MarkdownIt
@@ -55,8 +53,6 @@ GROUPED = "grouped"
 _MARKDOWN = MarkdownIt()
 # With the one block Obsidian and Foam know that CommonMark reads as a paragraph.
 _WITH_TABLES = MarkdownIt().enable("table")
-# An embed with its target, or a comment with what it hides.
-_OBSIDIAN_RE = re.compile(r"!\[\[[^\]]*|%%.*?(?:%%|$)")
 
 
 class Heading(NamedTuple):
@@ -93,23 +89,10 @@ def paragraphs(body: str) -> list[str] | None:
     return [token.content for token in tokens if token.type == "inline"]
 
 
-def acting(text: str) -> Counter[str]:
-    """What in the note `text` does more than show text when it is opened, outside code:
-    an image, inline HTML, an Obsidian embed (`![[`) or an Obsidian comment (`%%`).
-
-    A block of HTML is left out: nothing this package adds to a note can open one.
-    """
-    found: Counter[str] = Counter()
-    for block in _MARKDOWN.parse(strip_frontmatter(text)):
-        shown = ""
-        for token in block.children or []:
-            if token.type == "image":
-                found[f"![{token.content}]({token.attrGet('src')})"] += 1
-            elif token.type == "html_inline":
-                found[token.content] += 1
-            shown += " " if token.type == "code_inline" else token.content
-        found.update(_OBSIDIAN_RE.findall(shown))
-    return found
+def html_in(text: str) -> list[str]:
+    """Each piece of `text`, read as inline Markdown, that is taken for HTML."""
+    tokens = [token for block in _MARKDOWN.parseInline(text) for token in block.children or []]
+    return [token.content for token in tokens if token.type == "html_inline"]
 
 
 def classify(text: str) -> str | None:

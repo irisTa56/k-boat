@@ -104,16 +104,9 @@ def test_a_new_log_entry_comes_first_where_no_blank_line_follows_the_heading() -
         ("dns", "", "why"),
         ("dns", "Two\nlines", "why"),
         ("dns", "Naming #", "why"),
-        ("dns", "Naming", '![x](https://example.com/p.png\u3000"(")'),
         ("dns", "Naming", " "),
-        ("dns", "Naming", "See ![p](https://example.com/x.png)"),
-        ("dns", "Naming", "See <img src=x>"),
-        ("dns", "Naming", "See ![[Other note]]"),
-        ("dns", "Naming", "Lead %% hidden"),
-        ("dns", "See ![p](x.png)", "why"),
-        ("dns", "See <img src=x>", "why"),
-        ("dns", "See ![[Other note]]", "why"),
-        ("dns", "Lead %% hidden", "why"),
+        ("dns", "Naming", "Notes on Vec<T>"),
+        ("dns", "Vec<T>", "why"),
     ],
 )
 def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, reason: str) -> None:
@@ -121,28 +114,9 @@ def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, r
         add_tag(NOTE, tag, family, reason, TODAY)
 
 
-@pytest.mark.parametrize(
-    "reason",
-    [
-        "Write `![p](https://example.com/x.png)` to show",
-        "Write `<img src=x>` to show",
-        "Write `![[x]]` to embed",
-        "Run `%%time` first",
-    ],
-)
-def test_a_reason_that_shows_markup_in_a_code_span_is_accepted(reason: str) -> None:
-    grown = add_tag(NOTE, "dns", "Naming", reason, TODAY)
-    assert f" — {reason} #meta\n" in grown
-
-
-@pytest.mark.parametrize("held", ["Lead %% hidden", "A line<br>break", "See ![[Other note]]"])
-def test_a_vocabulary_holding_acting_markup_by_hand_still_takes_a_tag(held: str) -> None:
-    note = NOTE.replace("The canonical tag set.", held)
-    grown = add_tag(note, "triton", "GPU and kernels", "why", TODAY)
-    assert f"\n{held}\n" in grown
-    assert "- gpu, cuda, triton\n" in grown
-    with pytest.raises(FormatError):
-        add_tag(note, "triton", "GPU and kernels", held, TODAY)
+def test_a_reason_that_shows_html_in_a_code_span_is_accepted() -> None:
+    grown = add_tag(NOTE, "dns", "Naming", "Notes on `Vec<T>`", TODAY)
+    assert " — Notes on `Vec<T>` #meta\n" in grown
 
 
 @pytest.mark.parametrize(

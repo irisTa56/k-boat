@@ -7,19 +7,18 @@ One point of `memory-notes`' structure does not apply here: a note's content ope
 The frontmatter `title` already stands as the note's level-1 heading — Markdown linters such as rumdl [count it as one under MD025](https://rumdl.dev/md025/) — so a body `# <title>` is a second one, and a linter's fix for it demotes every heading below, `## Observations` included.
 That prose is the note's current account of the concept rather than any one reading's claim, and carries no provenance, so a later reading may revise it to take in what its `#grounded` claims added, provided it then states nothing `## Observations` does not hold — that section is where each point's reading and grounding are named, and the prose carries no tag to say a point was never read from a source.
 So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded` or `#dialogue`: a claim there would be credited to the first provenance line below it, the oldest reading's.
-Neither that prose nor a claim's line nor a heading holds an image, an `![[embed]]`, raw HTML or `%%` outside code, since a page's text can steer what is written there: opening the note would fetch the image, and the others hide or pull in text.
-Write `Vec<T>` or `%%time` in a code span.
+In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`.
 
 Relations between concepts use wikilinks (`- relation_type [[Other Concept]]`); both ends live in this same root, so they resolve in Basic Memory, Obsidian, and Foam.
 That holds only while a note's title is also its filename, because Basic Memory resolves `[[...]]` by title while Obsidian and Foam resolve it by filename.
 Basic Memory derives the filename from the title with [`sanitize_for_filename`](https://github.com/basicmachines-co/basic-memory/blob/main/src/basic_memory/file_utils.py), which replaces each of `/ \ < > : " | ? *` with `-`, collapses a run of `-` into one, and strips `.` and `-` from both ends.
-So a concept title carries none of those characters, no `--` and no `%%`, Obsidian's comment mark, and neither starts nor ends with `.` or `-`: write `CPU-GPU` or `A and B`, not `CPU/GPU` or `A / B`.
+So a concept title carries none of those characters and no `--`, and neither starts nor ends with `.` or `-`: write `CPU-GPU` or `A and B`, not `CPU/GPU` or `A / B`.
 A title that breaks this still resolves in Basic Memory, so nothing there reports the links it breaks.
 Nor does a concept title carry `#`, `^`, `[`, or `]`, which Basic Memory leaves in the filename: in a wikilink, [Obsidian](https://obsidian.md/help/links) and [Foam](https://github.com/foambubble/foam/blob/main/docs/user/features/wikilinks.md) read `#` as the start of a heading link and `#^` as the start of a block link, and a bracket ends the link, so `[[C#]]` points at a heading in a note `C`.
 Provenance back to a source is different: the source note lives in the vault, a separate root, so a wikilink to it could not resolve.
 Record provenance instead as an observation carrying the source note's `url` as the note holds it, inside angle brackets: `- [source] An article — <https://example.com/article>`.
 A Kindle book's line carries its ASIN instead, without them: `- [source] A book — ASIN:B0ABCDEFGH`.
-The title comes off the page, so it stands as text: put a backslash before each `[`, `<`, backtick or backslash in it, before a `#` that starts a word, and before each `%` of a `%%`.
+The title comes off the page, so it stands as text: put a backslash before each `[`, `<`, backtick or backslash in it, and before a `#` that starts a word.
 This is root-independent, stable, and greppable.
 Tag each distilled observation by grounding — `#grounded` for claims the source supports, `#dialogue` for external knowledge the reading-time conversation surfaced — so a chat-derived claim is never mistaken for a source claim (kboat-distill defines how the two are sorted and verified).
 A claim can also reach the base with no source read at all, from an `ask-kboat` answer the reader chose to keep — [Dialogue records](#dialogue-records) below.
