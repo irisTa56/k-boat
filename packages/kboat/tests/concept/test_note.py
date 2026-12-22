@@ -76,6 +76,17 @@ CLAIMS_IN_PROSE = [
     "Lead.\n\n+ [limit] sneaked in",
     "Lead, sneaked in. #grounded",
     "Lead, sneaked in. #dialogue",
+    # Line endings other than `\n`, each of which is written out as one.
+    "Lead.\r- [limit] sneaked in",
+    "Lead.\u2028- [limit] sneaked in",
+    "Lead.\x0c- [limit] sneaked in",
+    "Lead.\x85- [limit] sneaked in",
+    "Lead.\n\n-  [limit] sneaked in",
+    "Lead.\n\n-\t[limit] sneaked in",
+    "Lead.\n\n1. [limit] sneaked in",
+    "Lead.\n\n- - [limit] sneaked in",
+    # Basic Memory reads a paragraph opening with a category as an observation too.
+    "Lead.\n\n[limit] sneaked in",
 ]
 
 
@@ -101,6 +112,27 @@ def test_a_second_reading_heads_the_claims_a_flat_note_already_holds() -> None:
     ) == GROUPED.split("---\n\n")[1].join(["---\ntitle: KV cache\n---\n\n", ""])
 
 
+@pytest.mark.parametrize(
+    "claim",
+    [
+        pytest.param(
+            "- [definition] Something #grounded\n\n  ```\n  a = 1\n\n  b = 2\n  ```",
+            id="a blank line in a fenced block",
+        ),
+        pytest.param(
+            "- [definition] Something #grounded\n\n  Its second paragraph.",
+            id="a second paragraph",
+        ),
+    ],
+)
+def test_claims_a_flat_note_holds_are_headed_with_their_lines_as_they_were(claim: str) -> None:
+    held = f"{claim}\n- [limit] Something more #grounded\n{FIRST.line}\n"
+    note = FLAT.replace(f"- [definition] Something #grounded\n{FIRST.line}\n", held)
+    assert accrete(
+        note, SECOND, claims=[NEW], heading="Second", earlier_heading="First"
+    ) == note.replace(held, f"### First\n\n{held}\n### Second\n\n{NEW.line}\n{SECOND.line}\n")
+
+
 def test_claims_left_bare_above_a_group_are_headed_by_the_next_append() -> None:
     half_landed = GROUPED.replace("### What the first reading taught\n\n", "")
     assert accrete(
@@ -119,6 +151,11 @@ def test_a_reading_the_note_names_puts_its_claims_at_the_end_of_its_own_group() 
         "- [limit] It grows #grounded\n"
         "- [source] First reading — <https://example.com/a>\n",
     )
+
+
+def test_a_provenance_line_with_a_space_after_it_still_names_its_reading() -> None:
+    note = GROUPED.replace("<https://example.com/b>\n", "<https://example.com/b> \n")
+    assert accrete(note, SECOND) == note
 
 
 def test_a_flat_note_stays_flat_for_the_reading_it_came_from() -> None:
@@ -287,6 +324,16 @@ def test_an_opening_that_would_change_the_notes_headings_is_refused(opening: str
 def test_an_opening_that_holds_a_claim_or_its_tag_is_refused(opening: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, FIRST, opening=opening)
+
+
+def test_an_opening_of_ordinary_paragraphs_is_accepted() -> None:
+    opening = (
+        "A lead paragraph.\n\n[vLLM](https://example.com) serves models.\n\n"
+        "A paragraph\nof two lines."
+    )
+    assert accrete(GROUPED, FIRST, opening=opening) == GROUPED.replace("A lead paragraph.", opening)
+    text = new_note("A", opening=opening, tags=[], reading=FIRST, claims=[NEW])
+    assert f"\n\n{opening}\n\n## Observations\n" in text
 
 
 @pytest.mark.parametrize(

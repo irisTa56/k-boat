@@ -72,6 +72,14 @@ def headings(body: str) -> list[Heading]:
     ]
 
 
+def paragraphs(body: str) -> list[str] | None:
+    """Each paragraph of `body`, or None where it holds any other kind of block."""
+    tokens = _MARKDOWN.parse(body)
+    if any(t.type not in ("paragraph_open", "inline", "paragraph_close") for t in tokens):
+        return None
+    return [token.content for token in tokens if token.type == "inline"]
+
+
 def classify(text: str) -> str | None:
     """`GROUPED` where the note's Observations section already carries `###` groups, else `FLAT`.
 

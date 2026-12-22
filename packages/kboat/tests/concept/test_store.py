@@ -125,3 +125,11 @@ def test_a_root_with_no_concepts_folder_is_not_given_one(tmp_path: Path) -> None
     with pytest.raises(FileNotFoundError):
         create(tmp_path, "KV cache", TEXT)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_title_a_dangling_symlink_holds_is_refused(base: Path) -> None:
+    link = base / "concepts" / "KV cache.md"
+    link.symlink_to(base / "nowhere.md")
+    with pytest.raises(TitleTakenError):
+        create(base, "KV cache", TEXT)
+    assert link.is_symlink()

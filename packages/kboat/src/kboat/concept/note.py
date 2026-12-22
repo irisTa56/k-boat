@@ -20,6 +20,7 @@ from kboat.concept import (
     OBSERVATIONS_LEVEL,
     OBSERVATIONS_TEXT,
     headings,
+    paragraphs,
 )
 from kboat.frontmatter import strip_frontmatter
 from kboat.knowledge import WIKILINK_SYNTAX
@@ -38,7 +39,8 @@ _CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
 _RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
 _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
-_OBSERVATION_RE = re.compile(r"^\s*[-*+] \[", re.MULTILINE)
+#: How Basic Memory tells an observation, in a paragraph as in a list item.
+_OBSERVATION_RE = re.compile(r"\[[^\[\]]*\]\s")
 _TAG_RE = re.compile(TAG)
 
 
@@ -212,6 +214,12 @@ def _holds_claims_of(block: list[str], reading: Reading) -> bool:
     )
 
 
+def _trimmed(lines: list[str]) -> list[str]:
+    """`lines` without the blank ones at either end."""
+    said = [n for n, line in enumerate(lines) if line.strip()]
+    return lines[said[0] : said[-1] + 1] if said else []
+
+
 def _extend(block: list[str], lines: Sequence[str]) -> None:
     """Add `lines` at the end of `block`, above the blank line that closes it."""
     while not block[-1].strip():
@@ -224,9 +232,13 @@ def _extend(block: list[str], lines: Sequence[str]) -> None:
 def _opening(text: str) -> list[str]:
     """The prose above Observations. A claim in it would be credited to the note's oldest
     reading, whose provenance line is the first below."""
-    if _OBSERVATION_RE.search(text) or _GROUNDING_RE.search(text):
+    lines = text.strip().splitlines()
+    prose = paragraphs("\n".join(lines))
+    if not prose:
+        raise FormatError("the opening prose is not paragraphs alone")
+    if any(_OBSERVATION_RE.match(p) or _GROUNDING_RE.search(p) for p in prose):
         raise FormatError("the opening prose holds a claim or a grounding tag")
-    return ["", *text.strip().splitlines(), ""]
+    return ["", *lines, ""]
 
 
 def _add_relations(section: list[str], relations: Sequence[Relation]) -> None:
@@ -251,14 +263,12 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
 
 
 def _composed(note: _Note) -> str:
-    """The note's text, refused where it does not cut back into the parts it was put
-    together from, as with an opening that holds a heading or leaves a fence open."""
+    """The note's text, refused where what was added leaves it in no shape the next
+    append could read, as with a heading that repeats another."""
     try:
-        read = _parse(note.text)
+        _parse(note.text)
     except NoteShapeError as exc:
         raise FormatError(f"what was added breaks the note's structure: {exc}") from exc
-    if read != note:
-        raise FormatError("what was added changes where the note's sections begin")
     return note.text
 
 
@@ -292,7 +302,7 @@ def accrete(
         else:
             note.groups.append(_group(heading, added))
     # Before `repeats` is read, since the claims headed here may be those repeated.
-    if note.groups and (unheaded := _held(note.bare)):
+    if note.groups and (unheaded := _trimmed(note.bare[1:])):
         note.groups.insert(0, _group(earlier_heading, unheaded))
         note.bare = [note.bare[0], ""]
     if not claims and not named:
@@ -321,8 +331,8 @@ def new_note(
     the vocabulary holds each of `tags` is the caller's to ask.
     """
     check_title(title)
-    if not opening.strip() or not claims:
-        raise FormatError(f"a new note needs opening prose and a claim: {title!r}")
+    if not claims:
+        raise FormatError(f"a new note needs a claim: {title!r}")
     for tag in tags:
         check_tag(tag)
     fields = yaml.safe_dump(
