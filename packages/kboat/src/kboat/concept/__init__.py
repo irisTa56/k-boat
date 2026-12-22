@@ -1,17 +1,22 @@
-"""Classify a concept note's `## Observations` section into the shape its writer branches on.
+"""Read a concept note's Markdown: its headings, its paragraphs, what in it acts when it is
+opened, and the shape of its `## Observations` section.
+
+The first three (`headings`, `paragraphs`, `acting`) are what `kboat.concept.note` and
+`kboat.concept.vocabulary` compose a note with. The rest of this is about the last,
+`classify`, which answers for a writer that edits through Basic Memory.
 
 A concept note accretes across readings, and kboat-distill divides its claims into
 `###` groups, one per reading, once a second reading adds claims to it. A new group owes
-the note one extra edit where the claims already there carry no heading, and this module
+the note one extra edit where the claims already there carry no heading, and `classify`
 answers the question that turns on -- does the section carry any `###` group at all? The
-format it classifies is specified by the `kboat-notes` skill, "Reading groups".
+format it reads is specified by the `kboat-notes` skill, "Reading groups".
 
 It is not a report on whether *every* claim in the section is under a heading. A
 section whose earliest claims sit bare above its first `###` -- which a half-landed
 append leaves behind -- answers `GROUPED`, and the writer reads that state off the
 text rather than out of this record.
 
-It answers that and nothing else. It is not a gate on whether the note can be
+`classify` answers that and nothing else. It is not a gate on whether the note can be
 written to: `bm_edit` resolves its own anchors and returns an error for one it cannot
 resolve, which the writer reads and records, so a second
 opinion here would only refuse appends that would have landed.
@@ -26,6 +31,7 @@ heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
 
+import re
 from collections import Counter
 from typing import NamedTuple
 
@@ -51,6 +57,8 @@ _MARKDOWN = MarkdownIt()
 _WITH_TABLES = MarkdownIt().enable("table")
 # With an escaped character kept apart from the text around it, where it opens nothing.
 _WITH_ESCAPES = MarkdownIt().disable("text_join")
+# An embed with its target, or a comment with what it hides.
+_OBSIDIAN_RE = re.compile(r"!\[\[[^\]]*|%%.*?(?:%%|$)")
 
 
 class Heading(NamedTuple):
@@ -103,8 +111,7 @@ def acting(text: str) -> Counter[str]:
             elif token.type == "html_inline":
                 found[token.content] += 1
             shown += " " if token.type in ("code_inline", "text_special") else token.content
-        for mark in ("![[", "%%"):
-            found[mark] += shown.count(mark)
+        found.update(_OBSIDIAN_RE.findall(shown))
     return found
 
 

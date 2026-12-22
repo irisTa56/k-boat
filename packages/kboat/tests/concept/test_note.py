@@ -406,11 +406,16 @@ def test_a_note_in_no_shape_the_format_admits_is_refused(text: str) -> None:
         "The second pass [2]",
         "Two\nlines",
         "# Marked",
+        "Why C #",
     ],
 )
 def test_a_group_heading_an_anchor_could_not_name_is_refused(heading: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+
+
+def test_a_blank_opening_leaves_the_prose_alone() -> None:
+    assert accrete(GROUPED, FIRST, opening=" \n") == GROUPED
 
 
 def test_an_owed_heading_that_was_not_given_is_refused() -> None:
@@ -553,6 +558,31 @@ def test_an_image_held_by_hand_cannot_be_pointed_elsewhere() -> None:
         accrete(note, FIRST, opening="See ![p](https://example.com/y.png)")
 
 
+@pytest.mark.parametrize(
+    ("held", "other"),
+    [
+        pytest.param("See ![[Diagram]]", "See ![[Other note]]", id="an embed"),
+        pytest.param("Lead %% old", "Lead %% new", id="a comment"),
+    ],
+)
+def test_an_embed_or_a_comment_held_by_hand_cannot_be_swapped(held: str, other: str) -> None:
+    note = GROUPED.replace("A lead paragraph.", held)
+    with pytest.raises(FormatError):
+        accrete(note, FIRST, opening=other)
+
+
+@pytest.mark.parametrize(
+    ("held", "revised"),
+    [
+        pytest.param("See ![[Diagram]]", "Then study ![[Diagram]] closely.", id="an embed"),
+        pytest.param("Lead %% old", "A revised lead %% old", id="a comment"),
+    ],
+)
+def test_an_opening_that_keeps_a_held_embed_or_comment_is_written(held: str, revised: str) -> None:
+    note = GROUPED.replace("A lead paragraph.", held)
+    assert accrete(note, FIRST, opening=revised) == note.replace(held, revised)
+
+
 @pytest.mark.parametrize("text", ["Size is `b = a * 2`", "Size is $$b = a \\times 2$$"])
 def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> None:
     assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
@@ -622,6 +652,45 @@ def test_a_reading_whose_title_holds_obsidian_markup_is_written(
     unescaped = re.sub(r"\\.", " ", text)
     assert "%%" not in unescaped
     assert "![[" not in unescaped
+
+
+#: URLs that read as Obsidian markup once a parser decodes them to show them.
+MARKED_LOCATORS = [
+    "https://example.com/a%%b",
+    "https://example.com/?id=%%email%%",
+    "https://example.com/?x=!%5B%5B",
+]
+WRITERS = [
+    pytest.param(
+        lambda reading, claim: accrete(GROUPED, reading, claims=[claim], heading="Third"),
+        id="accrete",
+    ),
+    pytest.param(
+        lambda reading, claim: new_note(
+            "A", opening="Lead.", tags=[], reading=reading, claims=[claim]
+        ),
+        id="new_note",
+    ),
+]
+
+
+@pytest.mark.parametrize("write", WRITERS)
+@pytest.mark.parametrize("locator", MARKED_LOCATORS)
+def test_a_reading_whose_url_reads_as_obsidian_markup_is_written(
+    locator: str, write: Callable[[Reading, Claim], str]
+) -> None:
+    text = write(Reading("Third reading", locator), NEW)
+    assert f"\n{NEW.line}\n- [source] Third reading — <{locator}>\n" in text
+
+
+@pytest.mark.parametrize("write", WRITERS)
+@pytest.mark.parametrize("marked", ["Run %%time first", "See ![[Other note]]"])
+@pytest.mark.parametrize("locator", MARKED_LOCATORS)
+def test_a_url_that_reads_as_markup_lets_no_claim_add_it(
+    locator: str, marked: str, write: Callable[[Reading, Claim], str]
+) -> None:
+    with pytest.raises(FormatError):
+        write(Reading("Third reading", locator), Claim("limit", marked, grounded=True))
 
 
 def test_a_claim_and_a_reading_take_one_line_each() -> None:
@@ -767,3 +836,9 @@ def test_a_new_note_holds_a_relation_given_twice_once() -> None:
         relations=[uses, extends, uses],
     )
     assert text.split("## Relations\n\n")[1] == "- uses [[vLLM]]\n- extends [[Paging]]\n"
+
+
+def test_a_new_note_holds_a_tag_given_twice_once() -> None:
+    tags = ["kv-cache", "attention", "kv-cache"]
+    text = new_note("A", opening="Lead.", tags=tags, reading=FIRST, claims=[NEW])
+    assert yaml.safe_load(text.split("---\n")[1])["tags"] == ["kv-cache", "attention"]

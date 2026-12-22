@@ -106,10 +106,15 @@ def test_a_note_that_does_not_read_back_as_written_did_not_land(
         create(base, "KV cache", TEXT)
 
 
+@pytest.mark.parametrize(
+    "act", [Path.unlink, lambda path: path.write_bytes(b"\xff")], ids=["gone", "not UTF-8"]
+)
 def test_a_note_that_cannot_be_read_back_did_not_land(
-    base: Path, after_replace: Callable[[Callable[[Path], object]], None]
+    base: Path,
+    after_replace: Callable[[Callable[[Path], object]], None],
+    act: Callable[[Path], object],
 ) -> None:
-    after_replace(Path.unlink)
+    after_replace(act)
     with pytest.raises(NotLandedError):
         create(base, "KV cache", TEXT)
 

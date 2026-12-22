@@ -301,14 +301,15 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
     return [f"### {heading}", "", *lines, ""]
 
 
-def _composed(note: _Note, before: str = "") -> str:
+def _composed(note: _Note, reading: Reading, before: str = "") -> str:
     """The note's text, refused where what was added to `before` leaves it in no shape the
     next append could read, as with a heading that repeats another, or acts when opened."""
     try:
         _parse(note.text)
     except NoteShapeError as exc:
         raise FormatError(f"what was added breaks the note's structure: {exc}") from exc
-    check_inert(before, note.text)
+    # The locator is written as the reading has it, so what it alone brings is let through.
+    check_inert(f"{before}\n\n<{reading.locator}>", note.text)
     return note.text
 
 
@@ -355,7 +356,7 @@ def accrete(
         if paragraphs("\n".join(note.opening)) is None:
             raise NoteShapeError("the opening to replace holds more than paragraphs")
         note.opening = _opening(opening)
-    return _composed(note, text)
+    return _composed(note, reading, text)
 
 
 def new_note(
@@ -378,7 +379,7 @@ def new_note(
     for tag in tags:
         check_tag(tag)
     fields = yaml.safe_dump(
-        {"title": title, "type": "note", "tags": list(tags)},
+        {"title": title, "type": "note", "tags": list(dict.fromkeys(tags))},
         sort_keys=False,
         allow_unicode=True,
         default_flow_style=False,
@@ -392,4 +393,4 @@ def new_note(
     )
     _extend(note.bare, [*_lines(claims), reading.line])
     _add_relations(note.relations, relations)
-    return _composed(note)
+    return _composed(note, reading)
