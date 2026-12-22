@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import shutil
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,27 @@ def test_a_slug_no_note_stands_at_is_a_usage_error(world: World) -> None:
     with pytest.raises(SystemExit) as exc:
         call(world, slug="nowhere")
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("unread", ["absent", "refused"])
+def test_a_sources_folder_that_cannot_be_read_is_reported_not_a_usage_error(
+    world: World, capsys: pytest.CaptureFixture[str], unread: str
+) -> None:
+    folder = world.note.parent
+    if unread == "absent":
+        shutil.rmtree(folder)
+    else:
+        folder.chmod(0o000)
+    try:
+        code = call(world)
+    finally:
+        if unread == "refused":
+            folder.chmod(0o755)
+
+    assert code == 1
+    shown: dict[str, Any] = json.loads(capsys.readouterr().out)
+    assert (shown["outcome"], shown["calls"]) == ("not_distilled", [])
+    assert "Sources" in shown["reason"]
 
 
 def test_no_knowledge_base_named_is_a_usage_error(

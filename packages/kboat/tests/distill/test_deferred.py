@@ -1,5 +1,6 @@
 """The notes the create cap put off, and the pass that makes what the reader left of them."""
 
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -228,3 +229,23 @@ def test_a_section_the_skills_own_pass_wrote_holds_no_list(tmp_path: Path) -> No
     )
     assert run(world, Account(), today=LATER)["outcome"] == "distilled"
     assert "#### Summary" in later(world)
+
+
+def test_a_list_that_cannot_be_taken_out_stops_nothing_else(world: World, account: Account) -> None:
+    judge = Judge(
+        kinds(7), finishing(5, 6), meanwhile=lambda: world.review.write_bytes(b"\xff\xfe\xff")
+    )
+    report = run(world, account, judge=judge, today=LATER)
+    assert (report["outcome"], account.deleted) == ("distilled", ["nb"])
+    assert [w for w in report["warnings"] if world.review.name in w]
+
+
+def test_a_vault_without_its_reviews_is_not_one_without_a_list(
+    world: World, account: Account
+) -> None:
+    shutil.rmtree(world.vault / "Reviews")
+    judge = FakeRunner()
+    report = run(world, account, judge=judge, today=LATER)
+    assert report["outcome"] == "not_distilled"
+    assert "Reviews" in report["reason"]
+    assert not judge.calls

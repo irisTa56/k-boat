@@ -1015,3 +1015,60 @@ def test_a_reading_with_no_claim_but_a_reason_set_aside_is_distilled(
 
     assert (report["outcome"], account.deleted) == ("distilled", ["nb"]), report
     assert "memory in general" in world.review.read_text(encoding="utf-8")
+
+
+def test_a_written_review_is_not_reported_as_a_vault_left_unwritten(
+    world: World, account: Account
+) -> None:
+    judge = Judge(extraction(), reconciliation(), meanwhile=world.note.unlink)
+
+    report = run(world, account, judge=judge)
+
+    assert (report["outcome"], account.deleted) == ("left_ripe", []), report
+    assert report["review"]["path"] == f"Reviews/{TODAY}.md"
+    assert world.review.exists()
+    assert "vault was not written" not in report["reason"]
+    assert "note" in report["reason"] or "gone" in report["reason"]
+
+
+class UnvaryingMeanwhile(Judge):
+    """A `Judge` that gives the same two judgments as often as it is asked."""
+
+    def __init__(
+        self,
+        extracted: dict[str, Any],
+        placed: dict[str, Any],
+        *,
+        meanwhile: Callable[[], object],
+    ) -> None:
+        super().__init__(meanwhile=meanwhile)
+        self.extracted = extracted
+        self.placed = placed
+
+    def run(self, **kw: Any) -> RunOutput:
+        self.answers = [self.extracted if "concepts" in kw["schema"]["properties"] else self.placed]
+        return super().run(**kw)
+
+
+@pytest.mark.parametrize(
+    "phrase", ["a %%hidden%% part", "an Option<T> value"], ids=["comment", "tag"]
+)
+def test_a_note_not_made_is_never_listed_with_what_obsidian_hides(
+    world: World, account: Account, phrase: str
+) -> None:
+    # Seven new notes pass the create cap, so the one whose create fails joins the list.
+    concepts = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(7)]
+    notes = [
+        placed(f"Kind {n}", "create", [f"c{n + 1}"], added=phrase if n == 2 else f"kind {n}")
+        for n in range(7)
+    ]
+    judge = UnvaryingMeanwhile(
+        extraction(concepts=concepts, set_aside=[]),
+        reconciliation(notes=notes, related=[]),
+        meanwhile=lambda: world.concept("Kind 2").write_text(page_note("Kind 2"), encoding="utf-8"),
+    )
+
+    report = run(world, account, judge=judge)
+
+    review = world.review.read_text(encoding="utf-8") if world.review.exists() else ""
+    assert phrase not in review, report

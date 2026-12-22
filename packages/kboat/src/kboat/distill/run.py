@@ -154,11 +154,14 @@ def distil_source(
 
 def _find(vault: Path, slug: str, today: date) -> tuple[Source, frozenset[str], str | None]:
     """The source, every notebook id the vault stores, and why the source is not ripe."""
-    sources, anomalies, _ = load_sources(vault)
+    sources, anomalies, unread = load_sources(vault)
+    folder = DIR_BY_TYPE["source"]
+    if unread:
+        why = next((a["error"] for a in anomalies if a["path"] == folder), "")
+        raise _StoppedError(f"{folder} could not be read: {why}")
     source = next((s for s in sources if s.slug == slug), None)
     if source is None:
-        folder = DIR_BY_TYPE["source"]
-        why = [a["error"] for a in anomalies if a["path"] in (folder, f"{folder}/{slug}.md")]
+        why = [a["error"] for a in anomalies if a["path"] == f"{folder}/{slug}.md"]
         raise UnknownSourceError(": ".join([f"no source note to read at {slug}", *why]))
     stored = frozenset(s.notebooklm_id for s in sources if s.notebooklm_id)
     plan = compute_plan(sources, today)
@@ -312,7 +315,12 @@ def _carry_out(
             # Read now, since the reader may have ticked `keep` while the run went on.
             retained = _retained(vault, source)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
-        report["reason"] = f"the vault was not written: {exc}"
+        told = (
+            "stopped after the review was written"
+            if report["review"]
+            else "the vault was not written"
+        )
+        report["reason"] = f"{told}: {exc}"
         return
     if retained is not None:
         report["notebook"] = {"state": "retained", "reason": retained}

@@ -738,9 +738,9 @@ class _Reconciled:
             self.problems.add(f"{title!r}: {exc}")
             return None
         used = [new for tag, new in new_tags.items() if tag in tags]
-        return Creation(
-            title, text, note["claims"], used, one_line(note["why"]), one_line(note["added"])
-        )
+        # The review names it so where the write fails; one put off is checked as it is listed.
+        about = "" if title in deferred else self.problems.phrase(note["added"], "added")
+        return Creation(title, text, note["claims"], used, one_line(note["why"]), about)
 
     def _addition(
         self,
