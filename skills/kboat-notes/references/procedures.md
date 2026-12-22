@@ -57,8 +57,8 @@ A capture is removed on every outcome but the last two.
 
 ## Procedure: verify a source in its notebook
 
-The checks a source gets once it has been added to a notebook by hand, or is about to be read out of one.
-`kboat-ingest`, `kboat-notebooks` and `kboat-pick run` make the same checks in code; what runs them by hand is a rescue and distillation's re-check of a ripe source.
+The checks a source gets once it has been added to a notebook, or is about to be read out of one.
+`kboat-ingest`, `kboat-notebooks`, `kboat-pick run` and `kboat-distill` make them in code; what runs them by hand is a rescue.
 What a failed check is owed is the calling procedure's to say.
 
 ### Wait for the add
@@ -102,12 +102,12 @@ A **successful fetch** means the source's text is the real article — not empty
   - Read the source guide's `.summary` and `.keywords` (`notebooklm --quiet source guide <source_id> --notebook <id> --json 2>/dev/null`).
   - Where it describes this article's own content — its claims, names, or figures, rather than a sign-in page or the site in general — search the extract again for the body, looking for what the guide names; the verdict stands only if the body is still not found.
   - The guide never overturns the verdict on its own: a paywall teaser is enough for NotebookLM to write a guide specific to the article.
-  - Distillation's re-check reads the note's stored `summary` and `topics` as the guide wherever they are non-empty, and calls `source guide` only where both are empty.
+  - Distillation's re-check reads the note's stored `summary` and `topics` as the guide, and makes no guide call.
     - They are this source's guide captured at ingest — its summary trimmed to a sentence or two, its keywords in English — and the second look uses a guide only to learn what to search the extract for.
   - A guide call that fails leaves the second look untaken, so do not act on the verdict; report the guide failure rather than a wall.
 - Where distillation meets a wall, it aborts the source (it stays ripe) and reports it, discarding nothing: the note already references this notebook, so keeping it leaks nothing, and keeping it is what leaves the source replayable.
 - The check can run in a cheap subagent.
-  - The subagent reads its task rather than this skill, so the task carries this section's rules on where to look, on reading the body whole, and on the second look word for word, with the extract's path, the ids the guide call needs, and at distillation the stored `summary` and `topics` as well.
+  - The subagent reads its task rather than this skill, so the task carries this section's rules on where to look, on reading the body whole, and on the second look word for word, with the extract's path and the ids the guide call needs.
   - A subagent told only to judge the text samples its head, which is where the chrome sits.
   - The task also carries what [Environment](../SKILL.md#environment) says a subagent reading outside text is told: its commands are the `fulltext` and `guide` calls this section names, and it returns the verdict with what the second look saw.
 

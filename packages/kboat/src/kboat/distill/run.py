@@ -18,11 +18,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from kboat.concept.note import FormatError, NoteShapeError, Reading
+from kboat.concept.note import FormatError, Reading
 from kboat.concept.store import (
-    NoteChangedError,
-    NotLandedError,
-    TitleTakenError,
     create,
     rewrite,
 )
@@ -53,17 +50,6 @@ from .review import (
     listed,
     noted,
     take_out,
-)
-
-# What can keep one write from landing, a note changed under the run among them.
-_NOT_WRITTEN = (
-    OSError,
-    UnicodeDecodeError,
-    FormatError,
-    NoteShapeError,
-    NoteChangedError,
-    NotLandedError,
-    TitleTakenError,
 )
 
 
@@ -431,7 +417,8 @@ def _write_notes(base: Base, plan: Plan, today: str) -> _Written:
     def attempt(action: str, title: str, write: Callable[[], object]) -> bool:
         try:
             write()
-        except _NOT_WRITTEN as exc:
+        except Exception as exc:  # noqa: BLE001
+            # Whatever it was, the review must still tell of the notes that were written.
             why = f"{type(exc).__name__}: {exc}"
             done.not_made.append({"title": title, "action": action, "why": why})
             return False

@@ -953,6 +953,25 @@ def test_a_note_that_could_not_be_created_holds_the_date_back(
     assert not account.deleted
 
 
+def test_an_unforeseen_error_writing_a_later_note_still_tells_of_the_note_made(
+    world: World, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any, **kw: Any) -> Any:
+        raise RuntimeError("the disk fell over")
+
+    monkeypatch.setattr("kboat.distill.run.rewrite", broken)
+    report = run(world, account)
+
+    assert world.concept("Huge page").exists()
+    assert [c["title"] for c in report["created"]] == ["Huge page"], report
+    assert review_items(world, "created") == ["Huge page"]
+    assert [(n["title"], n["action"]) for n in report["not_made"]] == [("Page table", "append")]
+    assert "the disk fell over" in report["not_made"][0]["why"]
+    assert report["outcome"] == "left_ripe"
+    assert not fields(world).get("distilled_date")
+    assert not account.deleted
+
+
 def test_a_source_note_naming_a_key_twice_is_not_distilled(world: World, account: Account) -> None:
     doubled = source().replace("keep: false\n", "keep: false\nkeep: false\n")
     world.note.write_text(doubled, encoding="utf-8")

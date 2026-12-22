@@ -80,9 +80,9 @@ Name apart what each of these leaves to someone:
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.
   - Name the slugs for the notebook-health step, whichever of the three it is: this report is its only route to a ripe source.
   - `failed` is a look that did not get through, and no loss: do not name it there.
-- **`state: discard_failed`** — a notebook still there.
-  - One in `discards` is tried again by the next run.
-  - One of a source just distilled is not, so it is for a human to clean up, as is a `discarded` one with a `reason`, whose note still names the notebook.
+- **`state: discard_failed`**, a notebook still there, or a `discarded` one with a `reason`, whose note still names it.
+  - One in `discards` is taken again by the next run.
+  - One of a source just distilled is not, so it is for a human to clean up.
 - **`anomalies`** — a note that could not be parsed, a `filed_date` that could not be written, or a note that names a key twice and is held back until a human repairs it.
 - **`unindexed`** — concept notes from an earlier run that Basic Memory has not indexed, so a search does not find them, though they are whole on disk.
   - It needs a human, since Basic Memory indexes a note within moments of its writing where it runs at all.
