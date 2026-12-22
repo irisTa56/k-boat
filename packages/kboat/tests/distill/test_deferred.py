@@ -77,6 +77,7 @@ def test_what_the_reader_left_on_the_list_is_made_and_the_list_taken_out(
     assert account.deleted == ["nb"]
     assert parse_frontmatter(world.note.read_text(encoding="utf-8"))["distilled_date"] == LATER
     taken_out = before.replace("#### Deferred notes\n\n- Kind 5（kind 5）\n\n", "")  # noqa: RUF001
+    taken_out = taken_out.replace(" (create cap reached, the rest deferred)", "")
     assert world.review.read_text(encoding="utf-8") == taken_out
 
 
@@ -193,3 +194,37 @@ def test_a_list_longer_than_the_cap_is_made_whole(tmp_path: Path, account: Accou
     report = run(world, account, kinds(11), answer, today=LATER)
     assert report["outcome"] == "distilled", report
     assert [c["title"] for c in report["created"]] == [f"Kind {n}" for n in range(5, 11)]
+
+
+def test_a_note_that_could_not_be_made_joins_the_list(tmp_path: Path, account: Account) -> None:
+    world = World(tmp_path / "failed")
+    taken = page_note("Kind 0", Claim("fact", "Another's.", grounded=True))
+    judge = Judge(
+        kinds(7),
+        reconciliation(notes=made(*range(7)), related=[]),
+        meanwhile=lambda: world.concept("Kind 0").write_text(taken, encoding="utf-8"),
+    )
+    assert run(world, account, judge=judge)["outcome"] == "left_ripe"
+    world.concept("Kind 0").unlink()
+    text = world.review.read_text(encoding="utf-8")
+    assert "#### Deferred notes\n\n- Kind 0（kind 0）\n- Kind 5（kind 5）\n- Kind 6" in text  # noqa: RUF001
+
+
+@pytest.mark.parametrize("gone", ["", LISTED])
+def test_a_list_dealt_with_does_not_bind_a_later_distillation(
+    world: World, account: Account, gone: str
+) -> None:
+    if gone:
+        strike(world, gone)
+    answer = finishing() if gone else finishing(5, 6)
+    assert run(world, account, kinds(7), answer, today=LATER)["outcome"] == "distilled"
+    assert "create cap" not in world.review.read_text(encoding="utf-8")
+
+
+def test_a_section_the_skills_own_pass_wrote_holds_no_list(tmp_path: Path) -> None:
+    world = World(tmp_path / "old")
+    world.review.write_text(
+        f"### T\n\nSource: {URL}\n\n- `created:` A (create cap reached)\n", encoding="utf-8"
+    )
+    assert run(world, Account(), today=LATER)["outcome"] == "distilled"
+    assert "#### Summary" in later(world)

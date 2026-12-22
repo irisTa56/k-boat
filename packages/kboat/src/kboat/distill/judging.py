@@ -270,6 +270,7 @@ class Creation:
     claims: list[str]
     new_tags: list[NewTag]
     why: str
+    about: str
 
 
 @dataclass(frozen=True)
@@ -734,7 +735,9 @@ class _Reconciled:
             self.problems.add(f"{title!r}: {exc}")
             return None
         used = [new for tag, new in new_tags.items() if tag in tags]
-        return Creation(title, text, note["claims"], used, one_line(note["why"]))
+        return Creation(
+            title, text, note["claims"], used, one_line(note["why"]), one_line(note["added"])
+        )
 
     def _addition(
         self,

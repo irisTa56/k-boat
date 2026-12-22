@@ -44,12 +44,9 @@ Every Basic Memory call passes `project="k-boat-knowledge"` (see the top of [SKI
   - Title it with none of the characters kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path) forbids in a title, and open its content under no `# <title>` heading, as that section also says.
 - **Cap creates per source.** `create_cap` is **5** new concept notes for each ripe source or Kindle book, counting the notes this pass creates for that one source; this skill's pass takes the value from here and `kboat-distill source` from `CREATE_CAP` in `kboat.distill.judging`, so adjust both.
   - Once a source has had `create_cap` notes created for it, stop creating for that source and finish its appends; the next source or book starts with the whole cap again.
-  - List each concept left to create under the section's `#### Deferred notes`, with a `（…）` note of what it is ([Review report](review-report.md)).
-  - A deferred concept keeps its source ripe (Phase B step 6), and the next pass over that source finishes it by the list as the reader has left it.
-    - The list is the one in the newest section of this source, whatever day's review that is in, whose `created:` line ends in `(create cap reached)`; where its lines or its whole subsection are gone, the reader wants no more.
-    - Create exactly the concepts still listed, whatever the cap, and no other: this pass defers nothing, so the source settles.
-      - A claim about any other concept goes into an existing note where one is about it, and otherwise under `uncreated candidates:`.
-    - Once everything is written and the source is stamped, take the subsection out of that review, and only then; a pass that did not finish leaves it for the next.
+  - Log each concept left to create under `uncreated candidates:` marked `deferred (create cap reached)`.
+  - A deferred concept keeps its source ripe (Phase B step 6), and the run summary names it for a human: which concept the ceiling left is a judgement it made blindly, and no later pass is bound to arrive at that same concept again.
+  - `kboat-distill source` settles a deferred concept otherwise, by a list the reader edits ([Review report](review-report.md#the-list-kboat-distill-source-writes)).
 - **Ground every claim.** Treat the **original** source's `fulltext` (and the source-grounded NotebookLM `summary`) as the authority.
   - Tag each distilled observation by grounding: `#grounded` when the original source supports it, `#dialogue` when it is external knowledge the conversation brought in — a saved dialogue note (an extra notebook source, see Extract) or an uncited Gemini answer in `history`.
   - Never let a `#dialogue` claim read as if it came from the source.

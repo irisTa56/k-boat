@@ -382,11 +382,13 @@ def _section(
         for n in written.not_made
         if n["action"] != "provenance"
     ]
+    # The next run makes nothing the list does not name.
+    unmade = [c for c in plan.creations if c not in written.created] if plan.deferred else []
     return Section(
         material.reading,
         plan.summary,
         created=[c.title for c in written.created],
-        deferred=[noted(d.title, d.about) for d in plan.deferred],
+        deferred=[noted(d.title, d.about) for d in (*unmade, *plan.deferred)],
         appended=[_grown(a) for a in written.added],
         related=plan.related,
         # One the source states too is the source's, and needs no word of the dialogue.

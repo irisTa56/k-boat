@@ -20,26 +20,21 @@ read: false
 The block is **mandatory** and its fields are defined in kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd) (`type: review` keeps the report in `Reviews.base`, `read: false` is the human's read-tracking flag); set `date` to the run date (the same as the filename).
 Where the file already exists — a later write of the run, a crash that left it after a section was written, a second run the same day — never rewrite the frontmatter block, so a `read: true` the reader has since toggled is never clobbered.
 
-**Every pass writes its own section, carrying what that pass did**, and the report is only ever appended to — nothing here rewrites a section or a file, but for the `#### Deferred notes` list a finished pass takes out ([accretion policy](accretion-policy.md), "Cap creates per source").
+**Every pass writes its own section, carrying what that pass did**, and the report is only ever appended to — nothing here rewrites a section or a file.
 A replay on a later day appends its section to that day's file and leaves the earlier day's report as it was; a second pass the same day appends below the first, which stands untouched as the record a human may already have read.
 
 Before writing, look for this source's section in the day's own file, by its `Source:` line (`ASIN:<asin>` for a book) — and only there, since no earlier day's report bears on what this pass writes.
-Finding one is an **anomaly** to report, unless this pass is finishing such a list, and never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
+Finding one is an **anomaly** to report, never a reason to write no section: the reader gets both accounts, and the run summary tells them the day's report holds two for one source.
 
 - Name the source in the run summary as an anomaly.
 - Write this pass's section as any other, and say nothing in it about the earlier one; comparing the two is the reader's, and the pass knows nothing about why the day has both.
 
-Each distilled source (and Kindle book) gets its own `###` section under the report, laid out for scanning — a one-line reference to the original, then the **Deferred notes** where the create cap put any off, then a bulleted **Summary**, then the **Basic Memory Report** (the decision log):
+Each distilled source (and Kindle book) gets its own `###` section under the report, laid out for scanning — a one-line reference to the original, then a bulleted **Summary**, then the **Basic Memory Report** (the decision log):
 
 ```markdown
 ### {title}
 
 Source: <url> (for a Kindle book: ASIN:<asin>)
-
-#### Deferred notes
-
-- one concept to a line, its title then a `（…）` note of what it is; leave the subsection out where the cap put nothing off
-- the reader deletes the lines they do not want, and the next pass makes the rest
 
 #### Summary
 
@@ -57,7 +52,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 - `kept from dialogue:` external (`#dialogue`) claims accreted as the dialogue stated them (a dialogue claim you kept as-is that the source grounds needs no dialogue-audit line — it is source knowledge that folds into `created:`/`appended-to:`; a *corrected* claim keeps its `corrected from dialogue:` line either way).
 - `corrected from dialogue:` claims accreted after you fixed an error the fast reading model made — whether the fix lands them `#grounded` (the source now supports it) or `#dialogue` (external) — each with what you changed, so the human can audit the correction.
 - `skipped (dup of):` observations dropped as duplicates.
-- `uncreated candidates:` concepts this pass did not write. Two marks keep the source ripe, the claims being grounded in the notebook and nowhere else: `create not made` and `append not made`, for a concept whose create or append did not land. The run summary names both for a human. Everything else here — a vague or broad concept, a `#dialogue` claim you could neither confirm nor confidently correct — is the human's to promote from this report.
+- `uncreated candidates:` concepts this pass did not write. Three marks keep the source ripe, their claims being grounded in the notebook and nowhere else: a concept the create cap deferred, marked `deferred (create cap reached)`, and one whose create or append did not land, marked `create not made` or `append not made`. The run summary names those three for a human. Everything else here — a vague or broad concept, a `#dialogue` claim you could neither confirm nor confidently correct — is the human's to promote from this report.
 - `merge candidates:` pairs flagged for `kboat-curate`.
 ```
 
@@ -77,13 +72,24 @@ Each key holds **one line**, its top-level items separated by `; `, so a `、` i
 Every mark is a fixed literal, as the keys are, never translated.
 
 Write `none` for any of these keys when there is nothing to report.
-Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and list each concept it deferred under `#### Deferred notes`, first in the section.
-
-The pass that finishes a deferred list writes a shorter section, since the reader has the rest already: `Continues: [[<YYYY-MM-DD>]]` on the line under `Source:`, naming the review the list was in, and then the Basic Memory Report alone, with no Summary and without the claims the earlier pass wrote under `skipped (dup of):`.
+Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and mark each concept it deferred under `uncreated candidates:` with a uniform `deferred (create cap reached)` rather than restating the count.
 
 When composing the report's prose — the Summary, and any prose-valued keys in the Basic Memory Report — follow the writing conventions of the language it is written in: invoke a matching writing skill for that language up front if the environment offers one, and follow its conventions rather than drafting from memory of the rules.
 Then, before finalizing the prose you just drafted, re-read it once against that skill's own self-check as a distinct pass, rather than trusting that you kept the rules in mind while drafting.
 
-A **Kindle book** (Phase C) uses the same layout, with `ASIN:<asin>` as the reference and its Summary drawn from the book and the reader's own `#dialogue` commentary in the body.
+A **Kindle book** (Phase C) uses the same two-subsection layout, with `ASIN:<asin>` as the reference and its Summary drawn from the book and the reader's own `#dialogue` commentary in the body.
 
 Everything operational stays out of the report and goes to the run summary only — the [Run summary](../SKILL.md#run-summary) section is the authoritative list of what to report there.
+
+## The list `kboat-distill source` writes
+
+`kboat-distill source` writes the same section but for a concept the create cap put off, which its next run over the source settles by a list the reader edits.
+
+- **The run that reaches the cap** puts a `#### Deferred notes` subsection first in the section, between `Source:` and the Summary, and suffixes `created:` with `(create cap reached, the rest deferred)`.
+  - The list has one concept to a line, its title then a `（…）` note of what it is; the reader deletes the lines they do not want.
+  - A concept whose create did not land in that run joins the list, beside its `create not made` mark, since the next run makes nothing the list does not name.
+- **The next run**, whatever its day, creates exactly the concepts still listed, whatever the cap, and no other, so the source settles.
+  - The list is the one in the newest section of the source that has the subsection or the suffix; where the lines or the whole subsection are gone, the suffix says that the reader wants none of them.
+  - A claim of any other concept goes into an existing note where one is about it, and otherwise under `uncreated candidates:`.
+  - Its own section holds the Basic Memory Report alone, under a `Continues: [[<YYYY-MM-DD>]]` line below `Source:` that names the review the list was in, and leaves out of `skipped (dup of):` the claims the earlier run wrote.
+  - Once the source is stamped, it takes the subsection and the suffix out of the earlier section, so that they bind no later distillation of the source; a run that did not finish leaves both.

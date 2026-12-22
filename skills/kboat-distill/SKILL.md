@@ -161,13 +161,13 @@ Report how the run ended where it did not run through:
 
 Name every source and Kindle book a partial pass left ripe (Phase B step 6), under the line its reason belongs to, and name the concepts each one left undone:
 
-- **Left ripe by the create cap** — the cap stopped this source's creates; name the concepts it deferred, and the review that lists them.
-  - This line asks nothing of anyone: the next run makes what the reader leaves on the list and settles the source (the [accretion policy](references/accretion-policy.md), "Cap creates per source").
+- **Left ripe by the create cap** — the cap stopped this source's creates; name the concepts it deferred.
 - **Left ripe by a write that did not land** — a create or append that failed or came back an error, the review-report section this pass could not write, or a `distilled_date` stamp the write refused or could not make; name the concept, or the section, or the stamp, and what came back.
   - What a refused stamp asks is the vault's to say, not this skill's: a `locked` record is the next run's to recover (kboat-vault-conventions [Durability and the vault lock](../kboat-vault-conventions/SKILL.md#durability-and-the-vault-lock)), and a `repeated_key` note only by a human deleting the line not meant (kboat-vault-conventions [The write contract](../kboat-vault-conventions/SKILL.md#the-write-contract)).
 
-**The second line needs a human's attention**, whatever came back: nothing on it is a write a run is bound to make on its own.
-Say what they can do about it, since a source nothing settles is ripe again on every run: clear whatever stopped the write.
+**Both lines need a human's attention**, whatever came back: nothing here is a write a run is bound to make on its own.
+A later run distils the source again, but its judgement re-derives the concepts from the source, and only the reader can say whether an important one may go on waiting.
+Say what they can do about it, since a source nothing settles is ripe again on every run: promote the concept named here themselves on the cap line, or clear whatever stopped the write on the other.
 Once what the pass could not write is in place, however it got there, the next run's replay finds it, leaves nothing unwritten, and stamps.
 
 Where a source falls under both lines, name it under the write line, with everything it left undone.

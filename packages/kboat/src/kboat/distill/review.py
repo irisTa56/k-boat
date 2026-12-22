@@ -15,7 +15,8 @@ from kboat.concept.note import Reading, as_text
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
 from kboat.schema import REVIEWS_DIR
 
-CAP_REACHED = "(create cap reached)"
+# Not the mark the skill's own pass uses, whose sections hold no list.
+CAP_REACHED = "(create cap reached, the rest deferred)"
 DEFERRED_HEADING = "#### Deferred notes"
 _OPEN = "（"  # noqa: RUF001
 PROVENANCE_ONLY = "provenance only"
@@ -29,7 +30,7 @@ class Section:
     reading: Reading
     # Each point, and whether it came from the dialogue rather than the source.
     summary: list[tuple[str, bool]]
-    # The notes the cap put off, which the reader may ask for at once.
+    # The notes left for the next run, less those the reader strikes.
     deferred: list[str] = field(default_factory=list)
     created: list[str] = field(default_factory=list)
     appended: list[str] = field(default_factory=list)
@@ -75,7 +76,7 @@ class Section:
 
 def noted(title: str, phrase: str) -> str:
     """A note's name with what is said of it, in the brackets the review's lines take."""
-    return f"{title}{_OPEN}{phrase}）"  # noqa: RUF001
+    return f"{title}{_OPEN}{phrase}）" if phrase else title  # noqa: RUF001
 
 
 def _items(items: Sequence[str]) -> str:
@@ -128,11 +129,7 @@ def listed(vault: Path, reading: Reading) -> Listed | None:
         lines = path.read_text(encoding="utf-8").split("\n")
         for section in reversed(_sections(lines, reading)):
             at = _list_in(lines, section)
-            marked = any(
-                lines[i].startswith("- `created:`") and lines[i].rstrip().endswith(CAP_REACHED)
-                for i in section
-            )
-            if at or marked:
+            if at or _mark_in(lines, section) is not None:
                 items = [lines[i].removeprefix("- ") for i in at if lines[i].startswith("- ")]
                 titles = [item.split(_OPEN, 1)[0].strip() for item in items]
                 return Listed(path, [title for title in titles if title])
@@ -140,14 +137,19 @@ def listed(vault: Path, reading: Reading) -> Listed | None:
 
 
 def take_out(found: Listed, reading: Reading) -> None:
-    """Take the list out of the review, now that it is dealt with.
+    """Take the list and its mark out of the review, now that it is dealt with.
+
+    Either left behind would bind a later distillation of the source.
 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
     lines = found.path.read_text(encoding="utf-8").split("\n")
     for section in reversed(_sections(lines, reading)):
-        if at := _list_in(lines, section):
+        at, marked = _list_in(lines, section), _mark_in(lines, section)
+        if at or marked is not None:
+            if marked is not None:
+                lines[marked] = lines[marked].rstrip().removesuffix(CAP_REACHED).rstrip()
             del lines[at.start : at.stop]
             atomic_write_text(found.path, "\n".join(lines))
             return
@@ -165,3 +167,9 @@ def _list_in(lines: list[str], section: range) -> range:
     start = next((i for i in section if lines[i].rstrip() == DEFERRED_HEADING), section.stop)
     after = (i for i in range(start + 1, section.stop) if lines[i].startswith("#"))
     return range(start, next(after, section.stop))
+
+
+def _mark_in(lines: list[str], section: range) -> int | None:
+    """Which line of a section says that the cap was reached."""
+    created = (i for i in section if lines[i].startswith("- `created:`"))
+    return next((i for i in created if lines[i].rstrip().endswith(CAP_REACHED)), None)

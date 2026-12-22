@@ -461,7 +461,7 @@ def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
     review = world.review.read_text(encoding="utf-8")
     first = "#### Deferred notes\n\n- Kind 5（kind 5）\n\n#### Summary"  # noqa: RUF001
     assert f"Source: {URL}\n\n{first}" in review
-    assert "Kind 4 (create cap reached)\n" in review
+    assert "Kind 4 (create cap reached, the rest deferred)\n" in review
     assert not fields(world).get("distilled_date")
     assert not account.deleted
 
