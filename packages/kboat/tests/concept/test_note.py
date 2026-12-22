@@ -383,6 +383,7 @@ def test_a_note_in_no_shape_the_format_admits_is_refused(text: str) -> None:
         "Reads/writes",
         "The second pass [2]",
         "Two\nlines",
+        "Two  spaces",
         "# Marked",
         "Why C #",
     ],
