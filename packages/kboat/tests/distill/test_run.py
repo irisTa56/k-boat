@@ -439,7 +439,7 @@ def test_a_second_pass_over_what_the_first_wrote_changes_no_concept_note(
     assert report["outcome"] == "distilled"
     assert (report["created"], report["appended"]) == ([], [])
     assert {p: p.read_text(encoding="utf-8") for p in world.base.rglob("*.md")} == before
-    assert report["warnings"] == ["the day's review already held a section of this source"]
+    assert report["warnings"] == ["the day's review already held a section of this reading"]
 
 
 def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
@@ -453,7 +453,7 @@ def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
     judge = FakeRunner(many, reconciliation(notes=untold), reconciliation(notes=notes))
     report = run(world, account, judge=judge)
     assert "phrase is missing" in judge.calls[2]["prompt"].split("<problems>")[1]
-    assert report["outcome"] == "left_ripe"
+    assert report["outcome"] == "deferred"
     assert report["deferred"] == [{"title": "Kind 5", "about": "kind 5"}]
     assert world.concept("Kind 4").exists()
     assert not world.concept("Kind 5").exists()
@@ -814,15 +814,17 @@ def test_the_review_tells_an_earlier_passs_claim_from_another_readings(
     ]
 
 
-def test_an_os_error_that_is_not_the_locks_reaches_the_caller(
+def test_an_error_nobody_foresaw_is_reported_with_the_calls_made(
     world: World, account: Account
 ) -> None:
     def broken() -> None:
         raise OSError("the runner's pipe broke")
 
-    judge = Judge(extraction(), reconciliation(), meanwhile=broken)
-    with pytest.raises(OSError, match="pipe broke"):
-        run(world, account, judge=judge)
+    report = run(world, account, judge=Judge(extraction(), reconciliation(), meanwhile=broken))
+    assert report["outcome"] == "not_distilled"
+    assert report["reason"] == "an unexpected error: OSError: the runner's pipe broke"
+    assert [c["purpose"] for c in report["calls"]] == ["article", "extract"]
+    assert not account.deleted
 
 
 def test_two_new_notes_that_differ_only_in_case_go_back_to_the_model(

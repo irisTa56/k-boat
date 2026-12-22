@@ -10,10 +10,23 @@ from typing import Any
 import pytest
 
 from kboat.distill import __main__ as cli
+from kboat.lock import vault_lock
 from kboat.nblm import NotebookLM
 
 from ..fake_runner import FakeRunner
-from .world import ARTICLE, SLUG, TODAY, Account, World, extraction, reconciliation, source
+from .test_deferred import kinds, made
+from .world import (
+    ARTICLE,
+    ASIN,
+    SLUG,
+    TODAY,
+    Account,
+    World,
+    book,
+    extraction,
+    reconciliation,
+    source,
+)
 
 
 @pytest.fixture
@@ -99,3 +112,83 @@ def test_no_knowledge_base_named_is_a_usage_error(
     with pytest.raises(SystemExit) as exc:
         cli.main(["--vault", str(world.vault), "source", SLUG])
     assert exc.value.code == 2
+
+
+def whole(world: World, *command: str) -> int:
+    paths = ["--vault", str(world.vault), "--knowledge", str(world.base)]
+    return cli.main([*paths, *command, "--today", TODAY])
+
+
+def test_a_whole_run_prints_what_its_reader_acts_on_and_logs_the_rest(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert whole(world, "run") == 0
+    shown: dict[str, Any] = json.loads(capsys.readouterr().out)
+    logged = json.loads(Path(shown["log"]).read_text(encoding="utf-8"))
+    assert set(shown["lifecycle"]) == {"counts", "ambiguous", "anomalies"}
+    assert (shown["stopped"], shown["lifecycle"]["counts"]["ripe"]) == (None, 1)
+    (done,) = shown["sources"]
+    assert (done["outcome"], done["review"]) == ("distilled", f"Reviews/{TODAY}.md")
+    assert all(call["session_id"] and "answer" not in call for call in done["calls"])
+    assert logged["sources"][0]["calls"][1]["answer"]["concepts"]
+    assert logged["lifecycle"]["phase_b"]["ripe"][0]["slug"] == SLUG
+
+
+def test_a_whole_run_exits_0_whatever_became_of_a_source(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeRunner("overloaded"))
+    assert whole(world, "run") == 0
+    assert json.loads(capsys.readouterr().out)["sources"][0]["outcome"] == "not_distilled"
+
+
+@pytest.mark.parametrize("folder", ["vault/Kindles", "base/concepts"])
+def test_a_whole_run_exits_1_with_its_report_where_a_folder_could_not_be_read(
+    world: World, tmp_path: Path, capsys: pytest.CaptureFixture[str], folder: str
+) -> None:
+    shutil.rmtree(tmp_path / folder)
+    assert whole(world, "run") == 1
+    assert json.loads(capsys.readouterr().out)["lifecycle"]
+
+
+def test_a_whole_run_refused_the_vault_says_who_holds_it(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("kboat.lock.DEFAULT_WAIT_S", 0.05)
+    with vault_lock(world.vault):
+        assert whole(world, "run") == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "locked"
+
+
+def test_a_whole_run_that_cannot_lock_prints_nothing_on_stdout(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shutil.rmtree(world.vault)
+    assert whole(world, "run") == 1
+    out, err = capsys.readouterr()
+    assert (out, "vault lock unavailable" in err) == ("", True)
+
+
+def test_one_book_is_distilled_by_its_asin(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.book.write_text(book(), encoding="utf-8")
+    assert whole(world, "book", ASIN, "--dry-run") == 0
+    assert json.loads(capsys.readouterr().out)["outcome"] == "dry_run"
+    assert whole(world, "book", ASIN) == 0
+    assert json.loads(capsys.readouterr().out)["outcome"] == "distilled"
+    with pytest.raises(SystemExit) as exc:
+        whole(world, "book", "B000000000")
+    assert exc.value.code == 2
+
+
+def test_a_source_the_cap_left_unfinished_is_no_failure(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
+        placed = reconciliation(notes=made(*range(6)), related=[])
+        return FakeRunner(kinds(6), placed) if model else FakeRunner(ARTICLE)
+
+    monkeypatch.setattr(cli, "call_runner", runner)
+    assert call(world) == 0
+    assert json.loads(capsys.readouterr().out)["outcome"] == "deferred"

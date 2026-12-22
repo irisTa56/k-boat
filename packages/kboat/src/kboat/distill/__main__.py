@@ -1,22 +1,24 @@
-"""CLI entry point: `kboat-distill source <slug>`.
+"""CLI entry points: `kboat-distill run`, `kboat-distill source <slug>` and
+`kboat-distill book <asin>`.
 
 `source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads
 the source's notebook, has a model draw the claims and place them, writes the concept
 notes, the day's review and `distilled_date`, and discards the notebook unless the source
-is marked `keep`. With `--dry-run` it writes and discards nothing, and takes a source that
-is not ripe yet. Where an earlier run put notes off, it makes
-those the review still lists. Its report:
+is marked `keep`. `book` does the same for one ripe Kindle book, from the body of its note.
+With `--dry-run` either writes and discards nothing, and takes one that is not ripe yet.
+Where an earlier run put notes off, it makes those the review still lists. The report:
 
-- `slug`, `title`, `url` and `dry_run`;
-- `outcome`: `distilled`; `left_ripe`, where some of what it set out to write is not
-  written, so the source has no date and keeps its notebook for the next run;
-  `not_distilled`, where nothing was written; or `dry_run`;
-- `reason`, why the outcome is not the one asked for, or null, and `warnings`, what went
-  wrong without changing it;
+- `slug`, `title`, `url` (null for a book, whose slug is its ASIN) and `dry_run`;
+- `outcome`: `distilled`; `deferred`, where all was written but the notes past the number
+  one reading may create, which the review lists for the next run; `left_ripe`, where some
+  of what it set out to write is not written for another reason; `not_distilled`, where
+  nothing was written; or `dry_run`. All but `distilled` leave no date, so a source keeps
+  its notebook and the next run takes it again;
+- `reason`, why it did not end as asked, or null, and `warnings`, what went wrong without
+  changing that;
 - `created` and `appended`, each note by `title` with `why` its claims go there;
 - `not_made`, each note whose write did not land, by `title`, `action` and `why`, and
-  `deferred`, each note past the number one source may create, by `title` and what it is
-  `about`;
+  `deferred`, each note put off, by `title` and what it is `about`;
 - `review`, the `path` of the review note the section went into, or null;
 - `notebook`, as `{state, reason}`: what became of it (`discarded`, `retained`,
   `discard_failed`), or, where it does not show the original, what a look found (`lost`,
@@ -25,11 +27,28 @@ those the review still lists. Its report:
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
   review section, and each call's answer and cost.
 
-It exits 0 for `distilled` and `dry_run`, 1 with its report otherwise, and 2 on a usage
-error, a slug no source note stands at among them.
+They exit 0 for `distilled`, `deferred` and `dry_run`, 1 with the report otherwise, and 2 on
+a usage error, a slug or ASIN no note stands at among them.
 
-Mutating: it holds a lock on the knowledge base throughout, and takes the vault lock
-around its writes to the vault.
+`run` is the whole phase (`kboat.distill.phase`): it keeps the cooldown clock, discards the
+notebooks of dismissed sources, and distils every ripe source and book. Its report:
+
+- `today`, and `stopped`, why nothing was done but keeping the clock, or null;
+- `lifecycle`, the `counts` and `anomalies` of `kboat-lifecycle` and each source it calls
+  `ambiguous`, by `slug` and `title`;
+- `discards`, each dismissed source by `slug` and `title`, with the `state` and `reason` that
+  `notebook` has above;
+- `sources` and `books`, each with the keys above but `log`;
+- `unindexed`, each concept note that had no `permalink` when the run began, which Basic
+  Memory gives every note it indexes;
+- `log`, as above.
+
+It exits 1 where the knowledge base, `Sources/` or `Kindles/` could not be read, and 0
+otherwise, whatever became of each source. A vault that could not be locked for the clock
+ends it with nothing done, as it does `kboat-lifecycle`.
+
+Mutating: they hold a lock on the knowledge base while each source or book is distilled, and
+take the vault lock around the writes to the vault.
 """
 
 import argparse
@@ -37,12 +56,20 @@ import os
 from pathlib import Path
 from typing import Any
 
-from kboat.cli import add_today_argument, add_vault_argument, vault_path
+from kboat.cli import (
+    add_today_argument,
+    add_vault_argument,
+    emit_lock_unavailable,
+    emit_locked,
+    vault_path,
+)
 from kboat.judgement import call_runner
+from kboat.lock import VaultLockedError, VaultLockUnavailableError
 from kboat.nblm import open_notebooklm
 from kboat.run_report import emit, short
 
-from .run import UnknownSourceError, distil_source
+from .phase import run_phase
+from .run import UnknownSourceError, distil_book, distil_source
 
 # The model that draws and places the claims, and how long one of its calls may take.
 JUDGING_MODEL = "opus"
@@ -60,6 +87,14 @@ def _printed(report: dict[str, Any]) -> dict[str, Any]:
     return short({**report, **notes, "review": review and review["path"]})
 
 
+def _printed_run(report: dict[str, Any]) -> dict[str, Any]:
+    lifecycle = report["lifecycle"]
+    ambiguous = [{k: s[k] for k in ("slug", "title")} for s in lifecycle["ambiguous"]]
+    told = {k: lifecycle[k] for k in ("counts", "anomalies")} | {"ambiguous": ambiguous}
+    distilled = {key: [_printed(e) for e in report[key]] for key in ("sources", "books")}
+    return {**report, "lifecycle": told, **distilled}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-distill", description="Distil what was read into the knowledge base."
@@ -71,38 +106,73 @@ def main(argv: list[str] | None = None) -> int:
         help="Knowledge base root (defaults to $KBOAT_KNOWLEDGE_PATH).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    one = sub.add_parser("source", help="Distil one ripe source.")
-    one.add_argument("slug", help="The source note's filename, without `.md`.")
-    add_today_argument(one)
-    one.add_argument(
-        "--model",
-        default=JUDGING_MODEL,
-        help=f"The model that draws and places the claims (default {JUDGING_MODEL}).",
-    )
-    one.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Write and discard nothing; log what a run would write.",
-    )
+    phase = sub.add_parser("run", help="Keep the cooldown clock and distil all that is ripe.")
+    source = sub.add_parser("source", help="Distil one ripe source.")
+    source.add_argument("slug", help="The source note's filename, without `.md`.")
+    book = sub.add_parser("book", help="Distil one ripe Kindle book.")
+    book.add_argument("slug", metavar="asin", help="The book's ASIN, which names its note.")
+    for command in (phase, source, book):
+        add_today_argument(command)
+        command.add_argument(
+            "--model",
+            default=JUDGING_MODEL,
+            help=f"The model that draws and places the claims (default {JUDGING_MODEL}).",
+        )
+    for command in (source, book):
+        command.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Write and discard nothing; log what a run would write.",
+        )
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
     if not args.knowledge:
         parser.error("no knowledge base: pass --knowledge or set KBOAT_KNOWLEDGE_PATH")
+    knowledge = Path(args.knowledge).expanduser()
+    judging = call_runner("distill", model=args.model, timeout=JUDGING_SECONDS)
+
+    if args.command == "run":
+        try:
+            report, unread = run_phase(
+                vault=vault,
+                knowledge=knowledge,
+                today=args.today,
+                judging=judging,
+                checking=call_runner("distill"),
+                open_nblm=open_notebooklm,
+            )
+        except VaultLockedError as exc:
+            return emit_locked(exc)
+        except VaultLockUnavailableError as exc:
+            return emit_lock_unavailable(exc)
+        emit("distill", report, _printed_run(report))
+        return 1 if unread else 0
+
     try:
-        report = distil_source(
-            args.slug,
-            vault=vault,
-            knowledge=Path(args.knowledge).expanduser(),
-            today=args.today,
-            judging=call_runner("distill", model=args.model, timeout=JUDGING_SECONDS),
-            checking=call_runner("distill"),
-            open_nblm=open_notebooklm,
-            dry_run=args.dry_run,
-        )
+        if args.command == "book":
+            report = distil_book(
+                args.slug,
+                vault=vault,
+                knowledge=knowledge,
+                today=args.today,
+                judging=judging,
+                dry_run=args.dry_run,
+            )
+        else:
+            report = distil_source(
+                args.slug,
+                vault=vault,
+                knowledge=knowledge,
+                today=args.today,
+                judging=judging,
+                checking=call_runner("distill"),
+                open_nblm=open_notebooklm,
+                dry_run=args.dry_run,
+            )
     except UnknownSourceError as exc:
         parser.error(str(exc))
     emit("distill", report, _printed(report))
-    return 0 if report["outcome"] in ("distilled", "dry_run") else 1
+    return 0 if report["outcome"] in ("distilled", "deferred", "dry_run") else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,293 @@
+"""Behavior tests for the whole phase (`kboat.distill.phase`)."""
+
+import contextlib
+import shutil
+from collections.abc import Generator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kboat.distill.phase import run_phase
+from kboat.frontmatter import parse_frontmatter
+from kboat.lock import VaultLockedError, vault_lock
+from kboat.model_call import RunOutput
+from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
+
+from ..fake_runner import FakeRunner
+from .world import (
+    ARTICLE,
+    ASIN,
+    SLUG,
+    TODAY,
+    Account,
+    World,
+    book,
+    extraction,
+    reconciliation,
+    source,
+)
+
+LATER_FILED = "aaaaaaaaaaaa"
+OTHER_URL = "https://example.com/other"
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    return World(tmp_path)
+
+
+@pytest.fixture
+def account() -> Account:
+    return Account()
+
+
+def another(world: World, account: Account, slug: str = LATER_FILED, **fields: str) -> Path:
+    """A second source, with a notebook of its own."""
+    page = Held(f"page {slug}", "web_page", OTHER_URL, "Another page")
+    account.holding[f"nb-{slug}"] = [page]
+    account.texts[page.id] = account.texts["page"]
+    path = world.vault / "Sources" / f"{slug}.md"
+    held = {"title": "Another page", "url": OTHER_URL, "filed_date": "2026-06-04"}
+    path.write_text(source(**held | {"notebooklm_id": f"nb-{slug}"} | fields), encoding="utf-8")
+    return path
+
+
+def nothing_drawn() -> dict[str, Any]:
+    return extraction(concepts=[], related=[])
+
+
+def nothing_placed() -> dict[str, Any]:
+    return reconciliation(notes=[], related=[])
+
+
+def phase(
+    world: World,
+    account: Account,
+    *judged: dict[str, Any] | str,
+    judge: FakeRunner | None = None,
+    checks: int = 5,
+    unavailable: bool = False,
+) -> tuple[dict[str, Any], bool]:
+    @contextlib.contextmanager
+    def opened() -> Generator[NotebookLM]:
+        if unavailable:
+            raise NotebookLMUnavailableError("no session")
+        yield account
+
+    return run_phase(
+        vault=world.vault,
+        knowledge=world.base,
+        today=TODAY,
+        judging=judge or FakeRunner(*judged),
+        checking=FakeRunner(*[ARTICLE] * checks),
+        open_nblm=opened,
+    )
+
+
+def fields(path: Path) -> dict[str, Any]:
+    return parse_frontmatter(path.read_text(encoding="utf-8"))
+
+
+def outcomes(entries: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return [(e["slug"], e["outcome"]) for e in entries]
+
+
+def test_ripe_sources_go_oldest_filed_first_and_then_the_books(
+    world: World, account: Account
+) -> None:
+    other = another(world, account)
+    world.book.write_text(book(), encoding="utf-8")
+
+    report, unread = phase(
+        world,
+        account,
+        *(extraction(), reconciliation()),
+        *(nothing_drawn(), nothing_placed()),
+        *(nothing_drawn(), nothing_placed()),
+    )
+
+    assert not unread
+    assert outcomes(report["sources"]) == [(SLUG, "distilled"), (LATER_FILED, "distilled")]
+    assert outcomes(report["books"]) == [(ASIN, "distilled")]
+    assert (report["today"], report["stopped"]) == (TODAY, None)
+    assert [fields(p)["distilled_date"] for p in (world.note, other, world.book)] == [TODAY] * 3
+    assert account.deleted == ["nb", f"nb-{LATER_FILED}"]
+
+
+def test_a_later_source_is_held_against_what_an_earlier_one_wrote(
+    world: World, account: Account
+) -> None:
+    another(world, account)
+    judge = FakeRunner(extraction(), reconciliation(), nothing_drawn(), nothing_placed())
+    phase(world, account, judge=judge)
+    assert "Huge page" not in judge.calls[0]["prompt"].split("</existing_titles>")[0]
+    assert "Huge page" in judge.calls[2]["prompt"].split("</existing_titles>")[0]
+
+
+def test_one_source_that_fails_leaves_the_others_to_be_distilled(
+    world: World, account: Account
+) -> None:
+    another(world, account)
+    report, unread = phase(world, account, "overloaded", nothing_drawn(), nothing_placed())
+    assert outcomes(report["sources"]) == [(SLUG, "not_distilled"), (LATER_FILED, "distilled")]
+    assert not unread
+
+
+def test_an_unforeseen_error_in_one_leaves_the_others_to_be_distilled(
+    world: World, account: Account
+) -> None:
+    class Breaking(FakeRunner):
+        def run(self, **kw: Any) -> RunOutput:
+            if not self.calls:
+                self.calls.append(kw)
+                raise RuntimeError("broken pipe")
+            return super().run(**kw)
+
+    another(world, account)
+    report, _ = phase(world, account, judge=Breaking(nothing_drawn(), nothing_placed()))
+    assert outcomes(report["sources"]) == [(SLUG, "not_distilled"), (LATER_FILED, "distilled")]
+    assert "broken pipe" in report["sources"][0]["reason"]
+
+
+def test_a_source_whose_note_is_gone_by_its_turn_is_reported(
+    world: World, account: Account
+) -> None:
+    other = another(world, account)
+    account.while_deleting = other.unlink
+    report, _ = phase(world, account, extraction(), reconciliation())
+    assert outcomes(report["sources"]) == [(SLUG, "distilled"), (LATER_FILED, "not_distilled")]
+    assert LATER_FILED in report["sources"][1]["reason"]
+
+
+def test_the_cooldown_clock_is_kept_and_its_counts_reported(world: World, account: Account) -> None:
+    world.note.write_text(source(filed_date=""), encoding="utf-8")
+    twofold = another(world, account, keep="true", dismiss="true", distill="false")
+    report, _ = phase(world, account)
+    assert fields(world.note)["filed_date"] == TODAY
+    assert report["lifecycle"]["counts"]["filed_stamped"] == 1
+    assert [a["slug"] for a in report["lifecycle"]["ambiguous"]] == [twofold.stem]
+    assert (report["sources"], report["discards"], report["books"]) == ([], [], [])
+
+
+def dismissed(world: World, **more: str) -> None:
+    world.note.write_text(source(distill="false", dismiss="true", **more), encoding="utf-8")
+
+
+def test_a_dismissed_sources_notebook_is_discarded_and_nothing_judged(
+    world: World, account: Account
+) -> None:
+    dismissed(world)
+    report, _ = phase(world, account)
+    assert account.deleted == ["nb"]
+    assert fields(world.note)["notebooklm_id"] is None
+    assert report["discards"] == [
+        {"slug": SLUG, "title": "How paging works", "state": "discarded", "reason": None}
+    ]
+    assert report["sources"] == []
+
+
+def test_a_dismissed_source_in_its_cooldown_keeps_its_notebook(
+    world: World, account: Account
+) -> None:
+    dismissed(world, filed_date="2026-06-08")
+    report, _ = phase(world, account)
+    assert (report["discards"], account.deleted) == ([], [])
+
+
+def test_a_disposition_changed_while_the_run_went_on_keeps_the_notebook(
+    world: World, account: Account
+) -> None:
+    dismissed(world, filed_date="2026-06-01")
+    # Sources go by slug, so this one is not the first.
+    late = another(world, account, "ffffffffffff", distill="false", dismiss="true")
+    kept = late.read_text(encoding="utf-8").replace("keep: false", "keep: true")
+    account.while_deleting = lambda: late.write_text(kept, encoding="utf-8")
+
+    report, _ = phase(world, account)
+
+    assert account.deleted == ["nb"]
+    assert [d["state"] for d in report["discards"]] == ["discarded", "retained"]
+
+
+def test_a_discard_that_fails_is_reported_and_the_note_still_names_the_notebook(
+    world: World, account: Account
+) -> None:
+    dismissed(world)
+    account.failing.add("delete")
+    report, _ = phase(world, account)
+    assert report["discards"][0]["state"] == "discard_failed"
+    assert fields(world.note)["notebooklm_id"] == "nb"
+
+
+def test_without_notebooklm_the_books_are_still_distilled(world: World, account: Account) -> None:
+    dismissed(world)
+    another(world, account)
+    world.book.write_text(book(), encoding="utf-8")
+    report, _ = phase(world, account, nothing_drawn(), nothing_placed(), unavailable=True)
+    assert report["discards"][0]["state"] == "discard_failed"
+    assert "no session" in report["discards"][0]["reason"]
+    assert outcomes(report["sources"]) == [(LATER_FILED, "not_distilled")]
+    assert outcomes(report["books"]) == [(ASIN, "distilled")]
+
+
+@pytest.mark.parametrize("unread", ["absent", "refused", "no vocabulary"])
+def test_a_knowledge_base_that_cannot_be_read_stops_all_but_the_clock(
+    world: World, account: Account, unread: str
+) -> None:
+    dismissed(world)
+    another(world, account)
+    unfiled = another(world, account, "bbbbbbbbbbbb", filed_date="")
+    world.book.write_text(book(), encoding="utf-8")
+    concepts = world.base / "concepts"
+    if unread == "absent":
+        shutil.rmtree(concepts)
+    elif unread == "refused":
+        concepts.chmod(0o000)
+    else:
+        world.vocabulary.unlink()
+    try:
+        report, stopped = phase(world, account)
+    finally:
+        if unread == "refused":
+            concepts.chmod(0o755)
+
+    assert stopped
+    assert "the knowledge base could not be read" in report["stopped"]
+    assert (report["discards"], report["sources"], report["books"]) == ([], [], [])
+    assert account.deleted == []
+    assert fields(unfiled)["filed_date"] == TODAY
+
+
+@pytest.mark.parametrize("folder", ["Sources", "Kindles"])
+def test_a_folder_that_cannot_be_read_is_reported_and_the_other_dealt_with(
+    world: World, account: Account, folder: str
+) -> None:
+    world.book.write_text(book(), encoding="utf-8")
+    shutil.rmtree(world.vault / folder)
+    report, unread = phase(world, account, nothing_drawn(), nothing_placed())
+    assert unread
+    assert [a["path"] for a in report["lifecycle"]["anomalies"]] == [folder]
+    read = report["books"] if folder == "Sources" else report["sources"]
+    assert [e["outcome"] for e in read] == ["distilled"]
+
+
+def test_a_vault_another_run_holds_is_left_alone(
+    world: World, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kboat.lock.DEFAULT_WAIT_S", 0.05)
+    before = world.snapshot()
+    with vault_lock(world.vault), pytest.raises(VaultLockedError):
+        phase(world, account)
+    assert (world.snapshot(), account.deleted) == (before, [])
+
+
+def test_notes_basic_memory_has_not_indexed_are_named_but_not_those_of_this_run(
+    world: World, account: Account
+) -> None:
+    indexed = world.concept("Indexed")
+    text = world.concept("Page table").read_text(encoding="utf-8")
+    indexed.write_text(text.replace("---\n", "---\npermalink: a/indexed\n", 1), encoding="utf-8")
+    report, _ = phase(world, account, extraction(), reconciliation())
+    assert "Huge page" in [c["title"] for c in report["sources"][0]["created"]]
+    assert report["unindexed"] == ["concepts/Page table.md"]

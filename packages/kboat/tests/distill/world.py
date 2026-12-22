@@ -13,6 +13,7 @@ from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError
 TODAY = "2026-06-12"
 URL = "https://example.com/paging"
 SLUG = "0123456789ab"
+ASIN = "B0ABCDEFGH"
 OTHER = Reading("An older article", "https://example.com/older")
 SENTENCE = "The kernel maps pages of four kibibytes to frames of memory."
 TEXT = f"Menu\n{SENTENCE} A translation cache holds recent mappings.\nFooter"
@@ -64,6 +65,26 @@ def source(**fields: str) -> str:
     return "\n".join(["---", *lines, "---", "", "## Notes", "", "mine", ""])
 
 
+def book(body: str = "> Pages are four kibibytes.\n\nWhy not larger?\n", **fields: str) -> str:
+    held = {
+        "type": "kindle",
+        "title": "A book of pages",
+        "reading_link": f"https://read.amazon.co.jp/?asin={ASIN}",
+        "author": "\n  - A. Writer",
+        "store_link": f"https://www.amazon.co.jp/dp/{ASIN}",
+        "published": "2020",
+        "publisher": "",
+        "reading": "true",
+        "finished": "true",
+        "distill": "true",
+        "distilled_date": "",
+        "added_date": "2026-06-01",
+        "tags": "[]",
+    } | fields
+    lines = [f"{k}:{v if v.startswith(chr(10)) else ' ' + v}".rstrip() for k, v in held.items()]
+    return "\n".join(["---", *lines, "---", "", body])
+
+
 def page_note(title: str, *claims: Claim) -> str:
     return new_note(
         title,
@@ -88,6 +109,10 @@ class World:
     @property
     def note(self) -> Path:
         return self.vault / "Sources" / f"{SLUG}.md"
+
+    @property
+    def book(self) -> Path:
+        return self.vault / "Kindles" / f"{ASIN}.md"
 
     @property
     def vocabulary(self) -> Path:

@@ -48,7 +48,7 @@ def world(tmp_path: Path, account: Account) -> World:
     """Where a first pass made five notes of seven and listed the others."""
     world = World(tmp_path)
     report = run(world, account, kinds(7), reconciliation(notes=made(*range(7)), related=[]))
-    assert report["outcome"] == "left_ripe"
+    assert report["outcome"] == "deferred"
     assert LISTED in world.review.read_text(encoding="utf-8")
     return world
 
@@ -261,3 +261,15 @@ def test_a_line_whose_bullet_changed_is_still_on_the_list(
     world.review.write_text(held, encoding="utf-8")
     report = run(world, account, kinds(7), finishing(5, 6), today=LATER)
     assert [c["title"] for c in report["created"]] == ["Kind 5", "Kind 6"]
+
+
+def test_a_review_that_could_not_be_written_is_no_mere_deferral(
+    tmp_path: Path, account: Account
+) -> None:
+    world = World(tmp_path / "unwritten")
+    judge = Judge(
+        kinds(7),
+        reconciliation(notes=made(*range(7)), related=[]),
+        meanwhile=lambda: shutil.rmtree(world.review.parent),
+    )
+    assert run(world, account, judge=judge)["outcome"] == "left_ripe"

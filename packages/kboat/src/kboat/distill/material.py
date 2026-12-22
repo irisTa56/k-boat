@@ -1,5 +1,6 @@
-"""What a source's notebook holds of one reading."""
+"""What a source's notebook, or a Kindle book's note, holds of one reading."""
 
+import re
 from dataclasses import dataclass, field
 
 from kboat.concept.note import Reading
@@ -15,7 +16,8 @@ class UnreadableError(Exception):
 @dataclass(frozen=True)
 class Material:
     reading: Reading
-    # The original's whole text, the one authority on what the source says.
+    # The original's whole text, the one authority on what the source says; of a book, the
+    # body of its note.
     text: str
     # The dialogues the reader saved, and the questions and answers left in the chat.
     dialogues: tuple[str, ...]
@@ -25,6 +27,18 @@ class Material:
     note_summary: str
     # What could not be read and is not missed: NotebookLM's own account.
     unread: list[str] = field(default_factory=list)
+    # Whether `text` holds passages the reader copied among comments of their own.
+    book: bool = False
+
+
+_IMAGE = re.compile(r"!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)")
+
+
+def read_book(reading: Reading, body: str) -> Material:
+    """What the `body` of a book's note holds, or `UnreadableError` where that is no text."""
+    if not _IMAGE.sub("", body).strip():
+        raise UnreadableError("the note holds no text to distil")
+    return Material(reading, body.strip(), (), (), "", "", book=True)
 
 
 def read_material(

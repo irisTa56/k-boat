@@ -185,6 +185,15 @@ In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in back
     + UNTRUSTED
 )
 
+_BOOK = """
+This reading is a book. `<article>` holds no article but the reader's own note on the book: \
+passages copied from it, most often as block quotes, among comments of the reader's own. Where \
+the above speaks of the article, take the passages alone, and where it speaks of a dialogue, take \
+a comment: what only a comment says is no claim of the book's. `<note_summary>` and \
+`<notebooklm_account>` are empty. Write what is to be in the language of `<note_summary>` in the \
+language of the comments, or of the passages where there are none.
+"""
+
 _ORIGINS = ("no", "as_stated", "corrected")
 
 
@@ -466,7 +475,7 @@ def extract(
     return _settled(
         calls,
         "extract",
-        system_prompt=_EXTRACT,
+        system_prompt=_EXTRACT + (_BOOK if material.book else ""),
         prompt=lambda: prompt,
         schema=_EXTRACT_SCHEMA,
         read=read,
@@ -549,7 +558,7 @@ def reconcile(
     return _settled(
         calls,
         "reconcile",
-        system_prompt=_RECONCILE,
+        system_prompt=_RECONCILE + (_BOOK if material.book else ""),
         prompt=prompt,
         schema=_RECONCILE_SCHEMA,
         read=lambda got: _Reconciled(
