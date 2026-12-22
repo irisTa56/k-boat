@@ -43,9 +43,9 @@ notebooks of dismissed sources, and distils every ripe source and book. Its repo
   Memory gives every note it indexes;
 - `log`, as above.
 
-It exits 1 where the knowledge base, `Sources/` or `Kindles/` could not be read, and 0
-otherwise, whatever became of each source. A vault that could not be locked for the clock
-ends it with nothing done, as it does `kboat-lifecycle`.
+It exits 1 where the knowledge base, `Sources/`, `Kindles/` or `Reviews/` could not be read,
+and 0 otherwise, whatever became of each source. A vault that could not be locked for the
+clock ends it with nothing done, as it does `kboat-lifecycle`.
 
 Mutating: they hold a lock on the knowledge base while each source or book is distilled, and
 take the vault lock around the writes to the vault.

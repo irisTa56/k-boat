@@ -19,7 +19,7 @@ kboat-notes has the source-note schema, the lifecycle state machine, and the con
 ## What the command does
 
 1. **It keeps the cooldown clock**, as `kboat-lifecycle` does, under kboat-notes [Source lifecycle and state](../kboat-notes/references/source-note.md#source-lifecycle-and-state): it stamps `filed_date` on a source newly given a disposition, clears it where every disposition was unchecked, and works out what is due.
-2. **It reads the knowledge base.** Where the concept notes or the tag vocabulary cannot be read whole it goes no further, since a notebook may be discarded only where there is somewhere to write what it held.
+2. **It reads the knowledge base and the reviews.** Where the concept notes, the tag vocabulary or `Reviews/` cannot be read it goes no further, since a notebook may be discarded only where there is somewhere to write what it held.
    - Basic Memory itself is not needed: the notes are files, which it indexes as they change.
 3. **It discards the notebook of each source dismissed** past its cooldown.
    - The note and any PDF stay as a de-dup tombstone, excluded from recall.
@@ -54,10 +54,10 @@ Any text in it can come from a page, a note or NotebookLM, the titles and every 
 
 - **An exit 0** is a run that went through, whatever became of each source.
 - **An exit 1 with the report** is a folder that could not be read, and needs a human, since no later run clears it (kboat-vault-conventions "Vault preconditions").
-  - `stopped` says that the knowledge base could not be read: only the clock was kept, and every distillation and discard is put off.
+  - `stopped` says that the knowledge base or `Reviews/` could not be read: only the clock was kept, and every distillation and discard is put off.
   - An `anomalies` entry of `lifecycle` whose `path` is `Sources` or `Kindles` says that that folder could not be read: the other kind was dealt with.
-- **A `locked` record** in place of the report is a vault another run holds, and **an empty stdout** a lock that could not be taken; nothing was done in either (kboat-vault-conventions [Durability and the vault lock](../kboat-vault-conventions/SKILL.md#durability-and-the-vault-lock)).
-- Anything else is a command that could not be run: report it, and work out no part of the lifecycle by hand.
+- **A `locked` record** in place of the report is a vault another run holds, and **an empty stdout with `vault lock unavailable` on stderr** a lock that could not be taken; nothing was done in either (kboat-vault-conventions [Durability and the vault lock](../kboat-vault-conventions/SKILL.md#durability-and-the-vault-lock)).
+- Anything else is a command that could not be run or that broke off: report it with what it printed, and work out no part of the lifecycle by hand.
 
 To take one source or book again, run `kboat-distill source <slug>` or `kboat-distill book <asin>`, in the background as well.
 With `--dry-run` either writes nothing, and its `log` holds the text of each note it would have written.

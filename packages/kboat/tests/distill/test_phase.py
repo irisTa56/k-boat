@@ -1,8 +1,9 @@
 """Behavior tests for the whole phase (`kboat.distill.phase`)."""
 
 import contextlib
+import json
 import shutil
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
@@ -68,12 +69,14 @@ def phase(
     judge: FakeRunner | None = None,
     checks: int = 5,
     unavailable: bool = False,
+    closing: Callable[[], object] = lambda: None,
 ) -> tuple[dict[str, Any], bool]:
     @contextlib.contextmanager
     def opened() -> Generator[NotebookLM]:
         if unavailable:
             raise NotebookLMUnavailableError("no session")
         yield account
+        closing()
 
     return run_phase(
         vault=world.vault,
@@ -291,3 +294,73 @@ def test_notes_basic_memory_has_not_indexed_are_named_but_not_those_of_this_run(
     report, _ = phase(world, account, extraction(), reconciliation())
     assert "Huge page" in [c["title"] for c in report["sources"][0]["created"]]
     assert report["unindexed"] == ["concepts/Page table.md"]
+
+
+@pytest.mark.parametrize("unread", ["absent", "refused"])
+def test_a_reviews_folder_that_cannot_be_read_is_reported_for_the_whole_run(
+    world: World, account: Account, unread: str
+) -> None:
+    unfiled = another(world, account, filed_date="")
+    reviews = world.vault / "Reviews"
+    if unread == "absent":
+        reviews.rmdir()
+    else:
+        reviews.chmod(0o000)
+    try:
+        report, stopped = phase(world, account)
+    finally:
+        if unread == "refused":
+            reviews.chmod(0o755)
+
+    assert stopped
+    # The entry of one source or book says nothing of the run as a whole.
+    whole = {k: v for k, v in report.items() if k not in ("discards", "sources", "books")}
+    assert "Reviews" in json.dumps(whole)
+    assert account.deleted == []
+    assert fields(unfiled)["filed_date"] == TODAY
+
+
+def test_an_unforeseen_error_in_a_discard_leaves_the_rest_of_the_phase_to_go_on(
+    world: World,
+) -> None:
+    class Breaking(Account):
+        def delete_notebook(self, notebook_id: str) -> None:
+            if notebook_id == "nb":
+                raise RuntimeError("broken pipe")
+            super().delete_notebook(notebook_id)
+
+    account = Breaking()
+    dismissed(world)
+    another(world, account, distill="false", dismiss="true")
+    ripe = another(world, account, "cccccccccccc")
+
+    report, _ = phase(world, account, nothing_drawn(), nothing_placed())
+
+    assert [(d["slug"], d["state"]) for d in report["discards"]] == [
+        (SLUG, "discard_failed"),
+        (LATER_FILED, "discarded"),
+    ]
+    assert "broken pipe" in report["discards"][0]["reason"]
+    assert outcomes(report["sources"]) == [(ripe.stem, "distilled")]
+    assert fields(ripe)["distilled_date"] == TODAY
+
+
+def test_an_unforeseen_error_on_closing_after_the_discards_keeps_what_was_done(
+    world: World, account: Account
+) -> None:
+    closed: list[None] = []
+
+    def break_first() -> None:
+        closed.append(None)
+        # The first client closed is the one the discards were made with.
+        if len(closed) == 1:
+            raise RuntimeError("broken pipe")
+
+    dismissed(world)
+    ripe = another(world, account, "cccccccccccc")
+
+    report, _ = phase(world, account, nothing_drawn(), nothing_placed(), closing=break_first)
+
+    assert [(d["slug"], d["state"]) for d in report["discards"]] == [(SLUG, "discarded")]
+    assert outcomes(report["sources"]) == [(ripe.stem, "distilled")]
+    assert fields(ripe)["distilled_date"] == TODAY

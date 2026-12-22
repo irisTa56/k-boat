@@ -81,6 +81,8 @@ class _Note:
     schema: NoteSchema
     slug: str
     path: str
+    # The whole note as it was read, where what was read is the note itself.
+    text: str | None = None
 
 
 @dataclass
@@ -178,11 +180,11 @@ def distil_book(
         if not book.title:
             raise _StoppedError("the note has no title")
         try:
-            body = strip_frontmatter((vault / book.path).read_text(encoding="utf-8"))
-            material = read_book(Reading(book.title, f"ASIN:{asin}"), body)
+            text = (vault / book.path).read_text(encoding="utf-8")
+            material = read_book(Reading(book.title, f"ASIN:{asin}"), strip_frontmatter(text))
         except (UnreadableError, FormatError, *NOTE_READ_ERRORS) as exc:
             raise _StoppedError(str(exc)) from exc
-        note = _Note(KINDLE, asin, book.path)
+        note = _Note(KINDLE, asin, book.path, text)
         _distil(vault, today, note, deciding, material, _base(knowledge), report)
     return report
 
@@ -385,6 +387,10 @@ def _carry_out(
         # Taken before the concept notes are written, though they lie outside the vault: a
         # vault held by another run would leave them told in no review.
         with vault_lock(vault):
+            read = note.text
+            if read is not None and (vault / note.path).read_text(encoding="utf-8") != read:
+                # A passage added since would never be distilled once the note is stamped.
+                raise BadInputError(f"{note.path} changed while it was judged")
             report["outcome"] = "left_ripe"
             written = _write_notes(base, plan, today)
             report["created"] = [{"title": c.title, "why": c.why} for c in written.created]

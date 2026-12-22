@@ -1,7 +1,7 @@
 """The distillation phase: everything the lifecycle asks for on one day.
 
-The cooldown clock is kept first, and by itself where the knowledge base cannot be read,
-since what a notebook holds may be discarded only where there is somewhere to write it.
+The cooldown clock is kept first, and by itself where the knowledge base or the reviews
+cannot be read, since a reading is finished only once it is written in both.
 Then the notebooks of dismissed sources are discarded, and the ripe sources and books are
 distilled one at a time: two at once would make one concept twice.
 """
@@ -12,11 +12,14 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from kboat.io_utils import list_note_dir
 from kboat.knowledge import CONCEPTS_DIR, ConceptNote, frontmatter, without_permalink
 from kboat.lifecycle.advance import advance
 from kboat.lock import vault_lock
 from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMUnavailableError
+from kboat.notebooks.restore import broke
+from kboat.schema import REVIEWS_DIR
 
 from .base import Base, BaseUnreadError, read_base
 from .run import UnknownSourceError, discard_dismissed, distil_book, distil_source, new_report
@@ -53,6 +56,11 @@ def run_phase(
         report["unindexed"] = _unindexed(read_base(knowledge))
     except BaseUnreadError as exc:
         report["stopped"] = str(exc)
+        return report, True
+    try:
+        list_note_dir(vault / REVIEWS_DIR, required=True)
+    except OSError as exc:
+        report["stopped"] = f"{REVIEWS_DIR} could not be read: {exc}"
         return report, True
 
     due: dict[str, list[dict[str, Any]]] = lifecycle["phase_b"]  # ty: ignore[invalid-assignment]
@@ -112,9 +120,22 @@ def _discards(
     def told(source: dict[str, Any], ended: dict[str, str | None]) -> dict[str, Any]:
         return {"slug": source["slug"], "title": source["title"], **ended}
 
+    def failed(why: str) -> dict[str, str | None]:
+        return {"state": "discard_failed", "reason": why}
+
+    done: list[dict[str, Any]] = []
+    why = ""
+    # Whatever goes wrong here is reported, since the sources and books are still to come.
     try:
         with open_nblm() as nblm:
-            return [told(s, discard_dismissed(vault, nblm, s["slug"], today)) for s in due]
+            for source in due:
+                try:
+                    ended = discard_dismissed(vault, nblm, source["slug"], today)
+                except Exception as exc:  # noqa: BLE001
+                    ended = failed(broke(exc))
+                done.append(told(source, ended))
     except NotebookLMUnavailableError as exc:
         why = f"NotebookLM could not be opened: {exc}"
-        return [told(s, {"state": "discard_failed", "reason": why}) for s in due]
+    except Exception as exc:  # noqa: BLE001
+        why = broke(exc)
+    return done + [told(source, failed(why)) for source in due[len(done) :]]

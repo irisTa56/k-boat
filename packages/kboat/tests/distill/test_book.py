@@ -8,6 +8,7 @@ import pytest
 
 from kboat.distill.run import UnknownSourceError, distil_book
 from kboat.frontmatter import parse_frontmatter
+from kboat.model_call import RunOutput
 
 from ..fake_runner import FakeRunner
 from .test_deferred import kinds, made
@@ -104,6 +105,33 @@ def test_a_book_past_the_cap_is_put_off_and_keeps_no_date(world: World) -> None:
     assert report["outcome"] == "deferred", report
     held = parse_frontmatter(world.book.read_text(encoding="utf-8"))
     assert held["distilled_date"] is None
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("Why not larger?\n", "Why not larger?\n\n> A translation cache holds mappings.\n"),
+        ("distill: true", "distill: false"),
+    ],
+    ids=["passage added", "distill unticked"],
+)
+def test_a_book_edited_while_it_is_judged_gets_no_date(world: World, old: str, new: str) -> None:
+    edited = world.book.read_text(encoding="utf-8").replace(old, new)
+
+    class Editing(FakeRunner):
+        def run(self, **kw: Any) -> RunOutput:
+            # During the last call, after all the model reads of the note has been taken.
+            if len(self.answers) == 1:
+                world.book.write_text(edited, encoding="utf-8")
+            return super().run(**kw)
+
+    report = run(world, Editing(extraction(), reconciliation()))
+
+    after = world.book.read_text(encoding="utf-8")
+    assert parse_frontmatter(after)["distilled_date"] is None, report
+    assert after == edited
+    assert report["outcome"] != "distilled"
+    assert report["reason"]
 
 
 def test_a_claim_only_the_readers_comment_makes_is_a_dialogues(world: World) -> None:
