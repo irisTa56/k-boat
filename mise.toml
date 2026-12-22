@@ -28,6 +28,10 @@ KBOAT_KNOWLEDGE_PATH = "~/Documents/K-Boat/Knowledge"
 # One workspace venv at the root: `uv sync` installs every workspace member
 # editable plus the root's shared dev tooling, so each console script is callable bare.
 _.python.venv = { path = ".venv", create = true }
+# `false` unsets it. The Claude desktop app sets it so that no `__pycache__` folder
+# appears where its sessions run Python. Git ignores those here, and without them
+# every test run compiles the tests, and whatever else has no cached bytecode, again.
+PYTHONDONTWRITEBYTECODE = false
 
 [hooks]
 # Keep the git-hook generation first. A failing step aborts the rest (`sh -o
