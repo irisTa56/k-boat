@@ -73,7 +73,6 @@ Every call passes `project="k-boat-knowledge"`.
       - The two commute, so the order decides only what a failed second edit loses: a lost heading leaves every claim in the note where lost claims leave nothing, while a heading over a placement that did not land separates nothing — the reading it would separate from never arrived — and the note reads `grouped` from then on, so nothing here gives it one again.
   - **A note that already carries a `###`, with claims still bare above the first one**, owes those claims a heading too, whatever else this append does to it.
     - They are a reading nothing has headed, and no later run comes back for them: this is where a wrap that did not land, or a run that stopped between the two edits, is repaired.
-- **Revise the opening prose** with `bm_edit(command="find_replace")` on the paragraph as `bm_read` returned it, after the placement and only where the placement landed.
 - **Read what each call returned.** A `bm_edit` that cannot resolve its anchor returns an error and changes nothing, so any error means that these claims did not land.
   - `bm_write` does not overwrite by default, so never issue a second one for the same concept.
   - A `bm_write` that timed out can still have created the note, so read it back before taking it for not made.

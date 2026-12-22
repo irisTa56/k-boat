@@ -605,6 +605,42 @@ def test_a_notebook_that_could_not_be_deleted_is_still_named_by_its_note(
     assert fields(world)["notebooklm_id"] == "nb"
 
 
+def test_an_unforeseen_error_from_the_deletion_is_told_as_a_failed_discard(
+    world: World, account: Account
+) -> None:
+    def broken() -> None:
+        raise RuntimeError("the connection fell over")
+
+    account.while_deleting = broken
+    report = run(world, account)
+
+    assert report["outcome"] == "distilled", report
+    assert fields(world)["distilled_date"] == TODAY
+    assert report["notebook"] is not None, report
+    assert report["notebook"]["state"] == "discard_failed"
+    assert "the connection fell over" in report["notebook"]["reason"]
+
+
+def test_a_note_unreadable_once_stamped_is_told_as_a_failed_discard(
+    world: World, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stamped_then_shut(*args: Any, **kw: Any) -> Any:
+        result = upsert(*args, **kw)
+        world.note.chmod(0)
+        return result
+
+    monkeypatch.setattr("kboat.distill.run.upsert", stamped_then_shut)
+    report = run(world, account)
+    world.note.chmod(0o644)
+
+    assert report["outcome"] == "distilled", report
+    assert fields(world)["distilled_date"] == TODAY
+    assert not account.deleted
+    assert report["notebook"] is not None, report
+    assert report["notebook"]["state"] == "discard_failed"
+    assert "Permission denied" in report["notebook"]["reason"]
+
+
 def test_a_tag_no_vocabulary_holds_is_added_to_it(world: World, account: Account) -> None:
     new = {"tag": "tlb", "family": "Memory", "reason": "translation caches"}
     run(

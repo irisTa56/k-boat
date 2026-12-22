@@ -10,6 +10,7 @@ skill's.
 """
 
 import contextlib
+import functools
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -152,7 +153,7 @@ def distil_source(
             material = _read(nblm, checks, vault, source, stored, report)
             note = _Note(SOURCE, source.slug, source.path)
             if _distil(vault, today, note, deciding, material, base, report):
-                _retire(vault, nblm, source, today, report)
+                report["notebook"] = _retire(vault, nblm, source, today)
     return report
 
 
@@ -525,16 +526,29 @@ def _stamp(vault: Path, note: _Note, fields: dict[str, Any], today: str) -> None
         raise BadInputError(f"the note was not written: {result}")
 
 
-def _retire(
-    vault: Path, nblm: NotebookLM, source: Source, today: str, report: dict[str, Any]
-) -> None:
+def _told_if_it_breaks[**P](
+    discard: Callable[P, dict[str, str | None]],
+) -> Callable[P, dict[str, str | None]]:
+    """Have an unforeseen error of `discard` told as a notebook left to clean up."""
+
+    @functools.wraps(discard)
+    def told(*args: P.args, **kwargs: P.kwargs) -> dict[str, str | None]:
+        try:
+            return discard(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            return {"state": "discard_failed", "reason": broke(exc)}
+
+    return told
+
+
+@_told_if_it_breaks
+def _retire(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[str, str | None]:
     """Discard the notebook of a source just distilled, unless its note says to keep it."""
     # Read now, since the reader may have ticked `keep` while the run went on.
     retained = _retained(vault, source)
     if retained is not None:
-        report["notebook"] = {"state": "retained", "reason": retained}
-        return
-    report["notebook"] = _discard(vault, nblm, source, today)
+        return {"state": "retained", "reason": retained}
+    return _discard(vault, nblm, source, today)
 
 
 def _retained(vault: Path, source: Source) -> str | None:
@@ -551,6 +565,7 @@ def _retained(vault: Path, source: Source) -> str | None:
     return None
 
 
+@_told_if_it_breaks
 def discard_dismissed(
     vault: Path, nblm: NotebookLM, slug: str, today: str
 ) -> dict[str, str | None]:

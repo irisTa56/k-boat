@@ -120,22 +120,16 @@ def _discards(
     def told(source: dict[str, Any], ended: dict[str, str | None]) -> dict[str, Any]:
         return {"slug": source["slug"], "title": source["title"], **ended}
 
-    def failed(why: str) -> dict[str, str | None]:
-        return {"state": "discard_failed", "reason": why}
-
     done: list[dict[str, Any]] = []
     why = ""
-    # Whatever goes wrong here is reported, since the sources and books are still to come.
+    # Whatever the client itself raises is reported, since the sources are still to come.
     try:
         with open_nblm() as nblm:
             for source in due:
-                try:
-                    ended = discard_dismissed(vault, nblm, source["slug"], today)
-                except Exception as exc:  # noqa: BLE001
-                    ended = failed(broke(exc))
-                done.append(told(source, ended))
+                done.append(told(source, discard_dismissed(vault, nblm, source["slug"], today)))
     except NotebookLMUnavailableError as exc:
         why = f"NotebookLM could not be opened: {exc}"
     except Exception as exc:  # noqa: BLE001
         why = broke(exc)
-    return done + [told(source, failed(why)) for source in due[len(done) :]]
+    left = due[len(done) :]
+    return done + [told(s, {"state": "discard_failed", "reason": why}) for s in left]
