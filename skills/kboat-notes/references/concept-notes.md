@@ -98,7 +98,7 @@ Mark up only an expression presented **as** a formula, equation, or named quanti
 - If the notation needs math typography that ASCII degrades — stacked fractions, Σ/∏/∫ with limits, binomial coefficients, sub/superscript stacks, or Greek letters used as variables (`(1/k)·log2(C choose k)`, `Δ̂(t) = Q(e(t) + Δ(t))`) — wrap it in **LaTeX**: `$…$` inline, `$$…$$` for a display equation, so Obsidian's MathJax renders it.
 
 A claim is one line, and either form stays inside it where it fits; a `$$…$$` equation always does, since LaTeX takes no meaning from line breaks.
-A fenced block goes directly under its claim's line, indented by two spaces, and the line says in words what the block holds, since Basic Memory indexes the line and not the block.
+A fenced block goes directly under its claim's line, indented by two spaces and opened with ```` ```text ````, and the line says in words what the block holds, since Basic Memory indexes the line and not the block.
 
 The split keeps the write-time decision objective — "does ASCII represent this faithfully?" rather than the harder "is this math?" — and the code default is always safe.
 A single note may mix both: a code-wrapped ratio beside a `$$`-rendered sum is normal.

@@ -216,7 +216,7 @@ def test_a_claims_code_stands_indented_under_its_line() -> None:
     assert accrete(GROUPED, SECOND, claims=[CODE, NEW]) == GROUPED.replace(
         f"{SECOND.line}\n",
         f"{SECOND.line}\n- [formula] The size of a batch #grounded\n"
-        f"  ```\n  a = 1\n\n  b = a * 2\n  ```\n{NEW.line}\n{SECOND.line}\n",
+        f"  ```text\n  a = 1\n\n  b = a * 2\n  ```\n{NEW.line}\n{SECOND.line}\n",
     )
 
 
@@ -537,6 +537,20 @@ def test_a_note_holding_acting_markup_by_hand_still_takes_a_claim(start: str, te
     grown = accrete(note, SECOND, claims=[NEW], heading="Second", earlier_heading="First")
     assert f"\n{held}\n" in grown
     assert f"\n{NEW.line}\n{SECOND.line}\n" in grown
+
+
+@pytest.mark.parametrize("added", ACTING)
+@pytest.mark.parametrize("held", ACTING)
+def test_a_note_holding_acting_markup_by_hand_takes_no_more_of_it(held: str, added: str) -> None:
+    note = GROUPED.replace("- [definition] Something #grounded", f"- [definition] {held} #grounded")
+    with pytest.raises(FormatError):
+        accrete(note, SECOND, claims=[Claim("limit", added, grounded=True)])
+
+
+def test_an_image_held_by_hand_cannot_be_pointed_elsewhere() -> None:
+    note = GROUPED.replace("A lead paragraph.", "See ![p](https://example.com/x.png)")
+    with pytest.raises(FormatError):
+        accrete(note, FIRST, opening="See ![p](https://example.com/y.png)")
 
 
 @pytest.mark.parametrize("text", ["Size is `b = a * 2`", "Size is $$b = a \\times 2$$"])

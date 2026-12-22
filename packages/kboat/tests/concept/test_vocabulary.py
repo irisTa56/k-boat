@@ -141,6 +141,8 @@ def test_a_vocabulary_holding_acting_markup_by_hand_still_takes_a_tag(held: str)
     grown = add_tag(note, "triton", "GPU and kernels", "why", TODAY)
     assert f"\n{held}\n" in grown
     assert "- gpu, cuda, triton\n" in grown
+    with pytest.raises(FormatError):
+        add_tag(note, "triton", "GPU and kernels", held, TODAY)
 
 
 @pytest.mark.parametrize(

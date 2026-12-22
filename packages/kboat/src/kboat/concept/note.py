@@ -130,7 +130,8 @@ class Claim:
             return [self.line]
         longest = max((len(run) for run in re.findall("`+", self.code)), default=0)
         fence = "`" * max(3, longest + 1)
-        return [self.line, *(f"  {line}" if line else "" for line in (fence, *code, fence))]
+        block = (f"{fence}text", *code, fence)
+        return [self.line, *(f"  {line}" if line else "" for line in block)]
 
 
 @dataclass(frozen=True)
