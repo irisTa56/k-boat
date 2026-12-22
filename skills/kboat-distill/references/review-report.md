@@ -86,7 +86,7 @@ Everything operational stays out of the report and goes to the run summary only 
 `kboat-distill source` writes the same section but for a concept the create cap put off, which its next run over the source settles by a list the reader edits.
 
 - **The run that reaches the cap** puts a `#### Deferred notes` subsection first in the section, between `Source:` and the Summary, and suffixes `created:` with `(create cap reached, the rest deferred)`.
-  - The list has one concept to a line, its title then a `（…）` note of what it is; the reader deletes the lines they do not want.
+  - The list has one concept to a line, its title then a `（…）` note of what it is; the reader deletes the lines they do not want, and any line left counts as wanted, whatever became of its bullet.
   - A concept whose create did not land in that run joins the list, beside its `create not made` mark, since the next run makes nothing the list does not name.
 - **The next run**, whatever its day, creates exactly the concepts still listed, whatever the cap, and no other, so the source settles.
   - The list is the one in the newest section of the source that has the subsection or the suffix; where the lines or the whole subsection are gone, the suffix says that the reader wants none of them.

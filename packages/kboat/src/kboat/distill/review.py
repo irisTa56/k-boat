@@ -7,6 +7,7 @@ but for a list of deferred notes once it is dealt with: the rest of a section, a
 """
 
 import errno
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +20,7 @@ from kboat.schema import REVIEWS_DIR
 CAP_REACHED = "(create cap reached, the rest deferred)"
 DEFERRED_HEADING = "#### Deferred notes"
 _OPEN = "（"  # noqa: RUF001
+_BULLET = re.compile(r"\s*(?:[-*+]\s+)?(?:\[.\]\s+)?")
 PROVENANCE_ONLY = "provenance only"
 NO_CLAIM_ADDED = "no claim added"
 OPENING_REVISED = "opening revised"
@@ -134,7 +136,8 @@ def listed(vault: Path, reading: Reading) -> Listed | None:
         for section in reversed(_sections(lines, reading)):
             at = _list_in(lines, section)
             if at or _mark_in(lines, section) is not None:
-                items = [lines[i].removeprefix("- ") for i in at if lines[i].startswith("- ")]
+                # Whatever an editor made of its bullet, a line left there is a note wanted.
+                items = [_BULLET.sub("", lines[i], count=1) for i in at[1:]]
                 titles = [item.split(_OPEN, 1)[0].strip() for item in items]
                 return Listed(path, [title for title in titles if title])
     return None

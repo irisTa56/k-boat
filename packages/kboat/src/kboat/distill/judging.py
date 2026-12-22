@@ -99,8 +99,9 @@ for a corrected one what was changed, in the language of `<note_summary>`.
 seen before anything is written: every one that may be about a concept you drew, under whatever \
 name, or may already state one of the claims, and those a concept plainly connects to.
 
-Where `<approved>` is given, an earlier pass over this reading wrote the rest, and the reader \
-wants a note on each concept it names: draw the claims of each under exactly that `name`.
+Where `<approved>` is given, the reader wants a note on each concept it names: draw the claims \
+of each under exactly that `name`. Draw every other claim as you would without it, whatever an \
+earlier pass over this reading may have written.
 
 `set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
 out that the reader may want to decide on: a concept too broad or vague for a note, and a \

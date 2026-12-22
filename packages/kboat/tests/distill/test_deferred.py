@@ -249,3 +249,15 @@ def test_a_vault_without_its_reviews_is_not_one_without_a_list(
     assert report["outcome"] == "not_distilled"
     assert "Reviews" in report["reason"]
     assert not judge.calls
+
+
+@pytest.mark.parametrize("line", ["* {}", "+ {}", "  - {}", "{}", "- [ ] {}"])
+def test_a_line_whose_bullet_changed_is_still_on_the_list(
+    world: World, account: Account, line: str
+) -> None:
+    held = world.review.read_text(encoding="utf-8")
+    for note in ("Kind 5（kind 5）", "Kind 6（kind 6）"):  # noqa: RUF001
+        held = held.replace(f"- {note}", line.format(note))
+    world.review.write_text(held, encoding="utf-8")
+    report = run(world, account, kinds(7), finishing(5, 6), today=LATER)
+    assert [c["title"] for c in report["created"]] == ["Kind 5", "Kind 6"]
