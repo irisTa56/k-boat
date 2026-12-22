@@ -39,8 +39,7 @@ from .base import Base
 from .material import Material
 from .review import WRITTEN_BEFORE, noted
 
-#: How many notes one reading may create; the rest wait for a later run. The
-#: `kboat-distill` skill's accretion policy sets the same value for its own pass.
+#: How many notes one reading may create; the rest wait for a later run.
 CREATE_CAP = 5
 #: How many existing notes the first judgment may ask to see.
 RELATED_MAX = 20

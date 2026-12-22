@@ -16,7 +16,7 @@ from kboat.concept.note import Reading, as_text
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
 from kboat.schema import REVIEWS_DIR
 
-# Not the mark the skill's own pass uses, whose sections hold no list.
+# Some older reviews carry `(create cap reached)` alone, and those hold no list.
 CAP_REACHED = "(create cap reached, the rest deferred)"
 DEFERRED_HEADING = "#### Deferred notes"
 _OPEN = "（"  # noqa: RUF001

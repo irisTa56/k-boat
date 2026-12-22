@@ -146,7 +146,7 @@ class TestPhaseBRipe:
 
     def test_ripe_with_missing_notebook_still_listed(self):
         # Intentional asymmetry with dismiss: a ripe source whose notebook is
-        # gone is still listed, because kboat-distill Phase B step 1 must catch
+        # gone is still listed, because kboat-distill must catch
         # the missing notebook and report it as an anomaly — the tool must not
         # silently drop it (which would falsely look distilled).
         plan = compute_plan(

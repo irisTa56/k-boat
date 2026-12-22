@@ -69,7 +69,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-ingest`](skills/kboat-ingest/SKILL.md) — queue ingestion: draining the vault's `Queue/` folder (one `Queue/*.md` capture per URL, filled by the capture bookmarklet that `kboat-bookmarklet` prints) into source notes, each with its own 1:1 notebook; a GitHub repository's own URL is routed to `kboat-repos` instead, while a link deeper into a repository (an issue, a release, a file) stays a source.
 - [`kboat-kindle`](skills/kboat-kindle/SKILL.md) — add a Kindle book from its `read.amazon` URL: it reads the metadata off the Amazon page through a real browser — the desktop app's built-in one, or your own Chrome — and writes the `Kindles/<ASIN>.md` note.
 - [`kboat-repos`](skills/kboat-repos/SKILL.md) — catalogue a GitHub repository (and refresh the catalogue): it fetches metadata via `gh`, a cheap subagent judges role/domain/summary, and it writes the `Repos/<slug>.md` note.
-- [`kboat-distill`](skills/kboat-distill/SKILL.md) — the post-reading pass: advancing lifecycle state, distilling ripe sources, and distilling ripe Kindle books from their highlights, into the knowledge graph. It defers to kboat-notes for the concept note's reading-group format and to the Basic Memory skills for the generic concept-note conventions.
+- [`kboat-distill`](skills/kboat-distill/SKILL.md) — the post-reading pass: advancing lifecycle state, distilling ripe sources, and distilling ripe Kindle books from their highlights, into the knowledge graph. It also holds the accretion policy every writer of concept notes follows, and defers to kboat-notes for their format.
 - [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also runs the routine's **daily pick**, surfacing up to two web reads matched to your `Boards/Questions.md` open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
 - [`kboat-notebook-health`](skills/kboat-notebook-health/SKILL.md) — check that the sources you have opened still have their content. NotebookLM occasionally drops a source weeks after a clean ingest, leaving a notebook that looks fine and answers nothing; this adds the source back into that same notebook, so the dialogue you saved into it and everything else it carries stay where they are.
 - [`kboat-rescue`](skills/kboat-rescue/SKILL.md) — clear a source out of the DLQ (a bot-protected PDF or a walled web page): finish it by pulling it through your real browser, or give it up where the page has died or you would rather not chase it.
@@ -79,7 +79,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 The mechanical cores live in one tested Python package, [`kboat`](packages/kboat/src/kboat/), rather than in prose, so the routine is cheaper and the logic is unit-tested.
 It exposes thirteen tools over a shared frontmatter core, a code-authoritative schema (`kboat.schema`), and a schema-driven writer (`kboat.write`):
 
-- `kboat-lifecycle` — the distill pass's cooldown clock and work-set predicates.
+- `kboat-lifecycle` — the cooldown clock and the work sets of the distillation, without the distilling.
 - `kboat-repos` — the repo catalogue's `gh` metadata gather, note writing, and full-catalogue refresh, which adopts repo renames automatically.
 - `kboat-pick` — the daily pick (`run`): a model infers the interests, shortlists and chooses, and the command records each body read and sets the `picked` flag.
 - `kboat-validate` — checks every vault note against the schema; `--stats` adds the backlog-health counts.
@@ -88,8 +88,8 @@ It exposes thirteen tools over a shared frontmatter core, a code-authoritative s
 - `kboat-bookmarklet` — prints the queue-capture bookmarklet to paste into a browser.
 - `kboat-queue` — lists the `Queue/` captures as `{url, title}`, and deletes one.
 - `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement: the title, whether the text is the article or reads at all, and the summary and topics.
-- `kboat-distill` — distils one ripe source into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook.
-- `kboat-concept` — classifies a concept note's `## Observations` into the shape the distill pass branches on before adding a reading group.
+- `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook.
+- `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
 - `kboat-notebooks` — checks that source notebooks still hold their originals and adds a lost one back, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 

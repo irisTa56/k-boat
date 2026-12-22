@@ -240,7 +240,7 @@ Reactivation is the wrong instrument for it, and destructively so: the notebook 
 What arrives here from that direction is narrower: a source whose `notebooklm_id` names no notebook — the same population as the out-of-band deletion below.
 A source whose restore failed does *not* arrive here by that alone: [How a check ends](#how-a-check-ends) says what each ending is owed, and names this procedure where it is a way on.
 That population — a notebook deleted out of band, its `notebooklm_id` left pointing at nothing — step 2 takes without ceremony: `notebooklm delete` is idempotent by contract — deleting an already-absent notebook succeeds — and a stored id is a full UUID, which the CLI passes straight through rather than resolving against a listing, so the discard clears the coordinates as it would for any live notebook.
-`kboat-distill` reports one as an anomaly when a ripe source hits it, the only sweep that would notice; this procedure is what settles it.
+`kboat-distill` reports one as `gone` when a ripe source hits it, the only sweep that would notice; this procedure is what settles it.
 Reactivation's own `retry` ending returns a source here holding neither notebook nor capture, the only such arrival this procedure makes itself.
 It is no new population, though: it is one of these same sources retrying, mid-procedure (see step 2).
 The note and, for a PDF, its `PDFs/<slug>.pdf` remain; reading needs no notebook (open `reading_link` in Obsidian), only AI dialogue or distillation does.

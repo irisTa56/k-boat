@@ -1,89 +1,79 @@
-# Accretion policy (unattended)
+# Accretion policy
 
-The `memory-ingest` skill assumes a human approves each new entity before it is created.
-This pass is unattended, so the approval gate becomes an **after-the-fact review gate**: every create, append, and skip decision is logged in the report for the human to reverse later.
-Every Basic Memory call passes `project="k-boat-knowledge"` (see the top of [SKILL.md](../SKILL.md)).
+What becomes a claim, which note it goes in, and what is never done to the base.
+`kboat-distill` follows it in code: its prompts (`kboat.distill.judging`) restate the judgments for a model that cannot open this file, so change this file first, then them.
+`kboat-record-dialogue` follows it by hand, and [Writing by hand through Basic Memory](#writing-by-hand-through-basic-memory) is how.
 
-- **Append first.** Before creating a concept note, `bm_search` with at least three query variations: the exact title, a paraphrase, and the key English term if the concept has one.
-  - The project's embedding model is English (`bge-small`), so semantic recall on Japanese titles is weak — lean on these lexical variations.
-  - If a hit clears the bar, add to the existing note instead of creating a duplicate.
-    - See `memory-curate`.
-  - **Where the claims go.** This source's claims go into `## Observations`, and its provenance line directly after them.
-    - `###` **reading groups**, one per reading, are the shape that section takes once a second reading adds claims to the note, so a reading new to the note opens a group of its own, headed by what it taught about the concept, even where its claims only deepen a point an earlier group made (kboat-notes [Reading groups](../../kboat-notes/references/concept-notes.md#reading-groups)).
-    - A heading you mint keeps kboat-notes' heading rules under [Reading groups](../../kboat-notes/references/concept-notes.md#reading-groups): it repeats no heading the note carries at any level, contains no `/`, and does not end in `[<number>]`, since the anchors below name a heading by its text and `bm_edit` resolves none of those by it.
-  - **Which shape the note is in.** `bm_read` the hit with `output_format="json"` and run `kboat-concept shape '<file_path>'` on the `file_path` that read returns.
-    - The record's one key says whether the section carries any `###` group at all, which is not the same as whether every claim in it is under one — a note with claims bare above its first heading answers `grouped`, so read that from the text; it says nothing about whether the note can be written to.
-    - **Never assume a shape it did not give**: where it answers with anything but that record, report it as an error for this concept and add no heading — the placement below needs no shape, and a guessed `flat` on a grouped note mints a heading over that note's real first group, which the write accepts and no later run reports.
-    - A read that returns an error has not got the note; report it as an error for this concept, as above.
-    - Give the path as it came back, single-quoted, writing a `'` inside it as `'\''`, and pass no `--knowledge`: the root comes from `KBOAT_KNOWLEDGE_PATH`, and the option goes before `shape`, so a call carrying it no longer starts with the `kboat-concept shape` its permission rule matches.
-  - **Whether this reading is new to the note** is read off the text: it is new unless the note already carries this source's provenance line.
-    - A new reading's claims go in a new group at the end of the section; a reading the note already names puts the claims it adds at the end of its own group.
-    - A reading whose line the note carries only as provenance alone (below) has no group of its own yet, so the first claim it adds opens one as a new reading's would.
-    - Only the heading's wording is your judgement; whether a group opens is not.
-  - **Where a placement goes.** `bm_edit(command="insert_before_section", section=…)` anchored on **the heading that follows where the claims belong** — the next `###` group's heading, or `## Relations` where nothing follows.
-    - That lands them at the end of the block they belong to, which is what keeps the section oldest-first.
-    - New relations go in with `insert_after_section` on `## Relations`, unchanged; never plain `append` for either, which lands past the sections.
-    - A new group's own heading goes in with its claims, in the same placement.
-    - A new group on a `flat` note owes one more edit: `insert_after_section(section="## Observations")` carrying a blank line and then the `###` heading naming what the older reading taught, and nothing else.
-      - Make it **after** the placement, and only where the placement landed.
-        - The two commute, so the order decides only what a failed second edit loses: a lost heading leaves every claim in the note where lost claims leave nothing, while a heading over a placement that did not land separates nothing — the reading it would separate from never arrived — and the note reads `grouped` from then on, so nothing here gives it one again.
-    - **A note that already carries a `###`, with claims still bare above the first one**, owes those claims a heading too, whatever else this append does to it.
-      - They are a reading nothing has headed, and no later run comes back for them: this is where a wrap that did not land, or a run that stopped between the two edits, is repaired.
-  - **The opening prose may follow the claims.** Where this reading's `#grounded` claims change what the concept is or where it stands — not where they only add a detail — revise the prose above `## Observations` to take them in (kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path)).
-    - Use `bm_edit(command="find_replace")` with the paragraph as `bm_read` returned it, after the placement and only where the placement landed.
-    - Take in no `#dialogue` claim, so a dialogue record never revises it; kboat-notes says what else the prose may state, and why.
-    - Mark the note `opening revised` under `appended-to:` ([Review report](review-report.md)).
-    - A replay that finds the prose already taking these claims in leaves it as it is.
-    - A revision that does not land is reported in the run summary and nothing more: the claims it would have described did land, so it neither goes under `uncreated candidates:` nor keeps the source ripe (Phase B step 6).
-  - **A `bm_edit` that cannot resolve its anchor returns an error** and changes nothing, so read any error the call returns as these claims not having landed.
-    - Report an error the way this phase reports any other; a concept whose claims never landed also goes under the report's `uncreated candidates:` marked `append not made`, and keeps its source ripe (Phase B step 6).
-- **Create only specific concepts.** Auto-create a standalone note only for a clearly named concept (an algorithm, system, protocol, paper).
-  - For vague or broad concepts, do not create a note; log it as an "uncreated candidate" for the human to promote.
-  - A create that did not land — the `bm_write` call returned an error — goes under `uncreated candidates:` marked `create not made` and keeps its source ripe (Phase B step 6), as an append not made does.
-    - Read the note back before marking it: a `bm_write` that timed out can still have created the note, and one that exists carrying this source's claims was created, whatever the call returned.
+A distillation is unattended, so nobody approves a note before it is written: every create, append and skip is logged in the review for the human to reverse later.
+
+- **Append first.** A claim about a concept that has a note goes into that note, and a concept is looked for under other names than the one the reading used before it is taken for new.
+- **Create only specific concepts.** Make a note only for a clearly named concept: an algorithm, a system, a protocol, a paper.
+  - A vague or broad concept gets none, and is logged as an "uncreated candidate" for the human to promote.
   - Title it with none of the characters kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path) forbids in a title, and open its content under no `# <title>` heading, as that section also says.
-- **Cap creates per source.** `create_cap` is **5** new concept notes for each ripe source or Kindle book, counting the notes this pass creates for that one source; this skill's pass takes the value from here and `kboat-distill source` from `CREATE_CAP` in `kboat.distill.judging`, so adjust both.
-  - Once a source has had `create_cap` notes created for it, stop creating for that source and finish its appends; the next source or book starts with the whole cap again.
-  - Log each concept left to create under `uncreated candidates:` marked `deferred (create cap reached)`.
-  - A deferred concept keeps its source ripe (Phase B step 6), and the run summary names it for a human: which concept the ceiling left is a judgement it made blindly, and no later pass is bound to arrive at that same concept again.
-  - `kboat-distill source` settles a deferred concept otherwise, by a list the reader edits ([Review report](review-report.md#the-list-kboat-distill-source-writes)).
-- **Ground every claim.** Treat the **original** source's `fulltext` (and the source-grounded NotebookLM `summary`) as the authority.
-  - Tag each distilled observation by grounding: `#grounded` when the original source supports it, `#dialogue` when it is external knowledge the conversation brought in — a saved dialogue note (an extra notebook source, see Extract) or an uncited Gemini answer in `history`.
+- **Cap creates per reading.** One source or book creates at most `CREATE_CAP` notes (`kboat.distill.judging`) in the run that first distils it, the most valuable first, whatever the other readings of that run created.
+  - The rest wait on a list in the review for the reader to cut, and the next run makes what is left of it ([The list of notes put off](review-report.md#the-list-of-notes-put-off)).
+- **Ground every claim.** The **original**'s own text is the authority.
+  - Tag each observation by grounding: `#grounded` where the original supports it, `#dialogue` where only the conversation brought it in, from a dialogue saved into the notebook or an answer left in its chat.
   - Never let a `#dialogue` claim read as if it came from the source.
 - **Correct dialogue-derived claims; don't just reject them.**
-  - A `#dialogue` claim is not source-grounded, and it came from the reading-time dialogue's speed-first model (Gemini Flash), whereas you distil with a more capable model — so your job is to *upgrade* the claim, not merely gate it: repair what the fast model got wrong instead of discarding it, while still refusing the genuinely unverifiable.
-  - Verify each claim against the source and your own knowledge, then take one of three actions:
+  - A `#dialogue` claim is not source-grounded, and it came from the reading-time dialogue's speed-first model (Gemini Flash), so it is to be *upgraded* by a more capable one and not merely gated: repair what the fast model got wrong instead of discarding it, while still refusing the genuinely unverifiable.
+  - Verify each claim against the source and what you know, then take one of three actions:
     - **Holds as stated** — accret it, tagged by grounding: `#grounded` if the source supports it, else `#dialogue`.
     - **Wrong but fixable** — when the fast model erred on a point you can confidently fix, from the source or from knowledge you are sure of, accret the *corrected* claim: preserve the reader's original point, change only what was wrong, tag it by grounding just as above (`#grounded` if the source now supports it, else `#dialogue`), and log it under `corrected from dialogue:` so the human can audit the intervention.
       - Never invent a correction you cannot ground — that is the "state your limits" line, not a licence to rewrite freely.
     - **Neither confirmable nor confidently fixable** — drop it and log it as an uncreated candidate.
-- **Capture the reader's interest, not only the dialogue's facts.** The reading-time dialogue exists because the reader stopped to ask, so the questions they raised, the claims they doubted, and what they found surprising or unclear mark what mattered to *them* — a signal the source text alone does not carry, and the reason they chatted rather than read passively.
-  - Read the saved dialogue notes and `history` for this signal as much as for external claims, and surface it in the report's Summary ([Review report](review-report.md)) so the distillation reflects the reader's line of inquiry instead of flattening it into source facts.
-- **Note the knowledge-base context, lightly.** The Append-first search already puts the related existing concepts in front of you, so as you distil, notice the material ones — a concept this source plainly connects to, or one that now draws on several sources (a recurring interest) — and record them in the report under `related in KB:`.
-  - Ground each on a note the search actually surfaced, never a guessed link; keep it to what a reader would find noteworthy, and leave the systematic tidy-up (orphans, merges, missing links) to `kboat-curate`, not here.
-- **Always record provenance.** Every run of claims a source places in a concept note is followed by that source's provenance observation `- [source] <title> — <url>` — again on a later pass that places more, even where the note already carries the line — carrying, inside angle brackets, the source note's `url` exactly as the note holds it — not a re-derived form of it, so every line naming one source reads the same (for a Kindle book, `- [source] <title> — ASIN:<asin>`, where `<asin>` is the entry's `slug` — the bare ASIN, i.e. the note's filename) — it records that this source fed the concept, regardless of grounding; the per-claim `#grounded`/`#dialogue` tag records whether the claim came from the source or from external dialogue knowledge (a claim from a saved dialogue note shares the original source's URL — it gets no separate provenance, since the dialogue happened over that source).
+- **Capture the reader's interest, not only the dialogue's facts.** The questions the reader raised, the claims they doubted, and what they found surprising mark what mattered to *them*, a signal the source text alone does not carry.
+  - It goes in the review's Summary, so that the distillation reflects the reader's line of inquiry instead of flattening it into source facts.
+- **Note the knowledge-base context, lightly.** Record under `related in KB:` a concept this reading plainly connects to, or one that now draws on several sources.
+  - Only a note that was read may be named, never a guessed link; the systematic tidy-up (orphans, merges, missing links) is `kboat-curate`'s.
+- **The opening prose may follow the claims.** Where a reading's `#grounded` claims change what the concept is or where it stands, not where they only add a detail, revise the prose above `## Observations` to take them in (kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path)).
+  - Take in no `#dialogue` claim, so a dialogue record never revises it; kboat-notes says what else the prose may state, and why.
+- **Always record provenance.** Every run of claims a source places in a concept note is followed by that source's provenance observation `- [source] <title> — <url>` — again on a later pass that places more, even where the note already carries the line — carrying, inside angle brackets, the source note's `url` exactly as the note holds it — not a re-derived form of it, so every line naming one source reads the same (for a Kindle book, `- [source] <title> — ASIN:<asin>`, where `<asin>` is its note's filename) — it records that this source fed the concept, regardless of grounding; the per-claim `#grounded`/`#dialogue` tag records whether the claim came from the source or from external dialogue knowledge (a claim from a saved dialogue note shares the original source's URL — it gets no separate provenance, since the dialogue happened over that source).
   - The source/Kindle note lives in the vault, a separate root, so a wikilink could not reach it; the URL or ASIN is root-independent and keeps each autonomous decision traceable.
   - (Relations *between concepts* stay wikilinks; both ends are in this root.)
-- **Reuse facet tags from the vocabulary.** A concept note's frontmatter facet tags come from the canonical set in the `meta/Tag vocabulary` note (`memory://k-boat-knowledge/meta/tag-vocabulary`); read it first, reuse an existing tag where one fits, and mint a new tag only when none does — adding it to that note under the right family in the same change.
+- **Reuse facet tags from the vocabulary.** A concept note's frontmatter facet tags come from the canonical set in the `meta/Tag vocabulary` note (`memory://k-boat-knowledge/meta/tag-vocabulary`): reuse one where it fits, and mint a new one only where none does, adding it to that note under the right family in the same change.
   - This keeps the tag set from drifting into near-duplicate variants (for example `inference` vs `llm-inference`).
 - **Mark up formula notation.** When an observation states a formula, equation, or named quantity (not a symbol mentioned in prose), wrap it per kboat-notes [Math and formula notation](../../kboat-notes/references/concept-notes.md#math-and-formula-notation): code for an ASCII-faithful expression, `$`/`$$` for notation needing math typography, defaulting to code.
   - This keeps the boundary of what is a formula explicit rather than leaving a bare expression to read as running text.
-- **Never auto-merge.** Merging concept notes is destructive and hard to reverse unattended.
-  - Log merge candidates in the report for `kboat-curate` to handle with a human.
-- **Stay idempotent on replay.** A source a partial pass left ripe (Phase B step 6) or a crash interrupted is distilled again from the start, into notes that already hold part of what it yields, so every write here must be one a second pass can repeat.
-  - The replay reads the source again, not the earlier pass's report: what keeps it from writing twice is the note in front of it, never a mark an earlier section left.
-  - The project's `bm_write` does not overwrite by default, so never issue a second `bm_write` for the same concept — use the reading-group inserts above.
-  - Before inserting, read the note's `## Observations` and `## Relations` and write only what it does not already hold:
-    - Skip a claim the section already states — the same assertion, in whatever words and under whichever `###` group — and log it under the report's `skipped (dup of):`, naming what it duplicates.
-      - Where that is this source's own claim from an earlier pass, mark it `already written by an earlier pass`: a skip is logged for the human to reverse, and reversing this one would write a second copy.
-      - A claim another reading's provenance holds only as `#dialogue` is not a copy of one this source grounds: write it, tagged `#grounded`, as this reading's claim.
-        - This source's own `#dialogue` copy is a duplicate like any other, whatever this pass now judges its grounding.
-      - The check only keeps a second copy out; where a claim that is not there yet goes is still the placement judgement above.
-    - Follow what a replay does place with this source's provenance line, as "Always record provenance" says, even where the note already carries one from the earlier pass: placed after that line with none of its own, a claim would read as the next reading's.
-      - A replay whose claims are all present places nothing, provenance included, its line being there already.
-    - A **reading the note does not yet name** owes its provenance line even where every claim it brought was already there: two readings landing on the same point is what `related in KB:` is watching for, and this line is the only record that the second one fed the concept.
-      - Place it at the end of the group holding the claims it repeated (the last such group where they sit in several, and directly above `## Relations` on a flat note), opening no group and so owing no heading, and report the note under `appended-to:` marked `provenance only`.
-      - Where that one insert does not land, the source is not held ripe for it (Phase B step 6), since the source note still carries the title and URL the line would have said: report it in the run summary, as a relation that did not land is, and leave `appended-to:` to the notes that grew.
-    - Skip a relation `## Relations` already carries, the same relation to the same target.
-      - This keeps a replay from doubling a relation; it is not a retry path for one that did not land, since that on its own does not keep the source ripe ([Run summary](../SKILL.md#run-summary)), so usually no replay comes back for it.
-  - A crash between the placement and the wrap leaves claims bare above the note's first `###`, which the wrap rule above heads on the next append to that note whether or not this source is replayed.
+- **Never auto-merge.** Merging concept notes is destructive and hard to reverse, so a pair that seems to be one concept is logged for `kboat-curate` to handle with a human.
+- **Stay idempotent on replay.** A source left ripe is distilled again from the start, into notes that already hold part of what it yields, so write only what a note does not already hold, read off the note itself.
+  - Skip a claim the note already states — the same assertion, in whatever words and under whichever `###` group — and log what it duplicates.
+    - Where that is this reading's own claim from an earlier pass, say so, since reversing that skip would write a second copy.
+    - A claim another reading's provenance holds only as `#dialogue` is not a copy of one this source grounds: write it, tagged `#grounded`, as this reading's claim.
+      - This source's own `#dialogue` copy is a duplicate like any other, whatever this pass now judges its grounding.
+  - A **reading the note does not yet name** owes its provenance line even where every claim it brought was already there: this line is the only record that a second reading reached the same point.
+    - Place it at the end of the group holding the claims it repeated (the last such group where they sit in several, and directly above `## Relations` on a flat note), opening no group and so owing no heading.
+  - Skip a relation `## Relations` already carries, the same relation to the same target.
+
+## Writing by hand through Basic Memory
+
+For a writer that adds claims with the Basic Memory tools rather than through `kboat-distill`.
+Every call passes `project="k-boat-knowledge"`.
+
+- **Look for the note.** Before creating one, `bm_search` with at least three query variations: the exact title, a paraphrase, and the key English term if the concept has one.
+  - The project's embedding model is English (`bge-small`), so semantic recall on Japanese titles is weak — lean on these lexical variations.
+- **Where the claims go.** This source's claims go into `## Observations`, and its provenance line directly after them.
+  - `###` **reading groups**, one per reading, are the shape that section takes once a second reading adds claims to the note, so a reading new to the note opens a group of its own, headed by what it taught about the concept, even where its claims only deepen a point an earlier group made (kboat-notes [Reading groups](../../kboat-notes/references/concept-notes.md#reading-groups)).
+  - A heading you mint keeps kboat-notes' heading rules under [Reading groups](../../kboat-notes/references/concept-notes.md#reading-groups): it repeats no heading the note carries at any level, contains no `/`, and does not end in `[<number>]`, since the anchors below name a heading by its text and `bm_edit` resolves none of those by it.
+- **Which shape the note is in.** `bm_read` the hit with `output_format="json"` and run `kboat-concept shape '<file_path>'` on the `file_path` that read returns.
+  - The record's one key says whether the section carries any `###` group at all, which is not the same as whether every claim in it is under one — a note with claims bare above its first heading answers `grouped`, so read that from the text; it says nothing about whether the note can be written to.
+  - **Never assume a shape it did not give**: where it answers with anything but that record, report it as an error for this concept and add no heading — the placement below needs no shape, and a guessed `flat` on a grouped note mints a heading over that note's real first group, which the write accepts and no later run reports.
+  - A read that returns an error has not got the note; report it as an error for this concept, as above.
+  - Give the path as it came back, single-quoted, writing a `'` inside it as `'\''`, and pass no `--knowledge`: the root comes from `KBOAT_KNOWLEDGE_PATH`, and the option goes before `shape`, so a call carrying it no longer starts with the `kboat-concept shape` its permission rule matches.
+- **Whether this reading is new to the note** is read off the text: it is new unless the note already carries this source's provenance line.
+  - A new reading's claims go in a new group at the end of the section; a reading the note already names puts the claims it adds at the end of its own group.
+  - A reading whose line the note carries only as provenance alone has no group of its own yet, so the first claim it adds opens one as a new reading's would.
+  - Only the heading's wording is your judgement; whether a group opens is not.
+- **Where a placement goes.** `bm_edit(command="insert_before_section", section=…)` anchored on **the heading that follows where the claims belong** — the next `###` group's heading, or `## Relations` where nothing follows.
+  - That lands them at the end of the block they belong to, which is what keeps the section oldest-first.
+  - New relations go in with `insert_after_section` on `## Relations`, unchanged; never plain `append` for either, which lands past the sections.
+  - A new group's own heading goes in with its claims, in the same placement.
+  - A new group on a `flat` note owes one more edit: `insert_after_section(section="## Observations")` carrying a blank line and then the `###` heading naming what the older reading taught, and nothing else.
+    - Make it **after** the placement, and only where the placement landed.
+      - The two commute, so the order decides only what a failed second edit loses: a lost heading leaves every claim in the note where lost claims leave nothing, while a heading over a placement that did not land separates nothing — the reading it would separate from never arrived — and the note reads `grouped` from then on, so nothing here gives it one again.
+  - **A note that already carries a `###`, with claims still bare above the first one**, owes those claims a heading too, whatever else this append does to it.
+    - They are a reading nothing has headed, and no later run comes back for them: this is where a wrap that did not land, or a run that stopped between the two edits, is repaired.
+- **Revise the opening prose** with `bm_edit(command="find_replace")` on the paragraph as `bm_read` returned it, after the placement and only where the placement landed.
+- **Read what each call returned.** A `bm_edit` that cannot resolve its anchor returns an error and changes nothing, so any error means that these claims did not land.
+  - `bm_write` does not overwrite by default, so never issue a second one for the same concept.
+  - A `bm_write` that timed out can still have created the note, so read it back before taking it for not made.

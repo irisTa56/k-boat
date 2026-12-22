@@ -2,7 +2,8 @@
 
 Reads every `Sources/*.md` note in the vault, maintains the cooldown clock
 (Phase A — stamps/clears `filed_date` on disk unless `--dry-run`), and prints
-the resulting plan as JSON on stdout for the `kboat-distill` routine to act on.
+the resulting plan as JSON on stdout. `kboat-distill run` makes the same pass itself
+before it acts on the plan.
 
 An applying run holds the vault lock across its read and its writes, and reports
 a `locked` record rather than racing a run that already has it; a `--dry-run`
