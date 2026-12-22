@@ -159,6 +159,37 @@ def test_a_provenance_line_with_a_space_after_it_still_names_its_reading() -> No
     assert accrete(note, SECOND) == note
 
 
+def test_a_reading_named_only_by_a_repeat_adds_nothing_when_it_repeats_again() -> None:
+    flat = accrete(FLAT, SECOND)
+    assert accrete(flat, SECOND) == flat
+    grouped = accrete(GROUPED, THIRD, repeats=["What the first reading taught"])
+    assert accrete(grouped, THIRD) == grouped
+
+
+CODE = Claim("formula", "The size of a batch", grounded=True, code="\na = 1\n\nb = a * 2\n")
+
+
+def test_a_claims_code_stands_indented_under_its_line() -> None:
+    assert accrete(GROUPED, SECOND, claims=[CODE, NEW]) == GROUPED.replace(
+        f"{SECOND.line}\n",
+        f"{SECOND.line}\n- [formula] The size of a batch #grounded\n"
+        f"  ```\n  a = 1\n\n  b = a * 2\n  ```\n{NEW.line}\n{SECOND.line}\n",
+    )
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["```\n## Relations", "~~~\n````", "## Relations", "- [source] X — <https://example.com/x>"],
+)
+def test_code_that_looks_like_the_notes_own_lines_stays_code(code: str) -> None:
+    claim = Claim("example", "What a note looks like", grounded=True, code=code)
+    text = new_note("A", opening="Lead.", tags=[], reading=FIRST, claims=[claim])
+    tokens = MarkdownIt().parse(text.split("---\n")[2])
+    assert [token.content for token in tokens if token.type == "fence"] == [f"{code}\n"]
+    grown = accrete(text, SECOND, claims=[NEW], heading="Second", earlier_heading="First")
+    assert "\n".join(claim.lines) in grown
+
+
 def test_a_flat_note_stays_flat_for_the_reading_it_came_from() -> None:
     assert "###" not in accrete(FLAT, FIRST, claims=[NEW])
 
@@ -252,6 +283,24 @@ def test_the_opening_prose_is_replaced_whole() -> None:
 
 def test_an_opening_with_other_line_endings_is_written_with_the_notes_own() -> None:
     assert "\r" not in accrete(GROUPED, FIRST, opening="Another lead.\r\n\r\nIn two parts.")
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param("| a | b |\n| --- | --- |\n| 1 | 2 |", id="a table"),
+        pytest.param("- one\n- two", id="a list"),
+        pytest.param("```\na = 1\n```", id="a fenced block"),
+        pytest.param("<!-- kept by hand -->", id="an HTML comment"),
+    ],
+)
+def test_an_opening_is_not_replaced_over_more_than_paragraphs(held: str) -> None:
+    note = GROUPED.replace("A lead paragraph.", f"A lead paragraph.\n\n{held}")
+    assert accrete(note, FIRST, claims=[NEW]) == note.replace(
+        f"{FIRST.line}\n", f"{FIRST.line}\n{NEW.line}\n{FIRST.line}\n"
+    )
+    with pytest.raises(NoteShapeError):
+        accrete(note, FIRST, opening="Revised lead.")
 
 
 @pytest.mark.parametrize(
@@ -375,16 +424,6 @@ def test_a_claim_with_code_or_a_formula_in_its_line_is_accepted(text: str) -> No
     assert Claim("limit", text, grounded=True).line == f"- [limit] {text} #grounded"
 
 
-def _rendered(line: str) -> str:
-    """The characters CommonMark shows for `line`."""
-    return "".join(
-        child.content
-        for token in MarkdownIt("commonmark").parse(line)
-        if token.type == "inline"
-        for child in token.children or []
-    )
-
-
 @pytest.mark.parametrize(
     "title",
     [
@@ -392,17 +431,33 @@ def _rendered(line: str) -> str:
         "Nested [[[x]]]",
         "What #include does",
         "Why an answer is #grounded",
+        "![x](https://example.com/p.png)",
+        "<img src=x>",
+        "[a](https://example.com)",
+        "The <dialog> element",
+        r"\[[KV cache]]",
+        r"\[a](https://example.com)",
+        r"\<b>",
+        r"\\<b>",
+        "What %% does",
+        "What %%% does",
     ],
 )
 def test_a_title_is_not_markup_in_its_provenance_line(title: str) -> None:
     line = Reading(title, THIRD.locator).line
     assert "[[" not in line
     assert [word for word in line.split() if word.startswith("#")] == []
-    assert _rendered(line) == f"[source] {title} — {THIRD.locator}"
+    assert "%%" not in line
+    before, after = "- [source] ", f" — <{THIRD.locator}>"
+    assert line.startswith(before) and line.endswith(after)
+    written = line.removeprefix(before).removesuffix(after)
+    tokens = MarkdownIt("commonmark").parseInline(written)[0].children or []
+    assert {token.type for token in tokens} == {"text"}
+    assert "".join(token.content for token in tokens) == title
 
 
 def test_a_title_that_holds_no_markup_is_written_as_it_is() -> None:
-    title = "C# in depth [2nd ed.]"
+    title = "C# in depth (2nd ed.)"
     assert Reading(title, THIRD.locator).line == f"- [source] {title} — <{THIRD.locator}>"
 
 

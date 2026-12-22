@@ -46,6 +46,8 @@ GROUPED = "grouped"
 # basic-memory's own parser: the CommonMark preset with no plugins, since heading
 # boundaries need none.
 _MARKDOWN = MarkdownIt()
+# With the one block Obsidian and Foam know that CommonMark reads as a paragraph.
+_WITH_TABLES = MarkdownIt().enable("table")
 
 
 class Heading(NamedTuple):
@@ -72,7 +74,7 @@ def headings(body: str) -> list[Heading]:
 
 def paragraphs(body: str) -> list[str] | None:
     """Each paragraph of `body`, or None where it holds any other kind of block."""
-    tokens = _MARKDOWN.parse(body)
+    tokens = _WITH_TABLES.parse(body)
     if any(t.type not in ("paragraph_open", "inline", "paragraph_close") for t in tokens):
         return None
     return [token.content for token in tokens if token.type == "inline"]

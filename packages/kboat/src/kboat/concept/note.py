@@ -38,8 +38,9 @@ _TITLE_BYTES = 200
 _CATEGORY_RE = re.compile(r"[a-z][a-z0-9_-]+")
 _RELATION_RE = re.compile(r"[a-z][a-z0-9_]*")
 _FENCE_RE = re.compile(r"\s*(?:```|~~~)")
-#: What a page's title can hold that acts in a note: a wikilink's brackets, a tag's `#`.
-_TITLE_MARKUP_RE = re.compile(r"\[(?=\[)|(?<=\[)\[|(?<!\S)#")
+#: What opens a link, an image, an HTML tag, an Obsidian comment or a tag in a page's title,
+#: and the backslash that would undo its escape.
+_TITLE_MARKUP_RE = re.compile(r"[\\\[<]|(?<!\S)#|%(?=%)|(?<=%)%")
 _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
 #: Basic Memory reads what starts so as an observation, in a paragraph as in a list item.
@@ -82,11 +83,15 @@ def check_tag(tag: str) -> None:
 
 @dataclass(frozen=True)
 class Claim:
-    """One observation, tagged by whether the reading's source supports it."""
+    """One observation, tagged by whether the reading's source supports it.
+
+    `code` is what the claim's line cannot hold, a formula or an example of several lines.
+    """
 
     category: str
     text: str
     grounded: bool
+    code: str = ""
 
     def __post_init__(self) -> None:
         # One character between brackets is a checkbox, and `source` a provenance line.
@@ -95,7 +100,7 @@ class Claim:
         if not self.text.strip():
             raise FormatError("a claim says nothing")
         if any(_FENCE_RE.match(line) for line in self.text.splitlines()):
-            raise FormatError(f"a claim is one line, which a code block is not: {self.text!r}")
+            raise FormatError(f"a code block inside a claim's line: {self.text!r}")
         if _GROUNDING_RE.search(self.text):
             raise FormatError(f"a claim carries a grounding tag of its own: {self.text!r}")
 
@@ -103,6 +108,16 @@ class Claim:
     def line(self) -> str:
         grounding = "grounded" if self.grounded else "dialogue"
         return f"- [{self.category}] {_one_line(self.text)} #{grounding}"
+
+    @property
+    def lines(self) -> list[str]:
+        """The claim's line, with its code fenced and indented under it."""
+        code = _trimmed(self.code.splitlines())
+        if not code:
+            return [self.line]
+        longest = max((len(run) for run in re.findall("`+", self.code)), default=0)
+        fence = "`" * max(3, longest + 1)
+        return [self.line, *(f"  {line}" if line else "" for line in (fence, *code, fence))]
 
 
 @dataclass(frozen=True)
@@ -220,6 +235,10 @@ def _holds_claims_of(block: list[str], reading: Reading) -> bool:
     )
 
 
+def _lines(claims: Sequence[Claim]) -> list[str]:
+    return [line for claim in claims for line in claim.lines]
+
+
 def _trimmed(lines: list[str]) -> list[str]:
     """`lines` without the blank ones at either end."""
     said = [n for n, line in enumerate(lines) if line.strip()]
@@ -302,7 +321,7 @@ def accrete(
     own = [block for block in blocks if _holds_claims_of(block, reading)]
     named = any(_names(line, reading) for block in blocks for line in block)
     if claims:
-        added = [*(claim.line for claim in claims), reading.line]
+        added = [*_lines(claims), reading.line]
         if own:
             _extend(own[-1], added)
         else:
@@ -318,6 +337,8 @@ def accrete(
         _extend((repeated or [note.bare])[-1], [reading.line])
     _add_relations(note.relations, relations)
     if opening.strip():
+        if paragraphs("\n".join(note.opening)) is None:
+            raise NoteShapeError("the opening to replace holds more than paragraphs")
         note.opening = _opening(opening)
     return _composed(note)
 
@@ -354,6 +375,6 @@ def new_note(
         groups=[],
         relations=[f"## {RELATIONS_TEXT}", ""],
     )
-    _extend(note.bare, [*(claim.line for claim in claims), reading.line])
+    _extend(note.bare, [*_lines(claims), reading.line])
     _add_relations(note.relations, relations)
     return _composed(note)
