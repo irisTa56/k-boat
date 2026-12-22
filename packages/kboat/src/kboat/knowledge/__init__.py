@@ -1,6 +1,6 @@
 """Audit the knowledge base's concept notes for what a human curating it has to look at.
 
-Two reads over `<knowledge root>/concepts/*.md`, both for `kboat-curate`:
+Reads over `<knowledge root>/concepts/*.md`, the first two for `kboat-curate`:
 
 - `flagged_titles` -- the notes whose title a wikilink cannot reach in a viewer that
   resolves `[[...]]` by filename. The rule is the `kboat-notes` skill's, "Concept
@@ -8,6 +8,8 @@ Two reads over `<knowledge root>/concepts/*.md`, both for `kboat-curate`:
   reads as syntax.
 - `tag_census` -- how often each frontmatter facet tag is used, and which notes carry
   none.
+- `without_permalink` -- the notes Basic Memory has not indexed. Distillation writes the
+  files without waiting for that, so this is how one it never picked up is found.
 
 The notes are Basic Memory's rather than this package's, so their frontmatter is
 read with a YAML loader and not with `kboat.frontmatter`, whose scanner models
@@ -146,3 +148,8 @@ def tag_census(notes: Iterable[ConceptNote]) -> TagCensus:
         counts.update(tags)
     ordered = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
     return {"counts": ordered, "untagged": untagged}
+
+
+def without_permalink(notes: Iterable[ConceptNote]) -> list[str]:
+    """The notes Basic Memory has not indexed, which gives each note it indexes one."""
+    return [note.file for note in notes if not note.frontmatter.get("permalink")]

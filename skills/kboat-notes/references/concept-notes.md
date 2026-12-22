@@ -6,6 +6,8 @@ What `## Observations` looks like once more than one reading has fed a note is K
 One point of `memory-notes`' structure does not apply here: a note's content opens with its prose, under no `# <title>` heading.
 The frontmatter `title` already stands as the note's level-1 heading — Markdown linters such as rumdl [count it as one under MD025](https://rumdl.dev/md025/) — so a body `# <title>` is a second one, and a linter's fix for it demotes every heading below, `## Observations` included.
 That prose is the note's current account of the concept rather than any one reading's claim, and carries no provenance, so a later reading may revise it to take in what its `#grounded` claims added, provided it then states nothing `## Observations` does not hold — that section is where each point's reading and grounding are named, and the prose carries no tag to say a point was never read from a source.
+So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded` or `#dialogue`: a claim there would be credited to the first provenance line below it, the oldest reading's.
+In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`.
 
 Relations between concepts use wikilinks (`- relation_type [[Other Concept]]`); both ends live in this same root, so they resolve in Basic Memory, Obsidian, and Foam.
 That holds only while a note's title is also its filename, because Basic Memory resolves `[[...]]` by title while Obsidian and Foam resolve it by filename.
@@ -14,11 +16,13 @@ So a concept title carries none of those characters and no `--`, and neither sta
 A title that breaks this still resolves in Basic Memory, so nothing there reports the links it breaks.
 Nor does a concept title carry `#`, `^`, `[`, or `]`, which Basic Memory leaves in the filename: in a wikilink, [Obsidian](https://obsidian.md/help/links) and [Foam](https://github.com/foambubble/foam/blob/main/docs/user/features/wikilinks.md) read `#` as the start of a heading link and `#^` as the start of a block link, and a bracket ends the link, so `[[C#]]` points at a heading in a note `C`.
 Provenance back to a source is different: the source note lives in the vault, a separate root, so a wikilink to it could not resolve.
-Record provenance instead as an observation carrying the source note's `url` as the note holds it, e.g. `- [source] <title> — <url>`.
+Record provenance instead as an observation carrying the source note's `url` as the note holds it, inside angle brackets: `- [source] An article — <https://example.com/article>`.
+A Kindle book's line carries its ASIN instead, without them: `- [source] A book — ASIN:B0ABCDEFGH`.
+The title comes off the page, so it stands as text: put a backslash before each `[`, `<`, backtick or backslash in it, and before a `#` that starts a word.
 This is root-independent, stable, and greppable.
 Tag each distilled observation by grounding — `#grounded` for claims the source supports, `#dialogue` for external knowledge the reading-time conversation surfaced — so a chat-derived claim is never mistaken for a source claim (kboat-distill defines how the two are sorted and verified).
 A claim can also reach the base with no source read at all, from an `ask-kboat` answer the reader chose to keep — [Dialogue records](#dialogue-records) below.
-A note's frontmatter facet tags (the snake_case categorisation tags, distinct from the per-observation grounding tags above) come from a controlled vocabulary that lives in the knowledge base itself, as the `meta/Tag vocabulary` note (`memory://k-boat-knowledge/meta/tag-vocabulary`), listing the canonical tags and the variant-to-canonical aliases to avoid.
+A note's frontmatter facet tags (the categorisation tags, lower-case words joined by `-`, distinct from the per-observation grounding tags above) come from a controlled vocabulary that lives in the knowledge base itself, as the `meta/Tag vocabulary` note (`memory://k-boat-knowledge/meta/tag-vocabulary`), listing the canonical tags and the variant-to-canonical aliases to avoid.
 It is data, not skill config — the right tags depend on what the base accumulates — so kboat-distill reads it when tagging: reuse a canonical tag where one fits, and mint a new one only when none does, recording it in that note in the same change.
 
 These notes are plain Markdown and degrade gracefully: the `## Observations` lines (`- [category] content #tag`) and the in-root relation wikilinks read as ordinary bullets and working links in Obsidian or Foam, so the knowledge stays browsable even without the Basic Memory runtime, which is only the search layer.
@@ -92,6 +96,9 @@ Mark up only an expression presented **as** a formula, equation, or named quanti
 - If plain ASCII represents it faithfully — arithmetic or pseudocode over `= + − × ÷ /`, parentheses, and named variables (`KV bytes = 2 × num_kv_heads × head_dim × dtype_bytes`) — wrap it in **code**: an inline span for a short expression, a fenced block for a multi-line one.
   - This is lossless, since the ASCII already written is the content; it renders the same everywhere with no MathJax dependency; and it is the default whenever the two cases are close.
 - If the notation needs math typography that ASCII degrades — stacked fractions, Σ/∏/∫ with limits, binomial coefficients, sub/superscript stacks, or Greek letters used as variables (`(1/k)·log2(C choose k)`, `Δ̂(t) = Q(e(t) + Δ(t))`) — wrap it in **LaTeX**: `$…$` inline, `$$…$$` for a display equation, so Obsidian's MathJax renders it.
+
+A claim is one line, and either form stays inside it where it fits; a `$$…$$` equation always does, since LaTeX takes no meaning from line breaks.
+A fenced block goes directly under its claim's line, indented by two spaces and opened with ```` ```text ````, and the line says in words what the block holds, since Basic Memory indexes the line and not the block.
 
 The split keeps the write-time decision objective — "does ASCII represent this faithfully?" rather than the harder "is this math?" — and the code default is always safe.
 A single note may mix both: a code-wrapped ratio beside a `$$`-rendered sum is normal.

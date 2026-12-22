@@ -7,6 +7,7 @@ thing outside the system.
 import contextlib
 import json
 import sqlite3
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -403,22 +404,30 @@ def test_a_runner_that_raises_for_one_entry_is_reported_and_the_others_are_dispo
 def test_a_run_cut_short_by_an_exception_does_not_start_the_judgments_not_yet_begun(
     conn: sqlite3.Connection, vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    write_failing = threading.Event()
+
     def locked_db(*_a: Any, **_k: Any) -> None:
+        write_failing.set()
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(article_run, "record", locked_db)
 
-    def slow(_prompt: str) -> dict[str, Any]:
-        # Slow enough that the one worker has not drained the queue by the time the
-        # first write fails, as a real model call never would have.
-        time.sleep(0.05)
+    def answer(_prompt: str) -> dict[str, Any]:
+        # The judgment under way when the first write fails outlasts the failure's way
+        # up to the pool, however late that write came.
+        if len(runner.prompts) > 1:
+            write_failing.wait(timeout=10)
+            time.sleep(0.2)
         return verdict(True)
 
-    runner = FakeRunner(slow)
+    runner = FakeRunner(answer)
+    before = set(threading.enumerate())
 
     with pytest.raises(sqlite3.OperationalError):
         run(conn, vault, runner, [candidate(u) for u in posts(6)], tmp_path, concurrency=1)
 
+    # A worker left running would still be starting judgments after this count.
+    assert set(threading.enumerate()) <= before
     assert len(runner.prompts) <= 2
 
 

@@ -1,17 +1,22 @@
-"""Classify a concept note's `## Observations` section into the shape its writer branches on.
+"""Read a concept note's Markdown: its headings, its paragraphs, the HTML in a piece of its
+text, and the shape of its `## Observations` section.
+
+The first three (`headings`, `paragraphs`, `html_in`) are what `kboat.concept.note` and
+`kboat.concept.vocabulary` compose a note with. The rest of this is about the last,
+`classify`, which answers for a writer that edits through Basic Memory.
 
 A concept note accretes across readings, and kboat-distill divides its claims into
 `###` groups, one per reading, once a second reading adds claims to it. A new group owes
-the note one extra edit where the claims already there carry no heading, and this module
+the note one extra edit where the claims already there carry no heading, and `classify`
 answers the question that turns on -- does the section carry any `###` group at all? The
-format it classifies is specified by the `kboat-notes` skill, "Reading groups".
+format it reads is specified by the `kboat-notes` skill, "Reading groups".
 
 It is not a report on whether *every* claim in the section is under a heading. A
 section whose earliest claims sit bare above its first `###` -- which a half-landed
 append leaves behind -- answers `GROUPED`, and the writer reads that state off the
 text rather than out of this record.
 
-It answers that and nothing else. It is not a gate on whether the note can be
+`classify` answers that and nothing else. It is not a gate on whether the note can be
 written to: `bm_edit` resolves its own anchors and returns an error for one it cannot
 resolve, which the writer reads and records, so a second
 opinion here would only refuse appends that would have landed.
@@ -25,6 +30,8 @@ parser answers that where a hand-kept line classifier drifts from it -- a setext
 heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
+
+from typing import NamedTuple
 
 from markdown_it import MarkdownIt
 
@@ -44,16 +51,48 @@ GROUPED = "grouped"
 # basic-memory's own parser: the CommonMark preset with no plugins, since heading
 # boundaries need none.
 _MARKDOWN = MarkdownIt()
+# With the one block Obsidian and Foam know that CommonMark reads as a paragraph.
+_WITH_TABLES = MarkdownIt().enable("table")
 
 
-def _headings(body: str) -> list[tuple[int, str]]:
-    """`(level, text)` of every heading in `body`, in document order."""
+class Heading(NamedTuple):
+    """One heading of a note's body."""
+
+    level: int
+    text: str
+    line: int  # 0-based line of the body it starts on
+
+
+def headings(body: str) -> list[Heading]:
+    """Every heading in `body`, in document order."""
     tokens = _MARKDOWN.parse(body)
     return [
-        (int(token.tag[1:]), tokens[index + 1].content.strip())
+        Heading(
+            level=int(token.tag[1:]),
+            text=tokens[index + 1].content.strip(),
+            line=token.map[0] if token.map else 0,
+        )
         for index, token in enumerate(tokens)
         if token.type == "heading_open"
     ]
+
+
+def paragraphs(body: str) -> list[str] | None:
+    """Each paragraph of `body`, or None where it holds anything else, a link reference
+    definition included."""
+    definitions: dict[str, object] = {}
+    tokens = _WITH_TABLES.parse(body, definitions)
+    if definitions.get("references") or any(
+        t.type not in ("paragraph_open", "inline", "paragraph_close") for t in tokens
+    ):
+        return None
+    return [token.content for token in tokens if token.type == "inline"]
+
+
+def html_in(text: str) -> list[str]:
+    """Each piece of `text`, read as inline Markdown, that is taken for HTML."""
+    tokens = [token for block in _MARKDOWN.parseInline(text) for token in block.children or []]
+    return [token.content for token in tokens if token.type == "html_inline"]
 
 
 def classify(text: str) -> str | None:
@@ -70,20 +109,20 @@ def classify(text: str) -> str | None:
     A note that has the section and nothing in it is still `FLAT`: there is simply
     nothing for a new group to wrap.
     """
-    headings = _headings(strip_frontmatter(text))
+    found = headings(strip_frontmatter(text))
     start = next(
         (
             index
-            for index, heading in enumerate(headings)
-            if heading == (OBSERVATIONS_LEVEL, OBSERVATIONS_TEXT)
+            for index, heading in enumerate(found)
+            if (heading.level, heading.text) == (OBSERVATIONS_LEVEL, OBSERVATIONS_TEXT)
         ),
         None,
     )
     if start is None:
         return None
-    for level, _ in headings[start + 1 :]:
-        if level <= OBSERVATIONS_LEVEL:
+    for heading in found[start + 1 :]:
+        if heading.level <= OBSERVATIONS_LEVEL:
             break
-        if level == GROUP_HEADING_LEVEL:
+        if heading.level == GROUP_HEADING_LEVEL:
             return GROUPED
     return FLAT
