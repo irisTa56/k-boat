@@ -7,7 +7,7 @@ One point of `memory-notes`' structure does not apply here: a note's content ope
 The frontmatter `title` already stands as the note's level-1 heading — Markdown linters such as rumdl [count it as one under MD025](https://rumdl.dev/md025/) — so a body `# <title>` is a second one, and a linter's fix for it demotes every heading below, `## Observations` included.
 That prose is the note's current account of the concept rather than any one reading's claim, and carries no provenance, so a later reading may revise it to take in what its `#grounded` claims added, provided it then states nothing `## Observations` does not hold — that section is where each point's reading and grounding are named, and the prose carries no tag to say a point was never read from a source.
 So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded` or `#dialogue`: a claim there would be credited to the first provenance line below it, the oldest reading's.
-In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`.
+In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`, or takes the `<std::string>` of `vector<std::string>` for a link and drops its brackets.
 
 Relations between concepts use wikilinks (`- relation_type [[Other Concept]]`); both ends live in this same root, so they resolve in Basic Memory, Obsidian, and Foam.
 That holds only while a note's title is also its filename, because Basic Memory resolves `[[...]]` by title while Obsidian and Foam resolve it by filename.

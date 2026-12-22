@@ -20,8 +20,8 @@ from kboat.concept import (
     OBSERVATIONS_LEVEL,
     OBSERVATIONS_TEXT,
     headings,
-    html_in,
     paragraphs,
+    unshown_in,
 )
 from kboat.frontmatter import strip_frontmatter
 from kboat.knowledge import WIKILINK_SYNTAX
@@ -64,8 +64,10 @@ def _one_line(text: str) -> str:
 def check_shown(text: str) -> None:
     """Raise `FormatError` where a page would show `text` with a piece missing, as
     `Vec<T>` outside a code span shows as `Vec`."""
-    if hidden := html_in(text):
-        raise FormatError(f"read as HTML and not shown, so write it as code: {hidden}")
+    if hidden := unshown_in(text):
+        raise FormatError(
+            f"read as HTML or a link and not shown as written, so write it as code: {hidden}"
+        )
 
 
 def check_title(title: str) -> None:

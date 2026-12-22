@@ -1,7 +1,7 @@
-"""Read a concept note's Markdown: its headings, its paragraphs, the HTML in a piece of its
-text, and the shape of its `## Observations` section.
+"""Read a concept note's Markdown: its headings, its paragraphs, what a piece of
+its text would not show, and the shape of its `## Observations` section.
 
-The first three (`headings`, `paragraphs`, `html_in`) are what `kboat.concept.note` and
+The first three (`headings`, `paragraphs`, `unshown_in`) are what `kboat.concept.note` and
 `kboat.concept.vocabulary` compose a note with. The rest of this is about the last,
 `classify`, which answers for a writer that edits through Basic Memory.
 
@@ -31,6 +31,7 @@ heading, a heading inside a list item or an HTML block, a fence its list item
 closes.
 """
 
+from itertools import pairwise
 from typing import NamedTuple
 
 from markdown_it import MarkdownIt
@@ -89,10 +90,16 @@ def paragraphs(body: str) -> list[str] | None:
     return [token.content for token in tokens if token.type == "inline"]
 
 
-def html_in(text: str) -> list[str]:
-    """Each piece of `text`, read as inline Markdown, that is taken for HTML."""
+def unshown_in(text: str) -> list[str]:
+    """Each `<…>` of `text`, read as inline Markdown, that a page would not show as written:
+    HTML, and what is taken for a link though it is no URL, as in `vector<std::string>`."""
     tokens = [token for block in _MARKDOWN.parseInline(text) for token in block.children or []]
-    return [token.content for token in tokens if token.type == "html_inline"]
+    links = [
+        f"<{text.content}>"
+        for link, text in pairwise(tokens)
+        if (link.type, link.info) == ("link_open", "auto") and "://" not in text.content
+    ]
+    return [token.content for token in tokens if token.type == "html_inline"] + links
 
 
 def classify(text: str) -> str | None:

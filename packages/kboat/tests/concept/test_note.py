@@ -96,9 +96,11 @@ SHOWN_SHORT = [
     "<T> is a parameter",
     "<div> is a block element",
     "Lead <!-- hidden -->",
+    "A std::vector<std::string> grows",
 ]
 SHOWN_WHOLE = [
     "A `Vec<T>` grows",
+    "A `std::vector<std::string>` grows",
     "Write `<!-- hidden -->` to hide",
     "Where a < b holds",
     "Where $a<b$ holds",
