@@ -1,6 +1,7 @@
 """One reading's section in the day's review note.
 
-The layout is the `kboat-notes` skill's, "Review note". The file is only ever appended to:
+The layout and its marks are the `kboat-distill` skill's, "Review report", and the
+frontmatter the `kboat-notes` skill's, "Review note". The file is only ever appended to:
 a section, and the `read` flag its reader may have ticked, are left as they are.
 """
 
@@ -14,6 +15,9 @@ from kboat.io_utils import atomic_write_text, file_present, name_occupied
 from kboat.schema import REVIEWS_DIR
 
 CAP_REACHED = "(create cap reached)"
+PROVENANCE_ONLY = "provenance only"
+OPENING_REVISED = "opening revised"
+WRITTEN_BEFORE = "already written by an earlier pass"
 
 
 @dataclass

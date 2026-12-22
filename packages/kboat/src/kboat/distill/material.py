@@ -59,6 +59,9 @@ def read_material(
         chat = nblm.history(notebook_id)
     except NotebookLMError as exc:
         raise UnreadableError(f"the reader's dialogues could not be read: {exc}") from exc
+    # The library gives an empty text for one it could not make out, and raises nothing.
+    if not all(d.strip() for d in dialogues):
+        raise UnreadableError("a dialogue the reader saved came back with no text")
     unread: list[str] = []
     account = ""
     try:

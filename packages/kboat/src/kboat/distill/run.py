@@ -27,10 +27,11 @@ from kboat.concept.store import (
 )
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
 from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter
+from kboat.io_utils import file_present
 from kboat.judgement import Calls, NotJudgedError
 from kboat.lifecycle.core import Source, compute_plan
 from kboat.lifecycle.load import load_sources
-from kboat.lock import VaultLockedError, vault_lock
+from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
 from kboat.model_call import Runner
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
@@ -40,7 +41,7 @@ from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 from .base import Base, BaseUnreadError, read_base
 from .judging import Addition, Creation, Extraction, Plan, extract, reconcile
 from .material import Material, UnreadableError, read_material
-from .review import Section, append, noted
+from .review import OPENING_REVISED, PROVENANCE_ONLY, Section, append, noted
 
 # What can keep one write from landing, a note changed under the run among them.
 _NOT_WRITTEN = (
@@ -90,8 +91,8 @@ def distil_source(
     `UnknownSourceError` where there is no such source to report on.
 
     Two distillations at once would make one concept twice, so a run holds a lock of its
-    own on the knowledge base throughout. The vault lock is taken only around the vault's
-    writes, and a caller must not hold it.
+    own on the knowledge base throughout. The vault lock is taken only once the model has
+    judged, and a caller must not hold it.
     """
     report: dict[str, Any] = {
         "slug": slug,
@@ -159,7 +160,7 @@ def _base_lock(knowledge: Path) -> Generator[None]:
             yield
     except VaultLockedError as exc:
         raise _StoppedError(f"another distillation is running: {exc.holder}") from exc
-    except OSError as exc:
+    except VaultLockUnavailableError as exc:
         raise _StoppedError(f"the knowledge base could not be locked: {exc}") from exc
 
 
@@ -250,15 +251,17 @@ def _carry_out(
     plan: Plan,
     report: dict[str, Any],
 ) -> None:
-    written = _write_notes(base, plan, today)
-    report["outcome"] = "left_ripe"
-    report["created"] = [{"title": c.title, "why": c.why} for c in written.created]
-    report["appended"] = [{"title": a.title, "why": a.why} for a in written.added]
-    report["not_made"] = written.not_made
-    unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
-    section = _section(material, extraction, plan, written)
     try:
+        # Taken before the concept notes are written, though they lie outside the vault: a
+        # vault held by another run would leave them told in no review.
         with vault_lock(vault):
+            written = _write_notes(base, plan, today)
+            report["outcome"] = "left_ripe"
+            report["created"] = [{"title": c.title, "why": c.why} for c in written.created]
+            report["appended"] = [{"title": a.title, "why": a.why} for a in written.added]
+            report["not_made"] = written.not_made
+            unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
+            section = _section(material, extraction, plan, written)
             if append(vault, today, section):
                 report["warnings"].append("the day's review already held a section of this source")
             report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
@@ -332,10 +335,7 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
         plan.summary,
         created=[c.title for c in written.created],
         cap_reached=bool(plan.deferred),
-        appended=[
-            noted(a.title, (a.added or "claims") if a.claims else "provenance only")
-            for a in written.added
-        ],
+        appended=[_grown(a) for a in written.added],
         related=plan.related,
         # One the source states too is the source's, and needs no word of the dialogue.
         kept=[d.gist for d in drawn if d.dialogue == "as_stated" and not d.claim.grounded],
@@ -351,7 +351,17 @@ def _section(material: Material, extraction: Extraction, plan: Plan, written: _W
     )
 
 
+def _grown(addition: Addition) -> str:
+    if not addition.claims:
+        return f"{addition.title} — {PROVENANCE_ONLY}"
+    entry = noted(addition.title, addition.added)
+    return f"{entry} — {OPENING_REVISED}" if addition.revised else entry
+
+
 def _stamp(vault: Path, source: Source, fields: dict[str, Any], today: str) -> None:
+    # `upsert` would make a note where the reader has just removed one.
+    if not file_present(vault / source.path):
+        raise BadInputError("the source's note is gone")
     result = upsert(SOURCE, vault, {"slug": source.slug, "fields": fields}, today=today)
     if result["status"] not in WROTE_A_NOTE:
         raise BadInputError(f"the note was not written: {result}")

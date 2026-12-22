@@ -4,7 +4,7 @@ The review report is the durable, **user-facing** record of what each distillati
 So it carries **only the distillation knowledge** below, and is **written only on a run that distilled at least one source or Kindle book** (Phase B/C) — a partial pass that stamped nothing included, since its creates and appends are logged there for the human to reverse.
 A run that distilled nothing writes no report: there is nothing to consolidate, and its operational outcome (the Phase A lifecycle counts, dismissed discards and notebook retentions, anomalies, the "nothing ripe" status) lives in the run summary, not the vault.
 
-No `kboat` tool writes the report, so there is no CLI to look for: it is a file an agent writes itself (`kboat-vault-conventions`, "A file an agent writes itself").
+This skill's pass writes the report as a file an agent writes itself (`kboat-vault-conventions`, "A file an agent writes itself").
 Whether the day's file is there comes from reading it at its absolute path, the same read the look for this source's section below needs, and never from `ls | tail`: the rtk hook rewrites `ls`'s output, and the listing can leave out the newest files.
 
 The first write to the day's file **creates it with its frontmatter block** (see kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd)), then appends the first `###` section; every later write appends another.
@@ -61,8 +61,12 @@ Each key holds **one line**, its top-level items separated by `; `, so a `、` i
 
 - `created:` — the new concept-note names as plain text, never `[[wikilinks]]` (they can't resolve from `Reviews/` in the vault root to the concept notes in the separate `KBOAT_KNOWLEDGE_PATH` root, the same reason provenance uses a URL).
 - `appended-to:` — the concept-note names that grew (same plain-text rule), each optionally followed by a `（…）` note of what was added.
+  - Two marks can follow it, after an em dash with a space on either side: `provenance only` where the note gained this source's provenance line and no claim, and `opening revised` where the prose above its claims was rewritten.
 - `related in KB:` — the related concept-note names as plain text (same rule as `appended-to:`), each with a short `（…）` note of the connection or why it recurs.
 - `kept from dialogue:`, `corrected from dialogue:`, `uncreated candidates:`, `skipped (dup of):`, `merge candidates:` — short, self-contained Japanese phrases.
+  - A claim skipped because an earlier pass over this same source wrote it takes the mark `already written by an earlier pass`, set off the same way.
+
+Every mark is a fixed literal, as the keys are, never translated.
 
 Write `none` for any of these keys when there is nothing to report.
 Annotate a create-cap hit in the section of the source that reached it: suffix that section's `created:` **once** with `(create cap reached)` — the count is the cap itself, since that is where the pass stopped — and mark each concept it deferred under `uncreated candidates:` with a uniform `deferred (create cap reached)` rather than restating the count.

@@ -3,6 +3,7 @@
 The model and NotebookLM lie outside the system and are faked; the notes are real files.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -114,6 +115,8 @@ class Account(NotebookLM):
         self.texts = {"page": TEXT, "chat": "Huge pages cut cache misses."}
         self.failing: set[str] = set()
         self.deleted: list[str] = []
+        # What else happens while a notebook is being deleted.
+        self.while_deleting: Callable[[], object] = lambda: None
 
     def _try(self, call: str) -> None:
         if call in self.failing:
@@ -143,6 +146,7 @@ class Account(NotebookLM):
 
     def delete_notebook(self, notebook_id: str) -> None:
         self._try("delete")
+        self.while_deleting()
         self.deleted.append(notebook_id)
 
 

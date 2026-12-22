@@ -37,10 +37,10 @@ from kboat.judgement import STRING, UNTRUSTED, Calls, NotJudgedError, answer_sch
 
 from .base import Base
 from .material import Material
-from .review import noted
+from .review import WRITTEN_BEFORE, noted
 
-#: How many notes one reading may create (the `kboat-distill` skill's `create_cap`); the
-#: rest wait for a later run.
+#: How many notes one reading may create; the rest wait for a later run. The
+#: `kboat-distill` skill's accretion policy sets the same value for its own pass.
 CREATE_CAP = 5
 #: How many existing notes the first judgment may ask to see.
 RELATED_MAX = 20
@@ -273,6 +273,8 @@ class Addition:
     claims: list[str]
     added: str
     why: str
+    # Whether the prose above the claims is rewritten too.
+    revised: bool
 
 
 @dataclass(frozen=True)
@@ -353,6 +355,13 @@ class _Problems:
             check_shown(text)
         except FormatError as exc:
             self.add(f"{where}: {exc}")
+        return text
+
+    def told(self, value: str, where: str) -> str:
+        """A phrase the review cannot go without, being all it says of a claim or a note."""
+        text = self.phrase(value, where)
+        if not text:
+            self.add(f"{where}: a phrase is missing")
         return text
 
     def phrases(self, values: list[str], where: str) -> list[str]:
@@ -525,8 +534,9 @@ class _Reconciled:
         self._account_for_claims()
         repeats = self._repeats()
         new_tags = self._new_tags()
-        titles = [note["title"] for note in notes]
-        if twice := sorted({t for t in titles if titles.count(t) > 1}):
+        # As the base tells titles apart, since one file would hold both.
+        titles = [note["title"].casefold() for note in notes]
+        if twice := sorted({n["title"] for n in notes if titles.count(n["title"].casefold()) > 1}):
             self.problems.add(f"a note listed twice: {twice}")
         made = [note for note in notes if note["action"] == "create"]
         deferred = [note["title"] for note in made[CREATE_CAP:]]
@@ -548,8 +558,8 @@ class _Reconciled:
             deferred=deferred,
             # A replay repeats what it placed before, which leaves the note as it is.
             additions=[a for a in additions if a is not None and a.compose(a.read) != a.read],
-            skipped=phrases([r["phrase"] for r in self.got["repeated"]], "repeated"),
-            left=phrases([entry["phrase"] for entry in self.got["left"]], "left"),
+            skipped=[self._skipped(entry) for entry in self.got["repeated"]],
+            left=[self.problems.told(entry["phrase"], "left") for entry in self.got["left"]],
             summary=[(text, said) for text, said in summary if text],
             related=self._related(),
             merges=phrases(self.got["merge_candidates"], "merge_candidates"),
@@ -588,6 +598,12 @@ class _Reconciled:
                 )
             repeats.setdefault(title, set()).add(claim.group)
         return repeats
+
+    def _skipped(self, entry: dict[str, Any]) -> str:
+        phrase = self.problems.told(entry["phrase"], "repeated")
+        _, claim = self.shown.held.get(entry["line"].strip("()"), (None, None))
+        # Taking back such a skip would write a second copy of this reading's own claim.
+        return f"{phrase} — {WRITTEN_BEFORE}" if claim and claim.own else phrase
 
     def _new_tags(self) -> dict[str, NewTag]:
         found: dict[str, NewTag] = {}
@@ -689,7 +705,13 @@ class _Reconciled:
             )
 
         read = self.base.notes[title]
-        compose = composing(note["opening"])
+        opening = note["opening"].strip()
+        if opening and not any(c.grounded for c in claims):
+            self.warnings.append(
+                f"the opening of {title!r} was not revised: the article grounds no claim added"
+            )
+            opening = ""
+        compose = composing(opening)
         try:
             try:
                 compose(read)
@@ -699,11 +721,13 @@ class _Reconciled:
                 compose = composing("")
                 compose(read)
                 self.warnings.append(f"the opening of {title!r} was not revised: {exc}")
+            revised = compose(read) != composing("")(read)
         except FormatError as exc:
             self.problems.add(f"{title!r}: {exc}")
             return None
-        added = self.problems.phrase(note["added"], "added")
-        return Addition(title, read, compose, note["claims"], added, one_line(note["why"]))
+        added = self.problems.told(note["added"], "added") if claims else ""
+        why = one_line(note["why"])
+        return Addition(title, read, compose, note["claims"], added, why, revised)
 
     def _provenance(self, title: str, groups: set[str]) -> Addition | None:
         """The line that says this reading repeated what the note holds."""
@@ -719,5 +743,5 @@ class _Reconciled:
         for entry in self.got["related"]:
             if entry["title"] not in self.shown.texts:
                 self.problems.add(f"`related`: not one of the notes given: {entry['title']!r}")
-            found.append(noted(entry["title"], self.problems.phrase(entry["phrase"], "related")))
+            found.append(noted(entry["title"], self.problems.told(entry["phrase"], "related")))
         return found
