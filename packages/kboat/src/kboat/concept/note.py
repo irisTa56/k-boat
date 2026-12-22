@@ -86,6 +86,8 @@ def check_title(title: str) -> None:
         raise FormatError(f"a title is not empty, and no `.` or `-` is at its ends: {title!r}")
     if len(title.encode()) > _TITLE_BYTES:
         raise FormatError(f"a title too long for a filename: {title!r}")
+    # A relation to it is written with the title as it stands.
+    check_inert("", f"[[{title}]]")
 
 
 def check_tag(tag: str) -> None:
@@ -321,7 +323,7 @@ def accrete(
     claims: Sequence[Claim] = (),
     heading: str = "",
     earlier_heading: str = "",
-    repeats: Collection[str] = (),
+    repeats: Collection[str] | None = None,
     relations: Sequence[Relation] = (),
     opening: str = "",
 ) -> str:
@@ -329,9 +331,9 @@ def accrete(
 
     `heading` names the group a reading new to the note opens, and `earlier_heading` the
     claims that stand under none; each is used only where the note calls for it.
-    `repeats` names the groups holding the claims a reading new to the note repeated, for
-    one that adds no claim, `earlier_heading` among them. `opening` replaces the prose
-    above `## Observations`.
+    `repeats` is for a reading new to the note that adds no claim but reached some already
+    there: the groups holding those, `earlier_heading` among them, or an empty collection
+    where the note has none. `opening` replaces the prose above `## Observations`.
     """
     note = _parse(text)
     blocks = [note.bare, *note.groups]
@@ -347,7 +349,7 @@ def accrete(
     if note.groups and (unheaded := _trimmed(note.bare[1:])):
         note.groups.insert(0, _group(earlier_heading, unheaded))
         note.bare = [note.bare[0], ""]
-    if not claims and not named:
+    if repeats is not None and not claims and not named:
         repeated = [block for block in note.groups if _heading_text(block) in repeats]
         if note.groups and not repeated:
             raise FormatError(f"no group of the note is among those repeated: {sorted(repeats)}")

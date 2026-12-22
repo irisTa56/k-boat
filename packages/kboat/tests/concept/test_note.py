@@ -199,14 +199,14 @@ def test_a_reading_the_note_names_puts_its_claims_at_the_end_of_its_own_group() 
 
 def test_a_provenance_line_with_a_space_after_it_still_names_its_reading() -> None:
     note = GROUPED.replace("<https://example.com/b>\n", "<https://example.com/b> \n")
-    assert accrete(note, SECOND) == note
+    assert accrete(note, SECOND, repeats=["What the second reading taught"]) == note
 
 
 def test_a_reading_named_only_by_a_repeat_adds_nothing_when_it_repeats_again() -> None:
-    flat = accrete(FLAT, SECOND)
-    assert accrete(flat, SECOND) == flat
+    flat = accrete(FLAT, SECOND, repeats=[])
+    assert accrete(flat, SECOND, repeats=[]) == flat
     grouped = accrete(GROUPED, THIRD, repeats=["What the first reading taught"])
-    assert accrete(grouped, THIRD) == grouped
+    assert accrete(grouped, THIRD, repeats=["What the first reading taught"]) == grouped
 
 
 CODE = Claim("formula", "The size of a batch", grounded=True, code="\na = 1\n\nb = a * 2\n")
@@ -285,14 +285,14 @@ def test_a_repeat_of_claims_left_bare_heads_them_and_is_recorded_under_them() ->
 
 
 def test_a_repeat_on_a_flat_note_leaves_it_flat() -> None:
-    assert accrete(FLAT, SECOND) == FLAT.replace(
+    assert accrete(FLAT, SECOND, repeats=[]) == FLAT.replace(
         "<https://example.com/a>\n",
         "<https://example.com/a>\n- [source] Second reading — <https://example.com/b>\n",
     )
 
 
 def test_a_reading_with_nothing_to_add_to_a_note_that_names_it_changes_nothing() -> None:
-    assert accrete(GROUPED, FIRST) == GROUPED
+    assert accrete(GROUPED, FIRST, repeats=["What the second reading taught"]) == GROUPED
 
 
 def test_new_relations_follow_the_ones_there_and_a_held_one_is_not_repeated() -> None:
@@ -325,6 +325,11 @@ def test_a_relation_goes_into_a_section_that_has_none() -> None:
     assert accrete(empty, FIRST, relations=[Relation("uses", "vLLM")]) == GROUPED.replace(
         "managed_by [[PagedAttention]]", "uses [[vLLM]]"
     )
+
+
+@pytest.mark.parametrize("note", [FLAT, GROUPED], ids=["flat", "grouped"])
+def test_relations_alone_from_an_unnamed_reading_add_nothing_else(note: str) -> None:
+    assert accrete(note, THIRD, relations=[Relation("uses", "B")]) == note + "- uses [[B]]\n"
 
 
 def test_the_opening_prose_is_replaced_whole() -> None:
@@ -840,6 +845,12 @@ def test_a_new_note_outside_the_format_is_refused(
 def test_a_new_note_with_a_tag_that_is_not_one_is_refused(tag: str) -> None:
     with pytest.raises(FormatError):
         new_note("A", opening="Lead.", tags=[tag], reading=FIRST, claims=[NEW])
+
+
+@pytest.mark.parametrize("title", ["The %%time cell magic", "Mix %_% and %_% ops"])
+def test_a_new_note_under_a_title_no_relation_could_name_is_refused(title: str) -> None:
+    with pytest.raises(FormatError):
+        new_note(title, opening="Lead.", tags=[], reading=FIRST, claims=[NEW])
 
 
 def test_a_new_note_holds_a_relation_given_twice_once() -> None:
