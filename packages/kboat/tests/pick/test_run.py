@@ -443,7 +443,7 @@ def test_a_text_with_no_body_is_judged_on_its_summary(vault: Path, account: Acco
 
 
 def test_a_held_vault_keeps_the_judged_report_and_fails_the_run(
-    vault: Path, account: Account
+    vault: Path, account: Account, brief_lock_wait: None
 ) -> None:
     deciding = FakeRunner(shortlist("web1", rest=("web2",)), choice(["web1"]))
     with vault_lock(vault):
