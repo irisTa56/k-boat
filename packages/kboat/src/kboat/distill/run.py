@@ -19,10 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from kboat.concept.note import FormatError, Reading
-from kboat.concept.store import (
-    create,
-    rewrite,
-)
+from kboat.concept.store import create, rewrite
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
 from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, strip_frontmatter
 from kboat.io_utils import file_present
