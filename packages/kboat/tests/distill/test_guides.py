@@ -116,6 +116,9 @@ def test_a_book_is_written_by_the_guides_too(
 def test_a_guide_that_cannot_be_read_stops_the_phase_after_the_clock(
     world: World, judge: FakeJudge, tmp_path: Path
 ) -> None:
+    world.note.write_text(source(distill="false", dismiss="true"), encoding="utf-8")
+    undated = world.note.with_name("ffffffffffff.md")
+    undated.write_text(source(filed_date=""), encoding="utf-8")
     account = Account()
     report, unread = run_phase(
         vault=world.vault,
@@ -128,6 +131,7 @@ def test_a_guide_that_cannot_be_read_stops_the_phase_after_the_clock(
     )
     assert unread
     assert "gone.md" in report["stopped"]
+    assert f"filed_date: {TODAY}" in undated.read_text(encoding="utf-8")
     assert (report["sources"], account.deleted, judge.calls) == ([], [], [])
 
 
@@ -166,6 +170,31 @@ def test_every_command_takes_the_guides_the_setting_names(
     entry = lambda r: r["sources"][0] if command[0] == "run" else r  # noqa: E731
     assert "guides" not in entry(shown)
     assert len(entry(logged)["guides"]) == 2
+
+
+@pytest.mark.parametrize("command", [["run"], ["source", SLUG]])
+def test_a_guide_under_a_home_that_cannot_be_found_is_told_as_unread(
+    commanded: World,
+    judge: FakeJudge,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+) -> None:
+    # The slash after `~` is missing, so what follows reads as the name of a user.
+    mistyped = "~.claude/rules/x.md"
+    monkeypatch.setenv("KBOAT_WRITING_GUIDES", mistyped)
+    if command == ["run"]:
+        commanded.note.write_text(source(filed_date=""), encoding="utf-8")
+    paths = ["--vault", str(commanded.vault), "--knowledge", str(commanded.base)]
+    assert cli.main([*paths, *command, "--today", TODAY]) == 1
+    shown = json.loads(capsys.readouterr().out)
+    if command == ["run"]:
+        assert mistyped in shown["stopped"]
+        assert f"filed_date: {TODAY}" in commanded.note.read_text(encoding="utf-8")
+    else:
+        assert shown["outcome"] == "not_distilled"
+        assert mistyped in shown["reason"]
+    assert judge.calls == []
 
 
 @pytest.mark.parametrize("value", [None, ""])

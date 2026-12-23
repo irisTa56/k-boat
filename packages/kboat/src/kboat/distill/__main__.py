@@ -104,7 +104,8 @@ def _printed_run(report: dict[str, Any]) -> dict[str, Any]:
 def _guides() -> list[Path]:
     """The files `$KBOAT_WRITING_GUIDES` names, separated as `$PATH` is."""
     named = os.environ.get("KBOAT_WRITING_GUIDES", "").split(os.pathsep)
-    return [Path(name).expanduser() for name in named if name]
+    # `Path.expanduser` raises for a user it does not know; this leaves the name to be read.
+    return [Path(os.path.expanduser(name)) for name in named if name]
 
 
 def main(argv: list[str] | None = None) -> int:
