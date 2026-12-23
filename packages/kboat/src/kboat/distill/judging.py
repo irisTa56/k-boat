@@ -456,16 +456,19 @@ def judge(
     base: Base,
     today: str,
     approved: Sequence[str] | None = None,
+    guides: str = "",
 ) -> tuple[Extraction, Plan]:
     """The claims worth keeping of one reading and where each goes, every note composed and
     none written.
 
     `approved` are the concepts to have a note, where the reader has settled that. A note of
     each is then made and no other, whatever the cap, and what an earlier pass over this
-    reading wrote or told is not told again.
+    reading wrote or told is not told again. `guides` are what the reader's own guides to
+    writing add to the instructions.
     Raises `NotJudgedError` without a usable answer.
     """
     system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
+    system_prompt += guides
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
     extraction = _extract(talk, material, base, approved)
     return extraction, _reconcile(talk, material.reading, base, extraction, today, approved)

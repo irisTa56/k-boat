@@ -25,7 +25,12 @@ Where an earlier run put notes off, it makes those the review still lists. The r
   `ambiguous`, `gone`, `failed`); null where it was not reached;
 - `calls`, each model call's `purpose`, `session_id` and `error`;
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
-  review section, and each call's answer and cost.
+  review section, each call's answer and cost, and `guides`, each writing guide followed, by
+  `path` and the `sha256` of what it held.
+
+The model follows the reader's own guides to writing (`kboat.distill.guides`) that
+`$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves
+the reading undistilled.
 
 They exit 0 for `distilled`, `deferred` and `dry_run`, 1 with the report otherwise, and 2 on
 a usage error, a slug or ASIN no note stands at among them.
@@ -43,9 +48,9 @@ notebooks of dismissed sources, and distils every ripe source and book. Its repo
   Memory gives every note it indexes;
 - `log`, as above.
 
-It exits 1 where the knowledge base, `Sources/`, `Kindles/` or `Reviews/` could not be read,
-and 0 otherwise, whatever became of each source. A vault that could not be locked for the
-clock ends it with nothing done, as it does `kboat-lifecycle`.
+It exits 1 where the knowledge base, `Sources/`, `Kindles/`, `Reviews/` or a writing guide
+could not be read, and 0 otherwise, whatever became of each source. A vault that could not
+be locked for the clock ends it with nothing done, as it does `kboat-lifecycle`.
 
 Mutating: they hold a lock on the knowledge base while each source or book is distilled, and
 take the vault lock around the writes to the vault.
@@ -84,7 +89,8 @@ def _printed(report: dict[str, Any]) -> dict[str, Any]:
 
     notes = {key: [cut(note) for note in report[key]] for key in ("created", "appended")}
     review = report["review"]
-    return short({**report, **notes, "review": review and review["path"]})
+    shown = {k: v for k, v in report.items() if k != "guides"}
+    return short({**shown, **notes, "review": review and review["path"]})
 
 
 def _printed_run(report: dict[str, Any]) -> dict[str, Any]:
@@ -93,6 +99,12 @@ def _printed_run(report: dict[str, Any]) -> dict[str, Any]:
     told = {k: lifecycle[k] for k in ("counts", "anomalies")} | {"ambiguous": ambiguous}
     distilled = {key: [_printed(e) for e in report[key]] for key in ("sources", "books")}
     return {**report, "lifecycle": told, **distilled}
+
+
+def _guides() -> list[Path]:
+    """The files `$KBOAT_WRITING_GUIDES` names, separated as `$PATH` is."""
+    named = os.environ.get("KBOAT_WRITING_GUIDES", "").split(os.pathsep)
+    return [Path(name).expanduser() for name in named if name]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("no knowledge base: pass --knowledge or set KBOAT_KNOWLEDGE_PATH")
     knowledge = Path(args.knowledge).expanduser()
     judging = call_runner("distill", model=args.model, timeout=JUDGING_SECONDS)
+    guides = _guides()
 
     if args.command == "run":
         try:
@@ -140,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
                 judging=judging,
                 checking=call_runner("distill"),
                 open_nblm=open_notebooklm,
+                guides=guides,
             )
         except VaultLockedError as exc:
             return emit_locked(exc)
@@ -157,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
                 today=args.today,
                 judging=judging,
                 dry_run=args.dry_run,
+                guides=guides,
             )
         else:
             report = distil_source(
@@ -168,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
                 checking=call_runner("distill"),
                 open_nblm=open_notebooklm,
                 dry_run=args.dry_run,
+                guides=guides,
             )
     except UnknownSourceError as exc:
         parser.error(str(exc))
