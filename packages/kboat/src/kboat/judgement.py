@@ -1,8 +1,10 @@
 """What a model is asked about a source NotebookLM holds, and the checks on each answer.
 
-Each call is one prompt holding everything it judges and no tool, so text off the page
-can sway an answer and nothing else. What code can check about an answer is checked
-here: an article is shown by a passage its text holds.
+Nothing asked here comes with a tool, so text off the page can sway an answer and nothing
+else. A call of `Calls` is one prompt holding everything it judges; a `Talk` is a
+conversation, whose later turns rest on what the earlier ones said. What code can check
+about an article or an extraction is checked here: an article is shown by a passage its
+text holds.
 """
 
 import json

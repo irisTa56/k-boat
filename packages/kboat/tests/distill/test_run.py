@@ -10,6 +10,7 @@ import pytest
 from kboat.concept.note import Claim
 from kboat.distill.run import UnknownSourceError, distil_source
 from kboat.frontmatter import parse_frontmatter
+from kboat.judgement import UNTRUSTED
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
@@ -1044,6 +1045,24 @@ def test_the_reading_is_said_once_in_the_one_conversation_both_steps_share(
     # What goes back is the reasons alone, since the answer and the notes were said too.
     assert "<claims>" in later[0]
     assert not any(tag in later[1] for tag in ("<claims>", "<note ", "<tag_vocabulary>"))
+
+
+def test_a_step_may_be_answered_without_the_other_steps_part(
+    world: World, account: Account
+) -> None:
+    judge = FakeJudge(extraction(), reconciliation())
+    run(world, account, judge=judge)
+    # Required, the notes would have to be written up before the model was given any.
+    assert set(judge.calls[0]["schema"]["properties"]) == {"drawn", "placed"}
+    assert judge.calls[0]["schema"]["required"] == []
+
+
+def test_the_model_is_told_that_the_reading_gives_it_no_instruction(
+    world: World, account: Account
+) -> None:
+    judge = FakeJudge(extraction(), reconciliation())
+    run(world, account, judge=judge)
+    assert UNTRUSTED in judge.calls[0]["system_prompt"]
 
 
 def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
