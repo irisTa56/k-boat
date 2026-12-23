@@ -273,3 +273,18 @@ def test_a_review_that_could_not_be_written_is_no_mere_deferral(
         meanwhile=lambda: shutil.rmtree(world.review.parent),
     )
     assert run(world, account, judge=judge)["outcome"] == "left_ripe"
+
+
+def test_a_listed_note_may_take_a_claim_of_a_concept_that_has_its_own(
+    world: World, account: Account
+) -> None:
+    said = kinds(7)
+    walks = [drawn("A table is walked."), drawn("Kind 5 walks it.")]
+    said["concepts"].append({"name": "Page table", "claims": walks})
+    notes = made(5, 6)
+    notes[0]["claims"] = ["c6", "c9"]
+    notes.append(placed("Page table", "append", ["c8"], heading="Its walk"))
+    judge = FakeRunner(said, finishing(notes=notes, left=[]))
+    report = run(world, account, judge=judge, today=LATER)
+    assert len(judge.calls) == 2, "the answer was sent back"
+    assert report["outcome"] == "distilled"
