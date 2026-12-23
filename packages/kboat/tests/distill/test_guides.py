@@ -110,7 +110,11 @@ def test_a_book_is_written_by_the_guides_too(
         ASIN, vault=world.vault, knowledge=world.base, today=TODAY, judging=judge, guides=[guide]
     )
     assert report["outcome"] == "distilled"
-    assert "Say it plainly." in judge.calls[0]["system_prompt"]
+    told = judge.calls[0]["system_prompt"]
+    # The lead gives way to what is above it, so nothing of K-Boat's may come after it.
+    own, lead, guides = told.partition("# How the reader wants it written")
+    assert "This reading is a book." in own and lead
+    assert guides.endswith("\n<writing_guide>\nSay it plainly.\n</writing_guide>\n")
 
 
 def test_a_guide_that_cannot_be_read_stops_the_phase_after_the_clock(
