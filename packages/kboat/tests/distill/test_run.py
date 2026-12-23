@@ -374,6 +374,49 @@ def test_an_answer_that_breaks_a_rule_goes_back_with_the_rule(
     assert why in judge.calls[2]["prompt"].split("<problems>")[1]
 
 
+def two_of_a_held_concept() -> dict[str, Any]:
+    """Two claims drawn under the concept that has a note."""
+    claims = [drawn("A page table maps pages to frames."), drawn("A walk reads it level by level.")]
+    return extraction(concepts=[{"name": "Page table", "claims": claims}])
+
+
+@pytest.mark.parametrize(
+    "stays",
+    [
+        {"notes": [APPEND, placed("Page walk", "create", ["c2"])]},
+        {
+            "notes": [placed("Page walk", "create", ["c2"])],
+            "repeated": [{"claim": "c1", "line": "n1", "phrase": "the mapping"}],
+        },
+    ],
+    ids=["appended", "repeated"],
+)
+def test_a_new_note_split_off_a_concept_that_keeps_its_own_goes_back(
+    world: World, account: Account, stays: dict[str, Any]
+) -> None:
+    put_right = reconciliation(notes=[APPEND | {"claims": ["c1", "c2"]}])
+    judge = FakeRunner(two_of_a_held_concept(), reconciliation(**stays), put_right)
+    report = run(world, account, judge=judge)
+    assert len(judge.calls) == 3, "the answer was accepted"
+    assert "Page table" in judge.calls[2]["prompt"].split("<problems>")[1]
+    assert report["outcome"] == "distilled", report
+    assert not world.concept("Page walk").exists()
+    assert "level by level" in world.concept("Page table").read_text(encoding="utf-8")
+
+
+def test_a_held_concepts_claims_may_all_move_into_one_new_note(
+    world: World, account: Account
+) -> None:
+    before = world.concept("Page table").read_text(encoding="utf-8")
+    moved = reconciliation(notes=[placed("Page walk", "create", ["c1", "c2"])])
+    judge = FakeRunner(two_of_a_held_concept(), moved)
+    report = run(world, account, judge=judge)
+    assert report["outcome"] == "distilled", report
+    assert len(judge.calls) == 2
+    assert [c["title"] for c in report["created"]] == ["Page walk"]
+    assert world.concept("Page table").read_text(encoding="utf-8") == before
+
+
 @pytest.mark.parametrize(
     ("claim", "why"),
     [
