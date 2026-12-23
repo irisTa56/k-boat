@@ -1,18 +1,19 @@
-"""One structured model call, the boundary between code that drives a run and a model.
+"""A model call for a structured answer, the boundary between code that drives a run and a model.
 
 A code-driven run keeps its control flow in Python and calls a model only for a
-judgment, through a `Runner`. A call gets no write tool, no shell, no setting source and
-no configured MCP server, so a model talked into something by the text it reads can
-change no file or account. Without `web_fetch` its whole effect is the answer it
-returns; with it, the model may also request any URL, and so send out whatever the call
-was given.
+judgment: once through a `Runner`, or turn by turn through a `Talker`. A call gets no
+write tool, no shell, no setting source and no configured MCP server, so a model talked
+into something by the text it reads can change no file or account. Without `web_fetch`
+its whole effect is the answer it returns; with it, the model may also request any URL,
+and so send out whatever the call was given.
 
 The Agent SDK's API is async while the callers are synchronous, so each call runs its own
 event loop inside `SdkRunner` and nothing else touches one. Calls from several threads at
 once are therefore independent.
 """
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -59,8 +60,27 @@ class Runner(Protocol):
     ) -> RunOutput: ...
 
 
+class Conversation(Protocol):
+    """One conversation with the model, which holds all that was said in it before.
+
+    A turn that returns an error ends it: nothing may be said after one.
+    """
+
+    def say(self, prompt: str) -> RunOutput: ...
+
+
+class Talker(Protocol):
+    """Opens a conversation in which every answer has `schema`'s shape.
+
+    One shape serves the whole conversation, since a turn that asked for another would
+    have the model read again, uncached, all that was said before it.
+    """
+
+    def converse(self, *, system_prompt: str, schema: dict[str, Any]) -> Conversation: ...
+
+
 class SdkRunner:
-    """A `Runner` that calls the model through the Claude Agent SDK.
+    """A `Runner` and `Talker` that calls the model through the Claude Agent SDK.
 
     `cwd` is to be one fixed temporary directory outside any repository. Claude Code
     keys auto memory by the git repository the working directory belongs to, so from
@@ -71,7 +91,7 @@ class SdkRunner:
 
     `server` names the in-process MCP server a served text comes from, and so is part
     of the tool name the model sees. `timeout` is how many seconds a call may take, with
-    no limit where it is None.
+    no limit where it is None; each turn of a conversation is a call.
     """
 
     def __init__(
@@ -98,13 +118,29 @@ class SdkRunner:
         web_fetch: bool,
         served: ServedText | None,
     ) -> RunOutput:
+        return self._call(system_prompt, prompt, schema, web_fetch, served, None)
+
+    def converse(self, *, system_prompt: str, schema: dict[str, Any]) -> Conversation:
+        return _SdkConversation(
+            lambda prompt, session: self._call(system_prompt, prompt, schema, False, None, session)
+        )
+
+    def _call(
+        self,
+        system_prompt: str,
+        prompt: str,
+        schema: dict[str, Any],
+        web_fetch: bool,
+        served: ServedText | None,
+        resume: str | None,
+    ) -> RunOutput:
         # Imported here, and in `_run`, so a command that calls no model does not pay
         # for loading the SDK.
         import anyio
         from claude_agent_sdk import ClaudeSDKError
 
         try:
-            return anyio.run(self._run, system_prompt, prompt, schema, web_fetch, served)
+            return anyio.run(self._run, system_prompt, prompt, schema, web_fetch, served, resume)
         except ClaudeSDKError as exc:
             # One failed call costs its own unit rather than ending the caller's run.
             return RunOutput(None, None, None, display_text(f"{type(exc).__name__}: {exc}"))
@@ -116,6 +152,7 @@ class SdkRunner:
         schema: dict[str, Any],
         web_fetch: bool,
         served: ServedText | None,
+        resume: str | None,
     ) -> RunOutput:
         import anyio
         from claude_agent_sdk import (
@@ -150,6 +187,7 @@ class SdkRunner:
             mcp_servers=mcp_servers,
             strict_mcp_config=True,
             setting_sources=[],
+            resume=resume,
             output_format={"type": "json_schema", "schema": schema},
         )
         result: ResultMessage | None = None
@@ -171,3 +209,21 @@ class SdkRunner:
             cost_usd=result.total_cost_usd,
             error=error,
         )
+
+
+class _SdkConversation:
+    """Resumes one session of the CLI on each turn, by `call(prompt, session)`."""
+
+    def __init__(self, call: Callable[[str, str | None], RunOutput]) -> None:
+        self._call = call
+        self._session: str | None = None
+        self._cost = 0.0
+
+    def say(self, prompt: str) -> RunOutput:
+        out = self._call(prompt, self._session)
+        self._session = out.session_id
+        if out.cost_usd is None:
+            return out
+        # The CLI gives the cost of a resumed session from its start.
+        own, self._cost = out.cost_usd - self._cost, out.cost_usd
+        return replace(out, cost_usd=own)
