@@ -1057,12 +1057,13 @@ def test_a_step_may_be_answered_without_the_other_steps_part(
     assert judge.calls[0]["schema"]["required"] == []
 
 
-def test_the_model_is_told_that_the_reading_gives_it_no_instruction(
+def test_the_conversation_opens_with_the_rules_of_both_steps_and_of_the_text(
     world: World, account: Account
 ) -> None:
     judge = FakeJudge(extraction(), reconciliation())
     run(world, account, judge=judge)
-    assert UNTRUSTED in judge.calls[0]["system_prompt"]
+    for rules in ("# First step: draw the claims", "# Second step: place the claims", UNTRUSTED):
+        assert rules in judge.calls[0]["system_prompt"]
 
 
 def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
