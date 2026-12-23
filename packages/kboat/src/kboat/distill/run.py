@@ -23,11 +23,11 @@ from kboat.concept.store import create, rewrite
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
 from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, strip_frontmatter
 from kboat.io_utils import file_present
-from kboat.judgement import Calls, NotJudgedError
+from kboat.judgement import Calls, NotJudgedError, Talks
 from kboat.lifecycle.core import Kindle, Source, compute_plan
 from kboat.lifecycle.load import load_kindles, load_sources
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.model_call import Runner
+from kboat.model_call import Runner, Talker
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
@@ -35,7 +35,7 @@ from kboat.schema import DIR_BY_TYPE, KINDLE, REVIEWS_DIR, SOURCE, NoteSchema
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
-from .judging import Addition, Creation, Extraction, Plan, extract, reconcile
+from .judging import Addition, Creation, Extraction, Plan, judge
 from .material import Material, UnreadableError, read_book, read_material
 from .review import (
     NO_CLAIM_ADDED,
@@ -105,7 +105,7 @@ def distil_source(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Runner,
+    judging: Talker,
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool = False,
@@ -124,7 +124,7 @@ def distil_source(
     judged, and a caller must hold neither.
     """
     report = new_report(slug, dry_run=dry_run)
-    deciding, checks = Calls(judging), Calls(checking)
+    deciding, checks = Talks(judging), Calls(checking)
     with _reported(report, checks, deciding), _base_lock(knowledge, dry_run=dry_run):
         # Under the lock, since the run it waited out may have distilled this source.
         source, stored, unripe = _find(vault, slug, date.fromisoformat(today))
@@ -146,13 +146,13 @@ def distil_book(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Runner,
+    judging: Talker,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Distil the Kindle book at `asin` from the body of its note, as `distil_source` does a
     source from its notebook, and return a report with the same keys."""
     report = new_report(asin, dry_run=dry_run)
-    deciding = Calls(judging)
+    deciding = Talks(judging)
     with _reported(report, deciding), _base_lock(knowledge, dry_run=dry_run):
         book = _find_book(vault, asin)
         report["title"] = book.title
@@ -174,7 +174,7 @@ def distil_book(
 
 
 @contextlib.contextmanager
-def _reported(report: dict[str, Any], *made: Calls) -> Generator[None]:
+def _reported(report: dict[str, Any], *made: Calls | Talks) -> Generator[None]:
     """Put in `report` why the run ended early, if it did, and the model calls it made."""
     try:
         yield
@@ -193,14 +193,14 @@ def _distil(
     vault: Path,
     today: str,
     note: _Note,
-    calls: Calls,
+    talks: Talks,
     material: Material,
     base: Base,
     report: dict[str, Any],
 ) -> bool:
     """Judge what was read and write it, and say whether `note` is stamped for it."""
     found = _listed(vault, material.reading)
-    extraction, plan = _judge(calls, material, base, today, found)
+    extraction, plan = _judge(talks, material, base, today, found)
     report["warnings"] += plan.warnings
     report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
     if report["dry_run"]:
@@ -324,15 +324,14 @@ def _listed(vault: Path, reading: Reading) -> Listed | None:
 
 
 def _judge(
-    calls: Calls, material: Material, base: Base, today: str, found: Listed | None
+    talks: Talks, material: Material, base: Base, today: str, found: Listed | None
 ) -> tuple[Extraction, Plan]:
     # A listed note made since, by whatever hand, asks for nothing more.
     approved = None
     if found is not None:
         approved = [title for title in found.titles if base.held_as(title) is None]
     try:
-        extraction = extract(calls, material, base, approved)
-        return extraction, reconcile(calls, material, base, extraction, today, approved)
+        return judge(talks, material, base, today, approved)
     except NotJudgedError as exc:
         raise _StoppedError(f"the reading was not judged: {exc}") from exc
 

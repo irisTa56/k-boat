@@ -8,7 +8,10 @@ from pathlib import Path
 from typing import Any
 
 from kboat.concept.note import Claim, Reading, new_note
+from kboat.model_call import RunOutput
 from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError
+
+from ..fake_runner import FakeTalker
 
 TODAY = "2026-06-12"
 URL = "https://example.com/paging"
@@ -249,3 +252,17 @@ def reconciliation(**fields: Any) -> dict[str, Any]:
         "related": [{"title": "Page table", "phrase": "the same map"}],
         "merge_candidates": [],
     } | fields
+
+
+class FakeJudge(FakeTalker):
+    """The model that draws and places the claims, an answer given for each turn.
+
+    One written as `extraction` or `reconciliation` returns it is the part of its own step.
+    """
+
+    def run(self, **kw: Any) -> RunOutput:
+        got = self.answers[0]
+        if isinstance(got, dict):
+            part = "drawn" if "concepts" in got else "placed" if "notes" in got else None
+            self.answers[0] = {part: got} if part else got
+        return super().run(**kw)

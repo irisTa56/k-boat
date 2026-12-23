@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from kboat.json_text import display_text
-from kboat.model_call import Runner, SdkRunner
+from kboat.model_call import Conversation, Runner, RunOutput, SdkRunner, Talker
 from kboat.nblm import Guide
 
 _MODEL = "haiku"
@@ -123,21 +123,56 @@ class Calls:
         out = self._runner.run(
             system_prompt=system_prompt, prompt=prompt, schema=schema, web_fetch=False, served=None
         )
-        # Repaired whole, since the record keeps every string in it and not only those read.
-        answer = json.loads(display_text(json.dumps(out.structured, ensure_ascii=False)))
-        error = out.error
-        if error is None and answer is None:
-            error = "the call returned no structured output"
-        self.records.append(
-            {
-                "purpose": purpose,
-                "session_id": out.session_id,
-                "cost_usd": out.cost_usd,
-                "error": error,
-                "answer": answer,
-            }
-        )
-        return error if error is not None else answer
+        return _on_record(self.records, purpose, out)
+
+
+class Talk:
+    """One conversation, each turn on record as `Calls` keeps a call.
+
+    A turn that gave no answer ends it.
+    """
+
+    def __init__(self, conversation: Conversation, records: list[dict[str, Any]]) -> None:
+        self._conversation = conversation
+        self._records = records
+
+    def ask(self, purpose: str, prompt: str) -> dict[str, Any] | str:
+        """The structured answer, or why there is none."""
+        return _on_record(self._records, purpose, self._conversation.say(prompt))
+
+    def refused(self, problems: list[str]) -> None:
+        """Put on record why the last answer is sent back."""
+        self._records[-1]["refused"] = problems
+
+
+class Talks:
+    """The conversations held over one source, with one record of all their turns."""
+
+    def __init__(self, talker: Talker) -> None:
+        self._talker = talker
+        self.records: list[dict[str, Any]] = []
+
+    def open(self, *, system_prompt: str, schema: dict[str, Any]) -> Talk:
+        conversation = self._talker.converse(system_prompt=system_prompt, schema=schema)
+        return Talk(conversation, self.records)
+
+
+def _on_record(records: list[dict[str, Any]], purpose: str, out: RunOutput) -> dict[str, Any] | str:
+    # Repaired whole, since the record keeps every string in it and not only those read.
+    answer = json.loads(display_text(json.dumps(out.structured, ensure_ascii=False)))
+    error = out.error
+    if error is None and answer is None:
+        error = "the call returned no structured output"
+    records.append(
+        {
+            "purpose": purpose,
+            "session_id": out.session_id,
+            "cost_usd": out.cost_usd,
+            "error": error,
+            "answer": answer,
+        }
+    )
+    return error if error is not None else answer
 
 
 @dataclass(frozen=True)

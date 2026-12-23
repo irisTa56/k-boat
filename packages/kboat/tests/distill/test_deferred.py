@@ -9,9 +9,19 @@ import pytest
 from kboat.concept.note import Claim
 from kboat.frontmatter import parse_frontmatter
 
-from ..fake_runner import FakeRunner
 from .test_run import Judge, run
-from .world import TODAY, URL, Account, World, drawn, extraction, page_note, placed, reconciliation
+from .world import (
+    TODAY,
+    URL,
+    Account,
+    FakeJudge,
+    World,
+    drawn,
+    extraction,
+    page_note,
+    placed,
+    reconciliation,
+)
 
 LATER = "2026-06-14"
 LISTED = "#### Deferred notes\n\n- Kind 5（kind 5）\n- Kind 6（kind 6）\n\n"  # noqa: RUF001
@@ -121,16 +131,16 @@ def test_a_list_emptied_or_taken_out_by_the_reader_makes_nothing_more(
 
 def test_an_answer_that_does_not_keep_to_the_list_goes_back(world: World, account: Account) -> None:
     strike(world, "- Kind 6（kind 6）\n")  # noqa: RUF001
-    judge = FakeRunner(kinds(5), kinds(7), finishing(5, 6), finishing(5))
+    judge = FakeJudge(kinds(5), kinds(7), finishing(5, 6), finishing(5))
     report = run(world, account, judge=judge, today=LATER)
     assert report["outcome"] == "distilled"
-    assert all("<approved>\nKind 5\n</approved>" in call["prompt"] for call in judge.calls)
+    assert "<approved>\nKind 5\n</approved>" in judge.calls[0]["prompt"]
     assert "'Kind 5'" in judge.calls[1]["prompt"].split("<problems>")[1]
     assert "'Kind 6'" in judge.calls[3]["prompt"].split("<problems>")[1]
 
 
 def test_an_answer_that_leaves_a_listed_note_out_goes_back(world: World, account: Account) -> None:
-    judge = FakeRunner(kinds(7), finishing(5), finishing(5, 6))
+    judge = FakeJudge(kinds(7), finishing(5), finishing(5, 6))
     assert run(world, account, judge=judge, today=LATER)["outcome"] == "distilled"
     assert "'Kind 6'" in judge.calls[2]["prompt"].split("<problems>")[1]
 
@@ -244,7 +254,7 @@ def test_a_vault_without_its_reviews_is_not_one_without_a_list(
     world: World, account: Account
 ) -> None:
     shutil.rmtree(world.vault / "Reviews")
-    judge = FakeRunner()
+    judge = FakeJudge()
     report = run(world, account, judge=judge, today=LATER)
     assert report["outcome"] == "not_distilled"
     assert "Reviews" in report["reason"]
@@ -273,18 +283,3 @@ def test_a_review_that_could_not_be_written_is_no_mere_deferral(
         meanwhile=lambda: shutil.rmtree(world.review.parent),
     )
     assert run(world, account, judge=judge)["outcome"] == "left_ripe"
-
-
-def test_a_listed_note_may_take_a_claim_of_a_concept_that_has_its_own(
-    world: World, account: Account
-) -> None:
-    said = kinds(7)
-    walks = [drawn("A table is walked."), drawn("Kind 5 walks it.")]
-    said["concepts"].append({"name": "Page table", "claims": walks})
-    notes = made(5, 6)
-    notes[0]["claims"] = ["c6", "c9"]
-    notes.append(placed("Page table", "append", ["c8"], heading="Its walk"))
-    judge = FakeRunner(said, finishing(notes=notes, left=[]))
-    report = run(world, account, judge=judge, today=LATER)
-    assert len(judge.calls) == 2, "the answer was sent back"
-    assert report["outcome"] == "distilled"

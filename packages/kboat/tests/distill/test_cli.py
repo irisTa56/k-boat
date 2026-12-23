@@ -21,6 +21,7 @@ from .world import (
     SLUG,
     TODAY,
     Account,
+    FakeJudge,
     World,
     book,
     extraction,
@@ -36,7 +37,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
         yield Account()
 
     def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
-        return FakeRunner(extraction(), reconciliation()) if model else FakeRunner(ARTICLE)
+        return FakeJudge(extraction(), reconciliation()) if model else FakeRunner(ARTICLE)
 
     monkeypatch.setattr(cli, "open_notebooklm", opened)
     monkeypatch.setattr(cli, "call_runner", runner)
@@ -60,7 +61,7 @@ def test_the_printed_report_leaves_the_texts_to_the_log(
     assert [c["purpose"] for c in shown["calls"]] == ["article", "extract", "reconcile"]
     assert "answer" not in shown["calls"][1]
     assert "## Observations" in logged["created"][0]["text"]
-    assert logged["calls"][1]["answer"]["concepts"]
+    assert logged["calls"][1]["answer"]["drawn"]["concepts"]
 
 
 def test_a_source_that_was_distilled_exits_0_and_names_the_review(
@@ -130,14 +131,14 @@ def test_a_whole_run_prints_what_its_reader_acts_on_and_logs_the_rest(
     (done,) = shown["sources"]
     assert (done["outcome"], done["review"]) == ("distilled", f"Reviews/{TODAY}.md")
     assert all(call["session_id"] and "answer" not in call for call in done["calls"])
-    assert logged["sources"][0]["calls"][1]["answer"]["concepts"]
+    assert logged["sources"][0]["calls"][1]["answer"]["drawn"]["concepts"]
     assert logged["lifecycle"]["phase_b"]["ripe"][0]["slug"] == SLUG
 
 
 def test_a_whole_run_exits_0_whatever_became_of_a_source(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeRunner("overloaded"))
+    monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeJudge("overloaded"))
     assert whole(world, "run") == 0
     assert json.loads(capsys.readouterr().out)["sources"][0]["outcome"] == "not_distilled"
 
@@ -187,7 +188,7 @@ def test_a_source_the_cap_left_unfinished_is_no_failure(
 ) -> None:
     def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
         placed = reconciliation(notes=made(*range(6)), related=[])
-        return FakeRunner(kinds(6), placed) if model else FakeRunner(ARTICLE)
+        return FakeJudge(kinds(6), placed) if model else FakeRunner(ARTICLE)
 
     monkeypatch.setattr(cli, "call_runner", runner)
     assert call(world) == 0

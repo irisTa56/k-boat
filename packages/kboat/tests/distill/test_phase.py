@@ -22,6 +22,7 @@ from .world import (
     SLUG,
     TODAY,
     Account,
+    FakeJudge,
     World,
     book,
     extraction,
@@ -66,7 +67,7 @@ def phase(
     world: World,
     account: Account,
     *judged: dict[str, Any] | str,
-    judge: FakeRunner | None = None,
+    judge: FakeJudge | None = None,
     checks: int = 5,
     unavailable: bool = False,
     closing: Callable[[], object] = lambda: None,
@@ -82,7 +83,7 @@ def phase(
         vault=world.vault,
         knowledge=world.base,
         today=TODAY,
-        judging=judge or FakeRunner(*judged),
+        judging=judge or FakeJudge(*judged),
         checking=FakeRunner(*[ARTICLE] * checks),
         open_nblm=opened,
     )
@@ -129,7 +130,7 @@ def test_a_later_source_is_held_against_what_an_earlier_one_wrote(
     world: World, account: Account
 ) -> None:
     another(world, account)
-    judge = FakeRunner(extraction(), reconciliation(), nothing_drawn(), nothing_placed())
+    judge = FakeJudge(extraction(), reconciliation(), nothing_drawn(), nothing_placed())
     phase(world, account, judge=judge)
     assert "Huge page" not in judge.calls[0]["prompt"].split("</existing_titles>")[0]
     assert "Huge page" in judge.calls[2]["prompt"].split("</existing_titles>")[0]
@@ -147,7 +148,7 @@ def test_one_source_that_fails_leaves_the_others_to_be_distilled(
 def test_an_unforeseen_error_in_one_leaves_the_others_to_be_distilled(
     world: World, account: Account
 ) -> None:
-    class Breaking(FakeRunner):
+    class Breaking(FakeJudge):
         def run(self, **kw: Any) -> RunOutput:
             if not self.calls:
                 self.calls.append(kw)
