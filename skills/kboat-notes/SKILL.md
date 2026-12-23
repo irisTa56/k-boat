@@ -41,7 +41,7 @@ Where this skill says "source" it means a `Sources/*.md` note; the Kindle and re
   - Redirect stderr (`2>/dev/null`) on every `notebooklm … --json` call, whether or not anything branches on the result.
     - Both the success payload and the `--json` error object come back on stdout, so nothing is lost.
     - A merged `ERROR … rpc_code=` line breaks the JSON parse even where nothing branches on it — a `create` or `source add` whose only parsed output is an id fails to parse just as a branching call does.
-- For CLI usage and authentication details, see the `notebooklm-py` skill.
+- For CLI usage, run `notebooklm --help` or `notebooklm <command> --help`; authenticate with `mise run nblm:login`, and check it with `mise run nblm:auth:check`.
 
 ## Layout
 

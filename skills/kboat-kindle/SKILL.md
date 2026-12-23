@@ -13,7 +13,7 @@ It is **interactive and Mac-only** — it needs the user present and one of the 
 Do not run it from the unattended routine.
 
 A Kindle note has no NotebookLM notebook and no fetched URL: it is a permanent catalogue entry whose **body** holds reading highlights that distillation later draws on.
-This skill creates the entry with an empty body; the highlights are added afterwards (by hand or with the `organize-reading-note` skill).
+This skill creates the entry with an empty body; the highlights are added afterwards by hand.
 
 ## Why the browser
 
@@ -79,7 +79,7 @@ If neither browser is usable, or the wall stands in both, ask the user for the t
 
 ### Step 7: Report
 
-State that the book was added (or already present), echo the resolved fields, and remind the user that reading highlights go in the note body — added by hand or with `organize-reading-note` — that `reading` and `finished` track reading progress (checking `finished` drops the book off the Base reading-list view), and that checking `distill` opts it into the next distillation run.
+State that the book was added (or already present), echo the resolved fields, and remind the user that reading highlights go in the note body, added by hand, that `reading` and `finished` track reading progress (checking `finished` drops the book off the Base reading-list view), and that checking `distill` opts it into the next distillation run.
 
 ## Notes
 

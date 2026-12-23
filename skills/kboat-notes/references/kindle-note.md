@@ -2,7 +2,7 @@
 
 A Kindle book read on a Kindle device or app.
 Unlike a source it has no NotebookLM notebook, no fetched URL, and nothing to discard — it is a permanent catalogue entry whose **body** holds the reading highlights that distillation later draws on.
-So a Kindle note is frontmatter plus a free-form body (the highlights/notes); the body starts empty and is filled by hand or with the `organize-reading-note` skill.
+So a Kindle note is frontmatter plus a free-form body (the highlights/notes); the body starts empty and is filled by hand.
 
 Identity is the Amazon **ASIN**, taken from the Kindle reader URL `https://read.amazon.co.jp/?asin=<ASIN>`.
 The note is named `Kindles/<ASIN>.md` — the ASIN is the stable id, so (as with a source's URL hash) the file is never renamed and the readable title lives in the `title` property, surfaced by the [Kindle Base](bases.md#kindle-base) via a `title_link` formula.
