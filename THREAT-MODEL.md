@@ -18,7 +18,7 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
 - P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls `kboat-ingest` and `kboat-distill` make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
-- P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml`, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
+- P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
 ## Assets

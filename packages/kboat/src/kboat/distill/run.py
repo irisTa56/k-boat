@@ -11,7 +11,7 @@ skill's.
 
 import contextlib
 import functools
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -35,6 +35,7 @@ from kboat.schema import DIR_BY_TYPE, KINDLE, REVIEWS_DIR, SOURCE, NoteSchema
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
+from .guides import Guides, GuideUnreadError, read_guides
 from .judging import Addition, Creation, Extraction, Plan, judge
 from .material import Material, UnreadableError, read_book, read_material
 from .review import (
@@ -95,6 +96,7 @@ def new_report(slug: str, *, dry_run: bool = False) -> dict[str, Any]:
         "not_made": [],
         "deferred": [],
         "review": None,
+        "guides": [],
         "calls": [],
     }
 
@@ -109,10 +111,12 @@ def distil_source(
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool = False,
+    guides: Sequence[Path] = (),
 ) -> dict[str, Any]:
     """Distil the source at `slug` and return its report.
 
-    `judging` draws and places the claims, `checking` tells an article from a wall. With
+    `judging` draws and places the claims, `checking` tells an article from a wall, and
+    `guides` are the reader's guides to writing that `judging` is to follow. With
     `dry_run` nothing is written and the source need not be ripe. Raises
     `UnknownSourceError` where there is no such source to report on.
 
@@ -131,11 +135,11 @@ def distil_source(
         report |= {"title": source.title, "url": source.url}
         if unripe is not None and not dry_run:
             raise _StoppedError(unripe)
-        base = _base(knowledge)
+        base, told = _base(knowledge), _guides(guides, report)
         with _opened(open_nblm) as nblm:
             material = _read(nblm, checks, vault, source, stored, report)
             note = _Note(SOURCE, source.slug, source.path)
-            if _distil(vault, today, note, deciding, material, base, report):
+            if _distil(vault, today, note, deciding, material, base, told, report):
                 report["notebook"] = _retire(vault, nblm, source, today)
     return report
 
@@ -148,6 +152,7 @@ def distil_book(
     today: str,
     judging: Talker,
     dry_run: bool = False,
+    guides: Sequence[Path] = (),
 ) -> dict[str, Any]:
     """Distil the Kindle book at `asin` from the body of its note, as `distil_source` does a
     source from its notebook, and return a report with the same keys."""
@@ -168,8 +173,9 @@ def distil_book(
             material = read_book(Reading(book.title, f"ASIN:{asin}"), strip_frontmatter(text))
         except (UnreadableError, FormatError, *NOTE_READ_ERRORS) as exc:
             raise _StoppedError(str(exc)) from exc
+        base, told = _base(knowledge), _guides(guides, report)
         note = _Note(KINDLE, asin, book.path, text)
-        _distil(vault, today, note, deciding, material, _base(knowledge), report)
+        _distil(vault, today, note, deciding, material, base, told, report)
     return report
 
 
@@ -196,11 +202,12 @@ def _distil(
     talks: Talks,
     material: Material,
     base: Base,
+    guides: Guides,
     report: dict[str, Any],
 ) -> bool:
     """Judge what was read and write it, and say whether `note` is stamped for it."""
     found = _listed(vault, material.reading)
-    extraction, plan = _judge(talks, material, base, today, found)
+    extraction, plan = _judge(talks, material, base, today, found, guides)
     report["warnings"] += plan.warnings
     report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
     if report["dry_run"]:
@@ -268,6 +275,15 @@ def _base(knowledge: Path) -> Base:
         raise _StoppedError(str(exc)) from exc
 
 
+def _guides(paths: Sequence[Path], report: dict[str, Any]) -> Guides:
+    try:
+        guides = read_guides(paths)
+    except GuideUnreadError as exc:
+        raise _StoppedError(str(exc)) from exc
+    report["guides"] = guides.used
+    return guides
+
+
 @contextlib.contextmanager
 def _opened(
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
@@ -324,14 +340,19 @@ def _listed(vault: Path, reading: Reading) -> Listed | None:
 
 
 def _judge(
-    talks: Talks, material: Material, base: Base, today: str, found: Listed | None
+    talks: Talks,
+    material: Material,
+    base: Base,
+    today: str,
+    found: Listed | None,
+    guides: Guides,
 ) -> tuple[Extraction, Plan]:
     # A listed note made since, by whatever hand, asks for nothing more.
     approved = None
     if found is not None:
         approved = [title for title in found.titles if base.held_as(title) is None]
     try:
-        return judge(talks, material, base, today, approved)
+        return judge(talks, material, base, today, approved, guides.instructions)
     except NotJudgedError as exc:
         raise _StoppedError(f"the reading was not judged: {exc}") from exc
 

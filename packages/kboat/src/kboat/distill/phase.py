@@ -1,12 +1,13 @@
 """The distillation phase: everything the lifecycle asks for on one day.
 
 The cooldown clock is kept first, and by itself where the knowledge base or the reviews
-cannot be read, since a reading is finished only once it is written in both.
+cannot be read, since a reading is finished only once it is written in both, or where a
+writing guide cannot, since it would then be written otherwise than the reader asked.
 Then the notebooks of dismissed sources are discarded, and the ripe sources and books are
 distilled one at a time: two at once would make one concept twice.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from datetime import date
 from pathlib import Path
@@ -22,6 +23,7 @@ from kboat.notebooks.restore import broke
 from kboat.schema import REVIEWS_DIR
 
 from .base import Base, BaseUnreadError, read_base
+from .guides import GuideUnreadError, read_guides
 from .run import UnknownSourceError, discard_dismissed, distil_book, distil_source, new_report
 
 
@@ -33,6 +35,7 @@ def run_phase(
     judging: Talker,
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
+    guides: Sequence[Path] = (),
 ) -> tuple[dict[str, Any], bool]:
     """The phase's report, and whether something it needs could not be read.
 
@@ -58,6 +61,12 @@ def run_phase(
         report["stopped"] = str(exc)
         return report, True
     try:
+        # Each reading reads them again; this is so that one missing is told once.
+        read_guides(guides)
+    except GuideUnreadError as exc:
+        report["stopped"] = str(exc)
+        return report, True
+    try:
         list_note_dir(vault / REVIEWS_DIR, required=True)
     except OSError as exc:
         report["stopped"] = f"{REVIEWS_DIR} could not be read: {exc}"
@@ -78,6 +87,7 @@ def run_phase(
                     judging=judging,
                     checking=checking,
                     open_nblm=open_nblm,
+                    guides=guides,
                 ),
             )
         )
@@ -86,7 +96,12 @@ def run_phase(
             _one(
                 book,
                 lambda asin: distil_book(
-                    asin, vault=vault, knowledge=knowledge, today=today, judging=judging
+                    asin,
+                    vault=vault,
+                    knowledge=knowledge,
+                    today=today,
+                    judging=judging,
+                    guides=guides,
                 ),
             )
         )
