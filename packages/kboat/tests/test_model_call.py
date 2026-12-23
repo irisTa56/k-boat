@@ -174,3 +174,47 @@ def test_a_call_that_outlives_its_time_is_an_error(
     out = runner.run(system_prompt="sys", prompt="p", schema=SCHEMA, web_fetch=False, served=None)
 
     assert out == RunOutput(None, None, None, "the call took longer than 0.01 s")
+
+
+def _talk(monkeypatch: pytest.MonkeyPatch, *results: ResultMessage) -> list[tuple[str, Any]]:
+    """Have each call of the SDK's `query` yield the next of `results`; what each was sent."""
+    sent: list[tuple[str, Any]] = []
+    left = list(results)
+
+    async def query(*, prompt: str, options: Any) -> AsyncIterator[Any]:
+        sent.append((prompt, options))
+        yield left.pop(0)
+
+    monkeypatch.setattr(claude_agent_sdk, "query", query)
+    return sent
+
+
+def test_a_conversation_goes_on_in_the_session_its_first_turn_opened(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sent = _talk(monkeypatch, _result(), _result())
+    runner = SdkRunner(model="opus", cwd=tmp_path, server="srv")
+
+    talk = runner.converse(system_prompt="sys", schema=SCHEMA)
+    talk.say("the article")
+    talk.say("the notes")
+
+    (first, opened), (second, resumed) = sent
+    assert (first, second) == ("the article", "the notes")
+    assert (opened.resume, resumed.resume) == (None, "s-sdk")
+    # Anything else that differed would have the model read the whole conversation uncached.
+    opened.resume = resumed.resume = None
+    assert opened == resumed
+    assert opened.tools == opened.allowed_tools == []
+
+
+def test_each_turn_of_a_conversation_is_told_with_its_own_cost(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The CLI counts a resumed session's cost from its start.
+    _talk(monkeypatch, *(_result(total_cost_usd=c) for c in (0.5, 0.75, 1.75)))
+    runner = SdkRunner(model="opus", cwd=tmp_path, server="srv")
+
+    talk = runner.converse(system_prompt="sys", schema=SCHEMA)
+
+    assert [talk.say("p").cost_usd for _ in range(3)] == [0.5, 0.25, 1.0]

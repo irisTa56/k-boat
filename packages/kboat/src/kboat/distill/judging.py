@@ -1,8 +1,12 @@
 """What a model is asked in distilling one reading, and the checks on each answer.
 
-Two judgments. The first draws the claims out of what was read, and names the notes they
-may belong to. The second is shown those notes and says where each claim goes. Each is one
-prompt holding everything it judges and no tool (`kboat.judgement`).
+One conversation in two steps. The first draws the claims out of what was read, and names
+the notes they may belong to. The second is shown those notes and says where each claim
+goes. The conversation is what lets the second know all the first read and why it left out
+what it did, and the reading is said in it once.
+
+The model has no tool: it can only answer, and code gives it what each step needs. What it
+says ahead of a step it was not yet given the notes for is taken for nothing.
 
 Code decides what code can: every claim drawn is accounted for once, a claim called a
 repeat names the line it repeats, and every note is composed before any is written. An
@@ -33,18 +37,25 @@ from kboat.concept.note import (
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
 from kboat.frontmatter import strip_frontmatter
-from kboat.judgement import STRING, UNTRUSTED, Calls, NotJudgedError, answer_schema, one_line
+from kboat.judgement import (
+    STRING,
+    UNTRUSTED,
+    NotJudgedError,
+    Talk,
+    Talks,
+    answer_schema,
+    one_line,
+)
 
 from .base import Base
 from .material import Material
 from .review import WRITTEN_BEFORE, noted
 
-#: How many notes one reading may create; the rest wait for a later run. The
-#: `kboat-distill` skill's accretion policy sets the same value for its own pass.
+#: How many notes one reading may create; the rest wait for a later run.
 CREATE_CAP = 5
-#: How many existing notes the first judgment may ask to see.
+#: How many existing notes the first step may ask to see.
 RELATED_MAX = 20
-#: How many times one judgment is asked, the times its answer is sent back included.
+#: How many times one step is asked for, the times its answer is sent back included.
 ATTEMPTS = 3
 
 _CLAIMS = """\
@@ -64,9 +75,17 @@ in the language of `<note_summary>`.
 then says in words what it shows.
 """
 
-_EXTRACT = (
-    f"""You distil what one reader learned from one article into claims for their knowledge base, \
-whose notes each hold one concept.
+_TASK = """You distil what one reader learned from one article into their knowledge base, whose \
+notes each hold one concept. You do it in two steps of one conversation. In the first you draw the \
+claims. The next message then gives you the notes they may belong to, and in the second you place \
+the claims there and write the reader's review of the reading.
+
+Each answer holds one step's part alone: `drawn` for the first, `placed` for the second. One that \
+is refused comes back with the reasons, and you give that part again.
+
+"""
+
+_EXTRACT = f"""# First step: draw the claims
 
 You are given the article, the dialogues the reader had about it with a fast model, which may \
 draw on knowledge outside the article, NotebookLM's account of it, and the titles of the \
@@ -76,6 +95,9 @@ Draw the claims worth keeping, grouped by the concept each is about.
 
 - A concept is specific and clearly named: an algorithm, a system, a protocol, a technique, a \
 method. Where an existing note is about the same concept, give its title exactly as `name`.
+- A concept no existing note is about needs enough said of it to fill a note. Where the article and \
+the dialogues only touch on it, in a sentence or two, draw no concept for it: put what they say \
+under the concept it was mentioned for, where it bears on that one, and name it in `set_aside`.
 - Draw what the article teaches, with the mechanism, the reason, the condition or the figure \
 that makes it useful, and leave out announcements, asides and what any reader knows. The claims \
 of one concept together let someone who never read the article understand its point.
@@ -87,6 +109,9 @@ Where a claim comes from:
 - `grounding` is `grounded` where the article itself supports the claim, and `dialogue` where \
 only a dialogue does. The article's own text is the authority: a dialogue saying that the \
 article says so is not enough.
+- A `grounded` claim is grounded in every part. Give no cause, contrast, purpose or consequence \
+that the article does not itself give, make nothing wider or more certain than it does, and keep \
+its qualifiers, such as "most", "can" or "by default". Leave out the part it does not state.
 - `dialogue` is `no` where the claim comes from the article; `as_stated` where a dialogue made \
 it and it holds; `corrected` where a dialogue made it wrongly and you are sure of the \
 correction. A corrected claim keeps the reader's point and changes only what was wrong.
@@ -100,22 +125,20 @@ seen before anything is written: every one that may be about a concept you drew,
 name, or may already state one of the claims, and those a concept plainly connects to.
 
 Where `<approved>` is given, the reader wants a note on each concept it names: draw the claims \
-of each under exactly that `name`. Draw every other claim as you would without it, whatever an \
-earlier pass over this reading may have written.
+of each under exactly that `name`, however little is said of it. Draw every other claim as you \
+would without it, whatever an earlier pass over this reading may have written.
 
 `set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
-out that the reader may want to decide on: a concept too broad or vague for a note, and a \
-dialogue's claim you could not settle. Where you draw no claim at all, say here why.
+out that the reader may want to decide on: a concept too broad or vague for a note, one only \
+touched on, and a dialogue's claim you could not settle. Where you draw no claim at all, say \
+here why.
+
 """
-    + UNTRUSTED
-)
 
-_RECONCILE = (
-    f"""You place claims drawn from one reading into a knowledge base whose notes each hold one \
-concept, and write the reader's review of the reading.
+_RECONCILE = f"""# Second step: place the claims and write the review
 
-You are given the claims, each with an id, the existing notes they may belong to, the tag \
-vocabulary, and the reading itself. In the notes, each claim already held is marked with an \
+You are given the claims you drew, each now with an id, the existing notes they may belong to, and \
+the tag vocabulary. In the notes, each claim already held is marked with an \
 id such as `(n12)`.
 
 Account for every claim id exactly once, in `notes`, `repeated` or `left`.
@@ -130,9 +153,11 @@ unless this same reading placed it; write that claim.
 - `append` adds to an existing note, whose title is copied exactly. Prefer it: a claim about \
 a concept that has a note goes there.
 - `create` makes a note, only for a specific, clearly named concept that no note given is \
-about. List the notes to create with the most valuable first, since at most {CREATE_CAP} are made. \
-Where `<approved>` is given, create exactly the notes it names, each under exactly that title, \
-and no other: a claim that belongs in none of them and in no note given goes in `left`.
+about. Make none for what you named in `set_aside`, and split none off for something a claim only \
+mentions: such a claim goes in the note of the concept it was drawn for, or in another it fits \
+better. List the notes to create with the most valuable first, since at most {CREATE_CAP} are \
+made. Where `<approved>` is given, create exactly the notes it names, each under exactly that \
+title, and no other: a claim that belongs in none of them and in no note given goes in `left`.
 - `title` of a new note is what the concept is called, with none of the characters \
 / \\ < > : " | ? * # ^ [ ] in it and no `--`, and no `.` or `-` at either end.
 - `heading`, for an `append`, says in a few words what this reading taught about the concept, \
@@ -173,6 +198,9 @@ says in words that need its context;
 - what the reader was after, from the questions they asked and the points they doubted;
 - what the dialogues added, with `dialogue` true. It is true for every point the article does \
 not itself state.
+- Be selective: do not cover the article, give the few points most worth remembering, and join \
+those that make one point into one entry, though never what the article states with what only a \
+dialogue added.
 - Do not repeat `<note_summary>`, which the reader has.
 - Where `<approved>` is given, leave `summary` empty: the reader has it from the earlier pass.
 
@@ -182,8 +210,15 @@ seem to be about one concept. Each is short, or empty.
 
 In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in backticks.
 """
-    + UNTRUSTED
-)
+
+_BOOK = """
+This reading is a book. `<article>` holds no article but the reader's own note on the book: \
+passages copied from it, most often as block quotes, among comments of the reader's own. Where \
+the above speaks of the article, take the passages alone, and where it speaks of a dialogue, take \
+a comment: what only a comment says is no claim of the book's. `<note_summary>` and \
+`<notebooklm_account>` are empty. Write what is to be in the language of `<note_summary>` in the \
+language of the comments, or of the passages where there are none.
+"""
 
 _ORIGINS = ("no", "as_stated", "corrected")
 
@@ -196,7 +231,7 @@ def _one_of(*values: str) -> dict[str, Any]:
     return {"type": "string", "enum": list(values)}
 
 
-_EXTRACT_SCHEMA = answer_schema(
+_DRAWN = answer_schema(
     concepts=_list(
         answer_schema(
             name=STRING,
@@ -215,7 +250,7 @@ _EXTRACT_SCHEMA = answer_schema(
     related=_list(STRING),
     set_aside=_list(STRING),
 )
-_RECONCILE_SCHEMA = answer_schema(
+_PLACED = answer_schema(
     notes=_list(
         answer_schema(
             title=STRING,
@@ -237,6 +272,8 @@ _RECONCILE_SCHEMA = answer_schema(
     related=_list(answer_schema(title=STRING, phrase=STRING)),
     merge_candidates=_list(STRING),
 )
+# Neither part is required, since an answer holds only its own step's.
+_SCHEMA = answer_schema(drawn=_DRAWN, placed=_PLACED) | {"required": []}
 
 
 @dataclass(frozen=True)
@@ -322,36 +359,34 @@ class _RefusedError(Exception):
 
 
 def _settled[T](
-    calls: Calls,
+    talk: Talk,
     purpose: str,
-    *,
-    system_prompt: str,
-    prompt: Callable[[], str],
-    schema: dict[str, Any],
+    part: str,
+    prompt: str,
     read: Callable[[dict[str, Any]], T],
+    given_late: Callable[[], str] = lambda: "",
 ) -> T:
-    """What `read` makes of the answer, sending back one it refuses.
+    """What `read` makes of the answer's `part`, sending back one it refuses.
 
+    `given_late` is what `read` found the model lacks, to go with the reasons.
     Raises `NotJudgedError` where no attempt gave an answer it takes.
     """
-    sent_back = ""
     refused = ""
     for _ in range(ATTEMPTS):
-        got = calls.ask(
-            purpose, system_prompt=system_prompt, prompt=prompt() + sent_back, schema=schema
-        )
+        got = talk.ask(purpose, prompt)
         if isinstance(got, str):
             raise NotJudgedError(got)
         try:
-            return read(got)
+            if part not in got:
+                raise _RefusedError([f"this step's part, `{part}`, is missing"])
+            return read(got[part])
         except _RefusedError as exc:
             refused = str(exc)
-            calls.records[-1]["refused"] = exc.problems
+            talk.refused(exc.problems)
             problems = "\n".join(f"- {p}" for p in exc.problems)
-            sent_back = (
-                f"\n<previous_answer>\n{json.dumps(got, ensure_ascii=False)}\n</previous_answer>\n"
-                f"<problems>\n{problems}\n</problems>\n"
-                "Your previous answer was refused for these problems. Answer again in full, "
+            prompt = (
+                f"{given_late()}<problems>\n{problems}\n</problems>\n"
+                f"Your answer was refused for these problems. Give `{part}` again in full, "
                 "with them corrected and the rest as it was."
             )
     raise NotJudgedError(f"no answer passed the checks: {refused}")
@@ -415,17 +450,33 @@ def _without(titles: Iterable[str], others: Iterable[str]) -> list[str]:
     return [title for title in titles if title.casefold() not in there]
 
 
-def extract(
-    calls: Calls, material: Material, base: Base, approved: Sequence[str] | None = None
-) -> Extraction:
-    """The claims worth keeping of one reading, and the notes to see before writing any.
+def judge(
+    talks: Talks,
+    material: Material,
+    base: Base,
+    today: str,
+    approved: Sequence[str] | None = None,
+) -> tuple[Extraction, Plan]:
+    """The claims worth keeping of one reading and where each goes, every note composed and
+    none written.
 
-    `approved` are the concepts to have a note, where the reader has settled that.
+    `approved` are the concepts to have a note, where the reader has settled that. A note of
+    each is then made and no other, whatever the cap, and what an earlier pass over this
+    reading wrote or told is not told again.
     Raises `NotJudgedError` without a usable answer.
     """
+    system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
+    talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
+    extraction = _extract(talk, material, base, approved)
+    return extraction, _reconcile(talk, material.reading, base, extraction, today, approved)
+
+
+def _extract(
+    talk: Talk, material: Material, base: Base, approved: Sequence[str] | None
+) -> Extraction:
     titles = "\n".join(sorted(base.notes))
     prompt = f"<existing_titles>\n{titles}\n</existing_titles>\n{_asked_for(approved)}"
-    prompt += _material(material)
+    prompt += f"{_material(material)}Now the first step: give `drawn` alone."
 
     def read(got: dict[str, Any]) -> Extraction:
         problems = _Problems()
@@ -463,28 +514,24 @@ def extract(
         problems.settle()
         return Extraction(claims, list(dict.fromkeys(got["related"])), set_aside)
 
-    return _settled(
-        calls,
-        "extract",
-        system_prompt=_EXTRACT,
-        prompt=lambda: prompt,
-        schema=_EXTRACT_SCHEMA,
-        read=read,
-    )
+    return _settled(talk, "extract", "drawn", prompt, read)
 
 
 class _Shown:
-    """The existing notes the second judgment sees, each held claim under an id."""
+    """The existing notes the second step is given, each held claim under an id."""
 
     def __init__(self, base: Base, reading: Reading, titles: list[str]) -> None:
         self._base = base
         self._reading = reading
         self.held: dict[str, tuple[str, HeldClaim]] = {}
         self.texts: dict[str, str] = {}
+        self._unsaid: list[str] = []
         for title in titles:
             self.add(title)
 
     def add(self, title: str) -> None:
+        if title in self.texts:
+            return
         text = self._base.notes[title]
         try:
             found = claims_held(text, self._reading)
@@ -496,11 +543,16 @@ class _Shown:
             self.held[mark] = (title, claim)
             lines[claim.line] = f"- ({mark}) {lines[claim.line].removeprefix('- ')}"
         self.texts[title] = strip_frontmatter("\n".join(lines))
+        self._unsaid.append(title)
 
-    def prompt(self) -> str:
-        return "\n".join(
-            f'<note title="{title}">\n{text.strip()}\n</note>' for title, text in self.texts.items()
+    def unsaid(self) -> str:
+        """The notes added since this was last asked."""
+        said = "".join(
+            f'<note title="{title}">\n{self.texts[title].strip()}\n</note>\n'
+            for title in self._unsaid
         )
+        self._unsaid.clear()
+        return said
 
 
 def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
@@ -511,21 +563,15 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
     return list(dict.fromkeys([*fed, *(t for t in named if t), *extraction.related]))
 
 
-def reconcile(
-    calls: Calls,
-    material: Material,
+def _reconcile(
+    talk: Talk,
+    reading: Reading,
     base: Base,
     extraction: Extraction,
     today: str,
-    approved: Sequence[str] | None = None,
+    approved: Sequence[str] | None,
 ) -> Plan:
-    """Where each claim of `extraction` goes, every note composed and none written.
-
-    Where `approved` is given, a note of each title in it is made and no other, whatever the
-    cap, and what an earlier pass over this reading wrote or told is not told again.
-    Raises `NotJudgedError` without a usable answer.
-    """
-    shown = _Shown(base, material.reading, _to_show(base, material.reading, extraction))
+    shown = _Shown(base, reading, _to_show(base, reading, extraction))
     claims = "\n".join(
         json.dumps(
             {
@@ -539,27 +585,20 @@ def reconcile(
         for key, d in extraction.claims.items()
     )
 
-    def prompt() -> str:
-        return (
-            f"<claims>\n{claims}\n</claims>\n<notes>\n{shown.prompt()}\n</notes>\n"
-            f"<tag_vocabulary>\n{strip_frontmatter(base.vocabulary)}\n</tag_vocabulary>\n"
-            f"{_asked_for(approved)}{_material(material)}"
-        )
-
-    return _settled(
-        calls,
-        "reconcile",
-        system_prompt=_RECONCILE,
-        prompt=prompt,
-        schema=_RECONCILE_SCHEMA,
-        read=lambda got: _Reconciled(
-            got, material.reading, base, extraction, shown, today, approved
-        ).plan(),
+    prompt = (
+        f"<claims>\n{claims}\n</claims>\n<notes>\n{shown.unsaid()}</notes>\n"
+        f"<tag_vocabulary>\n{strip_frontmatter(base.vocabulary)}\n</tag_vocabulary>\n"
+        "Now the second step: give `placed` alone."
     )
+
+    def read(got: dict[str, Any]) -> Plan:
+        return _Reconciled(got, reading, base, extraction, shown, today, approved).plan()
+
+    return _settled(talk, "reconcile", "placed", prompt, read, given_late=shown.unsaid)
 
 
 class _Reconciled:
-    """One answer of the second judgment, checked and turned into a plan."""
+    """One answer of the second step, checked and turned into a plan."""
 
     def __init__(
         self,

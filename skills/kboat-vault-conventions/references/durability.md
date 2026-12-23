@@ -28,8 +28,8 @@ A refusal's `holder.path` names the file, which is how a person whose write was 
 The lock is vault-wide rather than per-note so no writer has to know which folders another touches; one scoped to the folders each writer uses today would have to be re-derived every time a note type moved.
 Each tool holds it across its own read as well as its own writes, because a plan computed before another run's writes would act on notes that no longer call for it.
 `kboat-ingest` is one exception: it takes the lock once for each write, since building the notebook between two of them takes minutes, and reads the note again under each hold in place of the one long one.
-`kboat-distill source` is the other: a model judges for minutes before anything is written, so it takes the lock once for all it writes after that, and again to clear the notebook off the note.
-Two distillations at once would make one concept twice, so it also holds a second lock through the whole run, of this same mechanism but named by the knowledge root's path.
+`kboat-distill` is the other: a model judges for minutes before anything is written, so for each source or book it takes the lock once for all it writes after that, and again to clear the notebook off the note.
+Two distillations at once would make one concept twice, so it also holds a second lock while it is at each, of this same mechanism but named by the knowledge root's path.
 
 ## No stale lock
 
@@ -45,7 +45,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 ## How a writer takes it
 
-- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick run --dry-run`, `kboat-queue list`, `kboat-distill source --dry-run`, and `kboat-validate` all read a vault another run is writing.
+- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick run --dry-run`, `kboat-queue list`, `kboat-distill source` and `book` with `--dry-run`, and `kboat-validate` all read a vault another run is writing.
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
@@ -63,11 +63,12 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - That is why the wait matters more to it than to a K-Boat phase, whose work survives being deferred — the dispositions, the cooldown clock and the queue are all still on disk and every phase is idempotent.
   - `kboat-ingest` prints its own report instead, with a refusal as a source's outcome `retry` and a lock that cannot be taken as `needs_human`, since by then it may have written notes and has more to say than who holds the vault.
   - `kboat-pick run` prints its own report too, with a refusal as its `written` holding the `locked` record and a lock that cannot be taken as `{"status": "lock_unavailable", "error": …}` there, since by then it has its model calls' sessions to report.
-  - `kboat-distill source` does as well, for either lock and for one that cannot be taken: its `outcome` is `not_distilled`, and `reason` says which lock and who holds it.
+  - `kboat-distill` does as well once a source or book is under way, for either lock and for one that cannot be taken: that one's `outcome` is `not_distilled`, and `reason` says which lock and who holds it.
+    - `run` first keeps the cooldown clock, and a refusal there ends it with the `locked` record as it does `kboat-lifecycle`.
     - Its second hold of the vault lock comes after the source is distilled and the notebook deleted, so what stops that one is told in `notebook`'s `reason` and leaves `outcome` as `distilled`; the note then still names the deleted notebook.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
-  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; the note writers fold it into their `write failed: …`, and feed-filter into its `error: …`.
+  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; the note writers fold it into their `write failed: …`, and feed-filter into its `error: …`.
     - What is common to all of them is the shape, not the wording.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
   - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory, so one that cannot be created, a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one), or one on a filesystem refusing `flock` leaves doctor reporting `ok` while every write fails.
@@ -78,14 +79,14 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 The unit these mechanics protect is one tool invocation writing one file's contents, and five things sit outside it.
 
-- **A file an agent writes itself**, rather than through a `kboat` tool: the distillation review report in `Reviews/`, where the `kboat-distill` skill's pass writes it rather than `kboat-distill source`, and a rescued source's PDF in `PDFs/`.
-  - No tool holds the lock on their behalf, and in the routine each belongs to one phase of one run.
+- **A file an agent writes itself**, rather than through a `kboat` tool: a rescued source's PDF in `PDFs/`.
+  - No tool holds the lock on its behalf.
 - **A change that spans two files.** Each write is atomic on its own; a pair of them is not.
   - `kboat-repos refresh` adopting a rename writes the new note and then unlinks the old one, so a crash in between leaves both — reported by the next run's `kboat-validate` as two notes for one repo, for a human to merge.
   - `kboat-note migrate-slugs --apply` moves a source's PDF and then the note, ordered so that a crash between them leaves the note where the next scan looks for it, which is what lets a re-run finish the pair rather than lose track of the half that moved.
 - **Anything attached to a note's inode rather than its contents.** The atomic write renames a new file over the old one, so a rewrite preserves the note's permissions and nothing else: extended attributes, ACLs, a per-file `com.apple.macl` grant and the creation date all belong to the replaced inode, and a Finder tag on a note the routine rewrites daily will not last.
   - A stray `<name>.md.<random>.tmp` is the same story from the other side — the cleanup runs on an exception, not on a `SIGKILL`, and no scanner globs it because they all read `*.md`.
-- **A note saved in Obsidian while a run is writing.** Obsidian holds no lock and writes its own way, and `kboat-lifecycle` and `kboat-pick run` rewrite a whole note, so a hand-edit saved in the same moment loses one side or the other.
+- **A note saved in Obsidian while a run is writing.** Obsidian holds no lock and writes its own way, and `kboat-lifecycle`, `kboat-distill` and `kboat-pick run` rewrite a whole note, so a hand-edit saved in the same moment loses one side or the other.
   - The remedy is not a mechanism: do not hand-edit notes during a run, and the daily routine runs while nobody is at the keyboard.
 - **The judgement an agent forms between its own read and the write it then asks for.** An agent reads a source note, decides a `summary` or a disposition from it, and calls `kboat-note write` some time later; the writer re-reads the note under the lock, so the body, the human's `reading` checkbox, and every field the record omits survive — but a field the record *does* carry overwrites whatever changed in that gap.
   - It is the one lost update the lock does not close, narrowed to the fields one write names.

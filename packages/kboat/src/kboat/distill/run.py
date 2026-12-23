@@ -1,8 +1,8 @@
-"""Distil one source: what its reading taught, written into the knowledge base.
+"""Distil one source or Kindle book: what its reading taught, written into the knowledge base.
 
 The order is what makes a run cut short safe. Everything is judged and composed before the
 first write; the concept notes are written, then the day's review, then `distilled_date`,
-and only a source carrying that date loses its notebook. A source left without it is ripe
+and only a source carrying that date loses its notebook. What is left without it is ripe
 again on the next run, whose claims are held against what this one wrote.
 
 The policy is the `kboat-distill` skill's, and the note's fields are the `kboat-notes`
@@ -10,6 +10,7 @@ skill's.
 """
 
 import contextlib
+import functools
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -17,30 +18,25 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from kboat.concept.note import FormatError, NoteShapeError, Reading
-from kboat.concept.store import (
-    NoteChangedError,
-    NotLandedError,
-    TitleTakenError,
-    create,
-    rewrite,
-)
+from kboat.concept.note import FormatError, Reading
+from kboat.concept.store import create, rewrite
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
-from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter
+from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, strip_frontmatter
 from kboat.io_utils import file_present
-from kboat.judgement import Calls, NotJudgedError
-from kboat.lifecycle.core import Source, compute_plan
-from kboat.lifecycle.load import load_sources
+from kboat.judgement import Calls, NotJudgedError, Talks
+from kboat.lifecycle.core import Kindle, Source, compute_plan
+from kboat.lifecycle.load import load_kindles, load_sources
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.model_call import Runner
+from kboat.model_call import Runner, Talker
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, SOURCE
+from kboat.notebooks.restore import broke
+from kboat.schema import DIR_BY_TYPE, KINDLE, REVIEWS_DIR, SOURCE, NoteSchema
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
-from .judging import Addition, Creation, Extraction, Plan, extract, reconcile
-from .material import Material, UnreadableError, read_material
+from .judging import Addition, Creation, Extraction, Plan, judge
+from .material import Material, UnreadableError, read_book, read_material
 from .review import (
     NO_CLAIM_ADDED,
     OPENING_REVISED,
@@ -53,24 +49,24 @@ from .review import (
     take_out,
 )
 
-# What can keep one write from landing, a note changed under the run among them.
-_NOT_WRITTEN = (
-    OSError,
-    UnicodeDecodeError,
-    FormatError,
-    NoteShapeError,
-    NoteChangedError,
-    NotLandedError,
-    TitleTakenError,
-)
-
 
 class UnknownSourceError(Exception):
-    """No source note stands at the slug, or it could not be read."""
+    """No note stands at the slug, or it could not be read."""
 
 
 class _StoppedError(Exception):
-    """The source ends here with nothing written."""
+    """The reading ends here with nothing written."""
+
+
+@dataclass(frozen=True)
+class _Note:
+    """The vault's note of what was read, whose date says that it is distilled."""
+
+    schema: NoteSchema
+    slug: str
+    path: str
+    # The whole note as it was read, where what was read is the note itself.
+    text: str | None = None
 
 
 @dataclass
@@ -83,31 +79,9 @@ class _Written:
     not_made: list[dict[str, str]]
 
 
-def distil_source(
-    slug: str,
-    *,
-    vault: Path,
-    knowledge: Path,
-    today: str,
-    judging: Runner,
-    checking: Runner,
-    open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
-    dry_run: bool,
-) -> dict[str, Any]:
-    """Distil the source at `slug` and return its report.
-
-    `judging` draws and places the claims, `checking` tells an article from a wall. With
-    `dry_run` nothing is written and the source need not be ripe. Raises
-    `UnknownSourceError` where there is no such source to report on.
-
-    Where an earlier run put notes off, this one makes those its review still lists and
-    settles the source.
-
-    Two distillations at once would make one concept twice, so a run holds a lock of its
-    own on the knowledge base throughout. The vault lock is taken only once the model has
-    judged, and a caller must not hold it.
-    """
-    report: dict[str, Any] = {
+def new_report(slug: str, *, dry_run: bool = False) -> dict[str, Any]:
+    """The report on a source or book nothing has been done with yet."""
+    return {
         "slug": slug,
         "title": None,
         "url": None,
@@ -123,33 +97,116 @@ def distil_source(
         "review": None,
         "calls": [],
     }
-    deciding, checks = Calls(judging), Calls(checking)
+
+
+def distil_source(
+    slug: str,
+    *,
+    vault: Path,
+    knowledge: Path,
+    today: str,
+    judging: Talker,
+    checking: Runner,
+    open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Distil the source at `slug` and return its report.
+
+    `judging` draws and places the claims, `checking` tells an article from a wall. With
+    `dry_run` nothing is written and the source need not be ripe. Raises
+    `UnknownSourceError` where there is no such source to report on.
+
+    Where an earlier run put notes off, this one makes those its review still lists and
+    settles the source.
+
+    Two distillations at once would make one concept twice, so a run holds a lock of its
+    own on the knowledge base throughout. The vault lock is taken only once the model has
+    judged, and a caller must hold neither.
+    """
+    report = new_report(slug, dry_run=dry_run)
+    deciding, checks = Talks(judging), Calls(checking)
+    with _reported(report, checks, deciding), _base_lock(knowledge, dry_run=dry_run):
+        # Under the lock, since the run it waited out may have distilled this source.
+        source, stored, unripe = _find(vault, slug, date.fromisoformat(today))
+        report |= {"title": source.title, "url": source.url}
+        if unripe is not None and not dry_run:
+            raise _StoppedError(unripe)
+        base = _base(knowledge)
+        with _opened(open_nblm) as nblm:
+            material = _read(nblm, checks, vault, source, stored, report)
+            note = _Note(SOURCE, source.slug, source.path)
+            if _distil(vault, today, note, deciding, material, base, report):
+                report["notebook"] = _retire(vault, nblm, source, today)
+    return report
+
+
+def distil_book(
+    asin: str,
+    *,
+    vault: Path,
+    knowledge: Path,
+    today: str,
+    judging: Talker,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Distil the Kindle book at `asin` from the body of its note, as `distil_source` does a
+    source from its notebook, and return a report with the same keys."""
+    report = new_report(asin, dry_run=dry_run)
+    deciding = Talks(judging)
+    with _reported(report, deciding), _base_lock(knowledge, dry_run=dry_run):
+        book = _find_book(vault, asin)
+        report["title"] = book.title
+        if not dry_run:
+            if not book.is_ripe:
+                raise _StoppedError("the book is not ripe for distillation")
+            if book.repeated_keys:
+                raise _StoppedError(_twice(book.repeated_keys))
+        if not book.title:
+            raise _StoppedError("the note has no title")
+        try:
+            text = (vault / book.path).read_text(encoding="utf-8")
+            material = read_book(Reading(book.title, f"ASIN:{asin}"), strip_frontmatter(text))
+        except (UnreadableError, FormatError, *NOTE_READ_ERRORS) as exc:
+            raise _StoppedError(str(exc)) from exc
+        note = _Note(KINDLE, asin, book.path, text)
+        _distil(vault, today, note, deciding, material, _base(knowledge), report)
+    return report
+
+
+@contextlib.contextmanager
+def _reported(report: dict[str, Any], *made: Calls | Talks) -> Generator[None]:
+    """Put in `report` why the run ended early, if it did, and the model calls it made."""
     try:
-        # Reading alone needs no lock, and a dry run must be able to sit beside a real one.
-        with contextlib.nullcontext() if dry_run else _base_lock(knowledge):
-            # Under the lock, since the run it waited out may have distilled this source.
-            source, stored, unripe = _find(vault, slug, date.fromisoformat(today))
-            report |= {"title": source.title, "url": source.url}
-            if unripe is not None and not dry_run:
-                raise _StoppedError(unripe)
-            base = _base(knowledge)
-            with _opened(open_nblm) as nblm:
-                material = _read(nblm, checks, vault, source, stored, report)
-                found = _listed(vault, material.reading)
-                extraction, plan = _judge(deciding, material, base, today, found)
-                report["warnings"] += plan.warnings
-                report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
-                if dry_run:
-                    _plan_report(report, material, extraction, plan, found)
-                    return report
-                _carry_out(
-                    vault, today, nblm, source, material, base, extraction, plan, found, report
-                )
+        yield
     except _StoppedError as stop:
         report["reason"] = str(stop)
+    except UnknownSourceError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        # What was written before it is in the report, and the phase has others to distil.
+        report["reason"] = broke(exc)
     finally:
-        report["calls"] = checks.records + deciding.records
-    return report
+        report["calls"] = [record for calls in made for record in calls.records]
+
+
+def _distil(
+    vault: Path,
+    today: str,
+    note: _Note,
+    talks: Talks,
+    material: Material,
+    base: Base,
+    report: dict[str, Any],
+) -> bool:
+    """Judge what was read and write it, and say whether `note` is stamped for it."""
+    found = _listed(vault, material.reading)
+    extraction, plan = _judge(talks, material, base, today, found)
+    report["warnings"] += plan.warnings
+    report["deferred"] = [{"title": d.title, "about": d.about} for d in plan.deferred]
+    if report["dry_run"]:
+        _plan_report(report, material, extraction, plan, found)
+        return False
+    return _carry_out(vault, today, note, material, base, extraction, plan, found, report)
 
 
 def _find(vault: Path, slug: str, today: date) -> tuple[Source, frozenset[str], str | None]:
@@ -168,12 +225,33 @@ def _find(vault: Path, slug: str, today: date) -> tuple[Source, frozenset[str], 
     if any(s.slug == slug for s in plan.ripe):
         return source, stored, None
     if source.repeated_keys:
-        return source, stored, f"the note names a key twice: {', '.join(source.repeated_keys)}"
+        return source, stored, _twice(source.repeated_keys)
     return source, stored, "the source is not ripe for distillation"
 
 
+def _find_book(vault: Path, asin: str) -> Kindle:
+    books, anomalies, unread = load_kindles(vault)
+    folder = DIR_BY_TYPE["kindle"]
+    if unread:
+        why = next((a["error"] for a in anomalies if a["path"] == folder), "")
+        raise _StoppedError(f"{folder} could not be read: {why}")
+    book = next((b for b in books if b.slug == asin), None)
+    if book is None:
+        why = [a["error"] for a in anomalies if a["path"] == f"{folder}/{asin}.md"]
+        raise UnknownSourceError(": ".join([f"no book's note to read at {asin}", *why]))
+    return book
+
+
+def _twice(keys: tuple[str, ...]) -> str:
+    return f"the note names a key twice: {', '.join(keys)}"
+
+
 @contextlib.contextmanager
-def _base_lock(knowledge: Path) -> Generator[None]:
+def _base_lock(knowledge: Path, *, dry_run: bool) -> Generator[None]:
+    if dry_run:
+        # Reading alone needs no lock, and must be able to sit beside a real run.
+        yield
+        return
     try:
         with vault_lock(knowledge):
             yield
@@ -246,15 +324,14 @@ def _listed(vault: Path, reading: Reading) -> Listed | None:
 
 
 def _judge(
-    calls: Calls, material: Material, base: Base, today: str, found: Listed | None
+    talks: Talks, material: Material, base: Base, today: str, found: Listed | None
 ) -> tuple[Extraction, Plan]:
     # A listed note made since, by whatever hand, asks for nothing more.
     approved = None
     if found is not None:
         approved = [title for title in found.titles if base.held_as(title) is None]
     try:
-        extraction = extract(calls, material, base, approved)
-        return extraction, reconcile(calls, material, base, extraction, today, approved)
+        return judge(talks, material, base, today, approved)
     except NotJudgedError as exc:
         raise _StoppedError(f"the reading was not judged: {exc}") from exc
 
@@ -280,40 +357,45 @@ def _plan_report(
 def _carry_out(
     vault: Path,
     today: str,
-    nblm: NotebookLM,
-    source: Source,
+    note: _Note,
     material: Material,
     base: Base,
     extraction: Extraction,
     plan: Plan,
     found: Listed | None,
     report: dict[str, Any],
-) -> None:
+) -> bool:
+    """Write the plan and the review, and stamp `note` where nothing of it is left to write."""
     try:
         # Taken before the concept notes are written, though they lie outside the vault: a
         # vault held by another run would leave them told in no review.
         with vault_lock(vault):
-            written = _write_notes(base, plan, today)
+            read = note.text
+            if read is not None and (vault / note.path).read_text(encoding="utf-8") != read:
+                # A passage added since would never be distilled once the note is stamped.
+                raise BadInputError(f"{note.path} changed while it was judged")
             report["outcome"] = "left_ripe"
+            written = _write_notes(base, plan, today)
             report["created"] = [{"title": c.title, "why": c.why} for c in written.created]
             report["appended"] = [{"title": a.title, "why": a.why} for a in written.added]
             report["not_made"] = written.not_made
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
             section = _section(material, extraction, plan, written, found)
             if append(vault, today, section) and found is None:
-                report["warnings"].append("the day's review already held a section of this source")
+                report["warnings"].append("the day's review already held a section of this reading")
             report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
             if unfinished or plan.deferred:
+                # Only now that the review holds the list, by which the next run settles it.
+                if not unfinished:
+                    report["outcome"] = "deferred"
                 report["reason"] = (
                     f"not every claim was written: {unfinished + [d.title for d in plan.deferred]}"
                 )
-                return
-            _stamp(vault, source, {"distilled_date": today}, today)
+                return False
+            _stamp(vault, note, {"distilled_date": today}, today)
             report["outcome"] = "distilled"
             if found is not None:
                 _take_out(found, material.reading, report)
-            # Read now, since the reader may have ticked `keep` while the run went on.
-            retained = _retained(vault, source)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         told = (
             "stopped after the review was written"
@@ -321,11 +403,8 @@ def _carry_out(
             else "the vault was not written"
         )
         report["reason"] = f"{told}: {exc}"
-        return
-    if retained is not None:
-        report["notebook"] = {"state": "retained", "reason": retained}
-        return
-    report["notebook"] = _discard(vault, nblm, source, today)
+        return False
+    return True
 
 
 def _write_notes(base: Base, plan: Plan, today: str) -> _Written:
@@ -334,7 +413,8 @@ def _write_notes(base: Base, plan: Plan, today: str) -> _Written:
     def attempt(action: str, title: str, write: Callable[[], object]) -> bool:
         try:
             write()
-        except _NOT_WRITTEN as exc:
+        except Exception as exc:  # noqa: BLE001
+            # Whatever it was, the review must still tell of the notes that were written.
             why = f"{type(exc).__name__}: {exc}"
             done.not_made.append({"title": title, "action": action, "why": why})
             return False
@@ -420,13 +500,38 @@ def _grown(addition: Addition) -> str:
     return f"{entry} — {OPENING_REVISED}" if addition.revised else entry
 
 
-def _stamp(vault: Path, source: Source, fields: dict[str, Any], today: str) -> None:
+def _stamp(vault: Path, note: _Note, fields: dict[str, Any], today: str) -> None:
     # `upsert` would make a note where the reader has just removed one.
-    if not file_present(vault / source.path):
-        raise BadInputError("the source's note is gone")
-    result = upsert(SOURCE, vault, {"slug": source.slug, "fields": fields}, today=today)
+    if not file_present(vault / note.path):
+        raise BadInputError(f"{note.path} is gone")
+    result = upsert(note.schema, vault, {"slug": note.slug, "fields": fields}, today=today)
     if result["status"] not in WROTE_A_NOTE:
         raise BadInputError(f"the note was not written: {result}")
+
+
+def _told_if_it_breaks[**P](
+    discard: Callable[P, dict[str, str | None]],
+) -> Callable[P, dict[str, str | None]]:
+    """Have an unforeseen error of `discard` told as a notebook left to clean up."""
+
+    @functools.wraps(discard)
+    def told(*args: P.args, **kwargs: P.kwargs) -> dict[str, str | None]:
+        try:
+            return discard(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            return {"state": "discard_failed", "reason": broke(exc)}
+
+    return told
+
+
+@_told_if_it_breaks
+def _retire(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[str, str | None]:
+    """Discard the notebook of a source just distilled, unless its note says to keep it."""
+    # Read now, since the reader may have ticked `keep` while the run went on.
+    retained = _retained(vault, source)
+    if retained is not None:
+        return {"state": "retained", "reason": retained}
+    return _discard(vault, nblm, source, today)
 
 
 def _retained(vault: Path, source: Source) -> str | None:
@@ -443,6 +548,29 @@ def _retained(vault: Path, source: Source) -> str | None:
     return None
 
 
+@_told_if_it_breaks
+def discard_dismissed(
+    vault: Path, nblm: NotebookLM, slug: str, today: str
+) -> dict[str, str | None]:
+    """Discard the notebook of a dismissed source past its cooldown, and say what became of
+    it as `{state, reason}`.
+
+    The note is read again first, since the reader may have changed it since it was listed.
+    The caller holds no vault lock.
+    """
+    sources, anomalies, _ = load_sources(vault)
+    listed_still = compute_plan(sources, date.fromisoformat(today)).dismiss_discard
+    source = next((s for s in listed_still if s.slug == slug), None)
+    if source is None:
+        folder = DIR_BY_TYPE["source"]
+        for unread in anomalies:
+            if unread["path"] in (folder, f"{folder}/{slug}.md"):
+                why = f"{unread['path']} could not be read: {unread['error']}"
+                return {"state": "discard_failed", "reason": why}
+        return {"state": "retained", "reason": "the note changed under the run"}
+    return _discard(vault, nblm, source, today)
+
+
 def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[str, str | None]:
     """Delete the notebook and clear it off the note. What fails is left to clean up."""
     try:
@@ -451,7 +579,7 @@ def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[
         return {"state": "discard_failed", "reason": str(exc)}
     try:
         with vault_lock(vault):
-            _stamp(vault, source, {"notebooklm_id": None}, today)
+            _stamp(vault, _Note(SOURCE, source.slug, source.path), {"notebooklm_id": None}, today)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         return {"state": "discarded", "reason": f"the note still names it: {exc}"}
     return {"state": "discarded", "reason": None}

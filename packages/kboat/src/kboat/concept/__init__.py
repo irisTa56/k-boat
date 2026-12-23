@@ -5,7 +5,7 @@ The first three (`headings`, `paragraphs`, `unshown_in`) are what `kboat.concept
 `kboat.concept.vocabulary` compose a note with. The rest of this is about the last,
 `classify`, which answers for a writer that edits through Basic Memory.
 
-A concept note accretes across readings, and kboat-distill divides its claims into
+A concept note accretes across readings, and its claims are divided into
 `###` groups, one per reading, once a second reading adds claims to it. A new group owes
 the note one extra edit where the claims already there carry no heading, and `classify`
 answers the question that turns on -- does the section carry any `###` group at all? The

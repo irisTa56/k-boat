@@ -62,7 +62,7 @@ The second is one whose `notebooklm_id` names no notebook at all, which the cand
 `kboat-pick run` tells the two apart and reports each in its `notebooks`.
 That is a loss of content, not a call that failed, and the degraded judgment it produces is indistinguishable from a healthy one, so the pick records it separately and the routine's notebook-health step is what acts on it (`kboat-notebook-health`).
 Judging the candidate on `summary`/`topics` is still right; letting the fallback be the whole of the response is not.
-So the pick runs (degraded) even on a NotebookLM-bad day, and fully whenever NotebookLM is up — including when distillation defers because Basic Memory is down.
+So the pick runs (degraded) even on a NotebookLM-bad day, and fully whenever NotebookLM is up, whatever became of the distillation.
 
 The two diversification preferences shape *which* of the qualified candidates fill the two slots — tie-breakers among the reads that already qualify (on-interest or act-early), never an override: never pull in a read that is neither on-interest nor act-early to satisfy them, and never displace a clearly more relevant or more time-critical pick for a worse one.
 They matter only when more than one candidate qualifies for a slot.

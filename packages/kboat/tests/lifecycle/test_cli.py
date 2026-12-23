@@ -396,7 +396,7 @@ def test_kindle_ripe_selection(vault: Path, capsys):
     out = run(vault, capsys)
 
     assert [k["slug"] for k in out["kindles"]["ripe"]] == ["B001RIPE"]
-    # Pin the entry's key set: the JSON shape is the contract kboat-distill Phase C
+    # Pin the entry's key set: the JSON shape is the contract kboat.distill.phase
     # consumes, so drift (e.g. resurrecting the dropped isbn/asin) must fail here.
     assert set(out["kindles"]["ripe"][0]) == {"slug", "path", "title", "distilled_date"}
     assert out["counts"]["kindles_total"] == 3

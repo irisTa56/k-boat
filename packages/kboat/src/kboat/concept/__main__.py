@@ -1,8 +1,8 @@
 """CLI entry point: `kboat-concept`.
 
 `kboat-concept shape <file_path>` reads the concept note at `<file_path>` under the
-knowledge root and prints the `{shape}` record kboat-distill branches on before it
-adds a reading group. The root defaults to `$KBOAT_KNOWLEDGE_PATH`.
+knowledge root and prints the `{shape}` record a writer through Basic Memory
+branches on before it adds a reading group. The root defaults to `$KBOAT_KNOWLEDGE_PATH`.
 
 Text carrying no `## Observations` heading is refused rather than answered, because
 it is not a concept note and the shapes are answers about one. The refusal exits

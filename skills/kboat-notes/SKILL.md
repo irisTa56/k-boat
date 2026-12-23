@@ -72,7 +72,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 The knowledge root (`KBOAT_KNOWLEDGE_PATH`) holds the distilled side:
 
 - Concept notes, accreted across sources, managed as a Basic Memory knowledge graph.
-  - The generic note conventions belong to the Basic Memory skills (`memory-notes`, `memory-ingest`, `memory-curate`), to which kboat-distill defers; what `## Observations` looks like once more than one reading has fed a note is this skill's own. See [Concept notes](references/concept-notes.md#concept-notes-kboat_knowledge_path).
+  - The generic note conventions belong to the Basic Memory skills (`memory-notes`, `memory-curate`); what `## Observations` looks like once more than one reading has fed a note is this skill's own. See [Concept notes](references/concept-notes.md#concept-notes-kboat_knowledge_path).
 
 ## Conventions
 

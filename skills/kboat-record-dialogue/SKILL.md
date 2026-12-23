@@ -48,7 +48,7 @@ If they still want it recorded, it goes in beside the claim it contradicts and n
 
 Work out each concept's writes under kboat-distill's "Accretion policy", reading it for these rules:
 
-- **Append first** — the search variations, `kboat-concept shape`, where a placement goes, and the headings a new reading owes — its own group's, and on a flat note the older claims' too;
+- **Append first**, and all of "Writing by hand through Basic Memory" — the search variations, `kboat-concept shape`, where a placement goes, and the headings a new reading owes, its own group's and on a flat note the older claims' too;
 - **Create only specific concepts**;
 - **Reuse facet tags from the vocabulary** — for a note this creates;
 - **Mark up formula notation**;
@@ -71,6 +71,5 @@ Before any write, show the user the whole of it:
 Write only what they confirm.
 This is `memory-ingest`'s approval gate applied to these writes, and nothing more of that skill: do not create its verbatim source note, since the provenance line is the dialogue's whole record in the base.
 
-Make the writes the way kboat-distill makes them, reading any error a `bm_edit` returns as its claims not having landed, then read each note back.
-A `bm_write` that timed out may still have created its note, and one that holds these claims was written, whatever the call returned.
+Make the writes as that section says, then read each note back.
 Report what landed and what did not, note by note.

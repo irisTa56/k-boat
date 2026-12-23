@@ -52,7 +52,7 @@ A useful Gemini exchange can be **saved back into the notebook as a NotebookLM n
 This is expected and not a 1:1 violation: the 1:1 invariant is one notebook per *original* source, and the original is identifiable by the rule above, so every other source in the notebook is saved dialogue.
 
 Distillation treats the two differently (see kboat-distill): the original source's content is the `#grounded` authority, and each saved dialogue note is treated as `#dialogue` unless the source grounds it — vetted before accreting and keyed to the **original** source's `url` for provenance (the two roots can't resolve a wikilink, and the dialogue happened over that source).
-The whole notebook — original plus any saved dialogue — is discarded last, after the original is distilled and the report is written, so nothing distillable is lost before it is recorded; a dialogue note that failed to extract is the accepted exception, reported and discarded with the notebook.
+The whole notebook — original plus any saved dialogue — is discarded last, after the original is distilled and the report is written, so nothing distillable is lost before it is recorded; a dialogue that cannot be read holds the distillation back for the same reason.
 
 ## Source lifecycle and state
 
@@ -78,7 +78,7 @@ The routine (kboat-distill) drives the transitions:
   - This check takes precedence over the cooldown branches below.
 - Once `filed_date` is at least 7 days old and the source is unambiguous, the routine acts, branching on the disposition:
   - `distill` (and not `dismiss`) → the source is **ripe**: distil it, stamp `distilled_date`, write the report, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
-    - A pass that did not finish with the source stamps nothing and discards nothing: the source stays ripe, so the notebook still grounds what never landed, and a later run distils it again (kboat-distill says which endings those are, how the replay avoids writing anything twice, and why the unwritten concept goes to a human rather than to that run).
+    - A pass that did not finish with the source stamps nothing and discards nothing: the source stays ripe, so the notebook still grounds what never landed, and a later run distils it again (kboat-distill says which endings those are and how the replay avoids writing anything twice).
   - `dismiss` (alone) → discard the notebook, leaving `distilled_date` empty.
     - The note and any PDF stay as a de-dup tombstone, excluded from recall.
   - `keep` (alone) → nothing to do: the notebook is retained and the source rests as a searchable "read later" entry.
@@ -101,10 +101,10 @@ States are readable from the disposition flags plus the dates: `distilled_date` 
 For a ripe source the notebook is discarded last (when it is discarded at all — not under `keep`), after `distilled_date` is stamped and the review report is written, so nothing it holds is destroyed before it is recorded.
 The stamp is what the discard turns on, so a pass kboat-distill leaves unstamped — for a concept left unwritten, a review-report section it could not write, or a stamp the write did not make — leaves the notebook where it is.
 
-This state machine is purely mechanical — boolean and date predicates over frontmatter — so kboat-distill delegates it to a deterministic tool, `kboat-lifecycle` (in the `kboat` package), which applies Phase A (stamp/clear `filed_date`) and emits the ripe / dismiss / ambiguous work sets plus the `needs_summary` set as JSON.
+This state machine is purely mechanical — boolean and date predicates over frontmatter — so code decides it: `kboat.lifecycle`, whose pass stamps or clears `filed_date` and works out the ripe, dismiss, ambiguous and `needs_summary` sets.
+`kboat-distill run` makes that pass and acts on it, and `kboat-lifecycle` makes it alone and prints the sets as JSON.
 The `needs_summary` set is read-only there (no writes are tied to it); `kboat-ingest queue` computes the same set from the same code and fills it.
-This skill remains the **spec**; the tool is an implementation of it.
-When the predicates here change, update the tool (and its tests) to match.
+This skill remains the **spec**, and the code an implementation of it: when the predicates here change, update that and its tests to match.
 
 ## The DLQ (blocked sources)
 

@@ -47,7 +47,7 @@ The note is never deleted — it is a permanent catalogue and de-dup record.
   - Re-distilling requires the human to clear `distilled_date` first, leaving `distill` checked — unchecking it while the stamp stands is the `distilled_without_distill` violation (see [Cross-field rules](validation.md#cross-field-rules)), which the validator reports on every run.
 
 The ripe predicate is `distill && distilled_date` empty.
-The deterministic tool `kboat-lifecycle` evaluates it (alongside the source predicates) and emits the ripe Kindle set as JSON; this skill is the spec, the tool an implementation of it.
+`kboat.lifecycle` evaluates it alongside the source predicates; this skill is the spec, the code an implementation of it.
 A ripe book whose note names a key on more than one line is held out of that set as an anomaly, as a source is ([Source lifecycle and state](source-note.md#source-lifecycle-and-state)).
 
 Distillation reads the **note body** (the highlights/notes).

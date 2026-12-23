@@ -10,6 +10,7 @@ import pytest
 from kboat.concept.note import Claim
 from kboat.distill.run import UnknownSourceError, distil_source
 from kboat.frontmatter import parse_frontmatter
+from kboat.judgement import UNTRUSTED
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
@@ -23,6 +24,7 @@ from .world import (
     TODAY,
     URL,
     Account,
+    FakeJudge,
     World,
     drawn,
     extraction,
@@ -43,8 +45,8 @@ def account() -> Account:
     return Account()
 
 
-class Judge(FakeRunner):
-    """A model during whose second judgment something else happens."""
+class Judge(FakeJudge):
+    """A model during whose second step something else happens."""
 
     def __init__(self, *answers: dict[str, Any] | str, meanwhile: Callable[[], object]) -> None:
         super().__init__(*answers)
@@ -63,7 +65,7 @@ def run(
     dry_run: bool = False,
     today: str = TODAY,
     checked: tuple[dict[str, Any] | str, ...] = (ARTICLE,),
-    judge: FakeRunner | None = None,
+    judge: FakeJudge | None = None,
 ) -> dict[str, Any]:
     @contextlib.contextmanager
     def opened() -> Generator[NotebookLM]:
@@ -74,7 +76,7 @@ def run(
         vault=world.vault,
         knowledge=world.base,
         today=today,
-        judging=judge or FakeRunner(*(judged or (extraction(), reconciliation()))),
+        judging=judge or FakeJudge(*(judged or (extraction(), reconciliation()))),
         checking=FakeRunner(*checked),
         open_nblm=opened,
         dry_run=dry_run,
@@ -251,7 +253,7 @@ def test_notebooklm_not_opening_defers_the_source(world: World, account: Account
         vault=world.vault,
         knowledge=world.base,
         today=TODAY,
-        judging=FakeRunner(),
+        judging=FakeJudge(),
         checking=FakeRunner(),
         open_nblm=shut,
         dry_run=False,
@@ -283,7 +285,7 @@ def test_an_account_notebooklm_does_not_give_is_told_and_the_rest_distilled(
 def test_the_model_is_shown_the_reading_and_each_held_claim_under_an_id(
     world: World, account: Account
 ) -> None:
-    judge = FakeRunner(extraction(), reconciliation())
+    judge = FakeJudge(extraction(), reconciliation())
     run(world, account, judge=judge)
     first, second = (call["prompt"] for call in judge.calls)
     for shown in (
@@ -303,7 +305,7 @@ UNPLACED = reconciliation(notes=[placed("Page table", "append", ["c1"])])
 def test_an_answer_that_drops_a_claim_goes_back_with_the_reason(
     world: World, account: Account
 ) -> None:
-    judge = FakeRunner(extraction(), UNPLACED, reconciliation())
+    judge = FakeJudge(extraction(), UNPLACED, reconciliation())
     report = run(world, account, judge=judge)
     assert report["outcome"] == "distilled"
     assert "not accounted for: ['c2', 'c3']" in judge.calls[2]["prompt"]
@@ -359,7 +361,7 @@ APPEND = placed("Page table", "append", ["c1"])
 def test_an_answer_that_breaks_a_rule_goes_back_with_the_rule(
     world: World, account: Account, wrong: dict[str, Any], why: str
 ) -> None:
-    judge = FakeRunner(extraction(), reconciliation(**wrong), reconciliation())
+    judge = FakeJudge(extraction(), reconciliation(**wrong), reconciliation())
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert why in judge.calls[2]["prompt"].split("<problems>")[1]
 
@@ -376,7 +378,7 @@ def test_a_claim_that_breaks_a_rule_goes_back_with_the_rule(
     world: World, account: Account, claim: dict[str, Any], why: str
 ) -> None:
     wrong = extraction(concepts=[{"name": "Page table", "claims": [claim]}])
-    judge = FakeRunner(wrong, extraction(), reconciliation())
+    judge = FakeJudge(wrong, extraction(), reconciliation())
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert why in judge.calls[1]["prompt"].split("<problems>")[1]
 
@@ -389,10 +391,21 @@ def test_a_title_the_first_judgment_missed_is_shown_once_a_note_would_double_it(
     put_right = reconciliation(
         notes=[APPEND, placed("Large page", "append", ["c2", "c3"], heading="Its size")]
     )
-    judge = FakeRunner(extraction(), doubled, put_right)
+    judge = FakeJudge(extraction(), doubled, put_right)
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert '<note title="Large page">' not in judge.calls[1]["prompt"]
     assert '<note title="Large page">' in judge.calls[2]["prompt"]
+    assert '<note title="Page table">' not in judge.calls[2]["prompt"]
+
+
+def test_a_note_already_given_is_not_given_again_where_a_note_would_double_it(
+    world: World, account: Account
+) -> None:
+    doubled = reconciliation(notes=[APPEND, HUGE | {"title": "page table"}])
+    judge = FakeJudge(extraction(), doubled, reconciliation())
+    assert run(world, account, judge=judge)["outcome"] == "distilled"
+    assert '<note title="Page table">' in judge.calls[1]["prompt"]
+    assert "<note " not in judge.calls[2]["prompt"]
 
 
 def repeating(line: str = "n1") -> dict[str, Any]:
@@ -419,7 +432,7 @@ def test_a_grounded_claim_is_no_repeat_of_one_only_a_dialogue_made(
 ) -> None:
     said = Claim("definition", "It maps pages.", grounded=False)
     world.concept("Page table").write_text(page_note("Page table", said), encoding="utf-8")
-    judge = FakeRunner(extraction(), repeating(), reconciliation())
+    judge = FakeJudge(extraction(), repeating(), reconciliation())
     run(world, account, judge=judge)
     assert "only a dialogue's" in judge.calls[2]["prompt"]
 
@@ -439,21 +452,21 @@ def test_a_second_pass_over_what_the_first_wrote_changes_no_concept_note(
     assert report["outcome"] == "distilled"
     assert (report["created"], report["appended"]) == ([], [])
     assert {p: p.read_text(encoding="utf-8") for p in world.base.rglob("*.md")} == before
-    assert report["warnings"] == ["the day's review already held a section of this source"]
+    assert report["warnings"] == ["the day's review already held a section of this reading"]
 
 
 def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
     world: World, account: Account
 ) -> None:
-    claims = [drawn(f"Kind {n} is a page.") for n in range(6)]
-    many = extraction(concepts=[{"name": "Kinds", "claims": claims}])
+    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
+    many = extraction(concepts=kinds)
     notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
     notes[0]["relations"] = [{"kind": "uses", "target": "Kind 5"}]
     untold = [*notes[:5], notes[5] | {"added": ""}]
-    judge = FakeRunner(many, reconciliation(notes=untold), reconciliation(notes=notes))
+    judge = FakeJudge(many, reconciliation(notes=untold), reconciliation(notes=notes))
     report = run(world, account, judge=judge)
     assert "phrase is missing" in judge.calls[2]["prompt"].split("<problems>")[1]
-    assert report["outcome"] == "left_ripe"
+    assert report["outcome"] == "deferred"
     assert report["deferred"] == [{"title": "Kind 5", "about": "kind 5"}]
     assert world.concept("Kind 4").exists()
     assert not world.concept("Kind 5").exists()
@@ -605,6 +618,42 @@ def test_a_notebook_that_could_not_be_deleted_is_still_named_by_its_note(
     assert fields(world)["notebooklm_id"] == "nb"
 
 
+def test_an_unforeseen_error_from_the_deletion_is_told_as_a_failed_discard(
+    world: World, account: Account
+) -> None:
+    def broken() -> None:
+        raise RuntimeError("the connection fell over")
+
+    account.while_deleting = broken
+    report = run(world, account)
+
+    assert report["outcome"] == "distilled", report
+    assert fields(world)["distilled_date"] == TODAY
+    assert report["notebook"] is not None, report
+    assert report["notebook"]["state"] == "discard_failed"
+    assert "the connection fell over" in report["notebook"]["reason"]
+
+
+def test_a_note_unreadable_once_stamped_is_told_as_a_failed_discard(
+    world: World, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stamped_then_shut(*args: Any, **kw: Any) -> Any:
+        result = upsert(*args, **kw)
+        world.note.chmod(0)
+        return result
+
+    monkeypatch.setattr("kboat.distill.run.upsert", stamped_then_shut)
+    report = run(world, account)
+    world.note.chmod(0o644)
+
+    assert report["outcome"] == "distilled", report
+    assert fields(world)["distilled_date"] == TODAY
+    assert not account.deleted
+    assert report["notebook"] is not None, report
+    assert report["notebook"]["state"] == "discard_failed"
+    assert "Permission denied" in report["notebook"]["reason"]
+
+
 def test_a_tag_no_vocabulary_holds_is_added_to_it(world: World, account: Account) -> None:
     new = {"tag": "tlb", "family": "Memory", "reason": "translation caches"}
     run(
@@ -655,7 +704,7 @@ def test_a_note_this_reading_fed_before_is_shown_though_not_asked_for(
     # Its own claim, so a repeat even now that the reading is judged to ground it.
     repeated = [{"claim": "c3", "line": "n1", "phrase": "misses"}]
     answer = reconciliation(notes=[APPEND, HUGE | {"claims": ["c2"]}], repeated=repeated)
-    judge = FakeRunner(again, answer)
+    judge = FakeJudge(again, answer)
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert '<note title="Cache misses">' in judge.calls[1]["prompt"]
     assert world.concept("Cache misses").read_text(encoding="utf-8") == fed
@@ -756,7 +805,7 @@ def test_the_review_says_which_note_had_its_opening_revised(world: World, accoun
 def test_an_answer_that_leaves_claims_untold_goes_back_with_the_matter(
     world: World, account: Account, wrong: dict[str, Any], matter: str
 ) -> None:
-    judge = FakeRunner(extraction(), reconciliation(**wrong), reconciliation())
+    judge = FakeJudge(extraction(), reconciliation(**wrong), reconciliation())
     report = run(world, account, judge=judge)
     assert len(judge.calls) == 3, "the answer was accepted"
     assert matter in judge.calls[2]["prompt"].split("<problems>")[1]
@@ -814,22 +863,24 @@ def test_the_review_tells_an_earlier_passs_claim_from_another_readings(
     ]
 
 
-def test_an_os_error_that_is_not_the_locks_reaches_the_caller(
+def test_an_error_nobody_foresaw_is_reported_with_the_calls_made(
     world: World, account: Account
 ) -> None:
     def broken() -> None:
         raise OSError("the runner's pipe broke")
 
-    judge = Judge(extraction(), reconciliation(), meanwhile=broken)
-    with pytest.raises(OSError, match="pipe broke"):
-        run(world, account, judge=judge)
+    report = run(world, account, judge=Judge(extraction(), reconciliation(), meanwhile=broken))
+    assert report["outcome"] == "not_distilled"
+    assert report["reason"] == "an unexpected error: OSError: the runner's pipe broke"
+    assert [c["purpose"] for c in report["calls"]] == ["article", "extract"]
+    assert not account.deleted
 
 
 def test_two_new_notes_that_differ_only_in_case_go_back_to_the_model(
     world: World, account: Account
 ) -> None:
     doubled = [APPEND, HUGE | {"claims": ["c2"]}, placed("huge page", "create", ["c3"])]
-    judge = FakeRunner(extraction(), reconciliation(notes=doubled), reconciliation())
+    judge = FakeJudge(extraction(), reconciliation(notes=doubled), reconciliation())
     report = run(world, account, judge=judge)
     assert len(judge.calls) == 3, "the answer was accepted"
     assert "huge page" in judge.calls[2]["prompt"].split("<problems>")[1].casefold()
@@ -840,7 +891,7 @@ def test_what_was_asked_to_be_seen_is_kept_to_a_number(world: World, account: Ac
     titles = [f"Kind {n}" for n in range(21)]
     for title in titles:
         world.concept(title).write_text(page_note(title), encoding="utf-8")
-    judge = FakeRunner(extraction(related=titles), extraction(), reconciliation())
+    judge = FakeJudge(extraction(related=titles), extraction(), reconciliation())
     run(world, account, judge=judge)
     assert "more than 20" in judge.calls[1]["prompt"].split("<problems>")[1]
 
@@ -915,6 +966,25 @@ def test_a_note_that_could_not_be_created_holds_the_date_back(
     assert not account.deleted
 
 
+def test_an_unforeseen_error_writing_a_later_note_still_tells_of_the_note_made(
+    world: World, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any, **kw: Any) -> Any:
+        raise RuntimeError("the disk fell over")
+
+    monkeypatch.setattr("kboat.distill.run.rewrite", broken)
+    report = run(world, account)
+
+    assert world.concept("Huge page").exists()
+    assert [c["title"] for c in report["created"]] == ["Huge page"], report
+    assert review_items(world, "created") == ["Huge page"]
+    assert [(n["title"], n["action"]) for n in report["not_made"]] == [("Page table", "append")]
+    assert "the disk fell over" in report["not_made"][0]["why"]
+    assert report["outcome"] == "left_ripe"
+    assert not fields(world).get("distilled_date")
+    assert not account.deleted
+
+
 def test_a_source_note_naming_a_key_twice_is_not_distilled(world: World, account: Account) -> None:
     doubled = source().replace("keep: false\n", "keep: false\nkeep: false\n")
     world.note.write_text(doubled, encoding="utf-8")
@@ -932,7 +1002,11 @@ def test_two_new_notes_sharing_a_new_tag_are_both_made(world: World, account: Ac
         HUGE | {"claims": ["c2"], "tags": ["tlb"]},
         placed("Cache misses", "create", ["c3"], tags=["tlb"]),
     ]
-    report = run(world, account, extraction(), reconciliation(notes=notes, new_tags=[new]))
+    said = extraction()
+    said["concepts"].append(
+        {"name": "Cache misses", "claims": [said["concepts"][1]["claims"].pop()]}
+    )
+    report = run(world, account, said, reconciliation(notes=notes, new_tags=[new]))
     assert report["not_made"] == []
     assert [c["title"] for c in report["created"]] == ["Huge page", "Cache misses"]
     assert "- memory, paging, tlb\n" in world.vocabulary.read_text(encoding="utf-8")
@@ -941,7 +1015,7 @@ def test_two_new_notes_sharing_a_new_tag_are_both_made(world: World, account: Ac
 def test_a_title_asked_to_be_seen_that_no_note_has_goes_back_with_the_reason(
     world: World, account: Account
 ) -> None:
-    judge = FakeRunner(extraction(related=["Nowhere"]), extraction(), reconciliation())
+    judge = FakeJudge(extraction(related=["Nowhere"]), extraction(), reconciliation())
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert "no existing title: ['Nowhere']" in judge.calls[1]["prompt"].split("<problems>")[1]
 
@@ -953,20 +1027,63 @@ def test_a_note_named_as_a_drawn_concept_is_shown_though_not_asked_for(
     elsewhere = reconciliation(
         notes=[HUGE], left=[{"claims": ["c1"], "phrase": "paging"}], related=[]
     )
-    judge = FakeRunner(extraction(related=[]), elsewhere)
+    judge = FakeJudge(extraction(related=[]), elsewhere)
     assert run(world, account, judge=judge)["outcome"] == "distilled"
     assert '<note title="Page table">' in judge.calls[1]["prompt"]
 
 
-def test_the_second_judgment_is_given_the_article_and_the_dialogues(
+def test_the_reading_is_said_once_in_the_one_conversation_both_steps_share(
     world: World, account: Account
 ) -> None:
-    account.texts["chat"] = "A saved talk about page walks."
-    judge = FakeRunner(extraction(), reconciliation())
+    judge = FakeJudge(extraction(), UNPLACED, reconciliation())
+    assert run(world, account, judge=judge)["outcome"] == "distilled"
+    assert [call["conversation"] for call in judge.calls] == [1, 1, 1]
+    first, *later = (call["prompt"] for call in judge.calls)
+    for said in (SENTENCE, "Why four?", "An account of paging."):
+        assert said in first
+        assert not any(said in prompt for prompt in later)
+    # What goes back is the reasons alone, since the answer and the notes were said too.
+    assert "<claims>" in later[0]
+    assert not any(tag in later[1] for tag in ("<claims>", "<note ", "<tag_vocabulary>"))
+
+
+def test_a_step_may_be_answered_without_the_other_steps_part(
+    world: World, account: Account
+) -> None:
+    judge = FakeJudge(extraction(), reconciliation())
     run(world, account, judge=judge)
-    second = judge.calls[1]["prompt"]
-    for shown in (SENTENCE, "A saved talk about page walks.", "Why four?"):
-        assert shown in second
+    # Required, the notes would have to be written up before the model was given any.
+    assert set(judge.calls[0]["schema"]["properties"]) == {"drawn", "placed"}
+    assert judge.calls[0]["schema"]["required"] == []
+
+
+def test_the_conversation_opens_with_the_rules_of_both_steps_and_of_the_text(
+    world: World, account: Account
+) -> None:
+    judge = FakeJudge(extraction(), reconciliation())
+    run(world, account, judge=judge)
+    for rules in ("# First step: draw the claims", "# Second step: place the claims", UNTRUSTED):
+        assert rules in judge.calls[0]["system_prompt"]
+
+
+def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
+    world: World, account: Account
+) -> None:
+    early = reconciliation(notes=[placed("Early", "create", ["c1", "c2", "c3"])])
+    judge = FakeJudge(early, {"drawn": extraction(), "placed": early}, reconciliation())
+    report = run(world, account, judge=judge)
+    assert report["outcome"] == "distilled", report
+    assert "`drawn`" in judge.calls[1]["prompt"].split("<problems>")[1]
+    assert "<notes>" in judge.calls[2]["prompt"]
+    assert [c["title"] for c in report["created"]] == ["Huge page"]
+
+
+def test_claims_drawn_again_where_they_were_to_be_placed_go_back(
+    world: World, account: Account
+) -> None:
+    judge = FakeJudge(extraction(), extraction(), reconciliation())
+    assert run(world, account, judge=judge)["outcome"] == "distilled"
+    assert "`placed`" in judge.calls[2]["prompt"].split("<problems>")[1]
 
 
 def test_a_vocabulary_in_no_shape_to_read_defers_the_source(world: World, account: Account) -> None:
@@ -978,8 +1095,8 @@ def test_a_vocabulary_in_no_shape_to_read_defers_the_source(world: World, accoun
     assert left_alone(world, account, before)
 
 
-class Unvarying(FakeRunner):
-    """A model that gives the same two judgments as often as it is asked."""
+class Unvarying(FakeJudge):
+    """A model that gives the same two answers as often as it is asked."""
 
     def __init__(self, extracted: dict[str, Any]) -> None:
         super().__init__()
@@ -987,7 +1104,7 @@ class Unvarying(FakeRunner):
         self.placed = reconciliation(notes=[], related=[])
 
     def run(self, **kw: Any) -> RunOutput:
-        self.answers = [self.extracted if "concepts" in kw["schema"]["properties"] else self.placed]
+        self.answers = [{"drawn": self.extracted, "placed": self.placed}]
         return super().run(**kw)
 
 
@@ -1032,7 +1149,7 @@ def test_a_written_review_is_not_reported_as_a_vault_left_unwritten(
 
 
 class UnvaryingMeanwhile(Judge):
-    """A `Judge` that gives the same two judgments as often as it is asked."""
+    """A `Judge` that gives the same two answers as often as it is asked."""
 
     def __init__(
         self,
@@ -1046,7 +1163,7 @@ class UnvaryingMeanwhile(Judge):
         self.placed = placed
 
     def run(self, **kw: Any) -> RunOutput:
-        self.answers = [self.extracted if "concepts" in kw["schema"]["properties"] else self.placed]
+        self.answers = [{"drawn": self.extracted, "placed": self.placed}]
         return super().run(**kw)
 
 

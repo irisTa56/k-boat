@@ -17,7 +17,7 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 - P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
-- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls `kboat-ingest` makes. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls `kboat-ingest` and `kboat-distill` make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
 - P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml`, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
@@ -71,14 +71,16 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S3 Vault and knowledge writes
 
-- paths: `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
+- paths: `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
 - reached by: P1, P2, P3, P4 (field values), P5 (the records it passes)
-- input: titles, URLs, summaries and topics written into frontmatter and note bodies
+- input: titles, URLs, summaries and topics written into frontmatter and note bodies; the claims and titles a model draws from a source's text and its dialogues
 - invariants:
   - I8 A note's slug is one path component: no separator, no leading dot, no unprintable character. Enforced: `packages/kboat/src/kboat/write.py` `filename_slug`.
   - I9 A web note's slug is the hash of its canonical URL, and a record whose slug disagrees with its `url` is refused. Enforced: `packages/kboat/src/kboat/naming.py` `note_slug`, `packages/kboat/src/kboat/write.py` `_slug_mismatch`.
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
-- sinks: file writes and deletes under the vault and the knowledge base
+  - I26 A distillation writes only the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title, the tag vocabulary there, the day's review and the reviews holding a list it settles, the notes of the sources and books it takes, and the `filed_date` of any source, by its dispositions. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
+  - I27 A distillation deletes only the notebook a source note names, of a source it has just stamped `distilled_date` on or one dismissed past its cooldown. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`.
+- sinks: file writes and deletes under the vault and the knowledge base, notebook deletion through `kboat.nblm`, the model calls of `kboat-distill` and their logs under `~/.k-boat/logs/`
 
 ### S4 Capture queue and ingest
 
@@ -92,7 +94,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I13 A session that runs a notebook check treats every text its report holds, whatever the field, as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`, `skills/kboat-notes/references/procedures.md` "How a check ends".
   - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
-  - I23 A model call of an ingest or a notebook restore gets no tool, so text from a page, a PDF or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`.
+  - I23 A model call of an ingest, a notebook restore or a distillation gets no tool, so text from a page, a PDF or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
   - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
   - I24 The only files an ingest writes or deletes are a PDF's, named by the slug of its URL (I8), its source note, and the capture that named it, and it writes a PDF only where nothing holds the name. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
 - sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat), the page request, the `gh` calls, the PDF parser, the model calls of `kboat-ingest` and `kboat-notebooks`, their logs under `~/.k-boat/logs/`, queue file deletion, the agent's shell
@@ -114,7 +116,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 - reached by: P1, P4, P5
 - input: note text written from P1 to P4 content, NotebookLM extractions, feed run reports, scrape patterns a session derives from a page
 - invariants:
-  - I17 Distillation writes concept notes only through the Basic Memory project `k-boat-knowledge` or the files under `KBOAT_KNOWLEDGE_PATH`. Enforced: `skills/kboat-distill/SKILL.md` (assumed).
+  - I17 A skill that writes concept notes by hand writes them only through the Basic Memory project `k-boat-knowledge`, and only as the user confirms. Enforced: `skills/kboat-record-dialogue/SKILL.md`, `skills/kboat-curate/SKILL.md` (assumed).
 - sinks: the agent's shell and file tools, `feed-filter` and `kboat-*` CLIs, Basic Memory writes, `sites.toml` edits
 
 ### S7 Environment, hooks and CI

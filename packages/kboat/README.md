@@ -28,13 +28,14 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
 - `kboat-distill` — distils what was read into the knowledge base.
-  - `source <slug>` takes one ripe source: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep`.
+  - `run` is the whole phase: it keeps the cooldown clock, discards the notebooks of dismissed sources, and takes every ripe source and Kindle book in turn.
+  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep`.
     - The number of notes one reading creates is capped; the review lists the rest, and the next run makes those the reader has left on the list.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
-  - `--dry-run` writes and discards nothing, takes a source that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
+  - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.
-  - That answer is the branch `kboat-distill` takes before adding to one.
+  - That answer is the branch a writer through Basic Memory takes before adding to one.
   - Text carrying no `## Observations` heading at all, and a path with no file behind it, are refused (exit 2, empty stdout) rather than answered; a read the OS refuses exits 1.
 - `kboat-knowledge` — the knowledge-base audits `kboat-curate` runs over `<knowledge root>/concepts/*.md`, the root taken from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.
   - `titles` prints `{"flagged": [{"file", "title"}]}`: the notes whose title a filename-resolved wikilink cannot reach.
@@ -70,7 +71,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - The `--vault` and `--today` flags every vault CLI takes, feed-filter's note-writing subcommands too, so a date reaching the writer has been validated the same way whatever CLI it arrived at.
   - For the two note writers, the stdin record read and the mapping from outcome to exit code, so two contracts over one writer cannot drift apart.
 - `kboat.json_text` — the rule for a lone surrogate, which a decoded JSON string can hold and UTF-8 cannot encode.
-- `kboat.model_call` — one model call for a structured answer through the Claude Agent SDK, given no write tool.
+- `kboat.model_call` — a model call for a structured answer through the Claude Agent SDK, given no write tool, alone or as a turn of one conversation.
 - `kboat.nblm` — NotebookLM for K-Boat's code: the operations it makes there, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
 - `kboat.judgement` — what a model is asked about a source NotebookLM holds, each call without a tool and on record with its session: whether a page's text holds the article, and whether a PDF's reads at all.
 - `kboat.run_report` — a report of a run that calls a model, printed with its calls cut short and kept whole under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`.

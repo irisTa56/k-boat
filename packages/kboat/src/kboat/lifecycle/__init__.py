@@ -10,7 +10,6 @@ frontmatter, with no judgement required:
   excluding blocked (DLQ) sources from both phases.
 
 The schema and the predicates are specified in the `kboat-notes` skill; this
-package is an implementation of that spec, not a second source of truth. The
-agent still does the judgement-heavy work (distillation, wall-vs-article reads,
-the on-demand NotebookLM resolution) — this tool only hands it the work list.
+package is an implementation of that spec, not a second source of truth.
+`kboat.distill` acts on the work sets it computes.
 """

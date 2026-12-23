@@ -1,7 +1,7 @@
 # Concept notes (`KBOAT_KNOWLEDGE_PATH`)
 
 Distillation writes concept notes into the Basic Memory project `k-boat-knowledge`, rooted at `KBOAT_KNOWLEDGE_PATH`.
-The generic note mechanics and the accretion procedure are defined by the Basic Memory skills — kboat-distill defers to `memory-notes` (note structure), `memory-ingest` (entity matching), and `memory-curate` (merging), the same way kboat-ingest defers to this skill.
+The generic note mechanics are defined by the Basic Memory skills `memory-notes` (note structure) and `memory-curate` (merging), and what goes into a note by kboat-distill's accretion policy.
 What `## Observations` looks like once more than one reading has fed a note is K-Boat's own, and this skill owns it: [Reading groups](#reading-groups) below.
 One point of `memory-notes`' structure does not apply here: a note's content opens with its prose, under no `# <title>` heading.
 The frontmatter `title` already stands as the note's level-1 heading — Markdown linters such as rumdl [count it as one under MD025](https://rumdl.dev/md025/) — so a body `# <title>` is a second one, and a linter's fix for it demotes every heading below, `## Observations` included.
@@ -45,29 +45,29 @@ One reading can carry more than one provenance line: a later pass over the same 
 A reading that adds no claim — every point it made was already in the note — opens no group until a later pass over it adds one: its provenance line goes at the end of the group holding the claims it repeated, where it records that a second reading reached them without becoming the first line below any claim.
 Groups run oldest reading first, so a new one is appended at the end of the section, immediately above `## Relations`.
 The second reading to feed a flat note is what makes that note grouped, and it owes the claims already there a heading of their own in the same append: leaving them bare would make the first reading the one thing in the note that nothing names.
-That append is two edits, so a failure or a crash between them can leave the note in the third state — a `###` group with claims still bare above the first heading.
-It is not a shape the format admits, and nothing self-heals it on its own: the next append to that note is what heads those claims, which is why kboat-distill owes the heading on any append to a note in it and not only on the one that opens a group.
+`kboat-distill` writes both at once; a writer through Basic Memory makes two edits, so a failure or a crash between them can leave the note in the third state — a `###` group with claims still bare above the first heading.
+It is not a shape the format admits, and nothing self-heals it on its own: the next append to that note is what heads those claims, which is why every writer owes the heading on any append to a note in it and not only on the one that opens a group.
 
 A reader such as `ask-kboat` takes a claim's origin from the first provenance line below it, so that line has to be the claim's own reading's: a claim without one is credited to whichever reading follows it, with nothing in the text to show otherwise.
 So no edit changes which line is the first below a claim already in the note, whoever makes it and whatever else it does, a merge or a hand correction included, and a claim an edit adds has its own reading's line as the first below it.
 A writer with no reading to name therefore adds no claim; the two that name one are kboat-distill, for a source that was read, and kboat-record-dialogue, for a kept `ask-kboat` answer ([Dialogue records](#dialogue-records)).
 
 `## Observations` and `## Relations` each appear exactly once, in that order, and no heading in a note repeats another's text, whatever the two headings' levels.
-They are anchors, not just structure: kboat-distill positions its inserts relative to them, and Basic Memory finds a section by its heading text at any level and refuses an insert against a name it finds twice or not at all.
+They are anchors, not just structure: every writer positions its inserts relative to them, and Basic Memory finds a section by its heading text at any level and refuses an insert against a name it finds twice or not at all.
 A `###` heading also contains no `/` and does not end in `[<number>]`, since Basic Memory reads the first as a path separator and the second as an occurrence index, so in either case the heading's own text no longer names it.
 
 **The shape record.**
-`kboat-concept shape '<file_path>'` reads the concept note at `<file_path>`, the path relative to the knowledge root that Basic Memory's `bm_read` returns, and prints `{"shape": "flat"|"grouped"}` — the one key kboat-distill branches on.
+`kboat-concept shape '<file_path>'` reads the concept note at `<file_path>`, the path relative to the knowledge root that Basic Memory's `bm_read` returns, and prints `{"shape": "flat"|"grouped"}` — the one key a writer through Basic Memory branches on (kboat-distill's accretion policy, "Writing by hand through Basic Memory").
 It reports whether the section carries **any** `###` group, which is not the same as whether every claim in it is under one: a note in the third state above answers `grouped`, so that state is the writer's to see in the text and not the record's to name.
 It resolves no title, so it answers about exactly the file the path names, as it stands on disk when it runs.
 Text carrying no `## Observations` heading it **refuses** rather than answers: exit 2 — the code for a record the caller has to fix — with an empty stdout and the reason on stderr.
 A path with no file behind it exits 2 as well, and a read the OS refuses exits 1.
-That is not a third shape but the tool declining to report on something that is not a concept note; kboat-distill's rule is that a shape it did not give is never assumed.
+That is not a third shape but the tool declining to report on something that is not a concept note; that policy's rule is that a shape it did not give is never assumed.
 It reads the note as `bm_edit` does when it resolves an anchor, parsing it as CommonMark: the section runs from the level-2 heading `Observations` to the next heading of level 1 or 2, whatever that heading's text, and a group is any level-3 heading inside it.
 So a heading inside a fenced code block, an HTML block or the frontmatter is no heading to either, and a `###` inside a list item or a block quote is a group to both.
 
 It answers that and nothing else, and in particular it is not a gate on whether the note can be written to.
-`bm_edit` resolves its own anchors and returns an error for one it cannot resolve, which kboat-distill reads and records; a note whose anchors a hand edit broke still takes an insert in most shapes, so refusing one here would only lose claims that would have landed.
+`bm_edit` resolves its own anchors and returns an error for one it cannot resolve, for the writer to read; a note whose anchors a hand edit broke still takes an insert in most shapes, so refusing one here would only lose claims that would have landed.
 
 ## Dialogue records
 

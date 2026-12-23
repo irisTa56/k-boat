@@ -28,7 +28,7 @@ So a command that reads an input in the set holds it to the same rule rather tha
 - A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a `Boards/Questions.md` the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
   - It still prints its JSON report, naming the path and which of these it met in the entry the report already keeps for what it could not read, and it still processes and reports whatever else it could read.
   - It does so the first time, with no threshold, since none of these clears itself.
-  - The commands are `kboat-lifecycle`, `kboat-pick run`, `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, `kboat-ingest` (`queue`, and `url` in its report's `reason`), `kboat-distill source` (in `reason`), and `kboat-notebooks`; the skill that reads each one names the entry and says what to do with the rest of the report.
+  - The commands are `kboat-lifecycle`, `kboat-pick run`, `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, `kboat-ingest` (`queue`, and `url` in its report's `reason`), `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`), and `kboat-notebooks`; the skill that reads each one names the entry and says what to do with the rest of the report.
 - A reader tells that exit from the vault lock's two by what is on stdout: the lock's are a `{"status": "locked", …}` record and an empty stdout ("Durability and the vault lock"), and this one is the command's own report.
   - `kboat-pick run` is the exception: it prints its report whichever stopped it, and its `written` holds the lock's refusal.
     - For this exit its `stopped` says why where the input went unread before the pick was judged, and `written`'s `anomalies` where `Sources/` went unread only by the time `picked` was set.
@@ -100,7 +100,7 @@ Stats never affect the exit code — they describe how the backlog is moving, no
 
 `repeated_key` is reported against a key that more than one top-level line names, counting a line that names it in a shape the reader cannot decode (`"picked": x`, `picked : x`).
 The reader takes the last of those lines while a human editing the note sees the first, and nothing in the note says which was meant.
-So the in-place rewriters behind `kboat-lifecycle`, `kboat-pick run`, `kboat-repos refresh` and `kboat-note migrate-slugs` (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second; each command reports that note as not written, and it stays so on every run until a human repairs it.
+So the in-place rewriters behind `kboat-lifecycle`, `kboat-distill run`, `kboat-pick run`, `kboat-repos refresh` and `kboat-note migrate-slugs` (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second; each command reports that note as not written, and it stays so on every run until a human repairs it.
 The note writer refuses the whole note instead, whichever key repeats ("The write contract" below).
 The repair for `repeated_key` is deleting the line not meant; for the lone undecodable line, which `kboat-validate` shows as a `missing_field` ("The write contract" below), it is rewriting that line as a plain `key: value`.
 

@@ -266,7 +266,7 @@ tags: []
 
 
 def test_stats_count_a_ripe_kindle_book(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # Distillation processes books too, so a stalled Phase C has to be visible.
+    # Distillation processes books too, so a stalled book has to be visible.
     vault = _vault(tmp_path)
     (vault / "Kindles" / "B00X.md").write_text(RIPE_KINDLE, encoding="utf-8")
     assert main(["--vault", str(vault), "--stats", "--strict", "--today", "2026-06-15"]) == 0
