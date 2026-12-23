@@ -116,7 +116,7 @@ The 7-day clock starts when the routine first sees a disposition (and resets if 
 
 Kindle books are simpler.
 Add one with `kboat-kindle` (paste the `read.amazon.co.jp/?asin=...` URL); it has no notebook, so no cooldown and no `keep`/`dismiss` — `reading` marks it started, `finished` marks it read (which drops it off the reading-list view), and `distill` opts it in.
-Paste your highlights into the note body (by hand or with `organize-reading-note`), check `distill`, and the next distill pass folds them into the knowledge graph with the book's ASIN as provenance.
+Paste your highlights into the note body by hand, check `distill`, and the next distill pass folds them into the knowledge graph with the book's ASIN as provenance.
 
 GitHub repos are simpler still — a catalogue, never distilled.
 Drop a `github.com/<owner>/<repo>` link into the `Queue/` folder (or hand one to `kboat-repos` directly); ingest fetches its metadata, a cheap subagent tags it with a `role`, a `domain` (from a small controlled vocabulary), and a short `summary`, and it lands in `Repos/`, browsable and searchable in `Repos.base`.
