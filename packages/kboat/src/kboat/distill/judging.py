@@ -182,7 +182,8 @@ says in words that need its context;
 - what the dialogues added, with `dialogue` true. It is true for every point the article does \
 not itself state.
 - Be selective: do not cover the article, give the few points most worth remembering, and join \
-those that make one point into one entry.
+those that make one point into one entry, though never what the article states with what only a \
+dialogue added.
 - Do not repeat `<note_summary>`, which the reader has.
 - Where `<approved>` is given, leave `summary` empty: the reader has it from the earlier pass.
 
