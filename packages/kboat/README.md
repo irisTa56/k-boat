@@ -32,6 +32,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep`.
     - The number of notes one reading creates is capped; the review lists the rest, and the next run makes those the reader has left on the list.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
+    - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.

@@ -79,6 +79,10 @@ class Talker(Protocol):
     def converse(self, *, system_prompt: str, schema: dict[str, Any]) -> Conversation: ...
 
 
+class Model(Runner, Talker, Protocol):
+    """What can be called once and be talked with."""
+
+
 class SdkRunner:
     """A `Runner` and `Talker` that calls the model through the Claude Agent SDK.
 

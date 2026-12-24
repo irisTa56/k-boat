@@ -27,7 +27,7 @@ from kboat.judgement import Calls, NotJudgedError, Talks
 from kboat.lifecycle.core import Kindle, Source, compute_plan
 from kboat.lifecycle.load import load_kindles, load_sources
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.model_call import Runner, Talker
+from kboat.model_call import Model, Runner
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
@@ -107,7 +107,7 @@ def distil_source(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Talker,
+    judging: Model,
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool = False,
@@ -115,10 +115,10 @@ def distil_source(
 ) -> dict[str, Any]:
     """Distil the source at `slug` and return its report.
 
-    `judging` draws and places the claims, `checking` tells an article from a wall, and
-    `guides` are the reader's guides to writing that `judging` is to follow. With
-    `dry_run` nothing is written and the source need not be ripe. Raises
-    `UnknownSourceError` where there is no such source to report on.
+    `judging` draws and places the claims and has them checked against the source, `checking`
+    tells an article from a wall, and `guides` are the reader's guides to writing that
+    `judging` is to follow. With `dry_run` nothing is written and the source need not be
+    ripe. Raises `UnknownSourceError` where there is no such source to report on.
 
     Where an earlier run put notes off, this one makes those its review still lists and
     settles the source.
@@ -150,7 +150,7 @@ def distil_book(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Talker,
+    judging: Model,
     dry_run: bool = False,
     guides: Sequence[Path] = (),
 ) -> dict[str, Any]:
