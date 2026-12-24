@@ -780,6 +780,10 @@ def test_an_opening_is_not_rewritten_without_a_grounded_claim(
     assert report["outcome"] == "distilled", report
     assert above_observations(world, "Page table") == before
     assert "opening revised" not in world.review.read_text(encoding="utf-8")
+    # Dropped rather than sent back, so no third turn is taken.
+    assert [c.get("refused") for c in report["calls"] if c["purpose"] == "reconcile"] == [
+        ["'Page table': `opening` rewritten, though the article grounds no claim added"]
+    ]
 
 
 def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:

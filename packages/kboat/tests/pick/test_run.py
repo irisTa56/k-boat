@@ -290,6 +290,37 @@ def test_a_shortlist_not_given_stops_the_run_and_keeps_the_last_pick(
     assert picked(vault) == {"old"}
 
 
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        (
+            {"candidates": assessed("web1", "web1"), "shortlist": []},
+            f"not a candidate's tier: {assessed('web1')[0]!r}",
+        ),
+        ({"candidates": assessed("web1"), "shortlist": []}, "no tier for web2"),
+        (
+            shortlist("web1", rest=("web2",)) | {"shortlist": ["web2"]},
+            "not one to shortlist: 'web2'",
+        ),
+        (
+            shortlist("web1", "web2") | {"shortlist": ["web1", "web1"]},
+            "not a shortlist: ['web1', 'web1']",
+        ),
+        (
+            shortlist("web1", "web2") | {"shortlist": []},
+            "an empty shortlist beside candidates in a tier",
+        ),
+    ],
+)
+def test_a_shortlist_not_taken_is_on_record_as_refused(
+    vault: Path, account: Account, answer: dict[str, Any], problem: str
+) -> None:
+    report, _ = go(vault, FakeRunner({"interests": []} | answer), Reader(), account)
+
+    assert report["stopped"] == f"the shortlist was not judged: {problem}"
+    assert [c.get("refused") for c in report["calls"]] == [[problem]]
+
+
 def test_an_empty_shortlist_clears_the_pick_and_reads_no_body(
     vault: Path, account: Account
 ) -> None:
@@ -382,6 +413,16 @@ def test_a_final_choice_not_given_stops_the_run_and_writes_nothing(
     assert {p.name: p.read_bytes() for p in (vault / "Sources").iterdir()} == before
 
 
+def test_a_final_choice_not_taken_is_on_record_as_refused(vault: Path, account: Account) -> None:
+    deciding = FakeRunner(shortlist("web1", "web2"), choice(["web1"]))
+
+    report, _ = go(vault, deciding, Reader(web1=read(), web2=read()), account)
+
+    refused = {c["session_id"]: c["refused"] for c in report["calls"] if "refused" in c}
+    assert list(refused) == ["s-2"]
+    assert report["stopped"] == f"the final choice was not judged: {refused['s-2'][0]}"
+
+
 def test_without_questions_or_notes_only_an_act_early_candidate_is_shortlisted(
     vault: Path, account: Account
 ) -> None:
@@ -413,6 +454,11 @@ def test_a_body_read_before_as_not_act_early_is_left_off_an_act_early_shortlist(
     (left,) = [d for d in report["dropped"] if d["slug"] == "web1"]
     assert left["stage"] == "shortlist"
     assert "read before as not act-early" in left["reason"]
+    assert [c.get("refused") for c in report["calls"]] == [
+        ["read before as not act-early, and put in `act_early`: web1"],
+        None,
+        None,
+    ]
     assert "<act_early_read>no</act_early_read>" in deciding.calls[0]["prompt"]
     assert "<act_early_read>no</act_early_read>" in deciding.calls[0]["system_prompt"]
 
@@ -430,6 +476,34 @@ def test_a_body_whose_sentences_are_not_in_the_text_is_not_recorded(
     assert report["reads"][0]["body_chars"] is None
     assert report["written"]["assessed"] == []
     assert "body_chars" not in frontmatter(vault, "web1")
+
+
+def test_only_the_body_read_not_taken_is_on_record_as_refused(
+    vault: Path, account: Account
+) -> None:
+    # Read side by side, so each refusal must find the record of its own candidate.
+    for slug in ("web3", "web4"):
+        (vault / "Sources" / f"{slug}.md").write_text(_source(slug), encoding="utf-8")
+        account.holding[f"nb-{slug}"] = [
+            Held(f"src-{slug}", "web_page", f"https://example.com/{slug}", f"{slug} title")
+        ]
+    slugs = ["web1", "web2", "web3", "web4"]
+    reading = Reader(
+        web1=read(first="A sentence the page never had."),
+        web2=read(),
+        web3=read() | {"body_found": False},
+        web4=read(relevance="perhaps"),
+    )
+
+    report, _ = go(vault, FakeRunner(shortlist(*slugs)), reading, account)
+
+    refused = {c["slug"]: c.get("refused") for c in report["calls"] if c["purpose"] == "body"}
+    (problem,) = refused["web1"]
+    assert "not in the text: 'A sentence the page never had.'" in problem
+    assert refused["web2"] is None
+    assert refused["web3"] is None
+    assert refused["web4"][0].startswith("not a reading: ")
+    assert report["stopped"] == f"a body was not judged: web4: {refused['web4'][0]}"
 
 
 def test_a_text_with_no_body_is_judged_on_its_summary(vault: Path, account: Account) -> None:

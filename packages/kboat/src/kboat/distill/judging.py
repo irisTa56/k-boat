@@ -595,7 +595,11 @@ def _reconcile(
     )
 
     def read(got: dict[str, Any]) -> Plan:
-        return _Reconciled(got, reading, base, extraction, shown, today, approved).plan()
+        answer = _Reconciled(got, reading, base, extraction, shown, today, approved)
+        plan = answer.plan()
+        if answer.dropped:
+            talk.refused(answer.dropped)
+        return plan
 
     return _settled(talk, "reconcile", "placed", prompt, read, given_late=shown.unsaid)
 
@@ -622,6 +626,8 @@ class _Reconciled:
         self.today = date.fromisoformat(today)
         self.problems = _Problems()
         self.warnings: list[str] = []
+        # What was left out of an answer otherwise taken, for breaking its instructions.
+        self.dropped: list[str] = []
 
     def plan(self) -> Plan:
         notes = self.got["notes"]
@@ -820,6 +826,9 @@ class _Reconciled:
         if opening and not any(c.grounded for c in claims):
             self.warnings.append(
                 f"the opening of {title!r} was not revised: the article grounds no claim added"
+            )
+            self.dropped.append(
+                f"{title!r}: `opening` rewritten, though the article grounds no claim added"
             )
             opening = ""
         compose = composing(opening)

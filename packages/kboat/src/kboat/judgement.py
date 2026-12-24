@@ -127,6 +127,16 @@ class Calls:
         )
         return _on_record(self.records, purpose, out)
 
+    def refused(self, problems: list[str]) -> str:
+        """Put on record why code did not take the last answer, or a part of it, and say it
+        in one string.
+
+        A call that failed has its `error` instead, and an answer that says no, such as a
+        wall, is a judgment taken.
+        """
+        self.records[-1]["refused"] = problems
+        return "; ".join(problems)
+
 
 class Talk:
     """One conversation, each turn on record as `Calls` keeps a call.
@@ -143,7 +153,7 @@ class Talk:
         return _on_record(self._records, purpose, self._conversation.say(prompt))
 
     def refused(self, problems: list[str]) -> None:
-        """Put on record why the last answer is sent back."""
+        """Put on record why code did not take the last answer, or a part of it."""
         self._records[-1]["refused"] = problems
 
 
@@ -220,7 +230,7 @@ def judge_extraction(calls: Calls, title: str, text: str) -> str | None:
     if isinstance(got, str):
         raise NotJudgedError(got)
     if got.get("verdict") not in ("readable", "garbled"):
-        raise NotJudgedError(f"not a verdict: {got.get('verdict')!r}")
+        raise NotJudgedError(calls.refused([f"not a verdict: {got.get('verdict')!r}"]))
     return one_line(got.get("reason")) or "garbled" if got["verdict"] == "garbled" else None
 
 
@@ -255,7 +265,9 @@ def _look(calls: Calls, purpose: str, prompt: str, text: str) -> Article | str:
         one_line(got.get("reason")),
     )
     if verdict not in ("article", "wall"):
-        return f"not a verdict: {verdict!r}"
+        return calls.refused([f"not a verdict: {verdict!r}"])
     letters = squeezed(quote)
     shown = verdict == "article" and len(letters) >= _MIN_QUOTE and letters in squeezed(text)
+    if verdict == "article" and not shown:
+        calls.refused([f"no passage of the text is shown by the quote: {quote!r}"])
     return Article(verdict == "article", quote if shown else None, reason)

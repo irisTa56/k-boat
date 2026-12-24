@@ -1,7 +1,8 @@
 """The report of a run that calls a model: printed short, and kept whole in a log.
 
 The session that started the run answers for it from the printed report, so that holds
-each unit's outcome and its calls' session ids; the log adds each call's answer and cost.
+each unit's outcome and its calls' session ids; the log adds each call's answer and
+cost, and its `refused` where code did not take the answer (`kboat.judgement`).
 """
 
 import json

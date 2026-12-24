@@ -121,6 +121,31 @@ def test_an_article_twice_is_kept_though_no_passage_shows_it() -> None:
     assert verdict == Article(True, None, "prose on the subject")
 
 
+UNSHOWN = "no passage of the text is shown by the quote: 'not there'"
+
+
+@pytest.mark.parametrize(
+    ("answers", "refused"),
+    [
+        ((article("not there"), article()), [[UNSHOWN], None]),
+        ((article("not there"), article("not there")), [[UNSHOWN], [UNSHOWN]]),
+        ((article("not there"), "overloaded"), [[UNSHOWN], None]),
+        # A wall is the model's own judgment, whichever look it comes from.
+        ((WALL, article("not there")), [None, [UNSHOWN]]),
+        ((WALL, article()), [None, None]),
+        ((WALL, WALL), [None, None]),
+    ],
+)
+def test_only_an_answer_whose_quote_the_text_lacks_is_on_record_as_refused(
+    answers: tuple[dict[str, Any] | str, ...], refused: list[list[str] | None]
+) -> None:
+    calls = Calls(FakeRunner(*answers))
+
+    judge_article(calls, "A post", TEXT, lambda: GUIDE)
+
+    assert [c.get("refused") for c in calls.records] == refused
+
+
 def test_an_empty_text_is_a_wall_without_asking() -> None:
     verdict = judge_article(Calls(FakeRunner()), "A post", " \n", lambda: GUIDE)
 
@@ -134,6 +159,26 @@ def test_a_judgment_that_failed_is_no_verdict(answers: tuple[dict[str, Any] | st
     verdict = judge_article(Calls(FakeRunner(*answers)), "A post", TEXT, lambda: GUIDE)
 
     assert isinstance(verdict, str)
+
+
+@pytest.mark.parametrize(
+    ("answer", "refused"),
+    [
+        ({"verdict": "maybe"}, ["not a verdict: 'maybe'"]),
+        ({}, ["not a verdict: None"]),
+        ("overloaded", None),
+    ],
+)
+def test_an_answer_with_no_verdict_is_refused_and_a_failed_call_is_not(
+    answer: dict[str, Any] | str, refused: list[str] | None
+) -> None:
+    calls = Calls(FakeRunner(answer, answer))
+
+    judge_article(calls, "A post", TEXT, lambda: GUIDE)
+    with pytest.raises(NotJudgedError):
+        judge_extraction(calls, "A post", TEXT)
+
+    assert [c.get("refused") for c in calls.records] == [refused, refused]
 
 
 # The extraction of a PDF
