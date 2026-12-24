@@ -8,6 +8,7 @@ import pytest
 from kboat.frontmatter import parse_frontmatter
 from kboat.judgement import Calls
 from kboat.lock import vault_lock
+from kboat.model_call import RunOutput
 from kboat.naming import note_slug
 from kboat.repos.catalogue import DOMAINS, ROLES, Catalogued, catalogue
 from kboat.repos.gather import Verdict
@@ -193,6 +194,17 @@ def test_a_vault_that_cannot_be_locked_is_left_for_a_person(tmp_path: Path) -> N
 
     assert done.outcome == "needs_human"
     assert done.reason is not None and "cannot take the vault lock" in done.reason
+
+
+def test_the_vault_is_free_to_others_while_the_model_answers(tmp_path: Path) -> None:
+    class Meanwhile(FakeRunner):
+        def run(self, **kw: Any) -> RunOutput:
+            with vault_lock(tmp_path, wait_s=0):
+                return super().run(**kw)
+
+    done = catalogue(RECORD, vault=tmp_path, today="2026-12-24", calls=Calls(Meanwhile(JUDGED)))
+
+    assert done.outcome == "created"
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

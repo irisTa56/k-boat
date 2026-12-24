@@ -40,7 +40,8 @@ Report by the `outcome`:
     - Never tell them the repository does not exist, or that there is nothing at the page: you know neither.
 - `retry` — nothing was written, and running it again may work: `gh` did not answer, the model gave no usable classification, or another run held the vault, as `reason` says.
   - Nothing retries a pasted URL, so tell the user.
-- `needs_human` — nothing was written, and running it again meets the same: `gh`'s answer cannot be read, which is this package's code to fix, or the note at the slug cannot take the write (another repository's, a `url` that cannot be compared, or a key named twice).
+- `needs_human` — nothing was written, and running it again meets the same until someone acts on the cause `reason` gives.
+  - `gh`'s answer that could not be read is this package's code to fix.
 
 Relay each `warnings` entry whichever way it ended:
 

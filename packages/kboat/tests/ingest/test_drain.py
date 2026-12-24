@@ -299,6 +299,16 @@ def test_nothing_is_started_past_the_time_limit(queue: World) -> None:
     assert queue.requests == []
 
 
+def test_no_repository_is_catalogued_past_the_time_limit(queue: World) -> None:
+    path = _capture(queue, 1, REPO)
+
+    report = _drain(queue, gathered=GATHERED, seconds=0)
+
+    assert _outcomes(report) == [("retry", "kept")]
+    assert report["repos"] == []
+    assert path.exists()
+
+
 # The backfill
 
 
