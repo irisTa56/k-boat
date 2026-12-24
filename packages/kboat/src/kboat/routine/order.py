@@ -14,7 +14,8 @@ from kboat.write import WriteStatus
 from .phase import MODULE, Ended
 
 # The phases in order, with how many seconds each may take before it is cut off. Each is far
-# past what one takes, since a phase that is cut off leaves its work to the next day.
+# past what one takes, since a phase that is cut off leaves its work to the next day. One that can
+# have more to do than that stops starting on it by itself, inside its limit.
 SECONDS = {
     "doctor": 300,
     "auth": 300,
