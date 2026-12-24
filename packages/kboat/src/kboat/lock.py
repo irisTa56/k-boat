@@ -81,6 +81,10 @@ DEFAULT_WAIT_S = 5.0
 # choose it, and a knob nothing turns is one more thing to keep true.
 _POLL_INTERVAL_S = 0.1
 
+# What every `VaultLockUnavailableError` says first, by which a report that holds only its
+# text can be told from one of another failed write.
+UNAVAILABLE = "cannot take the vault lock"
+
 
 class VaultLockedError(Exception):
     """Another process holds the vault lock, and the wait for it expired.
@@ -246,7 +250,7 @@ def _unavailable(path: Path, exc: OSError) -> VaultLockUnavailableError:
     vault root with a traceback and an empty stdout. `path` is the lock file where it
     could be named, and the vault where the vault itself was the failure.
     """
-    return VaultLockUnavailableError(exc.errno, f"cannot take the vault lock: {exc}", str(path))
+    return VaultLockUnavailableError(exc.errno, f"{UNAVAILABLE}: {exc}", str(path))
 
 
 @contextmanager

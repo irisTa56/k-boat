@@ -1,0 +1,99 @@
+"""`kboat-routine`: what a scheduler reads off the command."""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kboat.routine import __main__ as cli
+
+from .world import Launcher
+
+
+@pytest.fixture
+def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    # So that what the command sets for its phases is undone.
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", "elsewhere")
+    made = tmp_path / "vault"
+    made.mkdir()
+    before = signal.getsignal(signal.SIGTERM)
+    yield made
+    signal.signal(signal.SIGTERM, before)
+
+
+def _log(vault: Path) -> dict[str, Any]:
+    [log] = (vault.parent / "logs").glob("routine-*.json")
+    return json.loads(log.read_text(encoding="utf-8"))
+
+
+def test_a_vault_short_of_its_folders_ends_the_run_after_the_check_alone(vault: Path) -> None:
+    assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 0
+    [doctor] = _log(vault)["phases"]
+    assert (doctor["phase"], doctor["exit_code"]) == ("doctor", 1)
+
+
+def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "launch", Launcher())
+    assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 0
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"log: {vault.parent / 'logs'}" in err
+    assert os.environ["OBSIDIAN_VAULT_PATH"] == str(vault)
+
+
+def test_a_run_that_left_no_log_fails(vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (vault.parent / "logs").write_text("")
+    monkeypatch.setattr(cli, "launch", Launcher())
+    assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 1
+
+
+# The child a hanging phase runs: it has something to clean up.
+_TIDY = """
+import sys, time
+from pathlib import Path
+
+try:
+    time.sleep(60)
+finally:
+    Path(sys.argv[1]).write_text("cleaned up")
+"""
+
+# `kboat-routine` as a shell starts a background job, with SIGINT ignored, and with its
+# first phase replaced by one that hangs.
+_IN_THE_BACKGROUND = f"""
+import signal, sys
+
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+from kboat.routine import __main__ as cli
+
+real = cli.launch
+
+
+def hanging(phase, argv, *, seconds):
+    return real(phase, [sys.executable, "-c", {_TIDY!r}, sys.argv[1]], seconds=1.5)
+
+
+cli.launch = hanging
+raise SystemExit(cli.main(sys.argv[2:]))
+"""
+
+
+def test_a_phase_gets_to_clean_up_where_the_run_was_started_deaf_to_sigint(
+    vault: Path, tmp_path: Path
+) -> None:
+    cleaned = tmp_path / "cleaned"
+    argv = [sys.executable, "-c", _IN_THE_BACKGROUND, str(cleaned)]
+    argv += ["--vault", str(vault), "--today", "2026-12-25"]
+    ran = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
+    assert ran.returncode == 0, ran.stderr
+    assert cleaned.exists()

@@ -51,6 +51,10 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - Both open NotebookLM, write nothing to the vault, and delete again what they added unless it proves to be the original; the module's docstring has the report's keys and exit codes.
   - `resolve --id <id>…` prints whether each given id is in a `notebooklm list --json` the caller saved to a file (`--notebooks`), beside the counts that tell a notebook gone from a listing fetched under another account; it makes no NotebookLM call.
   - A file that is not a listing is refused (exit 2, empty stdout); a `Sources/` that could not be read exits 1 with the report still printed.
+- `kboat-routine` — the whole daily run, for a scheduler to start.
+  - It runs the preconditions, a refresh of the NotebookLM login, and each phase as a process of its own under a time limit, and hands what three of them found of the notebooks to the fourth.
+  - A phase that fails leaves the later ones to run; a precondition that does not hold, a login no longer good, or a vault lock that cannot be operated ends the run.
+  - It logs how each phase ended, and exits 0 whatever that was.
 
 ## Shared modules
 
@@ -78,7 +82,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat.model_call` — a model call for a structured answer through the Claude Agent SDK, given no write tool, alone or as a turn of one conversation.
 - `kboat.nblm` — NotebookLM for K-Boat's code: the operations it makes there, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
 - `kboat.judgement` — what a model is asked about a source NotebookLM holds, each call without a tool and on record with its session: whether a page's text holds the article, and whether a PDF's reads at all.
-- `kboat.run_report` — a report of a run that calls a model, printed with its calls cut short and kept whole under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`.
+- `kboat.run_report` — a run's report: kept whole as a log under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`, and printed with its calls cut short where the run calls a model.
 
 ## Development
 
