@@ -26,7 +26,7 @@ def test_a_page_becomes_a_note_with_its_own_notebook(world: World) -> None:
     assert note["url"] == note["reading_link"] == URL
     assert note["source_type"] == "web_page"
     assert note["notebooklm_id"] == "nb-1"
-    assert note["summary"] == "要約。"
+    assert note["summary"] == "要約です。"
     assert note["topics"] == ["Gleam"]
     assert note["blocked"] is False
     assert world.nblm.made == {"nb-1": "A post"}
@@ -394,7 +394,7 @@ def test_a_pdf_becomes_a_note_its_file_and_a_notebook_holding_it(world: World) -
     assert note["title"] == "Fearless Pipelines"
     assert (note["source_type"], note["url"]) == ("pdf", URL)
     assert note["reading_link"] == f"[[{SLUG}.pdf]]"
-    assert (note["notebooklm_id"], note["summary"]) == ("nb-1", "要約。")
+    assert (note["notebooklm_id"], note["summary"]) == ("nb-1", "要約です。")
     assert world.file.read_bytes() == PDF
     assert world.nblm.uploaded == [PDF]
     assert len(world.requests) == 1
