@@ -36,13 +36,13 @@ That is the deliberate shape: this skill watches what the reader has opened.
 
 ## Step 1: run the command
 
-**The sweep the daily `kboat-routine` makes**, by hand: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>`, with the Bash tool's `timeout` at its maximum of `600000`.
+**The sweep the daily `kboat-routine` makes**, by hand: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
 
 - Each flag takes the slugs that phase reported, joined by commas with no space, or `none` where it ran and named nothing.
   - Leave a flag out where the phase's report was not given to you, so that the report says `not_given` rather than that there was nothing.
-- It starts no new restore after two minutes, and leaves the rest to the next run.
+- It starts no new restore after 52 minutes, and leaves the rest to the next run.
 
-**One source a person names**: run `kboat-notebooks check <slug>`, or `kboat-notebooks check '<url>'`, with the same `timeout`.
+**One source a person names**: run `kboat-notebooks check <slug>`, or `kboat-notebooks check '<url>'`, with the Bash tool's `timeout` at its maximum of `600000`.
 It takes the source whatever its dispositions.
 
 Both print a JSON report:
