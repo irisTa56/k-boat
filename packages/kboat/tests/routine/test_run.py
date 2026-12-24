@@ -35,7 +35,6 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
     _run(launcher)
     python = [sys.executable, "-P", "-m"]
     dated = ["--today", TODAY]
-    nothing_found = ["--backfill", "none", "--distill", "none", "--pick", "none"]
     beside = os.path.join(os.path.dirname(sys.executable), "notebooklm")
     assert launcher.launched == [
         ("doctor", [*python, "kboat.doctor"]),
@@ -44,7 +43,7 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
         ("refresh", [*python, "kboat.repos", "refresh", *dated]),
         ("distill", [*python, "kboat.distill", "run", *dated]),
         ("pick", [*python, "kboat.pick", "run", *dated]),
-        ("notebooks", [*python, "kboat.notebooks", "health", *nothing_found]),
+        ("notebooks", [*python, "kboat.notebooks", "health"]),
         ("validate", [*python, "kboat.validate", "--stats", *dated]),
     ]
 
@@ -138,14 +137,14 @@ def test_the_health_phase_is_told_what_the_earlier_ones_found(state: str) -> Non
     ]
 
 
-def test_a_phase_with_no_report_is_not_passed_on_as_having_found_nothing() -> None:
-    held = Ended("distill", "kboat-distill run", 1, dict(LOCKED), "", None, 1.0)
-    launcher = Launcher(broken("ingest"), held)
+def test_a_phase_that_named_no_notebook_has_its_flag_left_out() -> None:
+    launcher = Launcher(
+        ended("ingest", backfill=[filled("filled"), filled("retry")]),
+        ended("distill", sources=[distilled("not_distilled", notebook=None)]),
+        broken("pick"),
+    )
     _run(launcher)
-    argv = dict(launcher.launched)["notebooks"]
-    assert "--backfill" not in argv
-    assert "--distill" not in argv
-    assert argv[-2:] == ["--pick", "none"]
+    assert dict(launcher.launched)["notebooks"][-1] == "health"
 
 
 def test_the_log_keeps_each_phase_s_end_and_report() -> None:

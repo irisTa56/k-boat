@@ -75,7 +75,7 @@ def launch(phase: str, argv: list[str], *, seconds: float) -> Ended:
     What a phase takes from the environment is this process's own.
     """
     started = time.monotonic()
-    command = _by_hand(argv)
+    command = by_hand(argv)
 
     def ended(
         exit_code: int | None,
@@ -166,7 +166,7 @@ def _tail(text: str) -> str:
     return text.strip()[-_STDERR_CHARS:]
 
 
-def _by_hand(argv: list[str]) -> str:
+def by_hand(argv: list[str]) -> str:
     """`argv` as a person types it: a console script by its name, a module by its script's.
 
     The run's day is left out, since the command may be run on a later one.

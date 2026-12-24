@@ -59,11 +59,10 @@ def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
 
 
 def reported(ends: dict[str, Ended]) -> list[str]:
-    """What the earlier phases found of the notebooks, each as the health phase's flag.
+    """The notebooks each earlier phase found something wrong with, as the health phase's flag.
 
-    A phase that named none is left out where it gave no report, or its report does not show
-    that it looked, which the health phase's own report then says: `none` is a phase that
-    looked and found nothing.
+    A phase that named none is left out, whether it found none or could not look: its own
+    report, which the run's log holds, is what tells the two apart.
     """
     named: dict[str, Callable[[dict[str, Any]], list[str]]] = {
         "ingest": lambda r: [e["slug"] for e in r["backfill"] if e["outcome"] in LOST],
@@ -78,29 +77,9 @@ def reported(ends: dict[str, Ended]) -> list[str]:
         end = ends.get(phase)
         if end is None or end.report is None or locked(end):
             continue
-        found = slugs(end.report)
-        if found or _looked(end.report):
-            args += [flags[phase], ",".join(found) or "none"]
+        if found := slugs(end.report):
+            args += [flags[phase], ",".join(found)]
     return args
-
-
-def _looked(report: dict[str, Any]) -> bool:
-    """Whether the report shows that the phase looked into every notebook it was there for.
-
-    The health phase does not look into most of them itself.
-    """
-    if report.get("stopped") is not None or report.get("notebooklm") is not None:
-        return False
-    # What ended so may have ended before the look, or for it.
-    tried = [*report.get("backfill", ()), *report.get("reads", ())]
-    if any(e["outcome"] in ("retry", "needs_human", "not_read") for e in tried):
-        return False
-    # A reading that ended without a word of its notebook may have ended before the look.
-    unseen = (None, State.FAILED.name.lower())
-    return not any(
-        e["outcome"] == "not_distilled" and (e["notebook"] or {}).get("state") in unseen
-        for e in report.get("sources", ())
-    )
 
 
 def locked(end: Ended) -> bool:

@@ -9,7 +9,7 @@ from typing import Protocol
 from kboat.run_report import write_log
 
 from .order import SECONDS, argv, reported, stops
-from .phase import Ended
+from .phase import Ended, by_hand
 
 # How long after a failed refresh of the login it is tried once more, since the command
 # itself does not try again after a passing failure of the network.
@@ -35,7 +35,6 @@ def run(today: str, launch: Launch, *, retry_s: float = AUTH_RETRY_SECONDS) -> s
 
 
 def _log(today: str, ends: dict[str, Ended]) -> str | None:
-    # One the run was stopped in has no end of its own, so it is among these.
     not_run = [phase for phase in SECONDS if phase not in ends]
     phases = [asdict(end) for end in ends.values()]
     log = write_log("routine", {"today": today, "not_run": not_run, "phases": phases})
@@ -48,10 +47,17 @@ def _phases(today: str, launch: Launch, retry_s: float, ends: dict[str, Ended]) 
     """Put into `ends` how each phase ended, up to the last or to the one that ends the run."""
     for phase, seconds in SECONDS.items():
         command = argv(phase, today, ends)
-        end = launch(phase, command, seconds=seconds)
-        if phase == "auth" and stops(end):
-            time.sleep(retry_s)
+        began = time.monotonic()
+        try:
             end = launch(phase, command, seconds=seconds)
+            if phase == "auth" and stops(end):
+                time.sleep(retry_s)
+                end = launch(phase, command, seconds=seconds)
+        except BaseException:
+            took = round(time.monotonic() - began, 1)
+            broke = "the run was stopped while it ran"
+            ends[phase] = Ended(phase, by_hand(command), None, None, "", broke, took)
+            raise
         if (why := _misshapen(end)) is not None:
             broke = f"its report could not be read: {why}"
             end = replace(end, report=None, broke=broke, printed=json.dumps(end.report))

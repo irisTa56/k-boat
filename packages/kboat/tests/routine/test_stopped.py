@@ -1,5 +1,5 @@
-"""What is left of a run that is stopped part way, of a phase that could not look, and of
-where a phase takes its code from."""
+"""What is left of a run that is stopped part way, of what a phase that could not look still
+named, and of where a phase takes its code from."""
 
 import contextlib
 import json
@@ -164,11 +164,14 @@ def test_a_run_stopped_part_way_leaves_a_log(
     routine.process.send_signal(signum)
     assert routine.exit() != 0
 
-    logs = list(routine.logs.glob("routine-*.json"))
-    assert logs, "no log was written"
-    kept = json.dumps([json.loads(log.read_text(encoding="utf-8")) for log in logs])
-    for told in ("ended-doctor", "ended-auth", "ingest", "refresh", "validate"):
-        assert told in kept
+    (log,) = routine.logs.glob("routine-*.json")
+    kept = json.loads(log.read_text(encoding="utf-8"))
+    phases = {e["phase"]: e for e in kept["phases"]}
+    assert list(phases) == ["doctor", "auth", "ingest"]
+    assert kept["not_run"] == ["refresh", "distill", "pick", "notebooks", "validate"]
+    for phase in ("doctor", "auth"):
+        assert phases[phase]["report"]["mark"] == f"ended-{phase}"
+    assert "stopped" in phases["ingest"]["broke"]
 
 
 def test_a_run_stopped_part_way_says_where_its_log_is(start: Callable[..., _Routine]) -> None:
@@ -234,36 +237,8 @@ def _health(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended) -> list
     return dict(launcher.launched)["notebooks"]
 
 
-_FAILED = {"state": "failed", "reason": "it broke"}
 _FLAGS = {"ingest": "--backfill", "distill": "--distill", "pick": "--pick"}
 _UNREAD = {"slug": "s", "outcome": "not_read", "why": "it could not be looked into"}
-
-
-@pytest.mark.parametrize(
-    "end",
-    [
-        pytest.param(ended("distill", 1, stopped="why"), id="distill stopped"),
-        pytest.param(
-            ended("distill", sources=[distilled("not_distilled", notebook=None)]),
-            id="distill never looked",
-        ),
-        pytest.param(
-            ended("distill", sources=[distilled("not_distilled", notebook=_FAILED)]),
-            id="distill s look failed",
-        ),
-        pytest.param(ended("pick", 1, stopped="why"), id="pick stopped"),
-        pytest.param(ended("pick", notebooklm="why"), id="pick without NotebookLM"),
-        pytest.param(ended("ingest", backfill=[filled("retry")]), id="ingest backfill to retry"),
-        pytest.param(
-            ended("ingest", backfill=[filled("needs_human")]), id="ingest backfill needs a human"
-        ),
-        pytest.param(ended("pick", reads=[_UNREAD]), id="pick could not look into a read"),
-    ],
-)
-def test_a_phase_that_could_not_look_is_not_said_to_have_found_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended
-) -> None:
-    assert _FLAGS[end.phase] not in _health(tmp_path, monkeypatch, end)
 
 
 _LOST = {"state": "lost", "reason": "empty"}
@@ -316,36 +291,11 @@ _NAMED = {"slug": "ffffffffffff", "state": "gone", "reason": "why"}
         ),
     ],
 )
-def test_what_such_a_phase_did_name_is_still_passed_on(
+def test_what_a_phase_that_could_not_look_into_all_did_name_is_still_passed_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended, slug: str
 ) -> None:
     command = _health(tmp_path, monkeypatch, end)
     assert command[command.index(_FLAGS[end.phase]) + 1] == slug
-
-
-@pytest.mark.parametrize("outcome", ["distilled", "deferred"])
-def test_a_distillation_that_looked_and_lost_nothing_says_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
-) -> None:
-    end = ended("distill", sources=[distilled(outcome, notebook=None)])
-    command = _health(tmp_path, monkeypatch, end)
-    assert command[command.index("--distill") + 1] == "none"
-
-
-@pytest.mark.parametrize(
-    "end",
-    [
-        pytest.param(ended("ingest", backfill=[filled("filled")]), id="ingest"),
-        pytest.param(
-            ended("pick", reads=[{"slug": "s", "outcome": "read", "why": None}]), id="pick"
-        ),
-    ],
-)
-def test_a_phase_that_looked_into_all_of_them_and_lost_nothing_says_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended
-) -> None:
-    command = _health(tmp_path, monkeypatch, end)
-    assert command[command.index(_FLAGS[end.phase]) + 1] == "none"
 
 
 def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(

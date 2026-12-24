@@ -145,7 +145,7 @@ COMMANDS = {
     "refresh": "kboat-repos refresh",
     "distill": "kboat-distill run",
     "pick": "kboat-pick run",
-    "notebooks": "kboat-notebooks health --backfill none --distill none --pick none",
+    "notebooks": "kboat-notebooks health",
     "validate": "kboat-validate --stats",
 }
 
