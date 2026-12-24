@@ -1,5 +1,6 @@
 """What each phase's end asks of a person, and whether it is notified."""
 
+import re
 import shlex
 from typing import Any
 
@@ -151,6 +152,14 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
             # The next run takes a dismissed source's notebook again.
             for state in ("discarded", "retained", "discard_failed", "lost")
         ),
+        # A state this code does not know is told, though no reason came with it.
+        (
+            ended(
+                "distill",
+                discards=[{"slug": "f" * 12, "title": "T", "state": "lost", "reason": None}],
+            ),
+            True,
+        ),
         (ended("pick", 1, stopped="a required input could not be read"), True),
         (
             ended(
@@ -172,6 +181,20 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
             True,
         ),
         (ended("pick", notebooklm="no login"), False),
+        *(
+            (
+                ended("pick", reads=[{"slug": "f" * 12, "outcome": outcome, "why": why}]),
+                outcome == "a_new_outcome",
+            )
+            for outcome, why in (
+                ("read", None),
+                ("no_body", "why"),
+                ("not_read", None),
+                ("a_new_outcome", "why"),
+            )
+        ),
+        # A quiet finding beside it does not explain the exit.
+        (ended("ingest", 1, captures=[capture("retry")]), True),
         (ended("pick", notebooks=[{"slug": "f" * 12, "state": "lost", "reason": "why"}]), True),
         *(
             (ended("notebooks", sources=[checked(outcome)]), outcome not in ("healthy", "retry"))
@@ -219,6 +242,8 @@ def test_a_rename_blocked_by_a_note_this_run_moved_away_is_quiet() -> None:
     assert _notified(ended("refresh", rename_collisions=[collision]))
     assert not _notified(ended("refresh", rename_collisions=[collision], adopted=[moved]))
     assert _notified(ended("refresh", rename_collisions=[collision], adopted=[stayed]))
+    other = {**collision, "reason": "unheard_of"}
+    assert _notified(ended("refresh", rename_collisions=[other], adopted=[moved]))
 
 
 @pytest.mark.parametrize(
@@ -272,6 +297,8 @@ def test_what_no_later_phase_can_work_without_ends_the_run(end: Ended, stopped: 
         ({"ripe_undistilled": 1}, ended("distill"), True),
         ({"ripe_undistilled": 1}, ended("distill", sources=[distilled("deferred")]), False),
         ({"ripe_undistilled": 2}, ended("distill", sources=[distilled("deferred")]), True),
+        # A reading distilled is ripe no more, so it accounts for none of those that are.
+        ({"ripe_undistilled": 1}, ended("distill", sources=[distilled("distilled")]), True),
         ({"ripe_undistilled_kindles": 1}, ended("distill"), True),
         ({"ripe_undistilled_kindles": 1}, ended("distill", books=[distilled("deferred")]), False),
         # The phase that did not run its course has said so itself.
@@ -296,6 +323,24 @@ def test_a_run_whose_every_model_call_failed_is_notified() -> None:
     assert calls_failed([failing, working]) == []
     assert calls_failed([working, failing]) == []
     assert calls_failed([ended("ingest")]) == []
+
+
+def test_each_phase_whose_calls_all_failed_is_told_with_its_own_command() -> None:
+    timed_out = {**CALL, "error": "timed out"}
+    ingest = ended(
+        "ingest", captures=[capture("retry", calls=[FAILED_CALL, FAILED_CALL, timed_out])]
+    )
+    pick = ended("pick", 1, stopped="not judged", calls=[timed_out, FAILED_CALL], written=None)
+    found = calls_failed([ingest, ended("refresh"), pick])
+    assert [(f.notify, f.command) for f in found] == [
+        (True, ingest.command),
+        (True, pick.command),
+    ]
+    told = [("ingest", "3", "timed out"), ("pick", "2", "overloaded")]
+    for finding, (phase, count, error) in zip(found, told, strict=True):
+        assert phase in finding.text
+        assert re.search(rf"\b{count}\b", finding.text), finding.text
+        assert error in finding.text
 
 
 def test_a_note_s_name_in_a_command_is_one_word_to_the_shell() -> None:

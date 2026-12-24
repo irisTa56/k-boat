@@ -59,19 +59,19 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S2 Feed judge
 
-- paths: `packages/kboat/src/kboat/model_call.py`, `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/kboat/src/kboat/json_text.py`, `packages/kboat/src/kboat/routine/verdict.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
+- paths: `packages/kboat/src/kboat/model_call.py`, `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/kboat/src/kboat/json_text.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
 - reached by: P1, P5
 - input: entry titles, summaries, links and full bodies placed in the judge's prompt or served by its body tool; the pages the judge fetches
 - invariants:
   - I4 A judge gets only `WebFetch` and the in-process body tool: no setting source, no MCP server from configuration, no shell or write tool. Enforced: `packages/kboat/src/kboat/model_call.py` `SdkRunner._run` (`tools`, `allowed_tools`, `strict_mcp_config`, `setting_sources=[]`).
   - I5 A judge runs in a temporary directory outside any repository. Enforced: `packages/feed-filter/src/feed_filter/cli.py` `JUDGE_CWD`.
   - I6 A judge's answer is read through a JSON schema. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `VERDICT_SCHEMA`.
-  - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`; `packages/kboat/src/kboat/routine/verdict.py` `line`.
+  - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`.
 - sinks: the Agent SDK `query` and the judge's `WebFetch`
 
 ### S3 Vault and knowledge writes
 
-- paths: `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
+- paths: `packages/kboat/src/kboat/routine/verdict.py`, `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
 - reached by: P1, P2, P3, P4 (field values), P5 (the records it passes)
 - input: titles, URLs, summaries and topics written into frontmatter and note bodies; the claims and titles a model draws from a source's text and its dialogues
 - invariants:
@@ -80,6 +80,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
   - I26 A distillation writes only the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title, the tag vocabulary there, the day's review and the reviews holding a list it settles, the notes of the sources and books it takes, and the `filed_date` of any source, by its dispositions. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
   - I27 A distillation deletes only the notebook a source note names, of a source it has just stamped `distilled_date` on or one dismissed past its cooldown. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`.
+  - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`.
 - sinks: file writes and deletes under the vault and the knowledge base, notebook deletion through `kboat.nblm`, the model calls of `kboat-distill` and their logs under `~/.k-boat/logs/`
 
 ### S4 Capture queue and ingest

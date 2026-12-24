@@ -67,13 +67,16 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
 
 
 def test_each_phase_gets_its_own_time_and_no_other_s() -> None:
-    launcher = Launcher(broken("auth"))
-    _run(launcher)
-    assert launcher.limits == [("doctor", 300), ("auth", 300), ("auth", 300)]
     launcher = Launcher()
     _run(launcher)
     assert launcher.limits == list(SECONDS.items())
     assert len(set(SECONDS.values())) > 1
+
+
+def test_the_login_tried_again_gets_the_same_time() -> None:
+    launcher = Launcher(broken("auth"))
+    _run(launcher)
+    assert launcher.limits == [("doctor", 300), ("auth", 300), ("auth", 300)]
 
 
 def test_a_phase_that_broke_does_not_keep_the_later_ones_from_running() -> None:

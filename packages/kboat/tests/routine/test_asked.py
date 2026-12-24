@@ -12,7 +12,7 @@ from kboat.distill.run import distil_book, distil_source
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
-from kboat.routine.verdict import LOGIN
+from kboat.routine.verdict import ANOMALY, LOGIN
 
 from .world import (
     CALL,
@@ -116,6 +116,10 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
         f"distilled, notebook {s}": ([_reading("distilled", s, "delete failed")], [None])
         for s in ("discard_failed", "discarded")
     },
+    "distilled, notebook lost for no reason": (
+        [_reading("distilled", "lost", None)],
+        [_DISTILL_CHECK],
+    ),
     # Readings
     "source": ([_reading("not_distilled", None)], [_DISTIL]),
     **{
@@ -153,7 +157,10 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
             ended(
                 "doctor",
                 1,
-                checks=[{"name": "root", "status": "failed", "detail": "absent", "paths": []}],
+                checks=[
+                    {"name": "vault", "status": "ok", "detail": "there", "paths": []},
+                    {"name": "root", "status": "failed", "detail": "absent", "paths": []},
+                ],
             )
         ],
         ["kboat-doctor"],
@@ -204,7 +211,20 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     "backlog ripe books": ([_backlog(ripe_undistilled_kindles=1)], [DISTIL_ALL]),
     "model calls": (
         [ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])])],
-        [None],
+        [QUEUE],
+    ),
+    "model calls of two phases": (
+        [
+            ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])]),
+            ended(
+                "pick",
+                1,
+                stopped="not judged",
+                calls=[{**CALL, "error": "overloaded"}],
+                written=None,
+            ),
+        ],
+        [QUEUE, COMMANDS["pick"]],
     ),
     # Told, whether or not a command takes them again
     "unindexed": ([ended("distill", unindexed=["A note"])], [ANY]),
@@ -324,6 +344,10 @@ def test_the_reading_named_is_the_one_for_the_finding(
         (ended("distill", 1, stopped="no base"), ("nothing was distilled", "no base")),
         (ended("distill", unindexed=["On moss"]), ("not indexed", "On moss")),
         (
+            ended("notebooks", 1, stopped="no notebook listed"),
+            ("no notebook was looked into: no notebook listed",),
+        ),
+        (
             ended("pick", 1, written={"status": "lock_unavailable", "error": "no directory"}),
             ("lock_unavailable", "no directory"),
         ),
@@ -358,6 +382,16 @@ def test_a_finding_s_text_names_what_it_is_about_and_why(
     assert [part for part in parts if part not in finding["text"]] == []
 
 
+def test_an_entry_with_no_reason_is_told_without_one(tmp_path: Path) -> None:
+    [finding] = _asked(tmp_path, ended("ingest", captures=[capture("needs_human", reason=None)]))
+    assert "None" not in finding["text"]
+
+
+def test_a_refresh_that_updated_nothing_and_met_only_anomalies_says_so(tmp_path: Path) -> None:
+    asked = _asked(tmp_path, ended("refresh", anomalies=_UNREAD, updated=[]))
+    assert "no note was refreshed" in [f["text"] for f in asked]
+
+
 def test_dispositions_that_contradict_are_told_and_notify_no_line(tmp_path: Path) -> None:
     entry = {"slug": "123456789abc", "title": "Both ticked"}
     lifecycle = {"counts": {}, "anomalies": [], "ambiguous": [entry]}
@@ -366,6 +400,28 @@ def test_dispositions_that_contradict_are_told_and_notify_no_line(tmp_path: Path
     [finding] = json.loads(log.read_text(encoding="utf-8"))["findings"]
     assert not finding["notify"]
     assert "Both ticked" in finding["text"]
+
+
+def test_a_write_that_failed_is_not_told_as_a_read(tmp_path: Path) -> None:
+    error = "filed_date write failed: refused"
+    anomalies = [{"path": "Sources/a.md", "error": error}]
+    lifecycle = {"counts": {}, "anomalies": anomalies, "ambiguous": []}
+    [finding] = _asked(tmp_path, ended("distill", lifecycle=lifecycle))
+    assert "Sources/a.md" in finding["text"]
+    assert error in finding["text"]
+    assert "could not be read" not in finding["text"]
+
+
+def test_a_stopped_pick_s_failed_calls_alone_notify_a_line() -> None:
+    # A pick not judged is quiet by itself, and its calls stand on the report, under no entry.
+    pick = ended(
+        "pick",
+        1,
+        stopped="the shortlist was not judged: overloaded",
+        calls=[{**CALL, "error": "overloaded"}],
+        written=None,
+    )
+    assert run(TODAY, Launcher(pick), retry_s=0) == ANOMALY
 
 
 def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> None:
@@ -414,13 +470,28 @@ def test_a_provenance_line_that_was_not_written_is_told_and_not_notified(tmp_pat
     assert not finding["notify"]
 
 
+def test_only_a_provenance_line_not_made_is_told_apart_from_its_reading(tmp_path: Path) -> None:
+    not_made = [
+        {"title": "Some concept", "action": "append", "why": "no space left"},
+        {"title": "Other concept", "action": "provenance", "why": "refused"},
+    ]
+    reading = distilled("left_ripe", not_made=not_made)
+    found = _found(tmp_path, ended("distill", sources=[reading]))
+    assert [f["notify"] for f in found] == [True, False]
+    own, line = (f["text"] for f in found)
+    assert "Some concept: no space left" in own
+    assert "Other concept" not in own
+    assert "Other concept" in line
+    assert "Some concept" not in line
+
+
 def test_a_note_the_pick_could_not_read_both_times_is_told_once(tmp_path: Path) -> None:
     # The pick reads `Sources/` again as it writes, and meets an unreadable note again there.
     unread = {"path": "Sources/a.md", "error": "mangled"}
     unwritten = {"path": "Sources/b.md", "error": "picked write failed: refused"}
     written = QUIET["pick"]["written"] | {"anomalies": [unread, unwritten]}
     asked = _asked(tmp_path, ended("pick", anomalies=[unread], written=written))
-    assert [f["text"].split()[0] for f in asked] == ["Sources/a.md", "Sources/b.md"]
+    assert [f["text"].split(":")[0] for f in asked] == ["Sources/a.md", "Sources/b.md"]
 
 
 @pytest.mark.parametrize("notebooklm", [None, "NotebookLM could not be opened: no login"])

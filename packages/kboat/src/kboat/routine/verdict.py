@@ -77,6 +77,7 @@ _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # refreshes by the backlog.
 _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
 _READING = frozenset({"distilled", "deferred"})
+_READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.
 _DONE = CATALOGUED | {Captured.INGESTED, Filled.FILLED, "distilled", Checked.HEALTHY}
@@ -204,11 +205,19 @@ def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Find
 def calls_failed(ends: Iterable[Ended]) -> list[Finding]:
     """That no model call of the run was answered, which a phase alone may take for a
     passing failure."""
-    calls = [c for end in ends for c in model_calls(end)]
-    if not calls or any(c["error"] is None for c in calls):
+    made = [(end, calls) for end in ends if (calls := model_calls(end))]
+    if any(c["error"] is None for _, calls in made for c in calls):
         return []
-    text = f"all {len(calls)} model calls failed, the last with: {calls[-1]['error']}"
-    return [Finding("model calls", text, notify=True, see=_MODEL_CALLS)]
+    return [
+        Finding(
+            "model calls",
+            f"all {len(calls)} model calls of {end.phase} failed, the last with: {calls[-1]['error']}",
+            notify=True,
+            command=end.command,
+            see=_MODEL_CALLS,
+        )
+        for end, calls in made
+    ]
 
 
 def model_calls(end: Ended) -> list[dict[str, Any]]:
@@ -243,9 +252,10 @@ def _named(entry: dict[str, Any]) -> str:
     return f"{entry.get('slug') or ''} {where}".strip()
 
 
-def _unread(phase: str, anomalies: Sequence[dict[str, str]], again: str) -> list[Finding]:
+def _anomalies(phase: str, anomalies: Sequence[dict[str, str]], again: str) -> list[Finding]:
     return [
-        Finding(phase, f"{a['path']} could not be read: {a['error']}", True, again)
+        # The error says whether it was read or written.
+        Finding(phase, f"{a['path']}: {a['error']}", True, again)
         for a in anomalies
     ]
 
@@ -290,7 +300,7 @@ def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
         else:
             # Any other failure is the note's, which a look into the notebook does not settle.
             yield from _ended("ingest", entry, _BACKFILL, again)
-    yield from _unread("ingest", report["anomalies"], again)
+    yield from _anomalies("ingest", report["anomalies"], again)
 
 
 def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -307,7 +317,7 @@ def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
         # The name came free later in the same run.
         freed = entry["reason"] == "taken" and entry["conflict"] in moved
         yield Finding("refresh", text, not freed, again)
-    yield from _unread("refresh", report["anomalies"], again)
+    yield from _anomalies("refresh", report["anomalies"], again)
     if (failed or report["anomalies"]) and not report["updated"]:
         yield Finding("refresh", "no note was refreshed", True, again)
     for reason in _LASTING:
@@ -347,7 +357,7 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
         yield Finding("distill", f"Basic Memory has not indexed {title}", True, again)
     for entry in report["lifecycle"]["ambiguous"]:
         yield Finding("distill", f"its dispositions contradict: {_named(entry)}", notify=False)
-    yield from _unread("distill", report["lifecycle"]["anomalies"], again)
+    yield from _anomalies("distill", report["lifecycle"]["anomalies"], again)
 
 
 def _wants_a_look(notebook: dict[str, Any]) -> bool:
@@ -379,10 +389,10 @@ def _pick(report: dict[str, Any], again: str) -> Iterable[Finding]:
         # One not judged has no `why`: `stopped` tells of it.
         if entry["outcome"] != "read" and entry["why"] is not None:
             text = f"the body of {entry['slug']} was not read: {entry['why']}"
-            yield Finding("pick", text, notify=False)
+            yield Finding("pick", text, entry["outcome"] not in _READ)
     for entry in report["notebooks"]:
         yield _notebook("pick", entry, entry["state"], entry["reason"] or None)
-    yield from _unread("pick", report["anomalies"], again)
+    yield from _anomalies("pick", report["anomalies"], again)
     written = report["written"] or {}
     if written.get("status") == "locked":
         yield Finding("pick", _LOCK_REFUSED, False, again, explains_exit=True)
@@ -392,7 +402,7 @@ def _pick(report: dict[str, Any], again: str) -> Iterable[Finding]:
         yield Finding("pick", f"{slug} was picked, but no note stands there", True, again)
     # The write reads `Sources/` again, and meets there what the pick's own reading did.
     unread = [a for a in written.get("anomalies", ()) if a not in report["anomalies"]]
-    yield from _unread("pick", unread, again)
+    yield from _anomalies("pick", unread, again)
 
 
 def _notebooks(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -411,7 +421,7 @@ def _notebooks(report: dict[str, Any], again: str) -> Iterable[Finding]:
             yield Finding("notebooks", text, notify=True, see=_A_CHECK)
         for found in _checked("notebooks", entry, quiet):
             yield replace(found, command=None) if entry["left"] else found
-    yield from _unread("notebooks", report["anomalies"], again)
+    yield from _anomalies("notebooks", report["anomalies"], again)
 
 
 def _validate(report: dict[str, Any], again: str) -> Iterable[Finding]:
