@@ -8,7 +8,14 @@ import pytest
 
 from kboat.pick import __main__ as cli
 
-CALL = {"purpose": "shortlist", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+CALL = {
+    "purpose": "shortlist",
+    "session_id": "s-1",
+    "model": "m-1",
+    "cost_usd": 0.1,
+    "error": None,
+    "answer": {},
+}
 BODY_CALL = {**CALL, "purpose": "body", "slug": "web1", "session_id": "r-1"}
 
 
@@ -63,8 +70,8 @@ def test_the_report_names_each_session_and_the_log_holding_each_answer(
     (log,) = (tmp_path / "logs").iterdir()
     assert report["log"] == str(log)
     assert report["calls"] == [
-        {"purpose": "shortlist", "session_id": "s-1", "error": None},
-        {"purpose": "body", "slug": "web1", "session_id": "r-1", "error": None},
+        {"purpose": "shortlist", "session_id": "s-1", "model": "m-1", "error": None},
+        {"purpose": "body", "slug": "web1", "session_id": "r-1", "model": "m-1", "error": None},
     ]
     assert json.loads(log.read_text())["calls"] == [CALL, BODY_CALL]
 

@@ -17,7 +17,7 @@ mirroring `kboat-lifecycle`. Its report:
 - `notebooks`, each candidate whose notebook no longer holds its original, with its
   `state` (`lost`, `ambiguous`, `gone`), for the notebook-health phase;
 - `notebooklm`, why NotebookLM could not be opened, or null;
-- `calls`, each model call's `purpose`, `session_id` and `error`, a body read's with
+- `calls`, each model call's `purpose`, `session_id`, `model` and `error`, a body read's with
   its `slug`;
 - `written`, what the write recorded (`assessed`, the slugs whose body read was recorded,
   beside `picked`, `missing`, `reset` and `anomalies`), a `{status: locked, holder}` or
@@ -62,7 +62,7 @@ def _cmd_run(vault: Path, args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
     )
     # Each call cut to what finds it again, and the candidate a body read was of.
-    kept = ("purpose", "slug", "session_id", "error")
+    kept = ("purpose", "slug", "session_id", "model", "error")
     calls = [{k: c[k] for k in kept if k in c} for c in report["calls"]]
     emit("pick", report, {**report, "calls": calls})
     return 1 if failed else 0

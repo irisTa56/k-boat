@@ -9,7 +9,7 @@ notebook. Its report:
 - `reason`, why the source is not there to be read and asked about, and `warnings`, what
   went wrong besides;
 - `evidence`, what each decision rested on;
-- `calls`, each model call with its `purpose`, `session_id` and `error`;
+- `calls`, each model call with its `purpose`, `session_id`, `model` and `error`;
 - `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
 It exits 0 for a capture a note now stands for, 1 for one that has to be kept, and 2 on a

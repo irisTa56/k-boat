@@ -34,7 +34,14 @@ def _ending(monkeypatch: pytest.MonkeyPatch, outcome: Outcome) -> list[dict[str,
     def ingest_page(url: str, link_text: str, *, calls: Any, **kw: Any) -> Ingest:
         given.append({"url": url, "link_text": link_text, **kw})
         calls.records.append(
-            {"purpose": "title", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+            {
+                "purpose": "title",
+                "session_id": "s-1",
+                "model": "m-1",
+                "cost_usd": 0.1,
+                "error": None,
+                "answer": {},
+            }
         )
         return Ingest(url, "slug", outcome, "why", ["careful"], {"title": "題"})
 
@@ -62,7 +69,7 @@ def test_the_report_names_each_session_and_the_log_holding_the_rest(
         "reason": "why",
         "warnings": ["careful"],
         "evidence": {"title": "題"},
-        "calls": [{"purpose": "title", "session_id": "s-1", "error": None}],
+        "calls": [{"purpose": "title", "session_id": "s-1", "model": "m-1", "error": None}],
         "log": str(log),
     }
     assert json.loads(log.read_text())["calls"][0]["cost_usd"] == 0.1
@@ -167,7 +174,14 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     logs: Path,
     unread: bool,
 ) -> None:
-    call = {"purpose": "title", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+    call = {
+        "purpose": "title",
+        "session_id": "s-1",
+        "model": "m-1",
+        "cost_usd": 0.1,
+        "error": None,
+        "answer": {},
+    }
     made = {
         "captures": [{"path": "Queue/a.md", "outcome": "needs_human", "calls": [call]}],
         "repos": [{"path": "Queue/b.md", "record": {"status": "ok"}}],
@@ -187,7 +201,7 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
 
     report = json.loads(capsys.readouterr().out)
     (log,) = logs.iterdir()
-    short = [{"purpose": "title", "session_id": "s-1", "error": None}]
+    short = [{"purpose": "title", "session_id": "s-1", "model": "m-1", "error": None}]
     assert report == {
         "captures": [{**made["captures"][0], "calls": short}],
         "repos": made["repos"],

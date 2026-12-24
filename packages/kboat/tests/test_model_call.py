@@ -11,7 +11,7 @@ from typing import Any
 import anyio
 import claude_agent_sdk
 import pytest
-from claude_agent_sdk import ResultMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage
 
 from kboat.model_call import RunOutput, SdkRunner, ServedText
 
@@ -64,6 +64,18 @@ def test_a_call_returns_the_structured_answer_with_its_session_and_cost(
     assert options[0].system_prompt == "sys"
     assert options[0].model == "haiku"
     assert options[0].output_format == {"type": "json_schema", "schema": SCHEMA}
+
+
+@pytest.mark.parametrize("ended", [{}, {"is_error": True, "structured_output": None}])
+def test_a_call_tells_the_model_that_answered_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ended: dict[str, Any]
+) -> None:
+    # The runner asks for an alias, and the CLI decides which model that is. What the CLI
+    # says itself, as of an API error, it signs `<synthetic>`.
+    said = [AssistantMessage(content=[], model=m) for m in ("claude-haiku-9", "<synthetic>")]
+    _fake_query(monkeypatch, [*said, _result(**ended)])
+
+    assert _run(tmp_path).model == "claude-haiku-9"
 
 
 def test_a_call_gets_no_tool_setting_or_server_it_was_not_given(

@@ -17,8 +17,8 @@ class FakeRunner:
         got = self.answers.pop(0)
         n = f"s-{len(self.calls)}"
         if isinstance(got, str):
-            return RunOutput(None, n, 0.01, got)
-        return RunOutput(got, n, 0.01, None)
+            return RunOutput(None, n, 0.01, got, "model-1")
+        return RunOutput(got, n, 0.01, None, "model-1")
 
 
 class FakeTalker(FakeRunner):

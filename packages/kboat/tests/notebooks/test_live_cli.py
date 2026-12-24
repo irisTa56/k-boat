@@ -12,7 +12,14 @@ from kboat.naming import note_slug
 from kboat.nblm import NotebookLMUnavailableError
 from kboat.notebooks import __main__ as cli
 
-CALL = {"purpose": "article", "session_id": "s-1", "cost_usd": 0.1, "error": None, "answer": {}}
+CALL = {
+    "purpose": "article",
+    "session_id": "s-1",
+    "model": "m-1",
+    "cost_usd": 0.1,
+    "error": None,
+    "answer": {},
+}
 
 
 @pytest.fixture
@@ -57,7 +64,7 @@ def test_the_report_names_each_session_and_the_log_holding_the_rest(
     (log,) = (tmp_path / "logs").iterdir()
     assert report["log"] == str(log)
     assert report["sources"][0]["calls"] == [
-        {"purpose": "article", "session_id": "s-1", "error": None}
+        {"purpose": "article", "session_id": "s-1", "model": "m-1", "error": None}
     ]
     assert json.loads(log.read_text())["sources"][0]["calls"] == [CALL]
 

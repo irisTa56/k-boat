@@ -89,7 +89,7 @@ End the mode with a summary covering:
   - `gone` — the `notebooklm_id` names no notebook.
 - Every `anomalies` entry, the report's and `written`'s, by path, each note among them as a note that could not be read rather than one that was not written.
 - A non-empty `written.missing`, as a defect.
-- Every `calls` entry's `purpose` and `session_id`, a body read's with its `slug`, and the `log` path.
+- Every `calls` entry's `purpose`, `session_id` and `model`, a body read's with its `slug`, and the `log` path.
 
 This mode never writes the reader's notes, and reads NotebookLM but never writes to it.
 The picks are a spotlight, replaced each run.

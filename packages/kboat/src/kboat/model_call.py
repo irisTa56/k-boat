@@ -19,6 +19,9 @@ from typing import Any, Protocol
 
 from kboat.json_text import display_text
 
+# What a message the CLI wrote itself, such as one telling of an API error, names as its model.
+_CLI_ITSELF = "<synthetic>"
+
 
 @dataclass(frozen=True)
 class RunOutput:
@@ -28,6 +31,8 @@ class RunOutput:
     session_id: str | None
     cost_usd: float | None
     error: str | None
+    # The model that answered, by its full name, where the caller names only an alias.
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +165,7 @@ class SdkRunner:
     ) -> RunOutput:
         import anyio
         from claude_agent_sdk import (
+            AssistantMessage,
             ClaudeAgentOptions,
             ResultMessage,
             create_sdk_mcp_server,
@@ -195,10 +201,13 @@ class SdkRunner:
             output_format={"type": "json_schema", "schema": schema},
         )
         result: ResultMessage | None = None
+        model: str | None = None
         with anyio.move_on_after(self.timeout) as scope:
             async for message in query(prompt=prompt, options=options):
                 if isinstance(message, ResultMessage):
                     result = message
+                elif isinstance(message, AssistantMessage) and message.model != _CLI_ITSELF:
+                    model = message.model
         if scope.cancelled_caught and result is None:
             return RunOutput(None, None, None, f"the call took longer than {self.timeout} s")
         if result is None:
@@ -212,6 +221,7 @@ class SdkRunner:
             session_id=result.session_id,
             cost_usd=result.total_cost_usd,
             error=error,
+            model=model,
         )
 
 

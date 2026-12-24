@@ -78,6 +78,6 @@ End the run with a summary covering:
 - **The notebooks no note references**, by id and title, or that no list was made (`unreferenced` is null).
   - Name every `anomalies` entry beside it, since a note that could not be read may be the one carrying a listed id.
   - The list is a report and nothing more: nothing tells a notebook K-Boat lost track of from one the reader made by hand, so never delete one on the strength of it.
-- The session ids of the model calls, and the `log`.
+- The session ids of the model calls, each `model` that answered them, and the `log`.
 
 No vault write happens here, so no `status: locked` refusal can arise.
