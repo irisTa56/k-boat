@@ -1,8 +1,9 @@
 """Has what was written from a reading checked against its sources by a call that did not write it.
 
 The writer has its own words before it when it reads them again, and passes over what it put
-into them. The check is given the sources and the statements alone: not the conversation
-they came out of, nor the reasons, nor how the reader wants things written.
+into them. The check is given the sources, the statements, and what the writer knowingly put right
+of a dialogue: not the conversation they came out of, nor the reasons, nor how the reader
+wants things written.
 
 Its doubts go back to the writer, which corrects what it finds right in them and keeps the
 rest, so a doubt that is wrong costs no claim. What comes back is not checked again. A
@@ -51,6 +52,12 @@ passages copied from it, most often as block quotes, among comments of the reade
 from `article` rests on the passages alone, and what is from `dialogue` on a comment.
 """
 
+_CORRECTED = """
+Where a dialogue was wrong the writer put it right, on purpose and from what is known beside the \
+sources. Take what `<corrections>` says as given, before the dialogue it corrects, and doubt no \
+statement for agreeing with it.
+"""
+
 
 @dataclass(frozen=True)
 class Statement:
@@ -83,6 +90,8 @@ class Check:
         self._talks = talks
         self._told = _CHECK + (_BOOK if material.book else "")
         self._sources = f"<article>\n{material.text}\n</article>\n{dialogues(material)}"
+        # What the writer put right of the dialogues with no word of it in the article.
+        self.corrections: list[str] = []
         # What went unchecked, and why.
         self.warnings: list[str] = []
 
@@ -100,6 +109,9 @@ class Check:
             f'<existing_note title="{title}">\n{text}\n</existing_note>\n'
             for title, text in notes.items()
         )
+        if self.corrections:
+            told = "\n".join(self.corrections)
+            held += f"{_CORRECTED}<corrections>\n{told}\n</corrections>\n"
         shown = {f"s{n}": s for n, s in enumerate(statements)}
         told = _lines(
             {"id": key, "kind": s.kind, "about": s.about, "from": s.rests_on, "text": s.text}

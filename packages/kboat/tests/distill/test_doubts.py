@@ -314,6 +314,27 @@ def test_a_correction_of_a_dialogues_claim_is_not_checked_against_the_dialogue(
     assert ("dialogue", "Huge pages cut translation cache misses.") not in shown
 
 
+def test_what_put_a_dialogue_right_is_given_to_the_check_of_what_restates_it(world: World) -> None:
+    put_right = drawn(
+        "Huge pages cut translation cache misses.",
+        grounding="dialogue",
+        dialogue="corrected",
+        gist="which cache",
+    )
+    first, second = extraction()["concepts"]
+    concepts = [first, second | {"claims": [second["claims"][0], put_right]}]
+    judge = FakeJudge(extraction(concepts=concepts), reconciliation())
+    distil(world, judge)
+    given = judge.checks[1]["prompt"].split("<corrections>\n")[1].split("\n</corrections>")[0]
+    assert given == "Huge pages cut translation cache misses."
+
+
+def test_a_check_with_nothing_put_right_is_told_of_no_correction(world: World) -> None:
+    judge = FakeJudge(extraction(), reconciliation())
+    distil(world, judge)
+    assert not any("correction" in check["prompt"] for check in judge.checks)
+
+
 def openings_checked(judge: FakeJudge) -> list[str]:
     """The notes whose opening the check of the placed claims was shown."""
     return [s["about"] for s in stated(judge.checks[1]) if s["kind"] == "opening"]

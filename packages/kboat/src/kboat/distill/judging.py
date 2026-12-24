@@ -495,6 +495,11 @@ def judge(
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
     check = Check(talks, material)
     extraction = _extract(talk, check, material, base, approved)
+    check.corrections = [
+        d.claim.text
+        for d in extraction.claims.values()
+        if d.dialogue == "corrected" and not d.claim.grounded
+    ]
     plan = _reconcile(talk, check, material.reading, base, extraction, today, approved)
     return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
 
