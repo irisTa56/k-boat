@@ -24,6 +24,7 @@ from .world import (
     doubts,
     drawn,
     extraction,
+    page_note,
     placed,
     reconciliation,
 )
@@ -73,6 +74,7 @@ def test_a_claim_in_doubt_goes_back_to_its_writer_and_what_comes_back_is_written
     assert distil(world, judge)["outcome"] == "distilled"
     asked = judge.calls[1]["prompt"]
     assert "A page table maps pages to frames." in asked
+    assert "words of s0" in asked
     assert "the article says some" in asked
     assert "A huge page" not in asked
     held = world.concept("Page table").read_text(encoding="utf-8")
@@ -160,6 +162,18 @@ def test_a_note_whose_opening_stays_is_not_shown_to_the_check(world: World) -> N
     assert "<existing_note" not in judge.checks[1]["prompt"]
 
 
+def test_the_opening_of_a_new_note_of_a_dialogues_claims_alone_rests_on_the_dialogue(
+    world: World,
+) -> None:
+    # c3 is the dialogue's claim, and the only one the new note takes.
+    notes = [placed("Page table", "append", ["c1", "c2"]), placed("Huge page", "create", ["c3"])]
+    judge = FakeJudge(extraction(), reconciliation(notes=notes))
+
+    assert distil(world, judge)["outcome"] == "distilled"
+    shown = [(s["about"], s["from"]) for s in stated(judge.checks[1]) if s["kind"] == "opening"]
+    assert shown == [("Huge page", "dialogue")]
+
+
 @pytest.mark.parametrize("step", ["drawn", "placed"])
 def test_a_check_that_fails_holds_nothing_back_and_is_told(world: World, step: str) -> None:
     failing = ["overloaded"] if step == "drawn" else [doubts(), "overloaded"]
@@ -242,6 +256,21 @@ def test_an_answer_to_the_doubts_that_breaks_a_rule_goes_back_with_the_rule(worl
     )
     assert distil(world, judge)["outcome"] == "distilled"
     assert "<problems>" in judge.calls[3]["prompt"]
+
+
+def test_an_answer_to_the_doubts_that_doubles_a_note_is_given_that_note(world: World) -> None:
+    world.concept("Large page").write_text(page_note("Large page"), encoding="utf-8")
+    append, create = reconciliation()["notes"]
+    judge = FakeJudge(
+        extraction(),
+        reconciliation(),
+        reconciliation(notes=[append, create | {"title": "large page"}]),
+        reconciliation(),
+        doubting=[doubts(), doubts(("s0", "not said"))],
+    )
+    assert distil(world, judge)["outcome"] == "distilled"
+    assert '<note title="Large page">' not in judge.calls[2]["prompt"]
+    assert '<note title="Large page">' in judge.calls[3]["prompt"]
 
 
 def test_a_reading_with_no_claim_drawn_has_none_checked(world: World) -> None:

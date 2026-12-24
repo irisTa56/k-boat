@@ -607,11 +607,16 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
     return list(dict.fromkeys([*fed, *(t for t in named if t), *extraction.related]))
 
 
-def _prose_stated(got: dict[str, Any], plan: Plan) -> list[Statement]:
-    """The openings that `plan` writes, and the summary."""
+def _prose_stated(got: dict[str, Any], plan: Plan, claims: dict[str, Drawn]) -> list[Statement]:
+    """The openings that `plan` writes, each resting on what the `claims` its note takes rest
+    on, and the summary."""
     written = {c.title for c in plan.creations} | {a.title for a in plan.additions if a.revised}
+
+    def rests_on(note: dict[str, Any]) -> str:
+        return "article" if any(claims[c].claim.grounded for c in note["claims"]) else "dialogue"
+
     openings = [
-        Statement("opening", note["title"], "article", opening)
+        Statement("opening", note["title"], rests_on(note), opening)
         for note in got["notes"]
         if note["title"] in written and (opening := note["opening"].strip())
     ]
@@ -653,6 +658,9 @@ def _reconcile(
     def read(got: dict[str, Any]) -> Plan:
         return _Reconciled(got, reading, base, extraction, shown, today, approved).plan()
 
+    def stated(got: dict[str, Any], plan: Plan) -> list[Statement]:
+        return _prose_stated(got, plan, extraction.claims)
+
     def rewritten(plan: Plan) -> dict[str, str]:
         return {a.title: a.read for a in plan.additions if a.revised}
 
@@ -663,7 +671,7 @@ def _reconcile(
         "placed",
         prompt,
         read,
-        _prose_stated,
+        stated,
         given_late=shown.unsaid,
         rewritten=rewritten,
     )
