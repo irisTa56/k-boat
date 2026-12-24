@@ -246,6 +246,28 @@ def test_a_doubt_that_names_no_statement_is_told(world: World) -> None:
     assert "s9" in report["warnings"][0]
 
 
+def test_a_doubt_that_names_no_statement_is_refused_on_the_checks_own_record(world: World) -> None:
+    judge = FakeJudge(extraction(), reconciliation(), doubting=[doubts(("s9", "nothing"))])
+    calls = distil(world, judge)["calls"]
+    refused = {c["purpose"]: c["refused"] for c in calls if "refused" in c}
+    # Not `why`, which quotes the article: the `answer` beside it holds that.
+    assert refused == {"check_drawn": ["a doubt names no statement: 's9'"]}
+
+
+def test_an_answer_to_the_doubts_that_is_refused_leaves_the_check_unmarked(world: World) -> None:
+    broken = corrected() | {"related": ["No such note"]}
+    judge = FakeJudge(
+        extraction(), broken, corrected(), reconciliation(), doubting=[doubts(("s0", "some"))]
+    )
+    calls = distil(world, judge)["calls"]
+    assert [(c["purpose"], "refused" in c) for c in calls[1:5]] == [
+        ("extract", False),
+        ("check_drawn", False),
+        ("extract", True),
+        ("extract", False),
+    ]
+
+
 def test_an_answer_to_the_doubts_that_breaks_a_rule_goes_back_with_the_rule(world: World) -> None:
     dropped = reconciliation(notes=reconciliation()["notes"][:1])
     judge = FakeJudge(

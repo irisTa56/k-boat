@@ -135,9 +135,12 @@ class Check:
             self.warnings.append(f"{_CHECKED[part]} not checked against the sources: {got}")
             return []
         doubts: list[dict[str, Any]] = []
+        astray: list[str] = []
         for doubt in got["doubts"]:
             if (of := shown.get(doubt["id"])) is None:
                 self.warnings.append(f"a doubt names no statement: {doubt['id']}: {doubt['why']}")
+                # Without `why`, which quotes the source.
+                astray.append(f"a doubt names no statement: {doubt['id']!r}")
                 continue
             doubts.append(
                 {
@@ -149,6 +152,8 @@ class Check:
                 }
             )
         self._talks.records[-1]["doubts"] = doubts
+        if astray:
+            self._talks.refused(astray)
         return doubts
 
     @staticmethod
