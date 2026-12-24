@@ -22,7 +22,7 @@ Never ingest a capture by assembling `notebooklm` calls, and never retry or work
 
 Run `kboat-ingest queue` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
 A long queue outlasts a foreground call's limit, and a run cut off there prints no report.
-It starts no new source after 40 minutes, and leaves the rest to the next run.
+A run stops starting new sources after a limit of its own, and leaves the rest to the next.
 
 It ingests every capture, a GitHub repository into its `Repos/` note, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:

@@ -54,9 +54,8 @@ from kboat.repos.gather import gather
 from kboat.run_report import emit, short
 
 # How long after its start a queue run still starts another source. The daily run
-# cuts it off at an hour (`kboat.routine.order`), and the rest is for the last source
-# started: the upload of a PDF alone may take six minutes, and NotebookLM's client tries
-# again by itself.
+# cuts it off (`kboat.routine.order`), and the rest is for the last source started: the
+# upload of a PDF alone may take six minutes, and NotebookLM's client tries again by itself.
 START_WITHIN_SECONDS = 2400
 
 
