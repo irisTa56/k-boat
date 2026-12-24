@@ -86,6 +86,8 @@ def test_the_model_can_answer_only_with_the_vocabulary(tmp_path: Path) -> None:
         {**JUDGED, "summary": "A protocol for agents."},
         # Chinese: it has ideographs, as Japanese does, but no kana.
         {**JUDGED, "summary": "一个用于构建智能体的开源框架。"},
+        # The middle dot sits in the katakana block, but Chinese uses it too.
+        {**JUDGED, "summary": "史蒂夫・乔布斯的开源框架。"},
     ],
 )
 def test_a_repository_not_judged_gets_no_note_and_waits(

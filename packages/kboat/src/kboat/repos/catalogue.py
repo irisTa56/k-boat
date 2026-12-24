@@ -45,8 +45,9 @@ DOMAINS = (
     "general",
 )
 _MAX_DOMAINS = 3
-# Kana, since a Chinese sentence has ideographs too.
-_JAPANESE = re.compile(r"[\u3040-\u30ff]")
+# The kana letters, since a Chinese sentence has ideographs too, and can hold the `・` of the
+# katakana block.
+_JAPANESE = re.compile(r"[\u3041-\u3096\u30a1-\u30fa]")
 
 _CLASSIFY = (
     """You classify a GitHub repository for a personal catalogue.
