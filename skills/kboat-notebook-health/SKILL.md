@@ -48,7 +48,7 @@ It takes the source whatever its dispositions.
 Both print a JSON report:
 
 - `stopped` — why no notebook was looked into, or null.
-- `sources` — each source checked: its `slug`, `title`, `notebooklm_id` and `outcome`, `reason` and `warnings`, what put it in the set (`found_by`), the `evidence` the outcome rested on, what a restore added and could not take away again (`left`), and its model `calls` by session id.
+- `sources` — each source checked: its `slug`, `title`, `notebooklm_id` and `outcome`, `reason` and `warnings`, what put it in the set (`found_by`), the `evidence` the outcome rested on, what a restore added and could not take away again (`left`), and its model `calls` by session id and `model`.
 - `counts` — how many notes store a notebook id, and how many of those the account lists.
 - `anomalies` — what could not be read, as `{path, error}`: each is a note the counts do not cover.
 - `log` — the file holding the same report with each call's answer.

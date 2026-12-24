@@ -26,7 +26,7 @@ It starts no new source after five minutes, which leaves the last ones as long a
 It ingests every capture, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:
 
-- `captures` — each capture but a repository's: its `path`, `url`, `slug` and `outcome`, `reason` and `warnings`, the `evidence` each decision rested on, its model `calls` by session id, and what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`).
+- `captures` — each capture but a repository's: its `path`, `url`, `slug` and `outcome`, `reason` and `warnings`, the `evidence` each decision rested on, its model `calls` by session id and `model`, and what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`).
 - `repos` — each GitHub repository: its capture's `path`, and the `record` `kboat-repos gather` made of it.
 - `backfill` — each earlier source it tried to describe: its `slug`, `title`, `outcome`, `reason` and `calls`.
 - `anomalies` — what could not be read, as `{path, error}`.
@@ -72,4 +72,4 @@ End the run with a summary covering:
   - `gone` — the note names a notebook the account no longer has; only kboat-notes [Procedure: reactivate a source's notebook](../kboat-notes/references/procedures.md#procedure-reactivate-a-sources-notebook) gets the source one again.
   - `needs_human` — the note could not take the write, as `reason` says.
 - **Each `anomalies` entry**, by path, as needing a human.
-- **The `log` path.**
+- **The `log` path**, and each `model` that answered the `calls`.
