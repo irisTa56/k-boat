@@ -95,8 +95,8 @@ def _source_line(reading: Reading) -> str:
 
 def as_shown(text: str) -> str:
     """`as_text`, with nothing of a note it stands in hidden by it: Obsidian hides what
-    stands between two `%%`."""
-    return re.sub("(?<=%)%", r"\\%", as_text(text))
+    stands between two `%%`, and shows as math what follows a `$$`, over any lines."""
+    return re.sub(r"(?<=%)%|\$", r"\\\g<0>", as_text(text))
 
 
 def opened(vault: Path, today: str) -> tuple[Path, str]:

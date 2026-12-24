@@ -1,6 +1,7 @@
 """The day's report: what its note holds, and what becomes of it where the vault refuses it."""
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -121,58 +122,60 @@ def _wrote(**note: str) -> Ended:
     return ended("distill", sources=[distilled("distilled", created=created)])
 
 
-@pytest.mark.parametrize(
-    "end",
-    [
+def _every_place(text: str) -> list[Any]:
+    """A report for each place a phase's text reaches the note, holding `text` there."""
+    return [
         pytest.param(
-            ended("ingest", captures=[capture("needs_human", reason=_HOSTILE)]), id="a finding"
+            ended("ingest", captures=[capture("needs_human", reason=text)]), id="a finding"
         ),
         pytest.param(
-            Ended("pick", "kboat-pick run", 1, None, "", _HOSTILE, 1.0), id="how a phase ended"
+            Ended("pick", "kboat-pick run", 1, None, "", text, 1.0), id="how a phase ended"
         ),
-        pytest.param(ended("ingest", captures=[capture(_HOSTILE)]), id="a counted outcome"),
+        pytest.param(ended("ingest", captures=[capture(text)]), id="a counted outcome"),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", evidence={"title": _HOSTILE})]),
+            ended("ingest", captures=[capture("ingested", evidence={"title": text})]),
             id="a note's title",
         ),
         pytest.param(
             ended(
                 "ingest",
-                captures=[capture("ingested", evidence={"article": {"reason": _HOSTILE}})],
+                captures=[capture("ingested", evidence={"article": {"reason": text}})],
             ),
             id="why a note's text is its article",
         ),
-        pytest.param(_adopted(was=_HOSTILE), id="a name before a rename"),
-        pytest.param(_adopted(now=_HOSTILE), id="a name after a rename"),
-        pytest.param(_adopted(to=_HOSTILE), id="a note renamed to"),
-        pytest.param(ended("distill", sources=[distilled(_HOSTILE)]), id="a reading's outcome"),
-        pytest.param(_wrote(title=_HOSTILE), id="a concept note's title"),
-        pytest.param(_wrote(why=_HOSTILE), id="why a concept note was written"),
+        pytest.param(_adopted(was=text), id="a name before a rename"),
+        pytest.param(_adopted(now=text), id="a name after a rename"),
+        pytest.param(_adopted(to=text), id="a note renamed to"),
+        pytest.param(ended("distill", sources=[distilled(text)]), id="a reading's outcome"),
+        pytest.param(_wrote(title=text), id="a concept note's title"),
+        pytest.param(_wrote(why=text), id="why a concept note was written"),
         pytest.param(
-            ended("pick", picks=[{"slug": "f" * 12, "title": "Pick", "reason": _HOSTILE}]),
+            ended("pick", picks=[{"slug": "f" * 12, "title": "Pick", "reason": text}]),
             id="why a source was picked",
         ),
         pytest.param(
-            ended("notebooks", unreferenced=[{"id": "nb", "title": _HOSTILE}]),
+            ended("notebooks", unreferenced=[{"id": "nb", "title": text}]),
             id="an unreferenced notebook's title",
         ),
         pytest.param(
-            ended("validate", violations=[{"path": _HOSTILE, "field": "f", "code": "c"}]),
+            ended("validate", violations=[{"path": text, "field": "f", "code": "c"}]),
             id="a violation",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", calls=[CALL | {"error": _HOSTILE}])]),
+            ended("ingest", captures=[capture("ingested", calls=[CALL | {"error": text}])]),
             id="a model call's error",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("retry", slug="", url=_HOSTILE, warnings=["w"])]),
+            ended("ingest", captures=[capture("retry", slug="", url=text, warnings=["w"])]),
             id="what a warning is about",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", warnings=[_HOSTILE])]), id="a warning"
+            ended("ingest", captures=[capture("ingested", warnings=[text])]), id="a warning"
         ),
-    ],
-)
+    ]
+
+
+@pytest.mark.parametrize("end", _every_place(_HOSTILE))
 def test_what_a_page_wrote_cannot_pass_for_a_part_of_the_note(vault: Path, end: Ended) -> None:
     _run(vault, Launcher(end))
     note = _note(vault)
@@ -181,6 +184,26 @@ def test_what_a_page_wrote_cannot_pass_for_a_part_of_the_note(vault: Path, end: 
     lines = note.splitlines()
     assert [line for line in lines if line.startswith(("### ", "Source: "))] == []
     assert len([line for line in lines if line.startswith("```")]) % 2 == 0
+
+
+# Two of them on live open math in Obsidian, up to the next two, however far off. One is live
+# where an even number of backslashes stands before it.
+_MATH = re.compile(r"(?<!\\)(?:\\\\)*\$\$")
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(*place.values, id=f"{place.id}, {dollars}")
+        for dollars in ("$$", "$$$", r"\$$")
+        for place in _every_place(f"wrote-this {dollars} after")
+    ],
+)
+def test_a_page_s_text_cannot_turn_the_rest_of_the_note_into_math(vault: Path, end: Ended) -> None:
+    _run(vault, Launcher(end))
+    note = _note(vault)
+    assert "wrote-this" in note
+    assert _MATH.findall(note) == []
 
 
 def test_a_report_waits_for_a_held_vault_and_then_is_kept_with_the_logs(vault: Path) -> None:

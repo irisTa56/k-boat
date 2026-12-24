@@ -1,6 +1,7 @@
 """Behavior tests for the distillation of one source (`kboat.distill.run`)."""
 
 import contextlib
+import re
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
@@ -682,6 +683,19 @@ def test_a_pages_title_shows_whole_in_the_review(world: World, account: Account)
     run(world, account)
     text = world.review.read_text(encoding="utf-8")
     assert r"### Why \#tags and %\%notes%\% in \[x]" in text
+
+
+@pytest.mark.parametrize("dollars", ["$$", "$$$", r"\$$"])
+def test_a_pages_title_turns_nothing_of_the_review_into_math(
+    world: World, account: Account, dollars: str
+) -> None:
+    title = f"Why {dollars} wrote-this"
+    world.note.write_text(source(title=f"'{title}'"), encoding="utf-8")
+    run(world, account)
+    text = world.review.read_text(encoding="utf-8")
+    assert "wrote-this" in text
+    # A dollar is live where an even number of backslashes stands before it.
+    assert re.findall(r"(?<!\\)(?:\\\\)*\$\$", text) == []
 
 
 def test_a_pdf_whose_text_does_not_read_defers_the_source(world: World, account: Account) -> None:
