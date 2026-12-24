@@ -1,8 +1,10 @@
-"""The daily run: its phases one after another, and the log of how each ended."""
+"""The daily run: its phases one after another, the log of how each ended, and the one line
+to notify."""
 
 import json
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, replace
 from typing import Protocol
 
@@ -10,6 +12,7 @@ from kboat.run_report import write_log
 
 from .order import SECONDS, argv, reported, stops
 from .phase import Ended, by_hand
+from .verdict import ANOMALY, Finding, findings, line
 
 # How long after a failed refresh of the login it is tried once more, since the command
 # itself does not try again after a passing failure of the network.
@@ -21,24 +24,37 @@ class Launch(Protocol):
 
 
 def run(today: str, launch: Launch, *, retry_s: float = AUTH_RETRY_SECONDS) -> str | None:
-    """Run the day's phases and return the path of the log, or None where it was not written.
+    """Run the day's phases, log them, and return the line to notify, if any.
 
     The caller must not hold the vault lock, which the phases take.
     """
     ends: dict[str, Ended] = {}
     try:
         _phases(today, launch, retry_s, ends)
-    finally:
-        # A run told to stop leaves here too.
-        log = _log(today, ends)
-    return log
+    except BaseException:
+        # Whoever stopped the run knows that it did not end, but not how far it had come.
+        found = findings(ends)
+        _log(today, ends, found, line(found))
+        raise
+    found = findings(ends)
+    notified = line(found)
+    if _log(today, ends, found, notified) is None:
+        # Nothing else says what the phases left.
+        return notified or ANOMALY
+    return notified
 
 
-def _log(today: str, ends: dict[str, Ended]) -> str | None:
-    not_run = [phase for phase in SECONDS if phase not in ends]
-    phases = [asdict(end) for end in ends.values()]
-    log = write_log("routine", {"today": today, "not_run": not_run, "phases": phases})
-    if log is not None:
+def _log(
+    today: str, ends: dict[str, Ended], found: Sequence[Finding], notified: str | None
+) -> str | None:
+    record = {
+        "today": today,
+        "notified": notified,
+        "findings": [asdict(finding) for finding in found],
+        "not_run": [phase for phase in SECONDS if phase not in ends],
+        "phases": [asdict(end) for end in ends.values()],
+    }
+    if (log := write_log("routine", record)) is not None:
         sys.stderr.write(f"log: {log}\n")
     return log
 
@@ -75,7 +91,9 @@ def _misshapen(end: Ended) -> str | None:
     """
     try:
         stops(end)
-        reported({end.phase: end})
+        ends = {end.phase: end}
+        reported(ends)
+        findings(ends)
         # JSON may spell half of a surrogate pair, which no file takes.
         json.dumps(end.report, ensure_ascii=False).encode()
     except (LookupError, TypeError, AttributeError, ValueError) as exc:

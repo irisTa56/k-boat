@@ -92,7 +92,7 @@ It exposes fourteen tools over a shared frontmatter core, a code-authoritative s
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
-- `kboat-routine` — the whole daily run: every phase one after another, each with a time limit, and a log of how each ended.
+- `kboat-routine` — the whole daily run: every phase one after another, each with a time limit, a log of how each ended, and at most one line to notify.
 - `kboat-notebooks` — checks that source notebooks still hold their originals and adds a lost one back, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.

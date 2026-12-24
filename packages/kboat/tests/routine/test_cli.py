@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from kboat.routine import __main__ as cli
+from kboat.routine.verdict import ANOMALY
 
 from .world import Launcher
 
@@ -33,8 +34,11 @@ def _log(vault: Path) -> dict[str, Any]:
     return json.loads(log.read_text(encoding="utf-8"))
 
 
-def test_a_vault_short_of_its_folders_ends_the_run_after_the_check_alone(vault: Path) -> None:
+def test_a_vault_short_of_its_folders_ends_the_run_after_the_check_alone(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 0
+    assert capsys.readouterr().out == f"{ANOMALY}\n"
     [doctor] = _log(vault)["phases"]
     assert (doctor["phase"], doctor["exit_code"]) == ("doctor", 1)
 
@@ -48,12 +52,6 @@ def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(
     assert out == ""
     assert f"log: {vault.parent / 'logs'}" in err
     assert os.environ["OBSIDIAN_VAULT_PATH"] == str(vault)
-
-
-def test_a_run_that_left_no_log_fails(vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (vault.parent / "logs").write_text("")
-    monkeypatch.setattr(cli, "launch", Launcher())
-    assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 1
 
 
 # The child a hanging phase runs: it has something to clean up.
@@ -96,4 +94,5 @@ def test_a_phase_gets_to_clean_up_where_the_run_was_started_deaf_to_sigint(
     argv += ["--vault", str(vault), "--today", "2026-12-25"]
     ran = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
     assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == f"{ANOMALY}\n"
     assert cleaned.exists()

@@ -263,7 +263,7 @@ def _base_lock(knowledge: Path, *, dry_run: bool) -> Generator[None]:
         with vault_lock(knowledge):
             yield
     except VaultLockedError as exc:
-        raise _StoppedError(f"another distillation is running: {exc.holder}") from exc
+        raise _StoppedError(f"another distillation is running: {exc}") from exc
     except VaultLockUnavailableError as exc:
         raise _StoppedError(f"the knowledge base could not be locked: {exc}") from exc
 

@@ -1,9 +1,11 @@
-"""The order of a day's phases, how each is started, what ends the run, and its log."""
+"""The order of a day's phases, how each is started, what ends the run, its log, and
+the one line it notifies."""
 
 import json
 import os
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +14,21 @@ import pytest
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
+from kboat.routine.verdict import ANOMALY, LOGIN
 
-from .world import LOCKED, Launcher, broken, capture, distilled, ended, filled, repo
+from .world import (
+    CALL,
+    LOCKED,
+    Launcher,
+    broken,
+    capture,
+    checked,
+    distilled,
+    ended,
+    filled,
+    repo,
+    stats,
+)
 
 TODAY = "2026-12-25"
 ORDER = ["doctor", "auth", "ingest", "refresh", "distill", "pick", "notebooks", "validate"]
@@ -26,9 +41,11 @@ def _logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _run(launcher: Any) -> dict[str, Any]:
     """The log of a run whose phases `launcher` ends."""
-    log = run(TODAY, launcher, retry_s=0)
-    assert log is not None
-    return json.loads(Path(log).read_text(encoding="utf-8"))
+    notified = run(TODAY, launcher, retry_s=0)
+    [log] = Path(os.environ["KBOAT_LOG_DIR"]).glob("routine-*.json")
+    kept = json.loads(log.read_text(encoding="utf-8"))
+    assert kept["notified"] == notified
+    return kept
 
 
 def test_every_phase_is_run_once_in_order_by_its_command() -> None:
@@ -227,6 +244,31 @@ def test_the_log_keeps_what_a_phase_printed_that_is_no_report(tmp_path: Path, pr
             ended("ingest", backfill=[filled("lost") | {"slug": None}]), id="a slug that is none"
         ),
         pytest.param(ended("distill", sources=[{}]), id="a reading without keys"),
+        # Read by the backlog
+        pytest.param(ended("distill", sources=None), id="no list of readings"),
+        pytest.param(
+            Ended("distill", "kboat-distill run", 0, {"sources": []}, "", None, 1.0),
+            id="no books key",
+        ),
+        pytest.param(ended("validate", stats="x"), id="stats is a string"),
+        pytest.param(
+            ended("validate", stats=stats(blocked_oldest_age_days="x")),
+            id="an age that is no number",
+        ),
+        pytest.param(
+            ended("validate", stats=stats(ripe_undistilled="x")),
+            id="a ripe count that is no number",
+        ),
+        # Read by what settles a notebook
+        pytest.param(ended("notebooks", sources="x"), id="a string of looks"),
+        pytest.param(ended("notebooks", sources=None), id="no list of looks"),
+        pytest.param(
+            ended("notebooks", sources=[checked("walled", slug=[])]), id="an unhashable slug"
+        ),
+        # Read by the count of model calls
+        pytest.param(ended("validate", calls="x"), id="a string for a list of calls"),
+        pytest.param(ended("pick", calls=None), id="no list of calls"),
+        pytest.param(ended("pick", calls=[{}]), id="a call without keys"),
         # What no UTF-8 file takes, as JSON may still spell it
         pytest.param(ended("pick", stopped="\ud800"), id="a lone surrogate"),
     ],
@@ -240,9 +282,78 @@ def test_a_report_of_another_shape_costs_its_phase_and_not_the_log(end: Ended) -
     assert json.loads(kept[end.phase]["printed"]) == end.report
 
 
-def test_a_log_that_could_not_be_written_is_told_to_the_caller(
+def test_a_report_of_another_shape_is_notified() -> None:
+    assert _run(Launcher(ended("ingest", captures=None)))["notified"] == ANOMALY
+
+
+def test_a_run_that_could_not_be_logged_is_notified(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "file").write_text("")
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "file" / "logs"))
-    assert run(TODAY, Launcher(), retry_s=0) is None
+    assert run(TODAY, Launcher(), retry_s=0) == ANOMALY
+    assert run(TODAY, Launcher(broken("auth")), retry_s=0) == LOGIN
+
+
+def test_a_quiet_day_notifies_nothing_and_leaves_nothing() -> None:
+    kept = _run(Launcher())
+    assert (kept["notified"], kept["findings"]) == (None, [])
+
+
+def test_a_failure_is_notified_by_a_fixed_line_and_its_words_go_to_the_log() -> None:
+    kept = _run(Launcher(ended("ingest", captures=[capture("needs_human", reason="its words")])))
+    assert kept["notified"] == ANOMALY
+    [found] = kept["findings"]
+    assert "its words" in found["text"]
+
+
+def test_a_quiet_ending_is_logged_beside_what_is_notified() -> None:
+    kept = _run(Launcher(ended("ingest", captures=[capture("blocked"), capture("needs_human")])))
+    assert [f["notify"] for f in kept["findings"]] == [False, True]
+
+
+def test_a_login_no_longer_good_is_notified_by_what_renews_it() -> None:
+    assert _run(Launcher(broken("auth")))["notified"] == LOGIN
+
+
+@pytest.mark.parametrize("broke", ["cut off after 300 s", "could not be started: no such file"])
+def test_a_refresh_that_did_not_run_its_course_is_not_notified_as_a_login(broke: str) -> None:
+    end = replace(broken("auth", exit_code=None, stderr=""), broke=broke)
+    assert _run(Launcher(end))["notified"] == ANOMALY
+
+
+@pytest.mark.parametrize(
+    ("last_error", "notified"),
+    [pytest.param("overloaded", ANOMALY, id="none answered"), pytest.param(None, None, id="one")],
+)
+def test_a_run_no_model_answered_is_notified_though_each_phase_took_it_for_passing(
+    last_error: str | None, notified: str | None
+) -> None:
+    calls = [{**CALL, "error": "overloaded"}, {**CALL, "error": last_error}]
+    kept = _run(Launcher(ended("ingest", captures=[capture("retry", calls=calls)])))
+    assert kept["notified"] == notified
+
+
+_JUDGED_COUNTS = [
+    "blocked_oldest_age_days",
+    "stalled_summaries",
+    "unrefreshed_repo_oldest_age_days",
+    "queued_oldest_age_days",
+    "ripe_undistilled",
+    "ripe_undistilled_kindles",
+]
+
+
+@pytest.mark.parametrize("count", _JUDGED_COUNTS)
+def test_a_count_the_backlog_is_judged_by_is_missed_and_may_be_null(count: str) -> None:
+    held = stats()
+    del held[count]
+    assert run(TODAY, Launcher(ended("validate", stats=held)), retry_s=0) == ANOMALY
+    null = ended("validate", stats=stats(**{count: None}))
+    assert run(TODAY, Launcher(null), retry_s=0) is None
+
+
+def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() -> None:
+    ripe = ended("validate", stats=stats(ripe_undistilled=1))
+    kept = _run(Launcher(ended("distill", sources=[distilled("deferred")]), ripe))
+    assert kept["notified"] is None

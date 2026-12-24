@@ -66,7 +66,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I4 A judge gets only `WebFetch` and the in-process body tool: no setting source, no MCP server from configuration, no shell or write tool. Enforced: `packages/kboat/src/kboat/model_call.py` `SdkRunner._run` (`tools`, `allowed_tools`, `strict_mcp_config`, `setting_sources=[]`).
   - I5 A judge runs in a temporary directory outside any repository. Enforced: `packages/feed-filter/src/feed_filter/cli.py` `JUDGE_CWD`.
   - I6 A judge's answer is read through a JSON schema. Enforced: `packages/feed-filter/src/feed_filter/judge.py` `VERDICT_SCHEMA`.
-  - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`.
+  - I7 A scheduled run's notification is one of a fixed set of strings; nothing a site supplies reaches it. Enforced: `packages/feed-filter/src/feed_filter/scheduled.py` `notification`; `packages/kboat/src/kboat/routine/verdict.py` `line`.
 - sinks: the Agent SDK `query` and the judge's `WebFetch`
 
 ### S3 Vault and knowledge writes

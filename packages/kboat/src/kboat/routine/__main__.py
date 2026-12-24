@@ -7,10 +7,15 @@ script a person runs, as a process of its own under a time limit, and one that f
 the later ones to run, but where none of them could work: a precondition that does not hold,
 a login that is no longer good, or a vault lock that cannot be operated.
 
-It prints nothing on stdout. The log (`kboat.run_report`), whose path is on stderr, keeps
-how each phase ended, what it printed on stdout whole, and the end of its stderr. It exits 0
-whatever the phases did, and 1 where the log was not written. One told to stop ends the phase
-it is in, giving it time to clean up, and logs the phases that had ended.
+The log (`kboat.run_report`), whose path is on stderr, keeps what the phases left for a
+person or for the next run, and how each phase ended: what it printed on stdout whole, and
+the end of its stderr.
+
+It prints at most one line, for the scheduler to notify as it is, and only one of
+`kboat.routine.verdict`'s fixed ones. That module says what is not worth it; all else is
+notified. It exits 0 whatever the phases did, so a nonzero exit means that the run itself
+failed or was stopped. One told to stop ends the phase it is in, giving it time to clean up,
+and logs the phases that had ended.
 
 Mutating, as the commands it runs are.
 """
@@ -34,7 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     # Every phase takes the vault from here.
     os.environ["OBSIDIAN_VAULT_PATH"] = str(vault_path(parser, args))
     end_phase_when_stopped()
-    return 0 if run(args.today, launch) is not None else 1
+    line = run(args.today, launch)
+    if line is not None:
+        print(line)
+    return 0
 
 
 if __name__ == "__main__":
