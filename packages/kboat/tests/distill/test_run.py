@@ -780,11 +780,145 @@ def test_an_opening_is_not_rewritten_without_a_grounded_claim(
     assert report["outcome"] == "distilled", report
     assert above_observations(world, "Page table") == before
     assert "opening revised" not in world.review.read_text(encoding="utf-8")
+    # Dropped rather than sent back, so no third turn is taken.
+    assert [c.get("refused") for c in report["calls"] if c["purpose"] == "reconcile"] == [
+        ["'Page table': `opening` given, though the article grounds no claim added"]
+    ]
+
+
+@pytest.mark.parametrize(
+    "opening",
+    ["What Page table is.", "\n  What Page table is.  \n"],
+    ids=["exact", "whitespace around it"],
+)
+def test_an_opening_given_as_it_stands_is_not_marked_refused(
+    world: World, account: Account, opening: str
+) -> None:
+    assert opening.strip() in above_observations(world, "Page table")
+    kept = APPEND | {"opening": opening, "claims": ["c3"]}
+    answer = reconciliation(notes=[kept, HUGE | {"claims": ["c1", "c2"]}])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert "refused" not in record
+
+
+def test_only_the_first_of_an_openings_paragraphs_is_marked_refused(
+    world: World, account: Account
+) -> None:
+    first = "What Page table is."
+    page = world.concept("Page table")
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace(first, f"{first}\n\nWhere it is kept."), encoding="utf-8")
+    before = above_observations(world, "Page table")
+    assert f"{first}\n\nWhere it is kept." in before
+    cut = APPEND | {"opening": first, "claims": ["c3"]}
+    answer = reconciliation(notes=[cut, HUGE | {"claims": ["c1", "c2"]}])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    assert above_observations(world, "Page table") == before
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert record.get("refused")
+
+
+TLB = {"tag": "tlb", "family": "Memory", "reason": "translation caches"}
+
+
+@pytest.mark.parametrize(
+    ("answer", "tag"),
+    [
+        ({"notes": [APPEND | {"tags": ["memory", "paging"]}, HUGE]}, "paging"),
+        ({"new_tags": [TLB]}, "tlb"),
+        ({"notes": [APPEND | {"tags": ["tlb"]}, HUGE], "new_tags": [TLB]}, "tlb"),
+    ],
+    ids=["an append's tag", "a new tag no note gives", "a new tag only an append gives"],
+)
+def test_a_tag_that_is_written_nowhere_is_marked_refused(
+    world: World, account: Account, answer: dict[str, Any], tag: str
+) -> None:
+    vocabulary = world.vocabulary.read_text(encoding="utf-8")
+
+    report = run(world, account, extraction(), reconciliation(**answer))
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    page = world.concept("Page table").read_text(encoding="utf-8")
+    assert parse_frontmatter(page)["tags"] == ["memory"]
+    assert world.vocabulary.read_text(encoding="utf-8") == vocabulary
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert any(tag in reason for reason in record.get("refused", [])), record
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"notes": [APPEND | {"tags": ["memory"]}, HUGE]},
+        {"notes": [APPEND, HUGE | {"tags": ["memory", "tlb"]}], "new_tags": [TLB]},
+    ],
+    ids=["an append's own tag", "a new tag a new note carries"],
+)
+def test_a_tag_that_loses_nothing_is_not_marked_refused(
+    world: World, account: Account, answer: dict[str, Any]
+) -> None:
+    report = run(world, account, extraction(), reconciliation(**answer))
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert "refused" not in record
+
+
+@pytest.mark.parametrize(
+    "written", ["tags: [memory]", "tags: memory"], ids=["a flow list", "a single scalar"]
+)
+@pytest.mark.parametrize(
+    ("tag", "lacked"),
+    [("memory", False), ("paging", True)],
+    ids=["its own tag", "a tag it lacks"],
+)
+def test_an_appends_tag_is_told_by_what_the_note_holds_in_any_form(
+    world: World, account: Account, written: str, tag: str, lacked: bool
+) -> None:
+    page = world.concept("Page table")
+    text = page.read_text(encoding="utf-8")
+    rewritten = text.replace("tags:\n- memory", written)
+    assert rewritten != text
+    page.write_text(rewritten, encoding="utf-8")
+    answer = reconciliation(notes=[APPEND | {"tags": [tag]}, HUGE])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    if lacked:
+        assert any(tag in reason for reason in record.get("refused", [])), record
+    else:
+        assert "refused" not in record
+
+
+def test_a_new_tag_of_a_note_put_off_by_the_cap_is_not_marked_refused(
+    world: World, account: Account
+) -> None:
+    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
+    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
+    notes[5]["tags"] = ["tlb"]
+    answer = reconciliation(notes=notes, new_tags=[TLB])
+
+    report = run(world, account, extraction(concepts=kinds), answer)
+
+    assert report["outcome"] == "deferred", report
+    assert [d["title"] for d in report["deferred"]] == ["Kind 5"]
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert "refused" not in record
 
 
 def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:
-    run(world, account, extraction(), reconciliation(notes=[REVISING, HUGE]))
+    report = run(world, account, extraction(), reconciliation(notes=[REVISING, HUGE]))
 
+    assert all("refused" not in record for record in report["calls"]), report["calls"]
     assert "A rewritten account" in above_observations(world, "Page table")
     (item,) = review_items(world, "appended-to")
     assert item.startswith("Page table")
@@ -1076,6 +1210,110 @@ def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
     assert "`drawn`" in judge.calls[1]["prompt"].split("<problems>")[1]
     assert "<notes>" in judge.calls[2]["prompt"]
     assert [c["title"] for c in report["created"]] == ["Huge page"]
+
+
+NOTHING_DRAWN: dict[str, Any] = {"concepts": [], "related": [], "set_aside": []}
+NOTHING_PLACED = reconciliation(notes=[], summary=[], related=[])
+
+
+def refusals(report: dict[str, Any], purpose: str) -> list[list[str]]:
+    return [c.get("refused", []) for c in report["calls"] if c["purpose"] == purpose]
+
+
+@pytest.mark.parametrize(
+    ("purpose", "answers", "unread"),
+    [
+        (
+            "extract",
+            ({"drawn": extraction(), "placed": reconciliation()}, reconciliation()),
+            "placed",
+        ),
+        (
+            "extract",
+            (
+                {"drawn": extraction(), "placed": NOTHING_PLACED | {"merge_candidates": ["a, b"]}},
+                reconciliation(),
+            ),
+            "placed",
+        ),
+        ("reconcile", (extraction(), {"drawn": extraction(), "placed": reconciliation()}), "drawn"),
+        (
+            "reconcile",
+            (
+                extraction(),
+                {"drawn": NOTHING_DRAWN | {"set_aside": ["more"]}, "placed": reconciliation()},
+            ),
+            "drawn",
+        ),
+    ],
+    ids=[
+        "placed with the claims drawn",
+        "one list of placed with the claims drawn",
+        "drawn with the claims placed",
+        "one list of drawn with the claims placed",
+    ],
+)
+def test_the_other_steps_part_of_an_answer_is_marked_refused(
+    world: World,
+    account: Account,
+    purpose: str,
+    answers: tuple[dict[str, Any], ...],
+    unread: str,
+) -> None:
+    report = run(world, account, *answers)
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    assert [c["title"] for c in report["created"]] == ["Huge page"]
+    assert [c["purpose"] for c in report["calls"]].count("extract") == 1
+    assert [c["purpose"] for c in report["calls"]].count("reconcile") == 1
+    (reasons,) = refusals(report, purpose)
+    assert any(unread in reason for reason in reasons), report["calls"]
+
+
+def test_an_unread_part_is_marked_refused_beside_what_else_was(
+    world: World, account: Account
+) -> None:
+    tagged = reconciliation(notes=[APPEND | {"tags": ["paging"]}, HUGE])
+
+    report = run(world, account, extraction(), {"drawn": extraction(), "placed": tagged})
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    (reasons,) = refusals(report, "reconcile")
+    for lost in ("drawn", "paging"):
+        assert any(lost in reason for reason in reasons), reasons
+
+
+def test_an_unread_part_of_an_answer_sent_back_is_marked_refused_too(
+    world: World, account: Account
+) -> None:
+    both = {"drawn": extraction(), "placed": UNPLACED}
+
+    report = run(world, account, extraction(), both, reconciliation())
+
+    assert report["outcome"] == "distilled", report
+    first, second = refusals(report, "reconcile")
+    for lost in ("drawn", "not accounted for"):
+        assert any(lost in reason for reason in first), first
+    assert second == []
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        ({"drawn": extraction(), "placed": NOTHING_PLACED}, reconciliation()),
+        (extraction(), {"drawn": NOTHING_DRAWN, "placed": reconciliation()}),
+    ],
+    ids=["placed with the claims drawn", "drawn with the claims placed"],
+)
+def test_an_other_part_holding_nothing_is_not_marked_refused(
+    world: World, account: Account, answers: tuple[dict[str, Any], ...]
+) -> None:
+    report = run(world, account, *answers)
+
+    assert report["outcome"] == "distilled", report
+    assert all("refused" not in record for record in report["calls"]), report["calls"]
 
 
 def test_claims_drawn_again_where_they_were_to_be_placed_go_back(

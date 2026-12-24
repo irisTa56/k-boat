@@ -49,6 +49,26 @@ def test_a_title_call_without_an_answer_falls_back_to_the_link(
     assert error is not None
 
 
+@pytest.mark.parametrize(
+    ("answer", "refused"),
+    [
+        ({"title": "Invented"}, ["no candidate holds the title the model gave: Invented"]),
+        ({"title": "  "}, ["the answer holds no title"]),
+        ({"title": "A post"}, None),
+        ("overloaded", None),
+    ],
+)
+def test_a_title_not_taken_is_on_record_as_refused(
+    answer: dict[str, Any] | str, refused: list[str] | None
+) -> None:
+    calls = Calls(FakeRunner(answer, answer))
+
+    choose_title(calls, ("A post",), "a link")
+    choose_pdf_title(calls, PdfHead("", "A post\nA. Author"), "a link")
+
+    assert [c.get("refused") for c in calls.records] == [refused, refused]
+
+
 def test_without_a_candidate_the_link_is_the_title_and_no_call_is_made() -> None:
     assert choose_title(Calls(FakeRunner()), (), "a link") == ("a link", None)
 
@@ -83,6 +103,31 @@ def test_a_description_is_the_guide_in_the_languages_the_vault_keeps() -> None:
 )
 def test_a_description_that_is_not_one_is_an_error(answer: dict[str, Any] | str) -> None:
     assert isinstance(describe(Calls(FakeRunner(answer)), "A post", GUIDE), str)
+
+
+@pytest.mark.parametrize(
+    ("answer", "refused"),
+    [
+        (
+            {"summary": "An English summary.", "topics": ["Gleam"]},
+            ["the summary is not in Japanese: 'An English summary.'"],
+        ),
+        (
+            {"summary": "要約。", "topics": ["スケジューラ"]},
+            ["the topics are not in English: ['スケジューラ']"],
+        ),
+        ({"summary": "要約。", "topics": ["Gleam"]}, None),
+        ("overloaded", None),
+    ],
+)
+def test_a_description_not_taken_is_on_record_as_refused(
+    answer: dict[str, Any] | str, refused: list[str] | None
+) -> None:
+    calls = Calls(FakeRunner(answer))
+
+    describe(calls, "A post", GUIDE)
+
+    assert [c.get("refused") for c in calls.records] == [refused]
 
 
 def test_a_guide_with_nothing_in_it_is_not_described() -> None:

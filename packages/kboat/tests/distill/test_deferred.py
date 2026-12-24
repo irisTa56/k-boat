@@ -177,6 +177,18 @@ def test_the_list_can_be_finished_the_same_day(world: World, account: Account) -
     assert text.count(f"Source: {URL}\n") == 2
 
 
+@pytest.mark.parametrize("summary", [[], [{"text": "Said again.", "dialogue": False}]])
+def test_a_summary_left_out_of_a_replay_is_on_that_answers_record(
+    world: World, account: Account, summary: list[dict[str, Any]]
+) -> None:
+    report = run(world, account, kinds(7), finishing(5, 6, summary=summary), today=LATER)
+
+    assert (report["outcome"], report["warnings"]) == ("distilled", []), report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert any("summary" in reason for reason in record.get("refused", [])) == bool(summary)
+    assert ("refused" in record) == bool(summary)
+
+
 def test_another_sources_list_is_left_alone(world: World, account: Account) -> None:
     held = world.review.read_text(encoding="utf-8")
     others = held.replace(URL, "https://example.com/other")

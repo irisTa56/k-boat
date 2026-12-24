@@ -227,34 +227,43 @@ def shortlist(
     for entry in got.get("candidates") or []:
         slug = entry.get("slug")
         if slug not in by_slug or slug in assessed or entry.get("tier") not in TIERS:
-            raise NotJudgedError(f"not a candidate's tier: {entry!r}")
+            raise NotJudgedError(calls.refused([f"not a candidate's tier: {entry!r}"]))
         assessed[slug] = Assessed(
             slug, entry["tier"], one_line(entry.get("matched")), one_line(entry.get("reason"))
         )
     if missing := sorted(set(by_slug) - set(assessed)):
-        raise NotJudgedError(f"no tier for {', '.join(missing)}")
+        raise NotJudgedError(calls.refused([f"no tier for {', '.join(missing)}"]))
     slugs = list(got.get("shortlist") or [])
     signal = bool(questions or notes)
     for slug in slugs:
         held = assessed.get(slug)
         if held is None or held.tier == "none" or (not signal and held.tier != "act_early"):
-            raise NotJudgedError(f"not one to shortlist: {slug!r}")
+            raise NotJudgedError(calls.refused([f"not one to shortlist: {slug!r}"]))
     if len(slugs) > SHORTLIST_MAX or len(set(slugs)) != len(slugs):
-        raise NotJudgedError(f"not a shortlist: {slugs!r}")
+        raise NotJudgedError(calls.refused([f"not a shortlist: {slugs!r}"]))
     # An answer that puts a candidate in a tier to shortlist from and shortlists nothing
     # contradicts itself, which is no answer of "nothing to pick".
     if not slugs and any(
         a.tier != "none" and (signal or a.tier == "act_early") for a in assessed.values()
     ):
-        raise NotJudgedError("an empty shortlist beside candidates in a tier")
+        raise NotJudgedError(calls.refused(["an empty shortlist beside candidates in a tier"]))
     # A body a past run read as not perishable is never `act_early`, so a candidate the
     # model put there anyway is left off the shortlist, which costs that one candidate the
     # day rather than the whole pick.
-    for slug, held in list(assessed.items()):
-        if held.tier == "act_early" and by_slug[slug]["act_early"] == "no":
-            assessed[slug] = replace(held, reason=f"read before as not act-early: {held.reason}")
-            if slug in slugs:
-                slugs.remove(slug)
+    misplaced = [
+        slug
+        for slug, held in assessed.items()
+        if held.tier == "act_early" and by_slug[slug]["act_early"] == "no"
+    ]
+    for slug in misplaced:
+        held = assessed[slug]
+        assessed[slug] = replace(held, reason=f"read before as not act-early: {held.reason}")
+        if slug in slugs:
+            slugs.remove(slug)
+    if misplaced:
+        calls.refused(
+            [f"read before as not act-early, and put in `act_early`: {slug}" for slug in misplaced]
+        )
     interests = [
         {"interest": one_line(i.get("interest")), "signal": one_line(i.get("signal"))}
         for i in got.get("interests") or []
@@ -291,9 +300,13 @@ def read_body(
     if got.get("body_found") is not True:
         return None
     if got.get("relevance") not in RELEVANCE or not isinstance(got.get("act_early"), bool):
+        calls.refused(["`relevance` or `act_early` holds none of its values"])
         return f"not a reading: {json.dumps(got, ensure_ascii=False)[:200]}"
+    span = _span(text, got.get("first_sentence"), got.get("last_sentence"))
+    if span is None:
+        calls.refused(["the first and last sentences given of the body are not in the text"])
     return BodyRead(
-        _span(text, got.get("first_sentence"), got.get("last_sentence")),
+        span,
         got["act_early"],
         got["relevance"],
         one_line(got.get("matched")),
@@ -378,7 +391,6 @@ def choose(
     dropped = [Chosen(d.get("slug"), one_line(d.get("reason"))) for d in got.get("dropped") or []]
     named = [c.slug for c in picks + dropped]
     if len(picks) > PICK_MAX or sorted(named) != sorted(slugs):
-        raise NotJudgedError(
-            f"not a choice among the shortlist: {json.dumps(got, ensure_ascii=False)[:300]}"
-        )
+        problem = f"not a choice among the shortlist: {json.dumps(got, ensure_ascii=False)[:300]}"
+        raise NotJudgedError(calls.refused([problem]))
     return picks, dropped

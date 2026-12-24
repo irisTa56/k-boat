@@ -35,6 +35,7 @@ from kboat.concept.note import (
     check_shown,
     claims_held,
     new_note,
+    opening_of,
     without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
@@ -48,6 +49,7 @@ from kboat.judgement import (
     answer_schema,
     one_line,
 )
+from kboat.knowledge import frontmatter, tags_in
 
 from .base import Base
 from .doubts import Check, Statement, dialogues, put_back
@@ -379,6 +381,10 @@ def _settled[T](
         got = talk.ask(purpose, prompt)
         if isinstance(got, str):
             raise NotJudgedError(got)
+        if beside := [other for other in got if other != part and any(got[other].values())]:
+            talk.refused(
+                [f"`{other}` given in the step that asks for `{part}`" for other in beside]
+            )
         try:
             if part not in got:
                 raise _RefusedError([f"this step's part, `{part}`, is missing"])
@@ -660,7 +666,11 @@ def _reconcile(
     )
 
     def read(got: dict[str, Any]) -> Plan:
-        return _Reconciled(got, reading, base, extraction, shown, today, approved).plan()
+        answer = _Reconciled(got, reading, base, extraction, shown, today, approved)
+        plan = answer.plan()
+        if answer.dropped:
+            talk.refused(answer.dropped)
+        return plan
 
     def stated(got: dict[str, Any], plan: Plan) -> list[Statement]:
         return _prose_stated(got, plan, extraction.claims)
@@ -704,6 +714,8 @@ class _Reconciled:
         self.today = date.fromisoformat(today)
         self.problems = _Problems()
         self.warnings: list[str] = []
+        # What was left out of an answer otherwise taken, for breaking its instructions.
+        self.dropped: list[str] = []
 
     def plan(self) -> Plan:
         notes = self.got["notes"]
@@ -736,6 +748,9 @@ class _Reconciled:
         summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
         if self.approved is None and not any(text for text, _ in summary):
             self.problems.add("`summary` says nothing")
+        if self.approved is not None and any(text for text, _ in summary):
+            # The review of a replay leaves it out (`Section.continues`).
+            self.dropped.append("`summary` given, though the reader has it from the earlier pass")
         plan = Plan(
             creations=[c for c in creations if c is not None and c.title in kept],
             deferred=[
@@ -751,6 +766,8 @@ class _Reconciled:
             warnings=self.warnings,
         )
         self.problems.settle()
+        # Only now is each note appended to known to be there.
+        self.dropped += self._unwritten_tags()
         return plan
 
     def _account_for_claims(self) -> None:
@@ -807,6 +824,22 @@ class _Reconciled:
                 self.problems.add(f"new_tags: {exc}")
             found[new.tag] = new
         return found
+
+    def _unwritten_tags(self) -> list[str]:
+        """What the answer says of tags that no note to create carries, which nothing writes."""
+        told: list[str] = []
+        carried: set[str] = set()
+        for note in self.got["notes"]:
+            if note["action"] == "create":
+                carried.update(note["tags"])
+                continue
+            held = tags_in((frontmatter(self.base.notes[note["title"]]) or {}).get("tags"))
+            # A tag the note has already loses nothing by being left out.
+            if lost := [t for t in note["tags"] if t not in held]:
+                told.append(f"{note['title']!r}: `tags` given, though the note exists: {lost}")
+        if unused := [n["tag"] for n in self.got["new_tags"] if n["tag"] not in carried]:
+            told.append(f"`new_tags` that no note created carries: {unused}")
+        return told
 
     def _claims(self, note: dict[str, Any]) -> list[Claim]:
         return [self.claims[c].claim for c in note["claims"] if c in self.claims]
@@ -903,6 +936,11 @@ class _Reconciled:
             self.warnings.append(
                 f"the opening of {title!r} was not revised: the article grounds no claim added"
             )
+            # The note's own opening given back loses nothing by being left out.
+            if opening != opening_of(read):
+                self.dropped.append(
+                    f"{title!r}: `opening` given, though the article grounds no claim added"
+                )
             opening = ""
         compose = composing(opening)
         try:

@@ -339,6 +339,18 @@ def _restored(account: Account) -> bool:
     return [h.id for h in account.holding["nb-a"]] == ["talk", "new"]
 
 
+def test_a_restore_reports_why_an_answer_was_not_taken(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+
+    done = _check(vault, Account(nb_a=[TALK]), WALL, UNSHOWN)
+
+    assert done["outcome"] == "walled"
+    assert [c.get("refused") for c in done["calls"]] == [
+        None,
+        ["the quote shows no passage of the text"],
+    ]
+
+
 def test_a_lost_page_is_added_back_from_its_url(vault: Path) -> None:
     _note(vault, "a", "nb-a")
     account = Account(nb_a=[TALK])

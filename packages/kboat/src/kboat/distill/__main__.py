@@ -25,11 +25,11 @@ Where an earlier run put notes off, it makes those the review still lists. The r
   `ambiguous`, `gone`, `failed`); null where it was not reached;
 - `calls`, each model call's `purpose`, `session_id` and `error`;
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
-  review section, each call's answer and cost, and `guides`, each writing guide followed, by
-  `path` and the `sha256` of what it held. A call that checked what was written against the
-  sources has its `doubts`: each `statement` with what it was said to rest on (`from`), the
-  `words` in doubt, `why`, and whether it was `kept` as it was, null where the writer gave no
-  usable answer to it.
+  review section, each call whole (`kboat.run_report`), and `guides`, each writing guide
+  followed, by `path` and the `sha256` of what it held. A call that checked what was written
+  against the sources has its `doubts`: each `statement` with what it was said to rest on
+  (`from`), the `words` in doubt, `why`, and whether it was `kept` as it was, null where the
+  writer gave no usable answer to it.
 
 The model follows the reader's own guides to writing (`kboat.distill.guides`) that
 `$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves

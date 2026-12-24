@@ -24,7 +24,7 @@ mirroring `kboat-lifecycle`. Its report:
   `{status: lock_unavailable, error}` record where the lock was not had, or null in a dry
   run and wherever `stopped` is set;
 - `anomalies`, what could not be read;
-- `log`, the file holding the same report with each call's answer and cost.
+- `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
 It exits 0 with its report, 1 with it where `stopped` says why, where the lock was not had,
 or where `Sources/` could not be read by the time `picked` was set.

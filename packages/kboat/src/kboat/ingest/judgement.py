@@ -89,7 +89,7 @@ def choose_title(
         prompt=f"{listed}\n<link_text>{link_text}</link_text>",
         schema=_TITLE_SCHEMA,
     )
-    return _held_title(got, offered, link_text)
+    return _held_title(calls, got, offered, link_text)
 
 
 def choose_pdf_title(calls: Calls, head: PdfHead, link_text: str) -> tuple[str, str | None]:
@@ -109,21 +109,21 @@ def choose_pdf_title(calls: Calls, head: PdfHead, link_text: str) -> tuple[str, 
         f"<first_page>\n{head.first_page}\n</first_page>\n<link_text>{link_text}</link_text>",
         schema=_TITLE_SCHEMA,
     )
-    return _held_title(got, [head.title, head.first_page, link_text], link_text)
+    return _held_title(calls, got, [head.title, head.first_page, link_text], link_text)
 
 
 def _held_title(
-    got: dict[str, Any] | str, offered: list[str], link_text: str
+    calls: Calls, got: dict[str, Any] | str, offered: list[str], link_text: str
 ) -> tuple[str, str | None]:
     """The title a call gave, where one of the texts it was `offered` holds it."""
     if isinstance(got, str):
         return link_text, got
     title = one_line(got.get("title"))
     if not title:
-        return link_text, "the answer holds no title"
+        return link_text, calls.refused(["the answer holds no title"])
     letters = squeezed(title)
     if not letters or not any(letters in squeezed(c) for c in offered):
-        return link_text, f"no candidate holds the title the model gave: {title}"
+        return link_text, calls.refused([f"no candidate holds the title the model gave: {title}"])
     return title, None
 
 
@@ -148,7 +148,7 @@ def describe(calls: Calls, title: str, guide: Guide) -> Description | str:
     raw = got.get("topics")
     topics = tuple(t for item in raw if (t := one_line(item))) if isinstance(raw, list) else ()
     if not _JAPANESE.search(summary):
-        return f"the summary is not in Japanese: {summary!r}"
+        return calls.refused([f"the summary is not in Japanese: {summary!r}"])
     if not topics or any(_JAPANESE.search(t) for t in topics):
-        return f"the topics are not in English: {list(topics)!r}"
+        return calls.refused([f"the topics are not in English: {list(topics)!r}"])
     return Description(summary, topics)
