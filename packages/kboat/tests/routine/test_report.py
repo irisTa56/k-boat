@@ -647,6 +647,15 @@ def _unfolded(note: str) -> list[str]:
     return [line for line in note.splitlines() if not line.startswith("> ")]
 
 
+def test_the_model_calls_are_folded_apart_from_the_phases(vault: Path) -> None:
+    """Obsidian takes a callout right under another for more of that one."""
+    _run(vault, Launcher(ended("ingest", captures=[capture("ingested")])))
+    note = _note(vault)
+    assert "#### Warnings" not in note
+    assert "\n\n> [!info]- Phases (" in note
+    assert "\n\n> [!info]- Model calls (" in note
+
+
 def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None:
     """Neither is a finding, so the day would read as one that left nothing to look at."""
     violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
@@ -730,7 +739,9 @@ def test_the_note_says_that_a_reading_was_distilled_with_no_writing_guide_named(
     else:
         monkeypatch.setenv("KBOAT_WRITING_GUIDES", guides)
     read: dict[str, Any] = {} if kind is None else {kind: [distilled("distilled")]}
-    _run(vault, Launcher(ended("distill", **read)))
+    # The check of the notebooks lists `sources` too, none of which was distilled.
+    looked = ended("notebooks", sources=[checked("healthy")])
+    _run(vault, Launcher(ended("distill", **read), looked))
     # Unfolded, since nothing else tells the reader, whose choice of a guide it is.
     told = [
         line
@@ -829,7 +840,7 @@ def test_the_note_names_the_log(vault: Path, tmp_path: Path) -> None:
 def test_a_run_that_could_not_be_logged_says_so_in_its_note(vault: Path, tmp_path: Path) -> None:
     (tmp_path / "logs").write_text("")
     assert _run(vault, Launcher()) is None
-    assert "- log of the run: not written" in _note(vault)
+    assert "- log of the run: not written" in _note(vault).splitlines()
 
 
 # What the note asks of a person
@@ -910,7 +921,7 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
     vault: Path,
 ) -> None:
     _run(vault, Launcher(ended("notebooks", unreferenced=None)))
-    assert "  - no list of unreferenced notebooks" in _phase_lines(_note(vault), "notebooks")
+    assert "- notebooks: no list of unreferenced notebooks" in _note(vault).splitlines()
 
 
 @pytest.mark.parametrize(

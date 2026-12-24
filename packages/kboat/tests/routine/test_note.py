@@ -237,6 +237,7 @@ def _phase_line(note: str, phase: str) -> str:
 def test_a_phase_that_could_not_write_its_log_is_said_to_have_none_written(vault: Path) -> None:
     _run(vault, Launcher(ended("ingest", log=None)))
     note = _note(vault)
-    assert re.search(r"\blog\b.*not written", _phase_line(note, "ingest"))
+    assert "- ingest: log not written" in note.splitlines()
+    assert "log" not in _phase_line(note, "ingest")
     # The refresh's report has no `log` key, so it has no log to speak of.
     assert not re.search(r"\blog\b|not written", _phase_line(note, "refresh"))
