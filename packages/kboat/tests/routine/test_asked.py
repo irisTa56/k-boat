@@ -647,3 +647,36 @@ def test_a_reading_refused_beside_another_distillation_is_told_and_not_notified(
     assert report["outcome"] == "not_distilled"
     [finding] = _found(tmp_path, ended("distill", 0, **{kind: [report]}))
     assert not finding["notify"]
+
+
+# A source a restore left something in, and the health phase's own command
+
+_OVERLOADED = [{**CALL, "error": "overloaded"}]
+_STOPPED = "no notebook listed"
+# What else the health phase reports, and how the finding about it reads.
+_HEALTH_OF_ITS_OWN: dict[str, tuple[dict[str, Any], str]] = {
+    "model calls": ({}, "model calls"),
+    "anomaly": ({"anomalies": _UNREAD}, _UNREAD[0]["path"]),
+    "stopped": ({"stopped": _STOPPED}, _STOPPED),
+}
+
+
+@pytest.mark.parametrize("left", [[], ["src-1: refused"]], ids=["nothing left", "left"])
+@pytest.mark.parametrize("case", _HEALTH_OF_ITS_OWN)
+def test_the_health_phase_is_offered_again_only_where_no_restore_left_anything(
+    tmp_path: Path, case: str, left: list[str]
+) -> None:
+    # Running it again would take what was left for the original, and hide the loss.
+    changed, part = _HEALTH_OF_ITS_OWN[case]
+    calls = _OVERLOADED if case == "model calls" else []
+    # What was left stands on another source than the one that made the calls.
+    sources = [checked("retry", calls=calls), checked("retry", slug="a" * 12, left=left)]
+    health = ended("notebooks", int(case == "stopped"), sources=sources, **changed)
+
+    found = _found(tmp_path, health)
+
+    [finding] = [f for f in found if part in f["text"]]
+    if left:
+        assert [f["text"] for f in found if f["command"] == health.command] == []
+    else:
+        assert finding["command"] == health.command

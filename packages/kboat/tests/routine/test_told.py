@@ -1,17 +1,21 @@
 """What a run says it told a person: a page's words quiet nothing, and a stopped run told
 nothing."""
 
+import contextlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from kboat.lock import VaultLockedError
+from kboat.distill.run import distil_book, distil_source
+from kboat.lock import VaultLockedError, vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 from kboat.routine.verdict import judge
 
+from ..distill import world as reading
+from ..fake_runner import FakeRunner
 from .world import Launcher, capture, distilled, ended
 
 TODAY = "2026-12-25"
@@ -53,6 +57,40 @@ def test_a_page_s_words_do_not_pass_for_a_held_lock(kind: str, reason: str) -> N
 def test_a_reading_a_held_lock_refused_is_quiet(kind: str, told: str) -> None:
     [found] = judge(_reading(kind, f"{told}: {REFUSAL}"))
     assert not found.notify
+
+
+@pytest.mark.usefixtures("brief_lock_wait")
+@pytest.mark.parametrize("kind", ["sources", "books"])
+def test_a_distillation_that_meets_a_held_vault_as_it_writes_is_quiet(
+    tmp_path: Path, kind: str
+) -> None:
+    world = reading.World(tmp_path)
+    world.book.write_text(reading.book(), encoding="utf-8")
+    judging = reading.FakeJudge(reading.extraction(), reading.reconciliation())
+    given: dict[str, Any] = {
+        "vault": world.vault,
+        "knowledge": world.base,
+        "today": reading.TODAY,
+        "judging": judging,
+    }
+    before = world.snapshot()
+    with vault_lock(world.vault):
+        if kind == "books":
+            report = distil_book(reading.ASIN, **given)
+        else:
+            report = distil_source(
+                reading.SLUG,
+                **given,
+                checking=FakeRunner(reading.ARTICLE),
+                open_nblm=lambda: contextlib.nullcontext(reading.Account()),
+            )
+    # The model judged, so the refusal is the write's.
+    assert (report["outcome"], bool(judging.calls)) == ("not_distilled", True), report
+    assert world.snapshot() == before
+
+    [found] = judge(ended("distill", 0, **{kind: [report]}))
+
+    assert not found.notify, found.text
 
 
 def test_a_run_that_is_stopped_logs_that_nothing_was_notified(

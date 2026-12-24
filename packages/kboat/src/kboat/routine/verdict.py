@@ -123,7 +123,7 @@ def findings(ends: dict[str, Ended]) -> list[Finding]:
     """What the phases left, taken together."""
     found = [f for end in ends.values() for f in judge(end)]
     found += judge_backlog(ends.get("validate"), ends.get("distill"))
-    return [*settled(found, ends.get("notebooks")), *calls_failed(ends.values())]
+    return settled([*found, *calls_failed(ends.values())], ends.get("notebooks"))
 
 
 def judge(end: Ended) -> list[Finding]:
@@ -156,14 +156,16 @@ def _judged(end: Ended) -> list[Finding]:
 
 def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
     """`findings` without what the earlier phases met of a notebook that the health phase
-    has since looked into, whose own finding says how that ended."""
+    has since looked into, whose own finding says how that ended, and without a command
+    that what a restore left behind would mislead."""
     entries = (health.report or {}).get("sources", ()) if health is not None else ()
     # A look that did not get through settles nothing.
     looked = {e.get("slug") for e in entries if e.get("outcome") != Checked.RETRY}
     # Whatever looks again would take what a restore left for the original.
     left = {e.get("slug") for e in entries if e.get("left")}
+    again = health.command if health is not None and left else None
     return [
-        replace(f, command=None) if f.source in left else f
+        replace(f, command=None) if f.source in left or f.command == again else f
         for f in findings
         if not (f.notebook and f.source in looked)
     ]
