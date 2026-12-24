@@ -11,6 +11,7 @@ import pytest
 from kboat.ingest.drain import drain
 from kboat.ingest.page import build_client
 from kboat.lock import vault_lock
+from kboat.naming import note_slug
 from kboat.nblm import Held, Waited, WaitStatus
 from kboat.repos.gather import Verdict
 
@@ -195,15 +196,57 @@ def test_a_queue_that_cannot_be_read_still_lets_the_backfill_run(world: World) -
 # GitHub
 
 
-def test_a_repository_is_handed_on_with_its_capture(queue: World) -> None:
-    path = _capture(queue, 1, "https://github.com/a/b")
-    record = {"url": "https://github.com/a/b", "status": Verdict.OK, "slug": "s", "stars": 3}
+REPO = "https://github.com/a/b"
+GATHERED = {
+    "url": REPO,
+    "slug": note_slug(REPO),
+    "title": "a/b",
+    "status": Verdict.OK,
+    "fields": {"description": "", "language": [], "topics": [], "status": "recent"},
+    "readme_excerpt": "",
+    "readme_error": None,
+}
 
-    report = _drain(queue, gathered=record)
 
-    assert report["repos"] == [{"path": "Queue/kboat-queue-1.md", "record": record}]
+def test_a_repository_is_catalogued_and_its_capture_removed(queue: World) -> None:
+    path = _capture(queue, 1, REPO)
+
+    report = _drain(queue, gathered=GATHERED)
+
+    (done,) = report["repos"]
+    assert [c["purpose"] for c in done.pop("calls")] == ["classify_repo"]
+    assert done == {
+        "path": "Queue/kboat-queue-1.md",
+        "url": REPO,
+        "slug": note_slug(REPO),
+        "outcome": "created",
+        "reason": None,
+        "warnings": [],
+        "capture": "removed",
+    }
     assert report["captures"] == []
+    assert not path.exists()
+    assert (queue.vault / "Repos" / f"{note_slug(REPO)}.md").exists()
+
+
+def test_a_repository_the_model_did_not_judge_keeps_its_capture(queue: World) -> None:
+    path = _capture(queue, 1, REPO)
+    queue.answers["classify_repo"] = "overloaded"
+
+    (done,) = _drain(queue, gathered=GATHERED)["repos"]
+
+    assert (done["outcome"], done["capture"]) == ("retry", "kept")
     assert path.exists()
+
+
+def test_a_repository_that_breaks_the_code_stops_no_other_capture(queue: World) -> None:
+    _capture(queue, 1, REPO)
+    _capture(queue, 2, URL)
+
+    report = _drain(queue, gathered={**GATHERED, "fields": None})
+
+    assert [(r["outcome"], r["capture"]) for r in report["repos"]] == [("needs_human", "kept")]
+    assert _outcomes(report) == [("ingested", "removed")]
 
 
 @pytest.mark.parametrize(
@@ -233,8 +276,9 @@ def test_a_repository_gh_could_not_describe_keeps_its_capture(
         queue, gathered={"url": "https://github.com/a/b", "status": verdict, "error": "HTTP 502"}
     )
 
-    assert _outcomes(report) == [(outcome, "kept")]
-    assert "HTTP 502" in report["captures"][0]["reason"]
+    (done,) = report["repos"]
+    assert (done["outcome"], done["capture"]) == (outcome, "kept")
+    assert "HTTP 502" in done["reason"]
     assert path.exists()
 
 
@@ -253,6 +297,16 @@ def test_nothing_is_started_past_the_time_limit(queue: World) -> None:
     assert [b["outcome"] for b in report["backfill"]] == ["retry"]
     assert path.exists()
     assert queue.requests == []
+
+
+def test_no_repository_is_catalogued_past_the_time_limit(queue: World) -> None:
+    path = _capture(queue, 1, REPO)
+
+    report = _drain(queue, gathered=GATHERED, seconds=0)
+
+    assert _outcomes(report) == [("retry", "kept")]
+    assert report["repos"] == []
+    assert path.exists()
 
 
 # The backfill

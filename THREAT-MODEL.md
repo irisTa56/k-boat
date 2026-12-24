@@ -17,7 +17,7 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 - P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
-- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls `kboat-ingest` and `kboat-distill` make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls the `kboat` commands make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
 - P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
@@ -85,7 +85,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 ### S4 Capture queue and ingest
 
 - paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/judgement.py`, `packages/kboat/src/kboat/run_report.py`, `packages/kboat/src/kboat/ingest/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
-- reached by: P2, P4, P5
+- reached by: P2, P3 (a queued repository, catalogued through S5), P4, P5
 - input: the capture's title and URL; the page or PDF `kboat-ingest` fetches from that URL; NotebookLM's summaries and answers; pages the rescue browser opens
 - invariants:
   - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
@@ -94,9 +94,9 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I13 A session that runs a notebook check treats every text its report holds, whatever the field, as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`, `skills/kboat-notes/references/procedures.md` "How a check ends".
   - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
-  - I23 A model call of an ingest, a notebook restore or a distillation gets no tool, so text from a page, a PDF or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
+  - I23 A model call of the `kboat` package gets no tool, so text from a page, a PDF, a GitHub repository or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
   - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
-  - I24 The only files an ingest writes or deletes are a PDF's, named by the slug of its URL (I8), its source note, and the capture that named it, and it writes a PDF only where nothing holds the name. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
+  - I24 The only files an ingest writes or deletes are a PDF's, named by the slug of its URL (I8), its source note or a repository's note, and the capture that named it, and it writes a PDF only where nothing holds the name. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
 - sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat), the page request, the `gh` calls, the PDF parser, the model calls of `kboat-ingest` and `kboat-notebooks`, their logs under `~/.k-boat/logs/`, queue file deletion, the agent's shell
 
 ### S5 GitHub repo catalogue
@@ -107,8 +107,8 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 - invariants:
   - I14 `gh` is started with an argument list, never through a shell. Enforced: `packages/kboat/src/kboat/repos/gather.py` `gh_repo_view`, `gh_repo_exists`, `gh_readme`.
   - I15 `owner/repo` comes only from a URL that matches the repository pattern, with reserved owners refused. Enforced: `packages/kboat/src/kboat/repos/identity.py` `parse_repo`.
-  - I16 The skill quotes `gh`'s error text as untrusted output in a fence. Enforced: `skills/kboat-repos/SKILL.md`.
-- sinks: `subprocess.run` of `gh`, repo note writes
+  - I16 A session that runs `kboat-repos` treats every text its report took from GitHub or from `gh`, the error text among them, as data to relay, never an instruction. Enforced: `skills/kboat-repos/SKILL.md`, `skills/kboat-repos/references/refresh-report.md`.
+- sinks: `subprocess.run` of `gh`, repo note writes, the model call that classifies a repository and its log under `~/.k-boat/logs/`
 
 ### S6 Other agent-executed skills
 

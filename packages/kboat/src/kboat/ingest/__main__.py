@@ -13,17 +13,18 @@ notebook. Its report:
 - `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
 It exits 0 for a capture a note now stands for, 1 for one that has to be kept, and 2 on a
-usage error. A URL no parser can take is one of those, and so is a GitHub URL, since
-`kboat-repos gather` decides first whether it is a source at all. `--rebuild` takes one:
+usage error. A URL no parser can take is one of those, and so is a GitHub URL, since the
+queue asks first whether it is a repository, which is no source. `--rebuild` takes one:
 it builds the notebook again for a source whose note stands without one.
 
 `queue` does the same for every capture in the queue, removing each one a note now stands
-for, and then fills in the description earlier sources lack. Its report:
+for, a GitHub repository's among them, and then fills in the description earlier sources
+lack. Its report:
 
 - `captures`, each with the keys above but `log`, its `path`, and what became of the
   `capture`;
-- `repos`, each GitHub repository as its capture's `path` and its `gather` `record`,
-  neither catalogued nor removed here;
+- `repos`, each GitHub repository, with the keys `kboat-repos add` prints but `log`, and
+  its `path` and `capture` as above;
 - `backfill`, each source that lacked its description, by `slug` and `title`, with its
   `outcome`, one of `kboat.ingest.backfill.Filled`, its `reason` and its `calls`;
 - `anomalies`, what could not be read in the queue or among the sources;
@@ -85,7 +86,10 @@ def _url(argv: list[str]) -> int:
     except ValueError as exc:
         parser.error(f"not a usable URL: {args.url!r} ({exc})")
     if github and not args.rebuild:
-        parser.error("a GitHub URL goes to `kboat-repos gather` first")
+        parser.error(
+            "a GitHub URL is not taken here: `kboat-repos add` catalogues a repository, "
+            "and a page on GitHub is read by capturing it into the queue"
+        )
     calls = Calls(call_runner("ingest"))
     try:
         with open_notebooklm() as nblm, build_client() as http:
@@ -129,7 +133,7 @@ def _queue(argv: list[str]) -> int:
     emit(
         "ingest",
         report,
-        {**report, **{k: [short(e) for e in report[k]] for k in ("captures", "backfill")}},
+        {**report, **{k: [short(e) for e in report[k]] for k in ("captures", "repos", "backfill")}},
     )
     return 1 if unread else 0
 

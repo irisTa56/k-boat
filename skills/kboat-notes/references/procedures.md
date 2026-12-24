@@ -499,13 +499,16 @@ This is the same split as source ingest (`kboat-ingest`) and rescue (`kboat-resc
 
 ## Procedure: create or update a repo note
 
-The mechanics — fetching GitHub metadata and judging the classification — belong to the `kboat-repos` skill, which defers here for the schema and these transitions, the same split as source ingest and Kindle ingest.
-The note **write itself is owned by the `kboat-repos` tool** (`kboat-repos write`), so frontmatter order, YAML quoting (a `description` with a colon must not break the note), de-dup, and body preservation are guaranteed rather than hand-assembled:
+`kboat-ingest queue` does this for a captured repository and `kboat-repos add '<url>'` for one given by hand, by the same code; the note is never hand-assembled.
 
-1. `gather` resolves the canonical owner/repo via `gh` and returns `slug`/`url`/`title` plus the ready-to-write `fields`, and the `readme_error` the write sets the note's `readme` mark from.
-   - The subagent adds `role`/`domain`/`summary` to that record.
-2. Give the augmented record to `kboat-repos write` on stdin.
-   - It is a CLI over the shared write contract (Conventions "The write contract") with the repo record shape: it verifies the record's `slug` against the record's own `url` (a slug that is not the one that `url` names is `status: slug_mismatch`, written nowhere — a record `gather` handed over intact cannot be one, since step 1's `slug` and `url` come from the same canonical URL by the recipe the write recomputes), de-dups by slug (a `url` at the same slug that cannot be shown to be this repo is a collision → `status: collision` with a `reason` of `identity_differs` or `unreadable_identity`, written nowhere; a note naming a key on more than one line is `status: repeated_key`, written nowhere too), preserves an existing note's body, `reading`, and original `added_date` on update, clears a ticked `gone` on update (reported as `gone_cleared: true`, since the record's `gather` found GitHub showing the repository), stamps `added_date`/`refreshed_date`, and writes `Repos/<slug>.md` in the canonical field order.
+1. It resolves the canonical owner/repo via `gh`, with the GitHub-derived fields and the start of the README.
+2. A model judges `role`, `domain` and `summary` from those, out of the [Classification vocabulary](repo-note.md#classification-vocabulary).
+   - Where it gives no usable answer, no note is written, since nothing would judge the repository again.
+3. It writes `Repos/<slug>.md` through the shared write contract (Conventions "The write contract").
+   - An update preserves the note's body, `reading` and `added_date`, and clears a ticked `gone`, since GitHub just showed the repository.
+   - A note at the slug that cannot be shown to be this repository, or that names a key on more than one line, is left as it is and reported.
+
+The `kboat-repos` skill says how each `outcome` is reported.
 
 ## Procedure: refresh repo metadata
 

@@ -28,10 +28,10 @@ from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome
 from kboat.notebooks.restore import Outcome as CheckOutcome
 from kboat.pick.run import _NOTEBOOK_STATES
-from kboat.repos.gather import Verdict
+from kboat.repos.catalogue import DOMAINS, ROLES
+from kboat.repos.catalogue import Outcome as CatalogueOutcome
 from kboat.repos.refresh import CollisionReason, Reason
 from kboat.schema import ReadmeMark
-from kboat.write import WriteStatus
 
 # tests → kboat → packages → the workspace root, which holds `skills/`.
 SKILLS = Path(__file__).resolve().parents[3] / "skills"
@@ -110,8 +110,6 @@ def _bullets(path: str, lead_in: str) -> Callable[[], list[str]]:
     return extract
 
 
-_NOT_OK_VERDICTS = tuple(verdict.value for verdict in Verdict if verdict is not Verdict.OK)
-
 # (the code's set, the site's path, how to read the site's values)
 _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
     "refresh-reason-bullets": (
@@ -134,17 +132,15 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         _NOTES_PROCEDURES,
         _inline(_NOTES_PROCEDURES, r"each entry carrying a `reason` — ([^;]*);"),
     ),
-    # Both sites enumerate the verdicts that stop the catalogue path, so `ok` is
-    # left out of the set they are held to.
-    "gather-verdict-bullets": (
-        _NOT_OK_VERDICTS,
+    "catalogue-outcome-bullets": (
+        tuple(outcome.value for outcome in CatalogueOutcome),
         _REPOS_SKILL,
-        _bullets(_REPOS_SKILL, r"^- The non-`ok` verdicts:$"),
+        _bullets(_REPOS_SKILL, r"^Report by the `outcome`:$"),
     ),
-    "gather-verdict-inline": (
-        _NOT_OK_VERDICTS,
-        _REPOS_SKILL,
-        _inline(_REPOS_SKILL, r"`gather` returned a non-`ok` verdict — ([^(]*)\("),
+    "repo-role-inline": (
+        ROLES,
+        _REPO_NOTE,
+        _inline(_REPO_NOTE, r"^\| `role` \| [^`]*((?:`[^`]+`(?: / )?)+)\. \|$"),
     ),
     "ingest-outcome-bullets": (
         tuple(outcome.value for outcome in Outcome),
@@ -172,11 +168,6 @@ _PINS: dict[str, tuple[tuple[str, ...], str, Callable[[], list[str]]]] = {
         _REPO_NOTE,
         _inline(_REPO_NOTE, r"^\| `readme` \| .*? one of ([^.]*)\."),
     ),
-    "write-status-inline": (
-        tuple(status.value for status in WriteStatus),
-        _REPOS_SKILL,
-        _inline(_REPOS_SKILL, r"`\{status: ([^,`]+), \.\.\.\}`", split="|"),
-    ),
 }
 
 
@@ -190,3 +181,9 @@ def test_doc_enumeration_matches_the_code_set(pin: str) -> None:
         f"missing {sorted(set(code) - set(doc))}, not in the code {sorted(set(doc) - set(code))}, "
         f"doc as read {doc}"
     )
+
+
+def test_the_domain_vocabulary_matches_the_code() -> None:
+    text = (SKILLS / _REPO_NOTE).read_text(encoding="utf-8")
+    (block,) = re.findall(r"```text\n(.*?)```", text, re.DOTALL)
+    assert sorted(re.findall(r"[a-z-]+", block)) == sorted(DOMAINS)

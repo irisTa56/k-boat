@@ -108,8 +108,7 @@ The repair for `repeated_key` is deleting the line not meant; for the lone undec
 
 A note is never hand-assembled.
 The write is owned by `kboat.write.upsert(schema, vault, record, *, today)` in the `kboat` library, with a CLI wrapper `kboat-note write --type <t>` that reads a `{slug, fields, body?}` JSON record on stdin.
-K-Boat's prose skills give a record to the CLI on stdin, in the form the root [CLAUDE.md](../../CLAUDE.md#environment) sets; a Python member such as feed-filter calls `upsert` directly.
-`kboat-repos write` is a second CLI over the same `upsert`, differing in the record shape it accepts (a `gather` record plus the judged fields, rather than `{slug, fields, body?}`), in that its `fields` block writes only the keys it owns — dropping one the schema does not declare, one belonging to the human or the schema (`reading`, the date stamps), and one the writer sets itself from the record's top level, and reporting all three as `dropped_fields` — and in that it authors no body of its own; everything else below holds for it too.
+K-Boat's prose skills give a record to the CLI on stdin, in the form the root [CLAUDE.md](../../CLAUDE.md#environment) sets; Python code calls `upsert` directly, as feed-filter and `kboat` itself do.
 
 The rest of the contract is in [references/write-contract.md](references/write-contract.md); read it before writing a note or changing a writer.
 

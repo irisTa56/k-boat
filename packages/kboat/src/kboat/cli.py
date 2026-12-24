@@ -11,11 +11,9 @@ its own way.) The report-shaped CLIs that read a folder the vault is required to
 hold share `scan_required_dir` for the same reason: the entry standing for a folder
 they could not read, and the exit it owes, mean one thing whichever CLI reports it.
 
-On top of that, `kboat-note write` and `kboat-repos write` are two contracts over
-one writer and share the shape of their whole transaction: one JSON record on
-stdin, results on stdout and diagnostics on stderr, one mapping from outcome to
-exit code. What each writer keeps is its own: the record shape it accepts, the
-diagnostics for a record it refuses, and any key it adds to the result.
+On top of that, `run_write` holds the shape of `kboat-note write`'s whole transaction:
+one JSON record on stdin, results on stdout and diagnostics on stderr, one mapping from
+outcome to exit code.
 
 `kboat-bookmarklet` is the one CLI outside this: its `--vault` is the vault's
 *name*, for the Obsidian URI, not a path to read.
@@ -151,7 +149,7 @@ def emit_lock_unavailable(exc: VaultLockUnavailableError) -> int:
     diagnostic on stderr, and an uncaught `OSError` from acquisition would break
     it with a traceback and no output at all. `kboat-note`
     is on both sides of this: `migrate-slugs` reports on a whole vault and comes
-    here, while `write` is a note writer and does not. For the two note writers,
+    here, while `write` is a note writer and does not. For that one,
     `run_write` already folds an unusable lock into its `write failed: …`, which is
     the right shape for a CLI whose whole output is the fate of one write.
     """
