@@ -25,7 +25,7 @@ dependencies = [
     # Fetches a captured page (kboat.ingest.page), and what the NotebookLM client raises
     # where no answer came back.
     "httpx>=0.28.1",
-    "markdown-it-py>=4.3.0",
+    "markdown-it-py>=4.4.0",
     # NotebookLM: the API kboat.nblm calls, and the CLI the skills call, whose login
     # needs the `browser` extra. It caps `httpx` below the next minor, and in this one
     # lock that cap holds feed-filter's `httpx` too until a release raises it.
