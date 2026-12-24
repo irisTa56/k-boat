@@ -17,7 +17,7 @@ from kboat.routine.order import argv
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, distilled, ended
+from .world import QUIET, Launcher, distilled, ended, filled
 
 TODAY = "2026-12-25"
 _GRACE = 2.5
@@ -27,7 +27,7 @@ _GRACE = 2.5
 _ROUTINE = f"""
 import signal, sys
 
-signal.signal(signal.SIGHUP, signal.SIG_DFL)
+signal.signal(signal.SIGHUP, signal.HANGUP)
 
 import kboat.routine.phase
 from kboat.routine import __main__ as cli
@@ -79,22 +79,37 @@ time.sleep(30)
 """
 
 
+# A phase that ends by itself after a moment.
+_BRIEF = """
+import os, sys, time
+from pathlib import Path
+
+at_work, asked, cleaned = map(Path, sys.argv[1:])
+at_work.with_suffix(".part").write_text(str(os.getpid()))
+at_work.with_suffix(".part").rename(at_work)
+time.sleep(0.5)
+cleaned.write_text("ran to its end")
+"""
+
+
 class _Routine:
-    def __init__(self, tmp_path: Path, code: str) -> None:
+    def __init__(self, tmp_path: Path, code: str, hangup: str) -> None:
         self.logs = tmp_path / "logs"
         self.at_work = tmp_path / "at-work"
         self.asked = tmp_path / "asked"
         self.cleaned = tmp_path / "cleaned"
         (tmp_path / "vault").mkdir()
-        command = [sys.executable, "-c", _ROUTINE, code]
+        self.stderr = tmp_path / "stderr"
+        command = [sys.executable, "-c", _ROUTINE.replace("HANGUP", hangup), code]
         command += [str(self.at_work), str(self.asked), str(self.cleaned)]
         command += ["--vault", str(tmp_path / "vault"), "--today", TODAY]
-        self.process = subprocess.Popen(
-            command,
-            env=os.environ | {"KBOAT_LOG_DIR": str(self.logs)},
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        with self.stderr.open("wb") as stderr:
+            self.process = subprocess.Popen(
+                command,
+                env=os.environ | {"KBOAT_LOG_DIR": str(self.logs)},
+                stdout=subprocess.DEVNULL,
+                stderr=stderr,
+            )
 
     def until(self, path: Path) -> None:
         end = time.monotonic() + 10
@@ -128,11 +143,11 @@ class _Routine:
 
 
 @pytest.fixture
-def start(tmp_path: Path) -> Iterator[Callable[[str], _Routine]]:
+def start(tmp_path: Path) -> Iterator[Callable[..., _Routine]]:
     started: list[_Routine] = []
 
-    def make(code: str) -> _Routine:
-        started.append(_Routine(tmp_path, code))
+    def make(code: str, *, hangup: str = "SIG_DFL") -> _Routine:
+        started.append(_Routine(tmp_path, code, hangup))
         started[-1].until(started[-1].at_work)
         return started[-1]
 
@@ -143,7 +158,7 @@ def start(tmp_path: Path) -> Iterator[Callable[[str], _Routine]]:
 
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "ctrl-c"])
 def test_a_run_stopped_part_way_leaves_a_log(
-    start: Callable[[str], _Routine], signum: signal.Signals
+    start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
     routine = start(_TIDY)
     routine.process.send_signal(signum)
@@ -156,7 +171,26 @@ def test_a_run_stopped_part_way_leaves_a_log(
         assert told in kept
 
 
-def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[[str], _Routine]) -> None:
+def test_a_run_stopped_part_way_says_where_its_log_is(start: Callable[..., _Routine]) -> None:
+    routine = start(_TIDY)
+    routine.process.send_signal(signal.SIGTERM)
+    assert routine.exit() != 0
+
+    (log,) = routine.logs.glob("routine-*.json")
+    assert f"log: {log}" in routine.stderr.read_text(encoding="utf-8").splitlines()
+
+
+def test_a_run_started_with_hangups_ignored_goes_on_past_one(
+    start: Callable[..., _Routine],
+) -> None:
+    routine = start(_BRIEF, hangup="SIG_IGN")
+    routine.process.send_signal(signal.SIGHUP)
+
+    assert routine.exit() == 0
+    assert routine.cleaned.exists()
+
+
+def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine]) -> None:
     routine = start(_TIDY)
     routine.process.send_signal(signal.SIGHUP)
     assert routine.exit() != 0
@@ -167,7 +201,7 @@ def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[[str], _Routine
 
 @pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM], ids=["sigint", "sigterm"])
 def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
-    start: Callable[[str], _Routine], signum: signal.Signals
+    start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
     routine = start(_TIDY)
     routine.process.send_signal(signum)
@@ -181,7 +215,7 @@ def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
 
 @pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM], ids=["sigint", "sigterm"])
 def test_a_second_signal_still_ends_a_phase_that_ignores_them(
-    start: Callable[[str], _Routine], signum: signal.Signals
+    start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
     routine = start(_DEAF)
     routine.process.send_signal(signum)
@@ -201,6 +235,8 @@ def _health(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended) -> list
 
 
 _FAILED = {"state": "failed", "reason": "it broke"}
+_FLAGS = {"ingest": "--backfill", "distill": "--distill", "pick": "--pick"}
+_UNREAD = {"slug": "s", "outcome": "not_read", "why": "it could not be looked into"}
 
 
 @pytest.mark.parametrize(
@@ -217,12 +253,17 @@ _FAILED = {"state": "failed", "reason": "it broke"}
         ),
         pytest.param(ended("pick", 1, stopped="why"), id="pick stopped"),
         pytest.param(ended("pick", notebooklm="why"), id="pick without NotebookLM"),
+        pytest.param(ended("ingest", backfill=[filled("retry")]), id="ingest backfill to retry"),
+        pytest.param(
+            ended("ingest", backfill=[filled("needs_human")]), id="ingest backfill needs a human"
+        ),
+        pytest.param(ended("pick", reads=[_UNREAD]), id="pick could not look into a read"),
     ],
 )
 def test_a_phase_that_could_not_look_is_not_said_to_have_found_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended
 ) -> None:
-    assert f"--{end.phase}" not in _health(tmp_path, monkeypatch, end)
+    assert _FLAGS[end.phase] not in _health(tmp_path, monkeypatch, end)
 
 
 _LOST = {"state": "lost", "reason": "empty"}
@@ -263,13 +304,23 @@ _NAMED = {"slug": "ffffffffffff", "state": "gone", "reason": "why"}
             "ffffffffffff",
             id="pick without NotebookLM",
         ),
+        pytest.param(
+            ended("ingest", backfill=[filled("lost"), filled("retry")]),
+            "cccccccccccc",
+            id="ingest beside one to retry",
+        ),
+        pytest.param(
+            ended("pick", reads=[_UNREAD], notebooks=[_NAMED]),
+            "ffffffffffff",
+            id="pick beside a read not looked into",
+        ),
     ],
 )
 def test_what_such_a_phase_did_name_is_still_passed_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended, slug: str
 ) -> None:
     command = _health(tmp_path, monkeypatch, end)
-    assert command[command.index(f"--{end.phase}") + 1] == slug
+    assert command[command.index(_FLAGS[end.phase]) + 1] == slug
 
 
 @pytest.mark.parametrize("outcome", ["distilled", "deferred"])
@@ -279,6 +330,22 @@ def test_a_distillation_that_looked_and_lost_nothing_says_none(
     end = ended("distill", sources=[distilled(outcome, notebook=None)])
     command = _health(tmp_path, monkeypatch, end)
     assert command[command.index("--distill") + 1] == "none"
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(ended("ingest", backfill=[filled("filled")]), id="ingest"),
+        pytest.param(
+            ended("pick", reads=[{"slug": "s", "outcome": "read", "why": None}]), id="pick"
+        ),
+    ],
+)
+def test_a_phase_that_looked_into_all_of_them_and_lost_nothing_says_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended
+) -> None:
+    command = _health(tmp_path, monkeypatch, end)
+    assert command[command.index(_FLAGS[end.phase]) + 1] == "none"
 
 
 def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(

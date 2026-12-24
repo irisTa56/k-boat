@@ -17,7 +17,6 @@ Mutating, as the commands it runs are.
 
 import argparse
 import os
-import sys
 
 from kboat.cli import add_today_argument, add_vault_argument, vault_path
 
@@ -35,11 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     # Every phase takes the vault from here.
     os.environ["OBSIDIAN_VAULT_PATH"] = str(vault_path(parser, args))
     end_phase_when_stopped()
-    log = run(args.today, launch)
-    if log is None:
-        return 1
-    sys.stderr.write(f"log: {log}\n")
-    return 0
+    return 0 if run(args.today, launch) is not None else 1
 
 
 if __name__ == "__main__":

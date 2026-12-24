@@ -57,8 +57,9 @@ def test_a_phase_that_broke_does_not_keep_the_later_ones_from_running() -> None:
 
 def test_a_phase_refused_the_lock_does_not_keep_the_later_ones_from_running() -> None:
     launcher = Launcher(Ended("distill", "kboat-distill run", 1, dict(LOCKED), "", None, 1.0))
-    _run(launcher)
+    kept = {e["phase"]: e for e in _run(launcher)["phases"]}
     assert launcher.phases == ORDER
+    assert (kept["distill"]["report"], kept["distill"]["broke"]) == (LOCKED, None)
 
 
 _NO_LOCK = "cannot take the vault lock: [Errno 13] Permission denied"

@@ -85,10 +85,15 @@ def reported(ends: dict[str, Ended]) -> list[str]:
 
 
 def _looked(report: dict[str, Any]) -> bool:
-    """Whether the report shows a look into every notebook the phase was there for."""
-    # Ingest's are among those the health phase looks into itself, so what it could not look
-    # into is not asked of it.
+    """Whether the report shows that the phase looked into every notebook it was there for.
+
+    The health phase does not look into most of them itself.
+    """
     if report.get("stopped") is not None or report.get("notebooklm") is not None:
+        return False
+    # What ended so may have ended before the look, or for it.
+    tried = [*report.get("backfill", ()), *report.get("reads", ())]
+    if any(e["outcome"] in ("retry", "needs_human", "not_read") for e in tried):
         return False
     # A reading that ended without a word of its notebook may have ended before the look.
     unseen = (None, State.FAILED.name.lower())

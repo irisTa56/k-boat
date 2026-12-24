@@ -29,15 +29,14 @@ def short(entry: dict[str, Any]) -> dict[str, Any]:
     return {**entry, "calls": calls}
 
 
-def log_dir() -> Path:
-    """Where the logs are kept."""
+def _log_dir() -> Path:
     override = os.environ.get("KBOAT_LOG_DIR")
     return Path(override) if override else Path.home() / ".k-boat" / "logs"
 
 
 def write_log(name: str, report: dict[str, Any]) -> str | None:
     """Write the full report to a file of its own and return its path, if that worked."""
-    path = log_dir() / f"{name}-{datetime.now().astimezone():%Y%m%dT%H%M%S.%f}.json"
+    path = _log_dir() / f"{name}-{datetime.now().astimezone():%Y%m%dT%H%M%S.%f}.json"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")

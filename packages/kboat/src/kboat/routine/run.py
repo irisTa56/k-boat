@@ -38,7 +38,10 @@ def _log(today: str, ends: dict[str, Ended]) -> str | None:
     # One the run was stopped in has no end of its own, so it is among these.
     not_run = [phase for phase in SECONDS if phase not in ends]
     phases = [asdict(end) for end in ends.values()]
-    return write_log("routine", {"today": today, "not_run": not_run, "phases": phases})
+    log = write_log("routine", {"today": today, "not_run": not_run, "phases": phases})
+    if log is not None:
+        sys.stderr.write(f"log: {log}\n")
+    return log
 
 
 def _phases(today: str, launch: Launch, retry_s: float, ends: dict[str, Ended]) -> None:

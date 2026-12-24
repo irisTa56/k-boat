@@ -134,6 +134,14 @@ def test_what_will_not_end_when_asked_is_killed(
     assert _gone(int(named.read_text()))
 
 
+def test_what_a_phase_cut_off_had_printed_is_kept() -> None:
+    code = "import time; print('said', flush=True); time.sleep(60)"
+    end = launch("distill", _python(code), seconds=1.5)
+    assert end.broke is not None
+    assert "cut off" in end.broke
+    assert end.printed == "said\n"
+
+
 # Says in one file that it is at work, and in another that it cleaned up after itself,
 # which takes it a moment.
 _TIDY = """\
