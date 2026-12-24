@@ -401,19 +401,19 @@ def _checked[T](
     part: str,
     prompt: str,
     read: Callable[[dict[str, Any]], T],
-    stated: Callable[[dict[str, Any]], list[Statement]],
+    stated: Callable[[dict[str, Any], T], list[Statement]],
     given_late: Callable[[], str] = lambda: "",
-    rewritten: Callable[[dict[str, Any]], dict[str, str]] = lambda _: {},
+    rewritten: Callable[[T], dict[str, str]] = lambda _: {},
 ) -> T:
     """What `read` makes of the answer's `part`, once its writer has weighed what the check
     doubts of all that is `stated` in it.
 
-    `rewritten` gives the existing notes whose opening the answer rewrites, by title.
+    `rewritten` gives the existing notes whose opening is rewritten, by title.
     """
     got, result = _settled(talk, purpose, part, prompt, read, given_late)
-    if doubts := check.doubted(part, stated(got), rewritten(got)):
+    if doubts := check.doubted(part, stated(got, result), rewritten(result)):
         got, result = _settled(talk, purpose, part, put_back(doubts, part), read, given_late)
-        check.weighed(doubts, stated(got))
+        check.weighed(doubts, stated(got, result))
     return result
 
 
@@ -499,7 +499,9 @@ def judge(
     return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
 
 
-def _claims_stated(got: dict[str, Any]) -> list[Statement]:
+def _claims_stated(got: dict[str, Any], _: Extraction) -> list[Statement]:
+    """The claims drawn, but for one that puts a dialogue right with no word of it in the
+    article: it departs from all it could be held against, and on purpose."""
     return [
         Statement(
             "claim",
@@ -509,6 +511,7 @@ def _claims_stated(got: dict[str, Any]) -> list[Statement]:
         )
         for concept in got["concepts"]
         for claim in concept["claims"]
+        if claim["grounding"] == "grounded" or claim["dialogue"] != "corrected"
     ]
 
 
@@ -604,11 +607,13 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
     return list(dict.fromkeys([*fed, *(t for t in named if t), *extraction.related]))
 
 
-def _prose_stated(got: dict[str, Any]) -> list[Statement]:
+def _prose_stated(got: dict[str, Any], plan: Plan) -> list[Statement]:
+    """The openings that `plan` writes, and the summary."""
+    written = {c.title for c in plan.creations} | {a.title for a in plan.additions if a.revised}
     openings = [
         Statement("opening", note["title"], "article", opening)
         for note in got["notes"]
-        if (opening := note["opening"].strip())
+        if note["title"] in written and (opening := note["opening"].strip())
     ]
     return openings + [
         Statement("summary", "", "dialogue" if point["dialogue"] else "article", point["text"])
@@ -648,12 +653,8 @@ def _reconcile(
     def read(got: dict[str, Any]) -> Plan:
         return _Reconciled(got, reading, base, extraction, shown, today, approved).plan()
 
-    def rewritten(got: dict[str, Any]) -> dict[str, str]:
-        return {
-            note["title"]: base.notes[note["title"]]
-            for note in got["notes"]
-            if note["action"] == "append" and note["opening"].strip()
-        }
+    def rewritten(plan: Plan) -> dict[str, str]:
+        return {a.title: a.read for a in plan.additions if a.revised}
 
     return _checked(
         talk,

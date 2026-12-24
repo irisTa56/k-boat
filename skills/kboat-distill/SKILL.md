@@ -36,24 +36,13 @@ For each source it takes these steps in order, and the order is what makes a run
 1. It finds the original in the notebook, and reads its text, the dialogues the reader saved, and the chat.
    - Where the original is not there, is a wall or garbled, or a dialogue cannot be read, nothing is written and the notebook stays.
 2. The model draws the claims and places them, and every note is composed and checked before any is written.
-   - Each time, a second call to the model that sees only the sources and what was written says which statements they do not support ([The check against the sources](#the-check-against-the-sources)).
+   - Each time, a call that took no part in the writing says which statements the sources do not support, and the writer weighs what it says (`kboat.distill.doubts`).
+     - Where that check could not be made the reading is distilled all the same, and `warnings` says what went unchecked.
 3. The concept notes are written, then the day's review section, then `distilled_date`.
    - Where anything it set out to write is not written, there is no date, so the source stays ripe and keeps its notebook.
      - Relations and headings are part of the note they are in; a provenance line alone, on a note that held every claim already, holds nothing back.
    - A note past the number one reading may create is put off to the next run by the list in the review ([The list of notes put off](references/review-report.md#the-list-of-notes-put-off)).
 4. The notebook is discarded, last and only for a source carrying the date, unless `keep` is set by then.
-
-## The check against the sources
-
-A writer reading its own words again passes over what it put into them, so what is written is checked by a model call that took no part in writing it.
-The claims are checked once they are drawn, and the openings and the review's summary once the claims are placed.
-
-- The call is given the article, the dialogues, the statements with what each is said to rest on, and an existing note whose opening is rewritten.
-  - It is given nothing of how they were arrived at, and no writing guide, so it judges only whether the sources support them.
-- Its doubts go back to the writer, which corrects what is right in them and keeps its words where they are not.
-  - Nobody is asked, since the run is unattended, and what comes back is not checked again.
-- A check that could not be made holds nothing back: the reading is distilled as it stands, and `warnings` says what went unchecked.
-- The log keeps each doubt under `doubts` of its call, with the statement and whether it was `kept` as it was.
 
 ## Writing guides
 

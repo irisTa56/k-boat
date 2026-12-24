@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from kboat.distill.judging import CREATE_CAP
 from kboat.distill.run import distil_book, distil_source
 
 from ..fake_runner import FakeRunner
@@ -77,6 +78,8 @@ def test_a_claim_in_doubt_goes_back_to_its_writer_and_what_comes_back_is_written
     held = world.concept("Page table").read_text(encoding="utf-8")
     assert "A page table maps some pages." in held
     assert "maps pages to frames" not in held
+    # What came back was not checked again: one check of the claims, one of the prose.
+    assert (len(judge.calls), len(judge.checks)) == (3, 2)
 
 
 def test_what_nothing_is_doubted_of_is_not_asked_for_again(world: World) -> None:
@@ -136,6 +139,7 @@ def test_the_openings_and_the_summary_are_checked_once_the_claims_are_placed(
     review = world.review.read_text(encoding="utf-8")
     assert "Some pages map." in review
     assert "Pages map to frames." not in review
+    assert (len(judge.calls), len(judge.checks)) == (3, 2)
 
 
 def test_a_rewritten_opening_is_checked_against_the_note_it_is_of_too(world: World) -> None:
@@ -194,6 +198,32 @@ def test_words_now_laid_to_a_dialogue_are_not_told_as_kept(world: World) -> None
     assert [d["kept"] for d in record["doubts"]] == [False]
 
 
+@pytest.mark.parametrize("step", ["drawn", "placed"])
+def test_a_reading_whose_writer_does_not_answer_the_doubts_is_left_ripe(
+    world: World, step: str
+) -> None:
+    account, before = Account(), world.snapshot()
+    answers = [extraction(), "overloaded"]
+    doubting = [doubts(("s0", "not said"))]
+    if step == "placed":
+        answers.insert(1, reconciliation())
+        doubting.insert(0, doubts())
+    report = distil_source(
+        SLUG,
+        vault=world.vault,
+        knowledge=world.base,
+        today=TODAY,
+        judging=FakeJudge(*answers, doubting=doubting),
+        checking=FakeRunner(ARTICLE),
+        open_nblm=lambda: contextlib.nullcontext(account),
+    )
+    assert report["outcome"] == "not_distilled"
+    assert "overloaded" in report["reason"]
+    assert (world.snapshot(), account.deleted) == (before, [])
+    record = next(c for c in report["calls"] if c["purpose"] == f"check_{step}")
+    assert [d["kept"] for d in record["doubts"]] == [None]
+
+
 def test_a_doubt_that_names_no_statement_is_told(world: World) -> None:
     judge = FakeJudge(extraction(), reconciliation(), doubting=[doubts(("s9", "which one?"))])
     report = distil(world, judge)
@@ -229,3 +259,85 @@ def test_the_check_of_a_book_is_told_how_its_note_is_read(world: World) -> None:
     other = FakeJudge(extraction(), reconciliation())
     distil(world, other)
     assert not any("This reading is a book." in c["system_prompt"] for c in other.checks)
+
+
+def test_a_correction_of_a_dialogues_claim_is_not_checked_against_the_dialogue(
+    world: World,
+) -> None:
+    def from_dialogue(text: str, how: str) -> dict[str, Any]:
+        return drawn(text, grounding="dialogue", dialogue=how, gist="said of misses")
+
+    claims = [
+        from_dialogue("Huge pages cut translation cache misses.", "corrected"),
+        from_dialogue("Huge pages cut cache misses.", "as_stated"),
+        drawn("A translation cache holds recent mappings.", dialogue="corrected", gist="recent"),
+        drawn("A page table maps pages to frames."),
+    ]
+    concepts = [{"name": "Page table", "claims": claims}]
+    placing = reconciliation(notes=[placed("Page table", "append", ["c1", "c2", "c3", "c4"])])
+    judge = FakeJudge(extraction(concepts=concepts), placing)
+
+    assert distil(world, judge)["outcome"] == "distilled"
+    shown = [(s["from"], s["text"]) for s in stated(judge.checks[0])]
+    assert ("dialogue", "Huge pages cut cache misses.") in shown
+    assert ("article", "A translation cache holds recent mappings.") in shown
+    assert ("article", "A page table maps pages to frames.") in shown
+    assert ("dialogue", "Huge pages cut translation cache misses.") not in shown
+
+
+def openings_checked(judge: FakeJudge) -> list[str]:
+    """The notes whose opening the check of the placed claims was shown."""
+    return [s["about"] for s in stated(judge.checks[1]) if s["kind"] == "opening"]
+
+
+def test_the_opening_of_a_new_note_past_the_cap_is_not_checked(world: World) -> None:
+    names = [f"Kind {n}" for n in range(CREATE_CAP + 1)]
+    concepts = [{"name": n, "claims": [drawn(f"{n} is a page.")]} for n in names]
+    notes = [placed(n, "create", [f"c{i}"], added=n) for i, n in enumerate(names, 1)]
+    judge = FakeJudge(extraction(concepts=concepts), reconciliation(notes=notes))
+
+    assert distil(world, judge)["outcome"] == "deferred"
+    assert openings_checked(judge) == names[:CREATE_CAP]
+
+
+REVISING = placed("Page table", "append", ["c1"], opening="A rewritten account of the table.")
+CREATING = placed("Huge page", "create", ["c2", "c3"])
+
+
+def revising_in_vain(world: World, why: str) -> FakeJudge:
+    """A run in which the rewritten opening of `Page table` is not to be written, for `why`."""
+    answer: dict[str, Any] = {"notes": [REVISING, CREATING]}
+    if why == "a dialogue's claim only":
+        answer = {"notes": [REVISING | {"claims": ["c3"]}, CREATING | {"claims": ["c1", "c2"]}]}
+    elif why == "no claim":
+        repeated = [{"claim": "c1", "line": "n1", "phrase": "the mapping"}]
+        answer = {"notes": [REVISING | {"claims": []}, CREATING], "repeated": repeated}
+    else:
+        path = world.concept("Page table")
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("What Page table is.", "- a\n- b"), encoding="utf-8")
+    # The second answer is for a run that sends the first one back.
+    kept = [n | {"opening": ""} if n["action"] == "append" else n for n in answer["notes"]]
+    again = reconciliation(**answer | {"notes": kept})
+    return FakeJudge(extraction(), reconciliation(**answer), again)
+
+
+IN_VAIN = ["a dialogue's claim only", "no claim", "an opening not prose alone"]
+
+
+@pytest.mark.parametrize("why", IN_VAIN)
+def test_a_rewritten_opening_that_will_not_be_written_is_not_checked(
+    world: World, why: str
+) -> None:
+    judge = revising_in_vain(world, why)
+    assert distil(world, judge)["outcome"] == "distilled"
+    assert openings_checked(judge) == ["Huge page"]
+
+
+@pytest.mark.parametrize("why", IN_VAIN)
+def test_a_note_whose_rewritten_opening_will_not_be_written_is_not_shown_to_the_check(
+    world: World, why: str
+) -> None:
+    judge = revising_in_vain(world, why)
+    assert distil(world, judge)["outcome"] == "distilled"
+    assert "<existing_note" not in judge.checks[1]["prompt"]
