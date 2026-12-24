@@ -42,6 +42,8 @@ Where this skill says "source" it means a `Sources/*.md` note; the Kindle and re
     - Both the success payload and the `--json` error object come back on stdout, so nothing is lost.
     - A merged `ERROR … rpc_code=` line breaks the JSON parse even where nothing branches on it — a `create` or `source add` whose only parsed output is an id fails to parse just as a branching call does.
 - For CLI usage, run `notebooklm --help` or `notebooklm <command> --help`; authenticate with `mise run nblm:login`, and check it with `mise run nblm:auth:check`.
+- The `kboat-*` commands call a model through the Claude login of this machine, which `claude auth status` shows and `claude auth login` renews.
+  - Where every model call of a run failed, the error the run gives tells a lapsed login from a usage limit or a failing service, which pass by themselves.
 
 ## Layout
 

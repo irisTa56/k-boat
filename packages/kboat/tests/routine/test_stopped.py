@@ -234,7 +234,7 @@ def _health(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended) -> list
     """The health phase's command after a phase ended as `end`."""
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
     launcher = Launcher(end)
-    assert run(TODAY, launcher, retry_s=0) is not None
+    run(TODAY, launcher, retry_s=0)
     return dict(launcher.launched)["notebooks"]
 
 

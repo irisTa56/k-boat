@@ -71,7 +71,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S3 Vault and knowledge writes
 
-- paths: `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
+- paths: `packages/kboat/src/kboat/routine/**`, `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
 - reached by: P1, P2, P3, P4 (field values), P5 (the records it passes)
 - input: titles, URLs, summaries and topics written into frontmatter and note bodies; the claims and titles a model draws from a source's text and its dialogues
 - invariants:
@@ -80,7 +80,8 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
   - I26 A distillation writes only the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title, the tag vocabulary there, the day's review and the reviews holding a list it settles, the notes of the sources and books it takes, and the `filed_date` of any source, by its dispositions. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
   - I27 A distillation deletes only the notebook a source note names, of a source it has just stamped `distilled_date` on or one dismissed past its cooldown. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`.
-- sinks: file writes and deletes under the vault and the knowledge base, notebook deletion through `kboat.nblm`, the model calls of `kboat-distill` and their logs under `~/.k-boat/logs/`
+  - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
+- sinks: file writes and deletes under the vault and the knowledge base, notebook deletion through `kboat.nblm`, the model calls of `kboat-distill` and their logs under `~/.k-boat/logs/`, the line `kboat-routine` prints for the scheduler to notify
 
 ### S4 Capture queue and ingest
 

@@ -81,6 +81,9 @@ DEFAULT_WAIT_S = 5.0
 # choose it, and a knob nothing turns is one more thing to keep true.
 _POLL_INTERVAL_S = 0.1
 
+
+# What every `VaultLockedError` says first, for the same reader as `UNAVAILABLE`.
+HELD = "vault is locked by"
 # What every `VaultLockUnavailableError` says first, by which a report that holds only its
 # text can be told from one of another failed write.
 UNAVAILABLE = "cannot take the vault lock"
@@ -98,7 +101,7 @@ class VaultLockedError(Exception):
         started = holder.get("started")
         who = f"pid {pid}" if pid is not None else "an unidentified process"
         since = f" since {started}" if started else ""
-        super().__init__(f"vault is locked by {who}{since}: {holder.get('path')}")
+        super().__init__(f"{HELD} {who}{since}: {holder.get('path')}")
         self.holder = holder
 
 
