@@ -25,8 +25,8 @@ Where an earlier run put notes off, it makes those the review still lists. The r
   `ambiguous`, `gone`, `failed`); null where it was not reached;
 - `calls`, each model call's `purpose`, `session_id` and `error`;
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
-  review section, each call's answer and cost, and `guides`, each writing guide followed, by
-  `path` and the `sha256` of what it held.
+  review section, each call whole (`kboat.run_report`), and `guides`, each writing guide
+  followed, by `path` and the `sha256` of what it held.
 
 The model follows the reader's own guides to writing (`kboat.distill.guides`) that
 `$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves

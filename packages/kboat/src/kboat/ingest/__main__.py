@@ -10,7 +10,7 @@ notebook. Its report:
   went wrong besides;
 - `evidence`, what each decision rested on;
 - `calls`, each model call with its `purpose`, `session_id` and `error`;
-- `log`, the file holding the same report with each call's answer and cost.
+- `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
 It exits 0 for a capture a note now stands for, 1 for one that has to be kept, and 2 on a
 usage error. A URL no parser can take is one of those, and so is a GitHub URL, since

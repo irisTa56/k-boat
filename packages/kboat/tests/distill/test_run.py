@@ -1,6 +1,7 @@
 """Behavior tests for the distillation of one source (`kboat.distill.run`)."""
 
 import contextlib
+import re
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
@@ -782,8 +783,24 @@ def test_an_opening_is_not_rewritten_without_a_grounded_claim(
     assert "opening revised" not in world.review.read_text(encoding="utf-8")
     # Dropped rather than sent back, so no third turn is taken.
     assert [c.get("refused") for c in report["calls"] if c["purpose"] == "reconcile"] == [
-        ["'Page table': `opening` rewritten, though the article grounds no claim added"]
+        ["'Page table': `opening` given, though the article grounds no claim added"]
     ]
+
+
+def test_an_opening_given_as_it_stands_is_not_said_to_be_rewritten(
+    world: World, account: Account
+) -> None:
+    opening = "What Page table is."
+    assert opening in above_observations(world, "Page table")
+    kept = APPEND | {"opening": opening, "claims": ["c3"]}
+    answer = reconciliation(notes=[kept, HUGE | {"claims": ["c1", "c2"]}])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    said = r"(?<!not )\b(rewritten|rewrote|changed|revised|altered|replaced)\b"
+    assert [r for r in record.get("refused", []) if re.search(said, r)] == []
 
 
 def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:

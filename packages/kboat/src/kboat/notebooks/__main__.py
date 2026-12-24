@@ -18,7 +18,7 @@ back into its notebook, and deleted again unless it proves to be the article or 
   - `unreferenced`, the owned notebooks no note references, or null where none of the
     vault's ids resolved to compare with;
   - `anomalies`, what could not be read;
-  - `log`, the file holding the same report with each call's answer and cost.
+  - `log`, the file holding the same report with each call whole (`kboat.run_report`).
 - `check <slug or url> [--text <file>]` does it for one source, whatever its dispositions,
   and prints the same keys but `reports` and `unreferenced`. With `--text`, an original
   that is gone is restored from the file's text, for a page only a person's browser gets.

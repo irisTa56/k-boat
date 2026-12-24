@@ -660,6 +660,9 @@ class _Reconciled:
         summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
         if self.approved is None and not any(text for text, _ in summary):
             self.problems.add("`summary` says nothing")
+        if self.approved is not None and any(text for text, _ in summary):
+            # The review of a replay leaves it out (`Section.continues`).
+            self.dropped.append("`summary` given, though the reader has it from the earlier pass")
         plan = Plan(
             creations=[c for c in creations if c is not None and c.title in kept],
             deferred=[
@@ -828,7 +831,7 @@ class _Reconciled:
                 f"the opening of {title!r} was not revised: the article grounds no claim added"
             )
             self.dropped.append(
-                f"{title!r}: `opening` rewritten, though the article grounds no claim added"
+                f"{title!r}: `opening` given, though the article grounds no claim added"
             )
             opening = ""
         compose = composing(opening)
