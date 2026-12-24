@@ -1,7 +1,8 @@
 # Review note (`Reviews/*.md`)
 
-A review report (`Reviews/YYYY-MM-DD.md`, written by kboat-distill — see its "Review report" for the body) is a plain Markdown document, not a schema'd note: it sits outside `kboat.schema`, so `kboat-note` never writes it and `kboat-validate` never checks it.
-It carries only a small frontmatter block, written once when the run first creates the file, to drive the read-tracking [Review Base](bases.md#review-base):
+A review report (`Reviews/YYYY-MM-DD.md`, written by the daily run and by kboat-distill) is a plain Markdown document, not a schema'd note: it sits outside `kboat.schema`, so `kboat-note` never writes it and `kboat-validate` never checks it.
+It holds the report of the day's `kboat-routine` run ([The run's report](#the-runs-report)), and below it a section for each reading distilled that day (kboat-distill "Review report").
+It carries only a small frontmatter block, written once when the first of the two creates the file, to drive the read-tracking [Review Base](bases.md#review-base):
 
 ```yaml
 ---
@@ -15,5 +16,19 @@ read: false
   - It is also what keeps a report *in* the Base: the Base's top filter is `type == "review"`, so a report written without this block drops out of the Base entirely (not just the `read` column) — which is why the block is mandatory, see kboat-distill "Review report".
 - `date` — the run date, the same value as the filename; the Base's sort key (the filename is already a date, so date and filename order are identical, but a typed property is the explicit, robust key).
 - `read` — the **human's** read-tracking flag, the always-present boolean here.
-  - The routine writes it `false` when it creates the file and never reads or rewrites it — a later section is appended below the block (kboat-distill "Review report"); you toggle it (inline in the Base or in the note) once you have read the report.
+  - The routine writes it `false` when it creates the file and never reads or rewrites it — what comes later goes below the block; you toggle it (inline in the Base or in the note) once you have read the report.
   - It is always present so the Base can filter `read != true` for an unread view, the same always-present-boolean rule the other Bases follow.
+
+## The run's report
+
+`kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part above all else in the note, on every day, a day with nothing distilled included.
+A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
+
+- It opens with what needs a person, each with the skill that says what to do, and then what was left as designed or to the next run.
+  - A command beside one only takes the same thing again, so the reason has to be cleared first.
+  - There is none where nothing is left to take again, or where a second run would hide what the first one found.
+- The phases follow, each with how it ended, what it did, why a model judged so of what it wrote, restored or picked, and its log, then the warnings and every model call by its session id.
+  - Why the daily pick passed a source over, and the interests it read, are in its log alone.
+- A `## Distillation` heading closes it, under which the readings' sections stand.
+- No line of it is a level-three heading or a `Source:` line, since those are how kboat-distill finds its own sections.
+- Where the vault does not take it, it is a `routine-*.md` file beside the logs, and the run notifies.

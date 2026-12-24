@@ -49,7 +49,8 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
-- **One policy: wait a little, then refuse.** Every writer takes the lock on the same terms — a few seconds' wait, then a refusal.
+- **One policy: wait a little, then refuse.** Every writer but the daily report takes the lock on the same terms — a few seconds' wait, then a refusal.
+  - `kboat-routine` waits minutes to write that report (`kboat.routine.run`) and notifies a refusal, because no later run writes that day's.
   - There is no attended/unattended split, because the `kboat-*` CLIs are run both ways: by a person at a keyboard and by the scheduled routine.
   - A person does not perceive the wait, and an expired one hands back the same holder record an immediate refusal would have.
   - What rules out refusing immediately is that holds are not all short.
@@ -73,7 +74,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
   - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory, so one that cannot be created, a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one), or one on a filesystem refusing `flock` leaves doctor reporting `ok` while every write fails.
     - Read the stderr line rather than assuming a green doctor means the lock is fine.
-  - How an unattended run raises it belongs to the scheduled-task prompt, not here.
+  - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
 
 ## What is outside
 

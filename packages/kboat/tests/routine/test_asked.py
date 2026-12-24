@@ -247,7 +247,9 @@ def _logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _found(tmp_path: Path, *ends: Ended) -> list[dict[str, Any]]:
     """The findings on the log of a day that ended so."""
-    run(TODAY, Launcher(*ends), retry_s=0)
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    run(vault, TODAY, Launcher(*ends), retry_s=0)
     [log] = (tmp_path / "logs").glob("routine-*.json")
     return json.loads(log.read_text(encoding="utf-8"))["findings"]
 
@@ -395,7 +397,10 @@ def test_a_refresh_that_updated_nothing_and_met_only_anomalies_says_so(tmp_path:
 def test_dispositions_that_contradict_are_told_and_notify_no_line(tmp_path: Path) -> None:
     entry = {"slug": "123456789abc", "title": "Both ticked"}
     lifecycle = {"counts": {}, "anomalies": [], "ambiguous": [entry]}
-    assert run(TODAY, Launcher(ended("distill", lifecycle=lifecycle)), retry_s=0) is None
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    launcher = Launcher(ended("distill", lifecycle=lifecycle))
+    assert run(vault, TODAY, launcher, wait_s=0, retry_s=0) is None
     [log] = (tmp_path / "logs").glob("routine-*.json")
     [finding] = json.loads(log.read_text(encoding="utf-8"))["findings"]
     assert not finding["notify"]
@@ -412,7 +417,7 @@ def test_a_write_that_failed_is_not_told_as_a_read(tmp_path: Path) -> None:
     assert "could not be read" not in finding["text"]
 
 
-def test_a_stopped_pick_s_failed_calls_alone_notify_a_line() -> None:
+def test_a_stopped_pick_s_failed_calls_alone_notify_a_line(tmp_path: Path) -> None:
     # A pick not judged is quiet by itself, and its calls stand on the report, under no entry.
     pick = ended(
         "pick",
@@ -421,7 +426,9 @@ def test_a_stopped_pick_s_failed_calls_alone_notify_a_line() -> None:
         calls=[{**CALL, "error": "overloaded"}],
         written=None,
     )
-    assert run(TODAY, Launcher(pick), retry_s=0) == ANOMALY
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    assert run(vault, TODAY, Launcher(pick), wait_s=0, retry_s=0) == ANOMALY
 
 
 def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> None:

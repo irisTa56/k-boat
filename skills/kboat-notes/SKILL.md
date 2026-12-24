@@ -58,10 +58,11 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - Whatever writes `PDFs/<slug>.pdf` — ingest's download, rescue's save, a copy the human supplies that the agent puts there — first asks what holds that name, in the order `kboat-vault-conventions` gives ("A name is asked about through `kboat.io_utils`"): a file, then anything else at the name.
     - Anything else at the name — a directory, a symlink leading nowhere — is no run's to free, so write nothing there either and report it for a human.
     - What a caller does instead is its procedure's to say.
-- `Reviews/` — one `YYYY-MM-DD.md` per date on which a run distilled something, a partial pass included, the review report read for memory consolidation: the distillation knowledge log only (per-source/Kindle consolidation plus decision log), not operational telemetry, which stays in the run summary.
-  - A run that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
+- `Reviews/` — one `YYYY-MM-DD.md` per date: the report of the day's `kboat-routine` run, and below it a section for each source or Kindle book distilled that day, a partial pass included, read for memory consolidation (per-source/Kindle consolidation plus decision log).
+  - So a day's note is no sign that anything was distilled; a section under its `## Distillation` heading is.
+  - A distillation run by hand that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
   - Covers both source and Kindle distillation.
-  - Carries a small `type: review`/`date`/`read` frontmatter block for the read-tracking Base (see [Review note](references/review-note.md#review-note-reviewsmd)); the body layout is kboat-distill "Review report".
+  - Carries a small `type: review`/`date`/`read` frontmatter block for the read-tracking Base (see [Review note](references/review-note.md#review-note-reviewsmd)); the body layout is [The run's report](references/review-note.md#the-runs-report) and kboat-distill "Review report".
 - `Bases/Reviews.base` — a standalone Base listing the review reports with their read flag (see [Review Base](references/bases.md#review-base)).
 - `Bases/Sources.base` — a standalone Base listing sources still to read (see [Sources Base](references/bases.md#sources-base)).
 - `Kindles/` — one `type: kindle` note per Kindle book, named by ASIN.

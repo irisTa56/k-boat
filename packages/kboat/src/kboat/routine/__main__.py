@@ -7,9 +7,9 @@ script a person runs, as a process of its own under a time limit, and one that f
 the later ones to run, but where none of them could work: a precondition that does not hold,
 a login that is no longer good, or a vault lock that cannot be operated.
 
-The log (`kboat.run_report`), whose path is on stderr, keeps what the phases left for a
-person or for the next run, and how each phase ended: what it printed on stdout whole, and
-the end of its stderr.
+Its report goes to the top of the day's `Reviews/` note, on every day; where the
+vault does not take it, to the logs' folder. The log (`kboat.run_report`), whose path is on
+stderr, keeps what each phase printed on stdout whole, and the end of its stderr.
 
 It prints at most one line, for the scheduler to notify as it is, and only one of
 `kboat.routine.verdict`'s fixed ones. That module says what is not worth it; all else is
@@ -36,10 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     add_vault_argument(parser)
     add_today_argument(parser)
     args = parser.parse_args(argv)
+    vault = vault_path(parser, args)
     # Every phase takes the vault from here.
-    os.environ["OBSIDIAN_VAULT_PATH"] = str(vault_path(parser, args))
+    os.environ["OBSIDIAN_VAULT_PATH"] = str(vault)
     end_phase_when_stopped()
-    line = run(args.today, launch)
+    line = run(vault, args.today, launch)
     if line is not None:
         print(line)
     return 0

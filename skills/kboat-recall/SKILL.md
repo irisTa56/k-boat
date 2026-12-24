@@ -1,6 +1,6 @@
 ---
 name: kboat-recall
-description: 'Find shelved "read later" sources by a natural-language question, and run the routine''s daily pick. Use when the user asks whether they saved something to read on a topic, or says things like "do I have anything about X to read", "find that paper I shelved" — and when kboat-routine runs the daily pick after distillation (the write-capable "Daily pick mode" below: surface up to two web sources for today by inferring the reader''s interests from their open-questions backlog and their recently modified notes). Searches source-note title, summary, and topics; defers to kboat-notes for the schema.'
+description: 'Find shelved "read later" sources by a natural-language question, and make the daily pick by hand. Use when the user asks whether they saved something to read on a topic, or says things like "do I have anything about X to read", "find that paper I shelved" — and when they want the daily pick made or made again (the write-capable "Daily pick mode" below: surface up to two web sources for today by inferring the reader''s interests from their open-questions backlog and their recently modified notes). Searches source-note title, summary, and topics; defers to kboat-notes for the schema.'
 ---
 
 # K-Boat recall
@@ -53,7 +53,8 @@ The search touches no NotebookLM; the pick reaches it only to read the shortlist
 
 ## Daily pick mode
 
-A second, write-capable mode, run by the `kboat-routine` after distillation — not by a human asking a question.
+A second, write-capable mode, for making the daily pick by hand — not for a human asking a question.
+The daily `kboat-routine` runs the same command unattended, after distillation.
 It surfaces at most two web sources for today, chosen from the reader's open-questions backlog and recently modified notes, plus any act-early read (time-sensitive and worth surfacing regardless of theme).
 It is the only part of this skill that edits notes, and only the `picked` flag and the record of each body read.
 The spec is kboat-notes [Daily pick](../kboat-notes/references/daily-pick.md#daily-pick); `kboat-pick run` carries it out, calling a model only for the judgments, so this mode runs the command and reports what it did.

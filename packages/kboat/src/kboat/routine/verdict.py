@@ -10,8 +10,8 @@ not judged, since the reason stands beside it and names the skill that says what
 to do. It has none where nothing is left to take again, or where a second run would hide
 what the first one found.
 
-Only the log tells what was found: nothing here reaches the notification, whose line is
-fixed (`line`), since much of the text is a page's own.
+Only the report and the log tell what was found: nothing here reaches the notification,
+whose line is fixed (`line`), since much of the text is a page's own.
 """
 
 import shlex
@@ -232,6 +232,12 @@ def each_entry(end: Ended) -> list[dict[str, Any]]:
     """Whatever the phase's report lists one by one, of any kind."""
     kinds = [kind for kind in (end.report or {}).values() if isinstance(kind, list)]
     return [entry for kind in kinds for entry in kind if isinstance(entry, dict)]
+
+
+def refused(why: str) -> Finding:
+    """That the vault did not take the day's report."""
+    text = f"the report is not in the vault: {why}"
+    return Finding("report", text, notify=True, see=_SEE["doctor"])
 
 
 def line(found: Sequence[Finding]) -> str | None:

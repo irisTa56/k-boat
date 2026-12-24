@@ -51,7 +51,7 @@ an fd the child kept would hold the lock past the parent's release for as long a
 child lived. It is `exec` this covers — a `fork`ed child that never execs keeps the
 open file description, and so the lock; nothing here forks.
 
-**One policy for every caller**, which `kboat-vault-conventions` argues for. What it
+**One policy**, which `kboat-vault-conventions` argues for with its one exception. What it
 constrains here is that the wait covers a hold measured in note writes and not the
 long ones, so `wait_s` is a bound and never a guarantee of acquiring.
 
@@ -270,8 +270,7 @@ def vault_lock(vault: Path, *, wait_s: float | None = None) -> Generator[Path]:
     `wait_s` is resolved here rather than in the signature so the shipped default is one
     value, and one a test can stand in for. It stays a parameter where `poll_interval_s`
     did not, because a timeout is the thing a caller of a blocking acquire legitimately
-    varies — no CLI exposes one today, which is what makes the policy single, but the
-    knob is the library's to offer rather than an internal detail.
+    varies: `kboat-routine`'s report does, and no CLI takes one from its user.
 
     `vault` must already exist. Provisioning it is not the lock's business, and a
     mis-typed `--vault` or a misresolved `$OBSIDIAN_VAULT_PATH` should fail here rather

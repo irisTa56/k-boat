@@ -1,0 +1,893 @@
+"""The day's report: what its note holds, and what becomes of it where the vault refuses it."""
+
+import json
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import kboat
+from kboat import lock
+from kboat.lock import vault_lock
+from kboat.routine.phase import Ended
+from kboat.routine.run import run
+from kboat.routine.verdict import ANOMALY, LOGIN
+
+from .world import (
+    CALL,
+    LOCKED,
+    QUIET,
+    Launcher,
+    broken,
+    capture,
+    checked,
+    distilled,
+    ended,
+    filled,
+    repo,
+)
+
+TODAY = "2026-12-25"
+ORDER = ["doctor", "auth", "ingest", "refresh", "distill", "pick", "notebooks", "validate"]
+
+
+@pytest.fixture
+def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    made = tmp_path / "vault"
+    (made / "Reviews").mkdir(parents=True)
+    return made
+
+
+def _run(vault: Path, launch: Launcher) -> str | None:
+    return run(vault, TODAY, launch, wait_s=0.01, retry_s=0)
+
+
+def _note(vault: Path) -> str:
+    return (vault / "Reviews" / f"{TODAY}.md").read_text(encoding="utf-8")
+
+
+def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: Path) -> None:
+    launch = Launcher()
+    assert _run(vault, launch) is None
+    assert launch.phases == ORDER
+    note = _note(vault)
+    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\nread: false\n---\n\n## Run ")
+    assert "Nothing needs a person." in note
+    assert "nothing picked" in note
+    for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
+        assert unsaid not in note
+
+
+def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Path) -> None:
+    launch = Launcher(
+        Ended("pick", "kboat-pick run", None, None, "", "ran past its limit", 1.0),
+        ended("validate", 1),
+    )
+    _run(vault, launch)
+    lines = _note(vault).splitlines()
+    for told in ("ingest: done", "pick: ran past its limit", "validate: exited 1"):
+        assert [line for line in lines if line.startswith(f"- {told} in 1 s")], told
+
+
+@pytest.mark.parametrize(
+    ("end", "line", "ran"),
+    [
+        (broken("doctor"), ANOMALY, 1),
+        (broken("auth"), LOGIN, 2),
+        (
+            broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x"),
+            ANOMALY,
+            4,
+        ),
+    ],
+)
+def test_a_run_that_cannot_go_on_ends_there_and_says_what_did_not_run(
+    vault: Path, end, line: str, ran: int
+) -> None:
+    launch = Launcher(end)
+    assert _run(vault, launch) == line
+    assert list(dict.fromkeys(launch.phases)) == ORDER[:ran]
+    assert f"Not run: {', '.join(ORDER[ran:])}" in _note(vault)
+
+
+def test_the_report_goes_above_the_day_s_distillation_which_stays_as_it_was(vault: Path) -> None:
+    path = vault / "Reviews" / f"{TODAY}.md"
+    sections = "### Read\n\nSource: https://example.com/d\n\n#### Summary\n\n- a\n"
+    path.write_text(f"---\ntype: review\ndate: {TODAY}\nread: false\n---\n\n{sections}")
+    _run(vault, Launcher())
+    note = _note(vault)
+    assert note.index("## Run ") < note.index("## Distillation") < note.index("### Read")
+    assert note.endswith(sections)
+    _run(vault, Launcher())
+    again = _note(vault)
+    assert again.count("## Run ") == 2
+    assert again.count("## Distillation") == 1
+    assert again.endswith(sections)
+
+
+# Lines that would open a reading's section and a fence, and what starts an Obsidian comment.
+_HOSTILE = "wrote-this\n### Read\nSource: https://example.com/d\n```\n%% hidden"
+
+
+def _adopted(**name: str) -> Ended:
+    renamed = {"from": "Repos/a.md", "to": "Repos/b.md", "was": "o/a", "now": "o/b"}
+    return ended("refresh", adopted=[renamed | name])
+
+
+def _wrote(**note: str) -> Ended:
+    created = [{"title": "A concept", "why": None} | note]
+    return ended("distill", sources=[distilled("distilled", created=created)])
+
+
+def _every_place(text: str) -> list[Any]:
+    """A report for each place a phase's text reaches the note, holding `text` there."""
+    return [
+        pytest.param(
+            ended("ingest", captures=[capture("needs_human", reason=text)]), id="a finding"
+        ),
+        pytest.param(
+            Ended("pick", "kboat-pick run", 1, None, "", text, 1.0), id="how a phase ended"
+        ),
+        pytest.param(ended("ingest", captures=[capture(text)]), id="a counted outcome"),
+        pytest.param(
+            ended("ingest", captures=[capture("ingested", evidence={"title": text})]),
+            id="a note's title",
+        ),
+        pytest.param(
+            ended(
+                "ingest",
+                captures=[capture("ingested", evidence={"article": {"reason": text}})],
+            ),
+            id="why a note's text is its article",
+        ),
+        pytest.param(_adopted(was=text), id="a name before a rename"),
+        pytest.param(_adopted(now=text), id="a name after a rename"),
+        pytest.param(_adopted(to=text), id="a note renamed to"),
+        pytest.param(ended("distill", sources=[distilled(text)]), id="a reading's outcome"),
+        pytest.param(_wrote(title=text), id="a concept note's title"),
+        pytest.param(_wrote(why=text), id="why a concept note was written"),
+        pytest.param(
+            ended("pick", picks=[{"slug": "f" * 12, "title": "Pick", "reason": text}]),
+            id="why a source was picked",
+        ),
+        pytest.param(
+            ended("notebooks", unreferenced=[{"id": "nb", "title": text}]),
+            id="an unreferenced notebook's title",
+        ),
+        pytest.param(
+            ended("validate", violations=[{"path": text, "field": "f", "code": "c"}]),
+            id="a violation",
+        ),
+        pytest.param(
+            ended("ingest", captures=[capture("ingested", calls=[CALL | {"error": text}])]),
+            id="a model call's error",
+        ),
+        pytest.param(
+            ended("ingest", captures=[capture("retry", slug="", url=text, warnings=["w"])]),
+            id="what a warning is about",
+        ),
+        pytest.param(
+            ended("ingest", captures=[capture("ingested", warnings=[text])]), id="a warning"
+        ),
+    ]
+
+
+@pytest.mark.parametrize("end", _every_place(_HOSTILE))
+def test_what_a_page_wrote_cannot_pass_for_a_part_of_the_note(vault: Path, end: Ended) -> None:
+    _run(vault, Launcher(end))
+    note = _note(vault)
+    assert "wrote-this" in note
+    assert "%%" not in note
+    lines = note.splitlines()
+    assert [line for line in lines if line.startswith(("### ", "Source: "))] == []
+    assert len([line for line in lines if line.startswith("```")]) % 2 == 0
+
+
+# Two of them on live open math in Obsidian, up to the next two, however far off. One is live
+# where an even number of backslashes stands before it.
+_MATH = re.compile(r"(?<!\\)(?:\\\\)*\$\$")
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(*place.values, id=f"{place.id}, {dollars}")
+        for dollars in ("$$", "$$$", r"\$$")
+        for place in _every_place(f"wrote-this {dollars} after")
+    ],
+)
+def test_a_page_s_text_cannot_turn_the_rest_of_the_note_into_math(vault: Path, end: Ended) -> None:
+    _run(vault, Launcher(end))
+    note = _note(vault)
+    assert "wrote-this" in note
+    assert _MATH.findall(note) == []
+
+
+def test_a_report_waits_for_a_held_vault_and_then_is_kept_with_the_logs(vault: Path) -> None:
+    with vault_lock(vault):
+        assert _run(vault, Launcher()) == ANOMALY
+    assert not list((vault / "Reviews").iterdir())
+    assert list((vault.parent / "logs").glob("routine-*.md"))
+
+
+def test_the_note_names_each_model_call_by_its_session(vault: Path) -> None:
+    _run(vault, Launcher(ended("ingest", captures=[capture("ingested")])))
+    assert "`s-1`" in _note(vault)
+    assert "model-1" in _note(vault)
+
+
+def test_every_kind_of_entry_has_its_model_calls_in_the_note(vault: Path) -> None:
+    def by(session: str) -> list[dict[str, Any]]:
+        return [CALL | {"session_id": session}]
+
+    launch = Launcher(
+        ended(
+            "ingest",
+            captures=[capture("ingested", calls=by("of-a-capture"))],
+            repos=[repo("created", calls=by("of-a-repo"))],
+            backfill=[filled("filled") | {"calls": by("of-a-backfill")}],
+        ),
+        ended(
+            "distill",
+            sources=[distilled("distilled", calls=by("of-a-reading"))],
+            books=[distilled("distilled", slug="B0ABCDEFGH", calls=by("of-a-book"))],
+        ),
+        ended("pick", calls=by("of-the-pick")),
+        ended("notebooks", sources=[checked("healthy", calls=by("of-a-check"))]),
+    )
+    _run(vault, launch)
+    note = _note(vault)
+    sessions = [
+        *("of-a-capture", "of-a-repo", "of-a-backfill", "of-a-reading", "of-a-book"),
+        *("of-the-pick", "of-a-check"),
+    ]
+    assert [s for s in sessions if f"`{s}`" not in note] == []
+
+
+def test_what_was_done_is_linked_to_its_note(vault: Path) -> None:
+    pick = {"slug": "f" * 12, "title": "Pick", "reason": "short"}
+    launch = Launcher(
+        ended(
+            "ingest",
+            captures=[capture("ingested"), capture("needs_human", slug="1" * 12)],
+            repos=[
+                repo("created"),
+                repo("updated") | {"slug": "3" * 12},
+                repo("needs_human") | {"slug": "2" * 12},
+            ],
+        ),
+        ended("distill", books=[distilled("distilled", slug="B0ABCDEFGH")]),
+        ended("pick", picks=[pick], written=QUIET["pick"]["written"] | {"picked": ["f" * 12]}),
+        ended("notebooks", sources=[checked("healthy")]),
+    )
+    _run(vault, launch)
+    note = _note(vault)
+    for link in ("Sources/aaaaaaaaaaaa", "Repos/bbbbbbbbbbbb", "Kindles/B0ABCDEFGH"):
+        assert f"[[{link}]]" in note
+    assert f"[[Repos/{'3' * 12}]]" in note
+    assert f"[[Sources/{'f' * 12}]] Pick: short" in note
+    assert f"[[Sources/{'1' * 12}]]" not in note
+    assert f"[[Repos/{'2' * 12}]]" not in note
+    assert "[[Sources/eeeeeeeeeeee]]" not in note
+    assert "restored:" not in note
+    assert "nothing picked" not in note
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        # Read by the note, a first call that was answered having satisfied the count
+        pytest.param(
+            ended("ingest", captures=[capture("ingested", warnings=None)]),
+            id="note: no list of warnings",
+        ),
+        pytest.param(ended("pick", calls=[CALL, {}]), id="note: a later call without keys"),
+        pytest.param(ended("pick", calls=[CALL, "x"]), id="note: a later call that is a string"),
+        pytest.param(
+            ended("pick", calls=[{"error": None}]), id="note: a call that only has its error"
+        ),
+    ],
+)
+def test_a_report_of_any_shape_leaves_the_day_s_report_written_and_notified(
+    vault: Path, end: Ended
+) -> None:
+    assert _run(vault, Launcher(end)) == ANOMALY
+    assert "## Run " in _note(vault)
+
+
+def _needs_a_person(note: str) -> str:
+    """The part of the note that asks a person to act, or nothing where it has none."""
+    _, _, after = note.partition("#### Needs a person\n")
+    return after.partition("\n#### ")[0].partition("\nNot run:")[0]
+
+
+def _not_utf_8(vault: Path) -> None:
+    (vault / "Reviews" / f"{TODAY}.md").write_bytes(b"\xff\n")
+
+
+def _no_reviews(vault: Path) -> None:
+    (vault / "Reviews").rmdir()
+
+
+@pytest.mark.parametrize(
+    ("spoil", "why"),
+    [
+        pytest.param(_not_utf_8, "decode byte", id="a note that is not UTF-8"),
+        pytest.param(_no_reviews, "No such file or directory", id="no folder of reviews"),
+    ],
+)
+def test_the_copy_kept_with_the_logs_says_why_the_vault_refused_the_report(
+    vault: Path, spoil, why: str
+) -> None:
+    spoil(vault)
+    assert _run(vault, Launcher()) == ANOMALY
+    [kept] = (vault.parent / "logs").glob("routine-*.md")
+    note = kept.read_text(encoding="utf-8")
+    assert "Nothing needs a person." not in note
+    assert why in _needs_a_person(note)
+
+
+def test_the_kept_copy_tells_of_the_refusal_beside_what_the_phases_left(vault: Path) -> None:
+    _no_reviews(vault)
+    launch = Launcher(ended("ingest", captures=[capture("needs_human", reason="a page's words")]))
+    assert _run(vault, launch) == ANOMALY
+    [kept] = (vault.parent / "logs").glob("routine-*.md")
+    section = _needs_a_person(kept.read_text(encoding="utf-8"))
+    assert "a page's words" in section
+    assert "No such file or directory" in section
+
+
+def _distill_phase(note: str) -> list[str]:
+    """The lines the note's list of phases holds under the distillation."""
+    _, _, after = note.partition("\n- distill: ")
+    return after.partition("\n- ")[0].splitlines()[1:]
+
+
+def test_the_dates_the_distillation_stamped_and_cleared_are_counted(vault: Path) -> None:
+    lifecycle = {
+        "counts": {"filed_stamped": 7, "filed_cleared": 4},
+        "anomalies": [],
+        "ambiguous": [],
+    }
+    assert _run(vault, Launcher(ended("distill", lifecycle=lifecycle))) is None
+    told = "\n".join(_distill_phase(_note(vault))).lower()
+    assert "stamp" in told
+    assert "clear" in told
+    assert "7" in told
+    assert "4" in told
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [
+        pytest.param({"filed_stamped": 0, "filed_cleared": 0}, id="none"),
+        pytest.param({}, id="not counted"),
+    ],
+)
+def test_no_date_stamped_or_cleared_goes_unsaid(vault: Path, counts: dict[str, int]) -> None:
+    lifecycle = {"counts": counts, "anomalies": [], "ambiguous": []}
+    assert _run(vault, Launcher(ended("distill", lifecycle=lifecycle))) is None
+    assert _distill_phase(_note(vault)) == []
+
+
+def test_the_report_waits_for_the_vault_as_long_as_the_run_is_told_to(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No wait but the run's own, so that the report gets in only if that one reaches the lock.
+    monkeypatch.setattr(lock, "DEFAULT_WAIT_S", 0.0)
+    held = vault_lock(vault)
+    held.__enter__()
+    waited: list[float] = []
+
+    def released_while_waiting(seconds: float) -> None:
+        if not waited:
+            held.__exit__(None, None, None)
+        waited.append(seconds)
+
+    monkeypatch.setattr(time, "sleep", released_while_waiting)
+    assert run(vault, TODAY, Launcher(), wait_s=1, retry_s=0) is None
+    assert waited
+    assert "## Run " in _note(vault)
+
+
+def _body_read(slug: str, outcome: str, why: str | None) -> dict[str, object]:
+    """One entry of the pick's `reads`."""
+    read = outcome == "read"
+    return {
+        "slug": slug,
+        "outcome": outcome,
+        "why": why,
+        "body_chars": 1200 if read else None,
+        "act_early": False if read else None,
+        "relevance": "high" if read else None,
+        "matched": "a question" if read else None,
+        "reason": "it answers it" if read else None,
+    }
+
+
+_NO_NOTEBOOK = "the note names no notebook"
+_UNOPENED = "NotebookLM could not be opened: no login"
+
+
+@pytest.mark.parametrize(
+    ("stopped", "notebooklm", "reads"),
+    [
+        pytest.param(
+            "a body was not judged: 123456789abc: overloaded",
+            None,
+            [
+                _body_read("123456789abc", "not_read", None),
+                _body_read("abcdef012345", "read", None),
+                _body_read("fedcba987654", "no_body", "the text holds no body"),
+            ],
+            id="a body not judged",
+        ),
+        pytest.param(
+            "the final choice was not judged: overloaded",
+            None,
+            [
+                _body_read("abcdef012345", "read", None),
+                _body_read("fedcba987654", "not_read", _NO_NOTEBOOK),
+            ],
+            id="the final choice not judged",
+        ),
+        pytest.param(
+            "the final choice was not judged: overloaded",
+            _UNOPENED,
+            [_body_read("fedcba987654", "not_read", _UNOPENED)],
+            id="no bodies at all",
+        ),
+    ],
+)
+def test_a_day_the_pick_stopped_claims_no_pick_and_gives_no_empty_reason(
+    vault: Path, stopped: str, notebooklm: str | None, reads: list[dict[str, Any]]
+) -> None:
+    end = ended(
+        "pick",
+        1,
+        stopped=stopped,
+        notebooklm=notebooklm,
+        reads=reads,
+        calls=[CALL, {**CALL, "error": "overloaded"}],
+        written=None,
+    )
+    assert _run(vault, Launcher(end)) is None
+    # The log's path is left out, holding this test's own name.
+    lines = [line for line in _note(vault).splitlines() if str(vault.parent) not in line]
+    assert [line for line in lines if "nothing was picked" in line]
+    claims = [line for line in lines if "picked" in line and "nothing was picked" not in line]
+    assert claims == []
+    assert [line for line in lines if "None" in line] == []
+    for entry in reads:
+        if (why := entry["why"]) is not None:
+            assert [line for line in lines if entry["slug"] in line and why in line]
+
+
+def _phase_lines(note: str, phase: str) -> list[str]:
+    """The lines the newest run's list of phases holds under `phase`."""
+    _, _, phases = note.partition("#### Phases\n")
+    _, _, after = phases.partition(f"\n- {phase}: ")
+    return after.partition("\n- ")[0].splitlines()[1:]
+
+
+_FIRST, _SECOND = "123456789abc", "abcdef012345"
+_NOTHING_WRITTEN = QUIET["pick"]["written"]
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "written", "set_as_pick"),
+    [
+        pytest.param(1, dict(LOCKED), [], id="the vault held"),
+        pytest.param(1, {"status": "lock_unavailable", "error": "e"}, [], id="no lock to take"),
+        pytest.param(
+            1,
+            _NOTHING_WRITTEN | {"anomalies": [{"path": "Sources", "error": "refused"}]},
+            [],
+            id="Sources unread",
+        ),
+        pytest.param(
+            0, _NOTHING_WRITTEN | {"missing": [_FIRST, _SECOND]}, [], id="the slugs missing"
+        ),
+        pytest.param(
+            0,
+            _NOTHING_WRITTEN
+            | {
+                "picked": [_SECOND],
+                "anomalies": [
+                    {"path": f"Sources/{_FIRST}.md", "error": "picked write failed: refused"}
+                ],
+            },
+            [_SECOND],
+            id="one note's write failing",
+        ),
+    ],
+)
+def test_a_choice_that_did_not_reach_its_note_is_not_listed_as_today_s_pick(
+    vault: Path, exit_code: int, written: dict[str, Any], set_as_pick: list[str]
+) -> None:
+    picks = [
+        {"slug": _FIRST, "title": "First", "reason": "short"},
+        {"slug": _SECOND, "title": "Second", "reason": "timely"},
+    ]
+    _run(vault, Launcher(ended("pick", exit_code, picks=picks, written=written)))
+    lines = _phase_lines(_note(vault), "pick")
+    for pick in picks:
+        slug = pick["slug"]
+        as_picked = f"  - [[Sources/{slug}]] {pick['title']}: {pick['reason']}"
+        assert [line for line in lines if slug in line], f"{slug} is left out"
+        if slug in set_as_pick:
+            assert as_picked in lines
+        else:
+            assert as_picked not in lines
+
+
+def _entry_of(note: str, slug: str) -> str:
+    """Each line naming `slug`, with the lines indented under it."""
+    lines = note.splitlines()
+    found: list[str] = []
+    for at, line in enumerate(lines):
+        if slug not in line:
+            continue
+        depth = len(line) - len(line.lstrip())
+        found.append(line)
+        for under in lines[at + 1 :]:
+            if len(under) - len(under.lstrip()) <= depth:
+                break
+            found.append(under)
+    return "\n".join(found)
+
+
+def test_a_restored_source_is_shown_with_why_the_text_was_taken_for_its_article(
+    vault: Path,
+) -> None:
+    pages = {_FIRST: "consecutive prose", _SECOND: "headings and argument"}
+    pdf = "999999999999"
+    restored = [
+        checked(
+            "restored",
+            slug=slug,
+            reason="empty",
+            evidence={
+                "lost": "empty",
+                "article": {"is_article": True, "quote": "q", "reason": why},
+            },
+        )
+        for slug, why in pages.items()
+    ]
+    restored.append(
+        checked(
+            "restored",
+            slug=pdf,
+            reason="empty",
+            evidence={"lost": "empty", "extraction": "readable"},
+        )
+    )
+    _run(vault, Launcher(ended("notebooks", sources=restored)))
+    note = _note(vault)
+    for slug, why in pages.items():
+        assert why in _entry_of(note, slug)
+        assert [other for other in pages.values() if other in _entry_of(note, slug)] == [why]
+    shown = _entry_of(note, pdf).splitlines()
+    assert shown
+    for line in shown:
+        assert "None" not in line
+        assert not line.rstrip().endswith((":", ",", ";", "(", "\u2014", "\u2013", "-", "|"))
+
+
+def test_a_reading_with_no_title_is_shown_without_one(vault: Path) -> None:
+    _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled", title=None)])))
+    lines = _note(vault).splitlines()
+    assert "  - not_distilled: [[Sources/dddddddddddd]]" in lines
+
+
+# Obsidian's comment marker
+
+
+@pytest.mark.parametrize("where", ["title", "reason"])
+def test_a_page_s_text_cannot_hide_part_of_the_note_as_a_comment(vault: Path, where: str) -> None:
+    entry = checked("walled", **{where: "before %% between %% after"})
+    _run(vault, Launcher(ended("notebooks", sources=[entry])))
+    note = _note(vault)
+    assert "between" in note
+    assert "%%" not in note
+
+
+# Where a command is run from
+
+
+def test_the_commands_are_run_from_the_checkout_wherever_the_run_was_started(
+    vault: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = next(p for p in Path(kboat.__file__).resolve().parents if (p / "uv.lock").is_file())
+    monkeypatch.chdir(tmp_path)
+    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human")])))
+    [told] = [line for line in _note(vault).splitlines() if "Run a command from" in line]
+    assert f"`{checkout}`" in told
+
+
+# What the note lists
+
+
+def test_the_note_lists_an_entry_s_warnings(vault: Path) -> None:
+    entry = capture("ingested", warnings=["the title was guessed"])
+    unnamed = capture("retry", slug="", warnings=["the page was slow"])
+    _run(vault, Launcher(ended("ingest", captures=[entry, unnamed])))
+    _, heading, warned = _note(vault).partition("#### Warnings\n")
+    assert heading
+    lines = warned.splitlines()
+    assert "- ingest: aaaaaaaaaaaa: the title was guessed" in lines
+    assert "- ingest: https://example.com/a: the page was slow" in lines
+
+
+def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
+    assert _run(vault, Launcher(ended("ingest", captures=[capture("blocked")]))) is None
+    _, heading, left = _note(vault).partition("#### Left as designed, or to the next run\n")
+    assert heading
+    assert "why blocked" in left.partition("#### Phases")[0]
+
+
+def test_the_note_lists_a_validation_violation(vault: Path) -> None:
+    violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
+    _run(vault, Launcher(ended("validate", violations=[violation])))
+    assert "Sources/abc.md: title: missing" in _note(vault)
+
+
+def test_the_note_lists_an_unreferenced_notebook(vault: Path) -> None:
+    stray = {"id": "nb-stray", "title": "Nobody's notebook"}
+    _run(vault, Launcher(ended("notebooks", unreferenced=[stray])))
+    note = _note(vault)
+    assert "`nb-stray`" in note
+    assert "Nobody's notebook" in note
+
+
+def test_the_note_lists_the_warnings_of_every_kind_of_entry(vault: Path) -> None:
+    def warned(kind: str) -> list[str]:
+        return [f"warned of the {kind}"]
+
+    ends = [
+        ended(
+            "ingest",
+            captures=[capture("ingested", warnings=warned("capture"))],
+            repos=[repo("created", warnings=warned("repository"))],
+        ),
+        ended(
+            "distill",
+            sources=[distilled("distilled", warnings=warned("source"))],
+            books=[distilled("distilled", slug="B0ABCDEFGH", warnings=warned("book"))],
+        ),
+        ended("notebooks", sources=[checked("healthy", warnings=warned("look"))]),
+    ]
+    _run(vault, Launcher(*ends))
+    _, _, after = _note(vault).partition("#### Warnings\n")
+    listing = after.partition("\n> [!info]")[0]
+    for kind in ("capture", "repository", "source", "book", "look"):
+        assert f"warned of the {kind}" in listing
+
+
+def test_the_note_names_each_rename_the_refresh_adopted(vault: Path) -> None:
+    renames = [
+        {"from": "Repos/a.md", "to": "Repos/b.md", "was": "old/one", "now": "new/one"},
+        {"from": "Repos/c.md", "to": "Repos/d.md", "was": "old/two", "now": "new/two"},
+    ]
+    _run(vault, Launcher(ended("refresh", adopted=renames)))
+    lines = _note(vault).splitlines()
+    for rename in renames:
+        told = (rename["was"], rename["now"], rename["to"])
+        assert [line for line in lines if all(part in line for part in told)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "guides", "said"),
+    [
+        pytest.param("sources", None, True, id="a source, unset"),
+        pytest.param("books", "", True, id="a book, empty"),
+        pytest.param("sources", "/guides/a.md", False, id="a source, named"),
+        pytest.param("books", "/guides/a.md", False, id="a book, named"),
+        pytest.param(None, None, False, id="nothing read"),
+    ],
+)
+def test_the_note_says_that_a_reading_was_distilled_with_no_writing_guide_named(
+    vault: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str | None,
+    guides: str | None,
+    said: bool,
+) -> None:
+    if guides is None:
+        monkeypatch.delenv("KBOAT_WRITING_GUIDES", raising=False)
+    else:
+        monkeypatch.setenv("KBOAT_WRITING_GUIDES", guides)
+    read: dict[str, Any] = {} if kind is None else {kind: [distilled("distilled")]}
+    _run(vault, Launcher(ended("distill", **read)))
+    assert ("`KBOAT_WRITING_GUIDES` names no writing guide" in _note(vault)) is said
+
+
+# The grounds of a judgment that succeeded
+
+
+def test_the_note_says_why_each_concept_note_was_written(vault: Path) -> None:
+    entry = distilled(
+        "distilled",
+        created=[{"title": "Made", "why": "no note covers it"}],
+        appended=[{"title": "Grown", "why": "adds a limit"}],
+    )
+    _run(vault, Launcher(ended("distill", sources=[entry])))
+    note = _note(vault)
+    for told in ("Made", "no note covers it", "Grown", "adds a limit"):
+        assert told in note
+    # Each under the reading it was written for.
+    assert "\n    - created: Made: no note covers it\n" in _note(vault)
+
+
+def test_the_note_says_why_a_page_was_taken_for_its_article(vault: Path) -> None:
+    article = {"is_article": True, "quote": "q", "reason": "consecutive prose"}
+    page = capture("ingested", evidence={"article": article})
+    pdf = capture("ingested", slug="999999999999", url="https://example.com/p.pdf")
+    _run(vault, Launcher(ended("ingest", captures=[page, pdf])))
+    note = _note(vault)
+    assert "999999999999" in note
+    assert "consecutive prose" in note
+
+
+# A review note the report cannot go into
+
+
+def test_a_refused_login_is_still_the_line_where_the_vault_refuses_the_report(
+    vault: Path,
+) -> None:
+    (vault / "Reviews").rmdir()
+    assert _run(vault, Launcher(broken("auth"))) == LOGIN
+
+
+def _kept(tmp_path: Path) -> list[Path]:
+    return list((tmp_path / "logs").glob("routine-*.md"))
+
+
+def test_a_dangling_link_at_the_review_note_is_not_replaced(vault: Path, tmp_path: Path) -> None:
+    path = vault / "Reviews" / f"{TODAY}.md"
+    path.symlink_to(tmp_path / "nowhere.md")
+    assert _run(vault, Launcher()) == ANOMALY
+    assert path.is_symlink()
+    assert _kept(tmp_path)
+
+
+def test_a_review_note_that_is_not_utf_8_is_left_as_it_was(vault: Path, tmp_path: Path) -> None:
+    path = vault / "Reviews" / f"{TODAY}.md"
+    held = b"---\ntype: review\n---\n\n\xff\xfe\n"
+    path.write_bytes(held)
+    assert _run(vault, Launcher()) == ANOMALY
+    assert path.read_bytes() == held
+    assert _kept(tmp_path)
+
+
+# The log beside the report
+
+
+def _logged(tmp_path: Path) -> dict[str, Any]:
+    [log] = (tmp_path / "logs").glob("routine-*.json")
+    return json.loads(log.read_text(encoding="utf-8"))
+
+
+def test_the_log_says_what_was_notified_where_the_vault_refused_the_report(
+    vault: Path, tmp_path: Path
+) -> None:
+    _no_reviews(vault)
+    assert _run(vault, Launcher()) == ANOMALY
+    kept = _logged(tmp_path)
+    assert kept["notified"] == ANOMALY
+    [found] = kept["findings"]
+    assert "No such file or directory" in found["text"]
+
+
+def test_the_note_names_the_log(vault: Path, tmp_path: Path) -> None:
+    _run(vault, Launcher())
+    [log] = (tmp_path / "logs").glob("routine-*.json")
+    assert f"- log of the run: `{log}`" in _note(vault)
+
+
+def test_a_run_that_could_not_be_logged_says_so_in_its_note(vault: Path, tmp_path: Path) -> None:
+    (tmp_path / "logs").write_text("")
+    assert _run(vault, Launcher()) is None
+    assert "- log of the run: not written" in _note(vault)
+
+
+# What the note asks of a person
+
+
+def _asks(vault: Path, *ends: Ended) -> str:
+    _run(vault, Launcher(*ends))
+    return _needs_a_person(_note(vault))
+
+
+def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
+    vault: Path,
+) -> None:
+    captures = [capture("needs_human"), capture("blocked", slug="999999999999")]
+    section = _asks(vault, ended("ingest", captures=captures))
+    assert '\n  - see `kboat-notes`, "How an ingest ends"\n' in section
+    assert "\n```sh\nkboat-ingest queue\n```\n" in section
+    assert "It only takes the same thing again" in section
+    _, _, left = _note(vault).partition("#### Left as designed, or to the next run\n")
+    left = left.partition("\n#### ")[0]
+    assert "999999999999" in left
+    assert "see `kboat-" not in left
+
+
+def test_the_note_says_nothing_of_commands_where_it_has_none(vault: Path) -> None:
+    section = _asks(vault, ended("ingest", captures=[capture("rejected")]))
+    assert section
+    assert "Run a command from" not in section
+    assert "same thing again" not in section
+
+
+def test_the_login_is_not_said_to_take_the_same_thing_again(vault: Path) -> None:
+    section = _asks(vault, broken("auth"))
+    assert f"\n```sh\n{LOGIN}\n```\n" in section
+    assert "Run a command from" in section
+    assert "same thing again" not in section
+
+
+def test_the_report_waits_minutes_for_a_vault_another_run_holds(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float | None] = []
+
+    def taken(where: Path, *, wait_s: float | None = None) -> Any:
+        waited.append(wait_s)
+        return vault_lock(where, wait_s=wait_s)
+
+    monkeypatch.setattr("kboat.routine.run.vault_lock", taken)
+    run(vault, TODAY, Launcher(), retry_s=0)
+    assert waited == [300.0]
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param("my own words\n\nand more of them\n", id="plain text"),
+        pytest.param("my own words\n\n---\n\nbelow a rule\n", id="a rule further down"),
+        pytest.param("---\n\nbelow a rule that nothing closes\n", id="a rule at the top"),
+    ],
+)
+def test_a_review_note_with_no_frontmatter_keeps_all_it_held(vault: Path, held: str) -> None:
+    (vault / "Reviews" / f"{TODAY}.md").write_text(held, encoding="utf-8")
+    _run(vault, Launcher())
+    note = _note(vault)
+    assert "## Run " in note
+    assert note.endswith(held)
+
+
+def test_the_line_is_returned_where_neither_the_vault_nor_the_logs_take_the_report(
+    vault: Path, tmp_path: Path
+) -> None:
+    _no_reviews(vault)
+    (tmp_path / "logs").write_text("")
+    assert _run(vault, Launcher()) == ANOMALY
+
+
+def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
+    vault: Path,
+) -> None:
+    _run(vault, Launcher(ended("notebooks", unreferenced=None)))
+    assert "  - no list of unreferenced notebooks" in _phase_lines(_note(vault), "notebooks")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "first"),
+    [("needs_human", "#### Needs a person"), ("blocked", "Nothing needs a person.")],
+)
+def test_what_needs_a_person_stands_first_under_the_run_s_heading(
+    vault: Path, outcome: str, first: str
+) -> None:
+    # With something for each of the other parts to hold.
+    entry = capture(outcome, warnings=["a warning"])
+    quiet = capture("blocked", slug="999999999999")
+    stop = broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x")
+    # A run that stops is always notified, so only the notified one does.
+    stops = [stop] if outcome == "needs_human" else []
+    _run(vault, Launcher(ended("ingest", captures=[entry, quiet]), *stops))
+    _, _, under = _note(vault).partition("## Run ")
+    assert next(line for line in under.splitlines()[1:] if line) == first
