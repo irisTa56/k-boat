@@ -120,6 +120,12 @@ def test_a_description_that_is_not_one_is_an_error(answer: dict[str, Any] | str)
             ["the topics are not in English: ['スケジューラ']"],
         ),
         ({"summary": "要約です。", "topics": ["Gleam"]}, None),
+        # The middle dot sits in the katakana block, but Chinese uses it too.
+        (
+            {"summary": "史蒂夫・乔布斯的访谈。", "topics": ["Gleam"]},
+            ["the summary is not in Japanese: '史蒂夫・乔布斯的访谈。'"],
+        ),
+        ({"summary": "スティーブ・ジョブズの談話。", "topics": ["Gleam"]}, None),
         ("overloaded", None),
     ],
 )

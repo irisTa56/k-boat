@@ -127,8 +127,9 @@ def _held_title(
     return title, None
 
 
-# Kana is what tells Japanese from Chinese, which has ideographs too.
-_KANA = re.compile(r"[\u3040-\u30ff]")
+# The kana letters, which tell Japanese from Chinese: that has ideographs too, and can hold
+# the `・` of the katakana block.
+_KANA = re.compile(r"[\u3041-\u3096\u30a1-\u30fa]")
 _KANA_OR_IDEOGRAPH = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
