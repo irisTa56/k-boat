@@ -34,13 +34,14 @@ Report by the `outcome`:
 - `updated` — one stood already: its metadata and its `role`, `domain` and `summary` are new, and its body, `reading` and `added_date` are as they were.
 - `not_a_repository` — nothing was written, and `reason` says which of two it is.
   - The URL is not a repository's own: a deeper link (an issue, a release, a file, `/tree/<ref>`), a profile, a gist, or one of GitHub's own pages.
-    - Tell the user that a repository is catalogued from its own URL, and that a page is read by capturing it with the bookmarklet.
+    - Tell the user that a repository is catalogued from its own URL.
   - GitHub shows this login no repository there, which a typo, a deleted repository, a private one this login may not see, and an ordinary page on GitHub all answer alike.
     - Say so, and name `gh auth status` as a next look beside the URL.
     - Never tell them the repository does not exist, or that there is nothing at the page: you know neither.
+  - Either way, tell them that a page is read by capturing it with the bookmarklet.
 - `retry` — nothing was written, and running it again may work: `gh` did not answer, the model gave no usable classification, or another run held the vault, as `reason` says.
   - Nothing retries a pasted URL, so tell the user.
-- `needs_human` — nothing was written, and running it again meets the same until someone acts on the cause `reason` gives.
+- `needs_human` — nothing was written, and someone has to look at the cause `reason` gives.
   - `gh`'s answer that could not be read is this package's code to fix.
 
 Relay each `warnings` entry whichever way it ended:
