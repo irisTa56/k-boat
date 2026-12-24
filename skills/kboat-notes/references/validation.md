@@ -19,7 +19,7 @@ That makes each rule a check on the procedures too: one that leads a human into 
 | `picked_non_web` | `picked` | `picked: true` on a source that is not a `web_page`. The daily pick surfaces web pages only (see [Daily pick](daily-pick.md#daily-pick)). |
 | `status_archived_mismatch` | `status` / `archived` | Repo note: `status == "archived"` and the `archived` flag disagree (see [Repo note](repo-note.md#repo-note-reposmd)). |
 
-The routine runs the validator last and surfaces any violations in its run summary as drift for the human to fix.
+The routine runs the validator last and lists any violations in its report as drift for the human to fix.
 So every rule here is after-the-fact detection, not prevention: `distilled_without_distill` in particular reports a state whose consequence the lifecycle has already applied, the `filed_date` clearing happening in the distill pass that runs well before the validator.
 The report is what tells the human to repair the note; making the invariant unbreakable would mean gating the clearing itself, which is a lifecycle change rather than a validation one.
 
@@ -84,4 +84,4 @@ Either way the count explains an alarm rather than raising one.
 An unreadable `filed_date` falls outside this count *and* `ripe_undistilled` — the routine neither stamps it (a date is there) nor ever sees its cooldown elapse — so it sits in the lifecycle pass's `awaiting_cooldown` indefinitely, reported as `bad_date` in the same output.
 
 What counts as *too high* is not defined here.
-A stat is a number about the vault; the thresholds that turn one into a human's problem are orchestration, so they live with the routine that reads them (`~/.claude/scheduled-tasks/kboat-routine/SKILL.md`) alongside the rest of its notification policy.
+A stat is a number about the vault; the thresholds that turn one into a human's problem are orchestration, so they live with the routine that reads them (`kboat.routine.verdict`) alongside the rest of its notification policy.

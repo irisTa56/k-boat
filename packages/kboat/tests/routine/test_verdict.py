@@ -163,7 +163,14 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
             False,
         ),
         (ended("pick", 1, written=dict(LOCKED)), False),
-        (ended("pick", 1, written={"status": "lock_unavailable", "error": "e"}), True),
+        (
+            ended(
+                "pick",
+                1,
+                written={"status": "lock_unavailable", "error": "cannot take the vault lock: x"},
+            ),
+            True,
+        ),
         (ended("pick", notebooklm="no login"), False),
         (ended("pick", notebooks=[{"slug": "f" * 12, "state": "lost", "reason": "why"}]), True),
         *(
@@ -222,7 +229,7 @@ def test_a_rename_blocked_by_a_note_this_run_moved_away_is_quiet() -> None:
         (ended("doctor"), False),
         (broken("auth"), True),
         (broken("ingest"), False),
-        (broken("refresh", stderr="vault lock unavailable: no directory"), True),
+        (broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: no directory"), True),
         (
             ended(
                 "ingest",
@@ -243,7 +250,7 @@ def test_a_rename_blocked_by_a_note_this_run_moved_away_is_quiet() -> None:
             ended("ingest", captures=[capture("blocked", reason="cannot take the vault lock")]),
             False,
         ),
-        (ended("pick", 1, written={"status": "lock_unavailable", "error": "e"}), True),
+        (ended("pick", 1, written={"status": "lock_unavailable", "error": "cannot take the vault lock: x"}), True),
         (ended("pick", 1, written=dict(LOCKED)), False),
     ],
 )  # fmt: skip
@@ -290,8 +297,8 @@ def test_a_run_whose_every_model_call_failed_is_notified() -> None:
     assert calls_failed([ended("ingest")]) == []
 
 
-def test_a_url_in_a_command_is_one_word_to_the_shell() -> None:
-    url = "https://example.com/it's?a=1&b=2"
-    [found] = judge(ended("ingest", repos=[{**repo("retry"), "url": url}]))
+def test_a_note_s_name_in_a_command_is_one_word_to_the_shell() -> None:
+    slug = "it's a copy; 2"
+    [found] = judge(ended("distill", sources=[distilled("not_distilled", slug=slug)]))
     assert found.command is not None
-    assert shlex.split(found.command) == ["kboat-repos", "add", url]
+    assert shlex.split(found.command) == ["kboat-distill", "source", slug]

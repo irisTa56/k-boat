@@ -44,8 +44,11 @@ class Finding:
     see: str = ""
     # Whether this is why the phase exited nonzero.
     explains_exit: bool = False
-    # The slug of the source whose notebook this is about, where a later look may settle it.
-    notebook: str | None = None
+    # The slug of the source this is about, where what the health phase left in its notebook
+    # would mislead the command.
+    source: str | None = None
+    # Whether it is about that source's notebook alone, so that a later look settles it.
+    notebook: bool = False
 
 
 # Each set holds the endings that are quiet. The rest of a set's values are notified.
@@ -85,12 +88,13 @@ _A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
 _MODEL_CALLS = '`kboat-notes`, "Environment"'
 
 # How old, or how many, a backlog is once it no longer moves by itself, and what to read then.
-# The blocked sources are given longest, as a person works those; the rest every run takes up.
+# The blocked sources are given longest, as a person works those; the rest every run takes up,
+# by the command beside them.
 _LIMITS = {
-    "blocked_oldest_age_days": (30, "`kboat-rescue`"),
-    "stalled_summaries": (1, '`kboat-notes`, "Backlog stats"'),
-    "unrefreshed_repo_oldest_age_days": (7, _SEE["refresh"]),
-    "queued_oldest_age_days": (7, _SEE["ingest"]),
+    "blocked_oldest_age_days": (30, "`kboat-rescue`", None),
+    "stalled_summaries": (1, '`kboat-notes`, "Backlog stats"', "kboat-ingest queue"),
+    "unrefreshed_repo_oldest_age_days": (7, _SEE["refresh"], "kboat-repos refresh"),
+    "queued_oldest_age_days": (7, _SEE["ingest"], "kboat-ingest queue"),
 }
 
 _LOCK_REFUSED = "another run held the vault"
@@ -139,7 +143,13 @@ def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
     entries = (health.report or {}).get("sources", ()) if health is not None else ()
     # A look that did not get through settles nothing.
     looked = {e.get("slug") for e in entries if e.get("outcome") != "retry"}
-    return [f for f in findings if f.notebook is None or f.notebook not in looked]
+    # Whatever looks again would take what a restore left for the original.
+    left = {e.get("slug") for e in entries if e.get("left")}
+    return [
+        replace(f, command=None) if f.source in left else f
+        for f in findings
+        if not (f.notebook and f.source in looked)
+    ]
 
 
 def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Finding]:
@@ -159,16 +169,20 @@ def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Find
     }
     stats = validated.report["stats"]
     over = [
-        (f"{key} is {stats[key]}, at a limit of {limit}", see)
-        for key, (limit, see) in _LIMITS.items()
+        (f"{key} is {stats[key]}, at a limit of {limit}", see, again)
+        for key, (limit, see, again) in _LIMITS.items()
         if (stats[key] or 0) >= limit
     ]
     over += [
-        (f"{key} is {left}, of which this run's distillation told {count}", _SEE["distill"])
+        (
+            f"{key} is {left}, of which this run's distillation told {count}",
+            _SEE["distill"],
+            "kboat-distill run",
+        )
         for key, count in told.items()
         if (left := stats[key] or 0) > count
     ]
-    return [Finding("backlog", text, notify=True, see=see) for text, see in over]
+    return [Finding("backlog", text, True, again, see) for text, see, again in over]
 
 
 def calls_failed(ends: Iterable[Ended]) -> list[Finding]:
@@ -250,13 +264,13 @@ def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
         for found in _ended("ingest", entry, _CAPTURE, again if kept else None):
             yield replace(found, see=_AN_INGEST)
     for entry in report["repos"]:
-        add = shlex.join(["kboat-repos", "add", entry["url"]])
-        for found in _ended("ingest", entry, _REPO, add):
+        # Whatever its outcome is, one without a note keeps its capture.
+        for found in _ended("ingest", entry, _REPO, again):
             yield replace(found, see=_A_REPO)
     for entry in report["backfill"]:
         if entry["outcome"] in LOST:
             for found in _checked("ingest", entry, _BACKFILL):
-                yield replace(found, notebook=entry["slug"])
+                yield replace(found, source=entry["slug"], notebook=True)
         else:
             # Any other failure is the note's, which a look into the notebook does not settle.
             yield from _ended("ingest", entry, _BACKFILL, again)
@@ -304,7 +318,8 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
             why = "".join(f"; {n['title']}: {n['why']}" for n in missed)
             for found in _ended("distill", entry, _READING, this):
                 # The next run takes what another one kept from the vault or the knowledge base.
-                yield replace(found, text=found.text + why, notify=found.notify and not held)
+                notify = found.notify and not held
+                yield replace(found, text=found.text + why, notify=notify, source=entry["slug"])
             if notebook is not None and _wants_a_look(notebook):
                 yield _notebook("distill", entry, notebook["state"], notebook["reason"])
             for note in entry["not_made"]:
@@ -406,7 +421,7 @@ def _notebook(phase: str, entry: dict[str, Any], state: str, reason: str | None)
         # A check asks after the original, which a source distilled no longer needs.
         return Finding(phase, f"{text} (to clean up by hand)", notify=True, see=_A_DISCARD)
     slug = entry["slug"]
-    return Finding(phase, text, True, _check(slug), see=_A_CHECK, notebook=slug)
+    return Finding(phase, text, True, _check(slug), see=_A_CHECK, source=slug, notebook=True)
 
 
 def _check(slug: str) -> str:

@@ -38,6 +38,7 @@ ANY = "any"
 
 QUEUE = "kboat-ingest queue"
 REFRESH = "kboat-repos refresh"
+DISTIL_ALL = "kboat-distill run"
 BOOK = "B0ABCDEFGH"
 
 
@@ -89,10 +90,7 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     "capture kept": ([ended("ingest", captures=[capture("needs_human")])], [QUEUE]),
     "capture rejected": ([ended("ingest", captures=[capture("rejected")])], [None]),
     "capture unreadable": ([ended("ingest", captures=[capture("unreadable")])], [None]),
-    "repository": (
-        [ended("ingest", repos=[repo("needs_human")])],
-        ["kboat-repos add https://github.com/o/r"],
-    ),
+    "repository": ([ended("ingest", repos=[repo("needs_human")])], [QUEUE]),
     **{
         f"backfill {o}": ([ended("ingest", backfill=[filled(o)])], [_BACKFILL_CHECK])
         for o in ("lost", "ambiguous", "gone")
@@ -199,11 +197,11 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     "refresh of another shape": ([ended("refresh", failed=[{"what": "this"}])], [REFRESH]),
     # What no one phase tells
     "backlog blocked": ([_backlog(blocked_oldest_age_days=30)], [None]),
-    "backlog summaries": ([_backlog(stalled_summaries=1)], [None]),
-    "backlog repositories": ([_backlog(unrefreshed_repo_oldest_age_days=7)], [None]),
-    "backlog queue": ([_backlog(queued_oldest_age_days=7)], [None]),
-    "backlog ripe sources": ([_backlog(ripe_undistilled=1)], [None]),
-    "backlog ripe books": ([_backlog(ripe_undistilled_kindles=1)], [None]),
+    "backlog summaries": ([_backlog(stalled_summaries=1)], [QUEUE]),
+    "backlog repositories": ([_backlog(unrefreshed_repo_oldest_age_days=7)], [REFRESH]),
+    "backlog queue": ([_backlog(queued_oldest_age_days=7)], [QUEUE]),
+    "backlog ripe sources": ([_backlog(ripe_undistilled=1)], [DISTIL_ALL]),
+    "backlog ripe books": ([_backlog(ripe_undistilled_kindles=1)], [DISTIL_ALL]),
     "model calls": (
         [ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])])],
         [None],
@@ -434,6 +432,19 @@ def test_a_lost_notebook_the_health_phase_did_not_settle_keeps_its_finding(
     [kept] = [f for f in asked if f["command"] == _check(slug)]
     assert kept["phase"] == phase
     assert "doubted" in kept["text"] or "why" in kept["text"]
+
+
+@pytest.mark.parametrize("phase", _DOUBTED)
+def test_nothing_is_offered_for_a_source_a_restore_left_something_in(
+    tmp_path: Path, phase: str
+) -> None:
+    # A later look would take what was left for the original, and hide the loss.
+    after = _health(
+        "retry", slug=_DOUBTED[phase], left=["src-1: refused"], evidence={"lost": "empty"}
+    )
+    asked = _asked(tmp_path, _lost_in(phase), after)
+    assert {f["phase"] for f in asked} == {phase, "notebooks"}
+    assert [f["command"] for f in asked if f["command"] is not None] == []
 
 
 def test_a_notebook_the_pick_gave_no_reason_for_is_told_with_nothing_after_its_state(
