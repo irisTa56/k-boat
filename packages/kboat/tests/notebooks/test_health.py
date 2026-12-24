@@ -347,7 +347,7 @@ def test_a_restore_reports_why_an_answer_was_not_taken(vault: Path) -> None:
     assert done["outcome"] == "walled"
     assert [c.get("refused") for c in done["calls"]] == [
         None,
-        ["no passage of the text is shown by the quote: 'not in the text at all'"],
+        ["the quote shows no passage of the text"],
     ]
 
 

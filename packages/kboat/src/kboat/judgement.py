@@ -132,7 +132,9 @@ class Calls:
         in one string.
 
         A call that failed has its `error` instead, and an answer that says no, such as a
-        wall, is a judgment taken.
+        wall, is a judgment taken. A problem leaves out a quote or a sentence given as the
+        body's, which can be a stranger's words and would reach an unattended reader of the
+        reasons; the record's `answer` holds it.
         """
         self.records[-1]["refused"] = problems
         return "; ".join(problems)
@@ -269,5 +271,5 @@ def _look(calls: Calls, purpose: str, prompt: str, text: str) -> Article | str:
     letters = squeezed(quote)
     shown = verdict == "article" and len(letters) >= _MIN_QUOTE and letters in squeezed(text)
     if verdict == "article" and not shown:
-        calls.refused([f"no passage of the text is shown by the quote: {quote!r}"])
+        calls.refused(["the quote shows no passage of the text"])
     return Article(verdict == "article", quote if shown else None, reason)

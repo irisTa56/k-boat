@@ -498,12 +498,12 @@ def test_only_the_body_read_not_taken_is_on_record_as_refused(
     report, _ = go(vault, FakeRunner(shortlist(*slugs)), reading, account)
 
     refused = {c["slug"]: c.get("refused") for c in report["calls"] if c["purpose"] == "body"}
-    (problem,) = refused["web1"]
-    assert "not in the text: 'A sentence the page never had.'" in problem
+    # The reasons leave out what the model copied off the page, which the `answer` holds.
+    assert refused["web1"] == ["the first and last sentences given of the body are not in the text"]
     assert refused["web2"] is None
     assert refused["web3"] is None
-    assert refused["web4"][0].startswith("not a reading: ")
-    assert report["stopped"] == f"a body was not judged: web4: {refused['web4'][0]}"
+    assert refused["web4"] == ["`relevance` or `act_early` holds none of its values"]
+    assert report["stopped"].startswith('a body was not judged: web4: not a reading: {"body_found"')
 
 
 def test_a_text_with_no_body_is_judged_on_its_summary(vault: Path, account: Account) -> None:

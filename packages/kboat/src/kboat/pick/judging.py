@@ -300,12 +300,11 @@ def read_body(
     if got.get("body_found") is not True:
         return None
     if got.get("relevance") not in RELEVANCE or not isinstance(got.get("act_early"), bool):
-        return calls.refused([f"not a reading: {json.dumps(got, ensure_ascii=False)[:200]}"])
-    first, last = got.get("first_sentence"), got.get("last_sentence")
-    span = _span(text, first, last)
+        calls.refused(["`relevance` or `act_early` holds none of its values"])
+        return f"not a reading: {json.dumps(got, ensure_ascii=False)[:200]}"
+    span = _span(text, got.get("first_sentence"), got.get("last_sentence"))
     if span is None:
-        problem = "the sentences given as the body's first and last are not in the text"
-        calls.refused([f"{problem}: {first!r}, {last!r}"])
+        calls.refused(["the first and last sentences given of the body are not in the text"])
     return BodyRead(
         span,
         got["act_early"],

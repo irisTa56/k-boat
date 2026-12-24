@@ -121,7 +121,8 @@ def test_an_article_twice_is_kept_though_no_passage_shows_it() -> None:
     assert verdict == Article(True, None, "prose on the subject")
 
 
-UNSHOWN = "no passage of the text is shown by the quote: 'not there'"
+# Without the quote, which may be a page's own words: the `answer` beside it holds that.
+UNSHOWN = "the quote shows no passage of the text"
 
 
 @pytest.mark.parametrize(
