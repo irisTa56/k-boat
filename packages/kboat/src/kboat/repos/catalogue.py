@@ -186,4 +186,6 @@ def _classify(calls: Calls, record: dict[str, Any]) -> Classification:
         problems.append(f"the summary is not in Japanese: {summary!r}")
     if problems:
         raise NotJudgedError(calls.refused(problems))
-    return Classification(str(role), domain, summary)
+    # `general` beside a real field would file the repository where nothing of it fits.
+    fitting = tuple(d for d in domain if d != "general")
+    return Classification(str(role), fitting or domain, summary)

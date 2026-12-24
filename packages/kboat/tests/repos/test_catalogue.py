@@ -103,6 +103,23 @@ def test_a_domain_named_twice_is_written_once(tmp_path: Path) -> None:
     assert parse_frontmatter(_note(tmp_path).read_text())["domain"] == "[ml]"
 
 
+@pytest.mark.parametrize(
+    ("answered", "written"),
+    [
+        (["devtools", "general"], "[devtools]"),
+        (["general", "devtools"], "[devtools]"),
+        (["general"], "[general]"),
+    ],
+)
+def test_general_is_written_only_where_no_other_domain_is_named(
+    tmp_path: Path, answered: list[str], written: str
+) -> None:
+    done, _ = _catalogue(tmp_path, {**JUDGED, "domain": answered})
+
+    assert done.outcome == "created"
+    assert parse_frontmatter(_note(tmp_path).read_text())["domain"] == written
+
+
 def test_a_repository_classified_without_its_readme_says_so(tmp_path: Path) -> None:
     record = {**RECORD, "readme_excerpt": "", "readme_error": "HTTP 403: rate limited"}
 
