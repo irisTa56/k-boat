@@ -164,9 +164,9 @@ title, and no other: a claim that belongs in none of them and in no note given g
 not the concept's name again. It is unlike any heading the note has, and holds no `/`. Empty for a `create`.
 - `earlier_heading`, for an `append` to a note with claims under no `###` heading, says in the \
 same way what those claims taught. Empty otherwise.
-- `opening` is the prose above the claims: plain paragraphs saying what the concept is, with no \
-list, heading or tag. A `create` needs it. For an `append` leave it empty, unless this \
-reading's grounded claims change what the concept is or where it stands; then give the whole \
+- `opening` is the prose above the claims: plain paragraphs saying what the concept is, each \
+sentence on a line of its own, with no list, heading or tag. A `create` needs it. For an `append` \
+leave it empty, unless this reading's grounded claims change what the concept is or where it stands; then give the whole \
 new prose. What you write there carries no mark of where it came from, so take in no claim \
 marked `#dialogue` and state nothing that no `#grounded` claim in the note, or one you add, \
 states. Only a new note without such a claim is told by what the concept is and no more.
