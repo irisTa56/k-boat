@@ -11,7 +11,8 @@ says ahead of a step it was not yet given the notes for is taken for nothing.
 Code decides what code can: every claim drawn is accounted for once, a claim called a
 repeat names the line it repeats, and every note is composed before any is written. An
 answer that fails a check goes back to the model with the reasons, since what is wrong is
-most often a detail of its form.
+most often a detail of its form. One that passes has what it states checked against the
+sources by a call outside the conversation (`kboat.distill.doubts`).
 
 The format of a note is the `kboat-notes` skill's, "Concept notes", which these prompts
 restate for a model that cannot open it; change that spec first, then them.
@@ -19,7 +20,7 @@ restate for a model that cannot open it; change that spec first, then them.
 
 import json
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -34,6 +35,7 @@ from kboat.concept.note import (
     check_shown,
     claims_held,
     new_note,
+    without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
 from kboat.frontmatter import strip_frontmatter
@@ -48,6 +50,7 @@ from kboat.judgement import (
 )
 
 from .base import Base
+from .doubts import Check, Statement, dialogues, put_back
 from .material import Material
 from .review import WRITTEN_BEFORE, noted
 
@@ -365,8 +368,8 @@ def _settled[T](
     prompt: str,
     read: Callable[[dict[str, Any]], T],
     given_late: Callable[[], str] = lambda: "",
-) -> T:
-    """What `read` makes of the answer's `part`, sending back one it refuses.
+) -> tuple[dict[str, Any], T]:
+    """The answer's `part` and what `read` makes of it, sending back one it refuses.
 
     `given_late` is what `read` found the model lacks, to go with the reasons.
     Raises `NotJudgedError` where no attempt gave an answer it takes.
@@ -379,7 +382,7 @@ def _settled[T](
         try:
             if part not in got:
                 raise _RefusedError([f"this step's part, `{part}`, is missing"])
-            return read(got[part])
+            return got[part], read(got[part])
         except _RefusedError as exc:
             refused = str(exc)
             talk.refused(exc.problems)
@@ -390,6 +393,29 @@ def _settled[T](
                 "with them corrected and the rest as it was."
             )
     raise NotJudgedError(f"no answer passed the checks: {refused}")
+
+
+def _checked[T](
+    talk: Talk,
+    check: Check,
+    purpose: str,
+    part: str,
+    prompt: str,
+    read: Callable[[dict[str, Any]], T],
+    stated: Callable[[dict[str, Any], T], list[Statement]],
+    given_late: Callable[[], str] = lambda: "",
+    rewritten: Callable[[T], dict[str, str]] = lambda _: {},
+) -> T:
+    """What `read` makes of the answer's `part`, once its writer has weighed what the check
+    doubts of all that is `stated` in it.
+
+    `rewritten` gives the existing notes whose opening is rewritten, by title.
+    """
+    got, result = _settled(talk, purpose, part, prompt, read, given_late)
+    if doubts := check.doubted(part, stated(got, result), rewritten(result)):
+        got, result = _settled(talk, purpose, part, put_back(doubts, part), read, given_late)
+        check.weighed(doubts, stated(got, result))
+    return result
 
 
 class _Problems:
@@ -428,11 +454,9 @@ class _Problems:
 
 
 def _material(material: Material) -> str:
-    dialogues = "".join(f"<dialogue>\n{d}\n</dialogue>\n" for d in material.dialogues)
-    chat = "".join(f"<dialogue>\nReader: {q}\nModel: {a}\n</dialogue>\n" for q, a in material.chat)
     return (
         f"<title>{material.reading.title}</title>\n"
-        f"<article>\n{material.text}\n</article>\n{dialogues}{chat}"
+        f"<article>\n{material.text}\n</article>\n{dialogues(material)}"
         f"<notebooklm_account>\n{material.account}\n</notebooklm_account>\n"
         f"<note_summary>\n{material.note_summary}\n</note_summary>\n"
     )
@@ -470,12 +494,33 @@ def judge(
     system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
     system_prompt += guides
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
-    extraction = _extract(talk, material, base, approved)
-    return extraction, _reconcile(talk, material.reading, base, extraction, today, approved)
+    check = Check(talks, material)
+    extraction = _extract(talk, check, material, base, approved)
+    check.corrections = [
+        d.claim.text
+        for d in extraction.claims.values()
+        if d.dialogue == "corrected" and not d.claim.grounded
+    ]
+    plan = _reconcile(talk, check, material.reading, base, extraction, today, approved)
+    return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
+
+
+def _claims_stated(got: dict[str, Any], _: Extraction) -> list[Statement]:
+    return [
+        Statement(
+            "claim",
+            concept["name"],
+            "article" if claim["grounding"] == "grounded" else "dialogue",
+            "\n".join(filter(None, (claim["text"], claim["code"]))),
+            put_right=claim["grounding"] == "dialogue" and claim["dialogue"] == "corrected",
+        )
+        for concept in got["concepts"]
+        for claim in concept["claims"]
+    ]
 
 
 def _extract(
-    talk: Talk, material: Material, base: Base, approved: Sequence[str] | None
+    talk: Talk, check: Check, material: Material, base: Base, approved: Sequence[str] | None
 ) -> Extraction:
     titles = "\n".join(sorted(base.notes))
     prompt = f"<existing_titles>\n{titles}\n</existing_titles>\n{_asked_for(approved)}"
@@ -517,7 +562,7 @@ def _extract(
         problems.settle()
         return Extraction(claims, list(dict.fromkeys(got["related"])), set_aside)
 
-    return _settled(talk, "extract", "drawn", prompt, read)
+    return _checked(talk, check, "extract", "drawn", prompt, read, _claims_stated)
 
 
 class _Shown:
@@ -566,8 +611,28 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
     return list(dict.fromkeys([*fed, *(t for t in named if t), *extraction.related]))
 
 
+def _prose_stated(got: dict[str, Any], plan: Plan, claims: dict[str, Drawn]) -> list[Statement]:
+    """The openings that `plan` writes, each resting on what the `claims` its note takes rest
+    on, and the summary."""
+    written = {c.title for c in plan.creations} | {a.title for a in plan.additions if a.revised}
+
+    def rests_on(note: dict[str, Any]) -> str:
+        return "article" if any(claims[c].claim.grounded for c in note["claims"]) else "dialogue"
+
+    openings = [
+        Statement("opening", note["title"], rests_on(note), opening)
+        for note in got["notes"]
+        if note["title"] in written and (opening := note["opening"].strip())
+    ]
+    return openings + [
+        Statement("summary", "", "dialogue" if point["dialogue"] else "article", point["text"])
+        for point in got["summary"]
+    ]
+
+
 def _reconcile(
     talk: Talk,
+    check: Check,
     reading: Reading,
     base: Base,
     extraction: Extraction,
@@ -601,7 +666,24 @@ def _reconcile(
             talk.refused(answer.dropped)
         return plan
 
-    return _settled(talk, "reconcile", "placed", prompt, read, given_late=shown.unsaid)
+    def stated(got: dict[str, Any], plan: Plan) -> list[Statement]:
+        return _prose_stated(got, plan, extraction.claims)
+
+    def rewritten(plan: Plan) -> dict[str, str]:
+        # An opening may take in no `#dialogue` claim, so those are not there to support it.
+        return {a.title: without_dialogue(a.read) for a in plan.additions if a.revised}
+
+    return _checked(
+        talk,
+        check,
+        "reconcile",
+        "placed",
+        prompt,
+        read,
+        stated,
+        given_late=shown.unsaid,
+        rewritten=rewritten,
+    )
 
 
 class _Reconciled:

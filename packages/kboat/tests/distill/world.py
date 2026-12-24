@@ -3,7 +3,7 @@
 The model and NotebookLM lie outside the system and are faked; the notes are real files.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +11,7 @@ from kboat.concept.note import Claim, Reading, new_note
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError
 
-from ..fake_runner import FakeTalker
+from ..fake_runner import FakeRunner, FakeTalker
 
 TODAY = "2026-06-12"
 URL = "https://example.com/paging"
@@ -254,13 +254,34 @@ def reconciliation(**fields: Any) -> dict[str, Any]:
     } | fields
 
 
+def doubts(*found: tuple[str, str]) -> dict[str, Any]:
+    """An answer of the check: each statement in doubt by its id, with why."""
+    return {"doubts": [{"id": i, "words": f"words of {i}", "why": why} for i, why in found]}
+
+
 class FakeJudge(FakeTalker):
     """The model that draws and places the claims, an answer given for each turn.
 
     One written as `extraction` or `reconciliation` returns it is the part of its own step.
+    A call outside the conversation is a check of what was written. It is on record in
+    `checks`, and takes its answer from `doubting`, or doubts nothing once that is empty.
     """
 
+    def __init__(
+        self, *answers: dict[str, Any] | str, doubting: Sequence[dict[str, Any] | str] = ()
+    ) -> None:
+        super().__init__(*answers)
+        self._checker = FakeRunner(*doubting)
+
+    @property
+    def checks(self) -> list[dict[str, Any]]:
+        return self._checker.calls
+
     def run(self, **kw: Any) -> RunOutput:
+        if "conversation" not in kw:
+            if not self._checker.answers:
+                self._checker.answers.append(doubts())
+            return self._checker.run(**kw)
         got = self.answers[0]
         if isinstance(got, dict):
             part = "drawn" if "concepts" in got else "placed" if "notes" in got else None

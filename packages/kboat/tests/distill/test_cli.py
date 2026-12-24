@@ -59,7 +59,8 @@ def test_the_printed_report_leaves_the_texts_to_the_log(
     logged = json.loads(Path(shown["log"]).read_text(encoding="utf-8"))
     assert shown["outcome"] == "dry_run"
     assert [set(note) for note in shown["created"]] == [{"title", "why"}]
-    assert [c["purpose"] for c in shown["calls"]] == ["article", "extract", "reconcile"]
+    purposes = ["article", "extract", "check_drawn", "reconcile", "check_placed"]
+    assert [c["purpose"] for c in shown["calls"]] == purposes
     assert "answer" not in shown["calls"][1]
     assert "## Observations" in logged["created"][0]["text"]
     assert logged["calls"][1]["answer"]["drawn"]["concepts"]
