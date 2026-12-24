@@ -227,10 +227,6 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
             for e in report["sources"]
             if e["outcome"] == "restored"
         ),
-        *(
-            f"no note references the notebook `{n['id']}` {_text(n['title'])}"
-            for n in report["unreferenced"] or ()
-        ),
         *(["no list of unreferenced notebooks"] if report["unreferenced"] is None else []),
     ]
 
@@ -239,10 +235,6 @@ def _validate(report: dict[str, Any]) -> list[str]:
     stats = ", ".join(f"`{k}` {v}" for k, v in report["stats"].items() if v)
     return [
         f"{len(report['violations'])} violations",
-        *(
-            f"{_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}{_why(v.get('detail'))}"
-            for v in report["violations"]
-        ),
         *([f"backlog: {stats}"] if stats else []),
     ]
 
@@ -258,6 +250,7 @@ _DETAILS = {
 
 
 def _warnings(end: Ended) -> list[str]:
+    """What is no finding, and yet is for a person to look at: nothing else tells of it."""
     report = end.report or {}
     read = end.phase == "distill" and (report.get("sources") or report.get("books"))
     # A guide the environment does not name is missed by nothing else: the phase takes none
@@ -269,6 +262,15 @@ def _warnings(end: Ended) -> list[str]:
             f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
             for e in each_entry(end)
             for w in e.get("warnings", ())
+        ),
+        *(
+            f"{end.phase}: no note references the notebook `{n['id']}` {_text(n['title'])}"
+            for n in report.get("unreferenced") or ()
+        ),
+        *(
+            f"{end.phase}: {_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}"
+            + _why(v.get("detail"))
+            for v in report.get("violations") or ()
         ),
     ]
 

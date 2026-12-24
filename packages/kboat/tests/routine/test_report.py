@@ -643,6 +643,21 @@ def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
     assert "why blocked" in left.partition("Phases (")[0]
 
 
+def _unfolded(note: str) -> list[str]:
+    return [line for line in note.splitlines() if not line.startswith("> ")]
+
+
+def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None:
+    """Neither is a finding, so the day would read as one that left nothing to look at."""
+    violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
+    stray = {"id": "nb-stray", "title": "Nobody's"}
+    ends = [ended("validate", violations=[violation]), ended("notebooks", unreferenced=[stray])]
+    _run(vault, Launcher(*ends))
+    lines = _unfolded(_note(vault))
+    assert [ln for ln in lines if all(t in ln for t in ("Sources/abc.md", "title", "missing"))]
+    assert [ln for ln in lines if "nb-stray" in ln and "Nobody's" in ln]
+
+
 def test_the_note_lists_a_validation_violation(vault: Path) -> None:
     violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
     _run(vault, Launcher(ended("validate", violations=[violation])))
@@ -717,8 +732,11 @@ def test_the_note_says_that_a_reading_was_distilled_with_no_writing_guide_named(
     read: dict[str, Any] = {} if kind is None else {kind: [distilled("distilled")]}
     _run(vault, Launcher(ended("distill", **read)))
     # Unfolded, since nothing else tells the reader, whose choice of a guide it is.
-    unfolded = [line for line in _note(vault).splitlines() if not line.startswith("> ")]
-    told = [line for line in unfolded if "`KBOAT_WRITING_GUIDES` names no writing guide" in line]
+    told = [
+        line
+        for line in _unfolded(_note(vault))
+        if "`KBOAT_WRITING_GUIDES` names no writing guide" in line
+    ]
     assert len(told) == said
 
 
