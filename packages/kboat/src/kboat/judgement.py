@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from kboat.json_text import display_text
-from kboat.model_call import Conversation, Runner, RunOutput, SdkRunner, Talker
+from kboat.model_call import Conversation, Model, Runner, RunOutput, SdkRunner
 from kboat.nblm import Guide
 
 _MODEL = "haiku"
@@ -147,12 +147,13 @@ class Talk:
         self._records[-1]["refused"] = problems
 
 
-class Talks:
-    """The conversations held over one source, with one record of all their turns."""
+class Talks(Calls):
+    """The conversations held over one source, and the calls made beside them, with one
+    record of every turn and call."""
 
-    def __init__(self, talker: Talker) -> None:
-        self._talker = talker
-        self.records: list[dict[str, Any]] = []
+    def __init__(self, model: Model) -> None:
+        super().__init__(model)
+        self._talker = model
 
     def open(self, *, system_prompt: str, schema: dict[str, Any]) -> Talk:
         conversation = self._talker.converse(system_prompt=system_prompt, schema=schema)

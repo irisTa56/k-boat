@@ -26,7 +26,10 @@ Where an earlier run put notes off, it makes those the review still lists. The r
 - `calls`, each model call's `purpose`, `session_id` and `error`;
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
   review section, each call's answer and cost, and `guides`, each writing guide followed, by
-  `path` and the `sha256` of what it held.
+  `path` and the `sha256` of what it held. A call that checked what was written against the
+  sources has its `doubts`: each `statement` with what it was said to rest on (`from`), the
+  `words` in doubt, `why`, and whether it was `kept` as it was, null where the writer gave no
+  usable answer to it.
 
 The model follows the reader's own guides to writing (`kboat.distill.guides`) that
 `$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves
@@ -76,7 +79,8 @@ from kboat.run_report import emit, short
 from .phase import run_phase
 from .run import UnknownSourceError, distil_book, distil_source
 
-# The model that draws and places the claims, and how long one of its calls may take.
+# The model that draws and places the claims and checks what is written, and how long one
+# of its calls may take.
 JUDGING_MODEL = "opus"
 JUDGING_SECONDS = 600
 
@@ -129,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument(
             "--model",
             default=JUDGING_MODEL,
-            help=f"The model that draws and places the claims (default {JUDGING_MODEL}).",
+            help=f"The model that draws, places and checks the claims (default {JUDGING_MODEL}).",
         )
     for command in (source, book):
         command.add_argument(

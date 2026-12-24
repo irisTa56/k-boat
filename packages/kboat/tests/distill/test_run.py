@@ -53,7 +53,7 @@ class Judge(FakeJudge):
         self.meanwhile = meanwhile
 
     def run(self, **kw: Any) -> RunOutput:
-        if len(self.calls) == 1:
+        if len(self.calls) == 1 and "conversation" in kw:
             self.meanwhile()
         return super().run(**kw)
 
@@ -309,7 +309,7 @@ def test_an_answer_that_drops_a_claim_goes_back_with_the_reason(
     report = run(world, account, judge=judge)
     assert report["outcome"] == "distilled"
     assert "not accounted for: ['c2', 'c3']" in judge.calls[2]["prompt"]
-    first, second = report["calls"][-2:]
+    first, second = (c for c in report["calls"] if c["purpose"] == "reconcile")
     assert first["refused"] == ["claims not accounted for: ['c2', 'c3']"]
     assert "refused" not in second
 
@@ -872,7 +872,7 @@ def test_an_error_nobody_foresaw_is_reported_with_the_calls_made(
     report = run(world, account, judge=Judge(extraction(), reconciliation(), meanwhile=broken))
     assert report["outcome"] == "not_distilled"
     assert report["reason"] == "an unexpected error: OSError: the runner's pipe broke"
-    assert [c["purpose"] for c in report["calls"]] == ["article", "extract"]
+    assert [c["purpose"] for c in report["calls"]] == ["article", "extract", "check_drawn"]
     assert not account.deleted
 
 
