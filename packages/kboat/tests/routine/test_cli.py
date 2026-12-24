@@ -23,7 +23,7 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     # So that what the command sets for its phases is undone.
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", "elsewhere")
     made = tmp_path / "vault"
-    made.mkdir()
+    (made / "Reviews").mkdir(parents=True)
     before = signal.getsignal(signal.SIGTERM)
     yield made
     signal.signal(signal.SIGTERM, before)
@@ -41,6 +41,9 @@ def test_a_vault_short_of_its_folders_ends_the_run_after_the_check_alone(
     assert capsys.readouterr().out == f"{ANOMALY}\n"
     [doctor] = _log(vault)["phases"]
     assert (doctor["phase"], doctor["exit_code"]) == ("doctor", 1)
+    note = (vault / "Reviews" / "2026-12-25.md").read_text(encoding="utf-8")
+    assert "- doctor: exited 1" in note
+    assert "Not run: auth, ingest," in note
 
 
 def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(

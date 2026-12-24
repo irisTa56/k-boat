@@ -1,6 +1,6 @@
 ---
 name: kboat-ingest
-description: Ingest the vault's Queue/ folder into the Obsidian vault. Use when draining the queue (one Queue/*.md capture per URL) into source notes, each with its own 1:1 NotebookLM notebook, whether triggered manually or by the scheduled routine. Defers to the kboat-notes skill for the note schema and for what each ingest ending leaves.
+description: Ingest the vault's Queue/ folder into the Obsidian vault. Use when draining the queue (one Queue/*.md capture per URL) into source notes, each with its own 1:1 NotebookLM notebook. Defers to the kboat-notes skill for the note schema and for what each ingest ending leaves.
 ---
 
 # K-Boat queue ingestion

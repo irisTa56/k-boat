@@ -54,7 +54,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-routine` — the whole daily run, for a scheduler to start.
   - It runs the preconditions, a refresh of the NotebookLM login, and each phase as a process of its own under a time limit, and hands what three of them found of the notebooks to the fourth.
   - A phase that fails leaves the later ones to run; a precondition that does not hold, a login no longer good, or a vault lock that cannot be operated ends the run.
-  - It logs how each phase ended and what each left, with the skill that says what to do and the command that takes it again.
+  - The report goes to the top of the day's review note, or beside the logs where the vault does not take it.
   - It prints at most one fixed line, to notify, and exits 0 whatever the phases did; `kboat.routine.verdict` names what is not worth a notification, and all else is.
 
 ## Shared modules
@@ -75,7 +75,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat.lock` — `vault_lock`, the vault-wide mutual exclusion every mutating run holds so two runs cannot interleave over one vault.
   - An advisory `flock`, so a crashed holder's lock is released by the kernel and there is no stale state to recover.
   - Its file lives outside the vault, under `~/.k-boat/locks/` or `$KBOAT_LOCK_DIR`.
-  - A held vault is waited on for a few seconds and then refused with a record naming the holder.
+  - A held vault is waited on, a few seconds by default, and then refused with a record naming the holder.
 - `kboat.cli` — the plumbing the console scripts share.
   - The `--vault` and `--today` flags every vault CLI takes, feed-filter's note-writing subcommands too, so a date reaching the writer has been validated the same way whatever CLI it arrived at.
   - For `kboat-note write`, the stdin record read and the mapping from outcome to exit code.

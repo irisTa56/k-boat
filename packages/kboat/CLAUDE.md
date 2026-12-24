@@ -18,7 +18,7 @@ Its **spec** is split (both at the repo-root `skills/`): the shared vault contra
     - `kboat.ingest` takes it around each write instead, since a notebook takes minutes between two of them, so a caller of `ingest_page`, `backfill` or `drain` must not hold it.
     - `kboat.distill` takes it only once the model has judged, so a caller of `distil_source`, `distil_book` or `run_phase` must not hold it either.
     - `kboat.repos.catalogue` does the same, so a caller of `catalogue` must not hold it.
-    - `kboat.routine` starts phases that each take it, so a caller of `run` must not hold it.
+    - `kboat.routine` holds it for its report alone, since each phase it starts takes it.
   - Never add a second file-writing path beside `atomic_write_bytes`, which `atomic_write_text` goes through.
 - `kboat.io_utils` also owns whether a name is free, which is not what `Path.exists()` or a glob answers: both swallow a refusal, and `exists()` follows a dangling symlink.
   - Ask its probes rather than `pathlib`; they raise rather than guessing, so a caller owes a boundary.

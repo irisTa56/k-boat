@@ -7,7 +7,7 @@
 A personal reading pipeline on one user's macOS machine: Claude Code skills (`skills/`, prose an agent executes) plus two Python packages.
 `kboat` is the deterministic core the skills call (vault note writing, queue reading, one web page's ingest, notebook bookkeeping, `gh`-backed repo cataloguing).
 `feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge (Haiku, `WebFetch`) decide each one, and writes keeps as notes into the same Obsidian vault.
-It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and a daily Claude Code scheduled task (`kboat-routine`) that executes the skills with a shell (assumed: both prompts live outside this repository).
+It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and the daily `kboat-routine`, which runs the `kboat` commands with no agent and no shell (assumed: a local scheduler outside this repository starts it).
 Nothing is exposed to the network; single-user, no server of its own.
 Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.github/`, `mise.toml` tasks other than the ones the skills name.
 
@@ -17,7 +17,7 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 - P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
-- P5 Agents acting for the user: interactive Claude Code sessions and the unattended `kboat-routine` run executing `skills/`, the feed-filter judges, and the model calls the `kboat` commands make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P5 Agents acting for the user: interactive Claude Code sessions executing `skills/`, the feed-filter judges, and the model calls the `kboat` commands make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
 - P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 

@@ -51,7 +51,7 @@ an fd the child kept would hold the lock past the parent's release for as long a
 child lived. It is `exec` this covers — a `fork`ed child that never execs keeps the
 open file description, and so the lock; nothing here forks.
 
-**One policy for every caller**, which `kboat-vault-conventions` argues for. What it
+**One policy**, which `kboat-vault-conventions` argues for with its one exception. What it
 constrains here is that the wait covers a hold measured in note writes and not the
 long ones, so `wait_s` is a bound and never a guarantee of acquiring.
 

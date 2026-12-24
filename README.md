@@ -31,7 +31,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Kindles/` — one note per Kindle book, named by ASIN; no notebook, with reading highlights in the body.
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
-- `Reviews/` — one report per date on which a run distilled something, never two for a date, read for memory consolidation (the distillation knowledge only; operational detail stays in the run summary). Each carries a `read` flag you tick once you have read it.
+- `Reviews/` — one note per date, never two: the report of the day's `kboat-routine` run, and below it a section for each reading distilled that day, read for memory consolidation. Each carries a `read` flag you tick once you have read it.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/` — your own notes, date-named daily notes and topic notes side by side, which K-Boat only reads.
   - The daily pick reads the ones modified in the last two weeks as an ambient interest signal, whatever their names, and sets aside errands and other notes that show no interest.
@@ -71,7 +71,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-kindle`](skills/kboat-kindle/SKILL.md) — add a Kindle book from its `read.amazon` URL: it reads the metadata off the Amazon page through a real browser — the desktop app's built-in one, or your own Chrome — and writes the `Kindles/<ASIN>.md` note.
 - [`kboat-repos`](skills/kboat-repos/SKILL.md) — catalogue a GitHub repository (and refresh the catalogue): `kboat-repos add` fetches its metadata via `gh`, has a model judge role/domain/summary, and writes the `Repos/<slug>.md` note.
 - [`kboat-distill`](skills/kboat-distill/SKILL.md) — the post-reading pass: advancing lifecycle state, distilling ripe sources, and distilling ripe Kindle books from their highlights, into the knowledge graph. It also holds the accretion policy every writer of concept notes follows, and defers to kboat-notes for their format.
-- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also runs the routine's **daily pick**, surfacing up to two web reads matched to your `Boards/Questions.md` open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
+- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also makes the **daily pick** by hand, as `kboat-routine` does unattended, surfacing up to two web reads matched to your `Boards/Questions.md` open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
 - [`kboat-notebook-health`](skills/kboat-notebook-health/SKILL.md) — check that the sources you have opened still have their content. NotebookLM occasionally drops a source weeks after a clean ingest, leaving a notebook that looks fine and answers nothing; this adds the source back into that same notebook, so the dialogue you saved into it and everything else it carries stay where they are.
 - [`kboat-rescue`](skills/kboat-rescue/SKILL.md) — clear a source out of the DLQ (a bot-protected PDF or a walled web page): finish it by pulling it through your real browser, or give it up where the page has died or you would rather not chase it.
 - [`kboat-curate`](skills/kboat-curate/SKILL.md) — tidy the knowledge base on demand: curate the concept graph (orphans, duplicates, naming, relations) and check the concept-note tags for drift and gaps, against the KB's tag vocabulary.
@@ -92,12 +92,13 @@ It exposes fourteen tools over a shared frontmatter core, a code-authoritative s
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
-- `kboat-routine` — the whole daily run: every phase one after another, each with a time limit, a log of how each ended, and at most one line to notify.
+- `kboat-routine` — the whole daily run: every phase one after another, the day's report, and at most one line to notify.
 - `kboat-notebooks` — checks that source notebooks still hold their originals and adds a lost one back, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.
 
-The scheduled routine runs `kboat-doctor` as a precondition, then `kboat-ingest`, then the `kboat-repos` refresh, then `kboat-distill`, then the daily pick, then the `kboat-notebook-health` sweep, then `kboat-validate --stats`, daily.
+The daily run is one command, `kboat-routine`, for a local scheduler to start: it runs `kboat-doctor` as a precondition, then the queue's ingest, the repo refresh, the distillation, the daily pick, the check of the notebooks, and `kboat-validate --stats`.
+Its report goes to the top of the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
 A failed precondition stops the run before any phase: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.
 
 A source ingest cannot fetch — a PDF behind a CAPTCHA wall, or a member-only web page, say — is not lost: it lands in a **DLQ** (a `blocked` note, shown in a DLQ view of the Base) instead of silently failing.

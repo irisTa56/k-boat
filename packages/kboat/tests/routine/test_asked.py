@@ -247,7 +247,9 @@ def _logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _found(tmp_path: Path, *ends: Ended) -> list[dict[str, Any]]:
     """The findings on the log of a day that ended so."""
-    run(TODAY, Launcher(*ends), retry_s=0)
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    run(vault, TODAY, Launcher(*ends), retry_s=0)
     [log] = (tmp_path / "logs").glob("routine-*.json")
     return json.loads(log.read_text(encoding="utf-8"))["findings"]
 

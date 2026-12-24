@@ -48,8 +48,7 @@ class Section:
     @property
     def text(self) -> str:
         created = _items(self.created) + (f" {CAP_REACHED}" if self.deferred else "")
-        # Obsidian hides what stands between two `%%`.
-        title = as_text(self.reading.title).replace("%%", r"%\%")
+        title = as_shown(self.reading.title)
         deferred = [DEFERRED_HEADING, "", *(f"- {note}" for note in self.deferred), ""]
         summary = [f"- {text}{' #dialogue' if said else ''}" for text, said in self.summary]
         return "\n".join(
@@ -93,6 +92,17 @@ def _source_line(reading: Reading) -> str:
     return f"Source: {reading.locator}"
 
 
+def as_shown(text: str) -> str:
+    """`as_text`, with nothing of a note it stands in hidden by it: Obsidian hides what
+    stands between two `%%`."""
+    return as_text(text).replace("%%", r"%\%")
+
+
+def new_note(today: str) -> str:
+    """The day's review note with nothing in it yet."""
+    return f"---\ntype: review\ndate: {today}\nread: false\n---\n"
+
+
 def append(vault: Path, today: str, section: Section) -> bool:
     """Add `section` to the day's review note, made where there is none.
 
@@ -106,7 +116,7 @@ def append(vault: Path, today: str, section: Section) -> bool:
     elif name_occupied(path):
         raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
     else:
-        held = f"---\ntype: review\ndate: {today}\nread: false\n---\n"
+        held = new_note(today)
     twice = _source_line(section.reading) in held.splitlines()
     atomic_write_text(path, f"{held.rstrip()}\n\n{section.text}")
     return twice

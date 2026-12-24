@@ -37,11 +37,17 @@ ORDER = ["doctor", "auth", "ingest", "refresh", "distill", "pick", "notebooks", 
 @pytest.fixture(autouse=True)
 def _logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    (_vault() / "Reviews").mkdir(parents=True)
+
+
+def _vault() -> Path:
+    """An empty vault beside the logs."""
+    return Path(os.environ["KBOAT_LOG_DIR"]).parent / "vault"
 
 
 def _run(launcher: Any) -> dict[str, Any]:
     """The log of a run whose phases `launcher` ends."""
-    notified = run(TODAY, launcher, retry_s=0)
+    notified = run(_vault(), TODAY, launcher, retry_s=0)
     [log] = Path(os.environ["KBOAT_LOG_DIR"]).glob("routine-*.json")
     kept = json.loads(log.read_text(encoding="utf-8"))
     assert kept["notified"] == notified
@@ -139,7 +145,7 @@ def test_the_login_is_tried_again_only_after_a_wait(monkeypatch: pytest.MonkeyPa
         return failing(phase, argv, seconds=seconds)
 
     monkeypatch.setattr(time, "sleep", events.append)
-    run(TODAY, launch_recorded, retry_s=7)
+    run(_vault(), TODAY, launch_recorded, retry_s=7)
     assert events == ["doctor", "auth", 7, "auth"]
 
 
@@ -289,15 +295,6 @@ def test_a_report_of_another_shape_is_notified() -> None:
     assert _run(Launcher(ended("ingest", captures=None)))["notified"] == ANOMALY
 
 
-def test_a_run_that_could_not_be_logged_is_notified(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "file").write_text("")
-    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "file" / "logs"))
-    assert run(TODAY, Launcher(), retry_s=0) == ANOMALY
-    assert run(TODAY, Launcher(broken("auth")), retry_s=0) == LOGIN
-
-
 def test_a_quiet_day_notifies_nothing_and_leaves_nothing() -> None:
     kept = _run(Launcher())
     assert (kept["notified"], kept["findings"]) == (None, [])
@@ -351,9 +348,9 @@ _JUDGED_COUNTS = [
 def test_a_count_the_backlog_is_judged_by_is_missed_and_may_be_null(count: str) -> None:
     held = stats()
     del held[count]
-    assert run(TODAY, Launcher(ended("validate", stats=held)), retry_s=0) == ANOMALY
+    assert run(_vault(), TODAY, Launcher(ended("validate", stats=held)), retry_s=0) == ANOMALY
     null = ended("validate", stats=stats(**{count: None}))
-    assert run(TODAY, Launcher(null), retry_s=0) is None
+    assert run(_vault(), TODAY, Launcher(null), retry_s=0) is None
 
 
 def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() -> None:

@@ -8,7 +8,7 @@ description: Advance filed sources through the K-Boat lifecycle and distill ripe
 The post-reading pass.
 It moves source notes through their lifecycle and distills the ripe ones — those marked `distill` at least a week ago — into concept notes that accrete across sources, then discards the throwaway NotebookLM notebook, unless the source is also `keep`.
 It distills ripe **Kindle books** — those marked `distill` — from the highlights in their note body; these have no notebook and no cooldown.
-It runs unattended after kboat-ingest in the daily routine, and can also be run by hand.
+The daily `kboat-routine` runs the command unattended; this skill is for a run by hand.
 
 `kboat-distill run` does all of it in code, calling a model only for the judgments: which claims a reading holds, and which concept note each belongs in.
 So this skill runs the command and reports what it did.
@@ -56,7 +56,7 @@ Each is given whole, its frontmatter aside, and read anew for each source or boo
 
 ## Step 1: run the command
 
-`notebooklm auth refresh` must have run; the routine's single refresh covers this step.
+`notebooklm auth refresh` must have run.
 If auth is unusable, stop and report.
 
 Run `kboat-distill run` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.

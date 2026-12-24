@@ -1,0 +1,265 @@
+"""The run's report, at the top of the day's review note.
+
+The layout is the `kboat-notes` skill's, "Review note". What a phase reports holds text of
+pages and of a model, so each piece is put on one line with its Markdown escaped: no line of
+the report may pass for the distillation's own, which `kboat.distill.review` finds by its
+`### ` heading and its `Source:` line.
+"""
+
+import errno
+import os
+from collections import Counter
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from kboat.distill.review import as_shown, new_note
+from kboat.io_utils import atomic_write_text, file_present, name_occupied
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
+
+from .order import locked
+from .phase import Ended
+from .verdict import LOGIN, Finding, each_entry, model_calls
+
+DISTILLATION_HEADING = "## Distillation"
+# How much of one piece of a page's or a tool's text is shown; the log holds the whole.
+_SHOWN_CHARS = 400
+
+
+def compose(
+    ends: Sequence[Ended],
+    findings: Sequence[Finding],
+    not_run: Sequence[str],
+    *,
+    at: str,
+    log: str | None,
+    checkout: Path,
+) -> str:
+    """The report as Markdown, what a person has to act on first."""
+    notified = [f for f in findings if f.notify]
+    quiet = [f for f in findings if not f.notify]
+    lines = [f"## Run {at}", ""]
+    if notified:
+        lines += ["#### Needs a person", "", *_how(notified, checkout), *_listed(notified)]
+    else:
+        lines += ["Nothing needs a person.", ""]
+    if not_run:
+        lines += [f"Not run: {', '.join(not_run)}", ""]
+    if quiet:
+        lines += ["#### Left as designed, or to the next run", "", *_listed(quiet)]
+    lines += ["#### Phases", ""]
+    for end in ends:
+        lines += _phase(end)
+    lines += [f"- log of the run: {f'`{log}`' if log else 'not written'}", ""]
+    if warned := [w for end in ends for w in _warnings(end)]:
+        lines += ["#### Warnings", "", *(f"- {w}" for w in warned), ""]
+    if calls := [(end.phase, call) for end in ends for call in model_calls(end)]:
+        lines += [f"> [!info]- Model calls ({len(calls)})"]
+        lines += [f"> - {_call(phase, call)}" for phase, call in calls]
+        lines += [""]
+    return "\n".join(lines)
+
+
+def put(vault: Path, today: str, report: str) -> None:
+    """Put `report` above all else in the day's review note, made where there is none.
+
+    Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
+    lock.
+    """
+    path = vault / REVIEWS_DIR / f"{today}.md"
+    path.parent.stat()  # The atomic writer would make a folder the vault lacks.
+    if file_present(path):
+        held = path.read_text(encoding="utf-8")
+    elif name_occupied(path):
+        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
+    else:
+        held = new_note(today)
+    head, body = _split(held)
+    # So that a reading distilled later, whose section goes last, is not under the run.
+    heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
+    atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
+
+
+def _split(note: str) -> tuple[str, str]:
+    """The note's frontmatter, whole, and the rest."""
+    lines = note.split("\n")
+    if lines[0] == "---" and "---" in lines[1:]:
+        at = lines.index("---", 1) + 1
+        return "\n".join(lines[:at]) + "\n", "\n".join(lines[at:]).lstrip("\n")
+    return "", note
+
+
+def _text(value: object) -> str:
+    text = str(value)
+    cut = f"{text[:_SHOWN_CHARS]}…" if len(text) > _SHOWN_CHARS else text
+    return as_shown(cut)
+
+
+def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
+    """What the commands below it are, where there are any."""
+    commands = {f.command for f in notified} - {None}
+    if not commands:
+        return []
+    lines = [f"Run a command from `{checkout}`."]
+    if commands != {LOGIN}:
+        lines.append(
+            "It only takes the same thing again, so first clear the reason given beside it, "
+            "as the skill named there says."
+        )
+    return [*lines, ""]
+
+
+def _listed(findings: Sequence[Finding]) -> list[str]:
+    lines: list[str] = []
+    for f in findings:
+        lines += [f"- {f.phase}: {_text(f.text)}"]
+        if not f.notify:
+            continue
+        lines += [f"  - see {f.see}"]
+        if f.command is not None:
+            lines += ["", "```sh", " ".join(f.command.splitlines()), "```", ""]
+    return lines if lines[-1] == "" else [*lines, ""]
+
+
+def _phase(end: Ended) -> list[str]:
+    report = end.report or {}
+    how = end.broke or (f"exited {end.exit_code}" if end.exit_code else "done")
+    log = f", log `{report['log']}`" if report.get("log") else ""
+    told = (
+        _DETAILS[end.phase](report) if end.phase in _DETAILS and report and not locked(end) else []
+    )
+    return [f"- {end.phase}: {_text(how)} in {end.seconds:.0f} s{log}", *(f"  - {t}" for t in told)]
+
+
+def _counted(kind: str, entries: Sequence[dict[str, Any]]) -> list[str]:
+    counts = Counter(e["outcome"] for e in entries)
+    return [f"{kind}: {', '.join(f'{n} {_text(k)}' for k, n in counts.items())}"] if counts else []
+
+
+def _note(note_type: str, slug: str, title: object) -> str:
+    link = f"[[{DIR_BY_TYPE[note_type]}/{slug}]]"
+    return f"{link} {_text(title)}" if title else link
+
+
+def _why(reason: object) -> str:
+    return f": {_text(reason)}" if reason else ""
+
+
+def _ingest(report: dict[str, Any]) -> list[str]:
+    captures, repos = report["captures"], report["repos"]
+    return [
+        *_counted("captures", captures),
+        *(
+            _note("source", e["slug"], e["evidence"].get("title") or e["url"])
+            + _why((e["evidence"].get("article") or {}).get("reason"))
+            for e in captures
+            if e["outcome"] == "ingested"
+        ),
+        *_counted("repositories", repos),
+        *(
+            _note("repo", e["slug"], e["url"])
+            for e in repos
+            if e["outcome"] in ("created", "updated")
+        ),
+        *_counted("descriptions filled in", report["backfill"]),
+    ]
+
+
+def _refresh(report: dict[str, Any]) -> list[str]:
+    counts = report["counts"]
+    told = f"{counts['updated']} of {counts['total']} refreshed, {counts['gone']} ticked `gone`"
+    renamed = [
+        f"renamed: {_text(a['was'])} to {_text(a['now'])} ({_text(a['to'])})"
+        for a in report["adopted"]
+    ]
+    return [told, *renamed]
+
+
+def _distill(report: dict[str, Any]) -> list[str]:
+    read = report["sources"] or report["books"]
+    # A guide the environment does not name is missed by nothing else: the phase takes none
+    # for the reader's choice.
+    unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
+    counts = report["lifecycle"]["counts"]
+    dated = [
+        f"{done} {n}"
+        for done, key in (("stamped", "filed_stamped"), ("cleared", "filed_cleared"))
+        if (n := counts.get(key))
+    ]
+    return [
+        *([f"`filed_date`: {', '.join(dated)}"] if dated else []),
+        *(["`KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
+        *(
+            f"{_text(e['outcome'])}: {_note(kind, e['slug'], e['title'])}"
+            + "".join(
+                f"\n    - {done}: {_text(n['title'])}{_why(n['why'])}"
+                for done, written in (("created", "created"), ("appended to", "appended"))
+                for n in e[written]
+            )
+            for key, kind in (("sources", "source"), ("books", "kindle"))
+            for e in report[key]
+        ),
+        *([f"dismissed notebooks: {len(report['discards'])}"] if report["discards"] else []),
+    ]
+
+
+def _pick(report: dict[str, Any]) -> list[str]:
+    # What the notes hold: a choice the vault did not take leaves an earlier day's there.
+    written = (report["written"] or {}).get("picked", ())
+    return [
+        *(
+            ("" if p["slug"] in written else "chosen, but not marked in its note: ")
+            + f"{_note('source', p['slug'], p['title'])}: {_text(p['reason'])}"
+            for p in report["picks"]
+        ),
+        *([] if report["picks"] or report["stopped"] else ["nothing picked"]),
+    ]
+
+
+def _notebooks(report: dict[str, Any]) -> list[str]:
+    return [
+        *_counted("notebooks", report["sources"]),
+        *(
+            f"restored: {_note('source', e['slug'], e['title'])}"
+            + _why((e["evidence"].get("article") or {}).get("reason"))
+            for e in report["sources"]
+            if e["outcome"] == "restored"
+        ),
+        *(
+            f"no note references the notebook `{n['id']}` {_text(n['title'])}"
+            for n in report["unreferenced"] or ()
+        ),
+        *(["no list of unreferenced notebooks"] if report["unreferenced"] is None else []),
+    ]
+
+
+def _validate(report: dict[str, Any]) -> list[str]:
+    stats = ", ".join(f"`{k}` {v}" for k, v in report["stats"].items() if v)
+    return [
+        f"{len(report['violations'])} violations",
+        *(_text(f"{v['path']}: {v['field']}: {v['code']}") for v in report["violations"]),
+        *([f"backlog: {stats}"] if stats else []),
+    ]
+
+
+_DETAILS = {
+    "ingest": _ingest,
+    "refresh": _refresh,
+    "distill": _distill,
+    "pick": _pick,
+    "notebooks": _notebooks,
+    "validate": _validate,
+}
+
+
+def _warnings(end: Ended) -> list[str]:
+    return [
+        f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
+        for e in each_entry(end)
+        for w in e.get("warnings", ())
+    ]
+
+
+def _call(phase: str, call: dict[str, Any]) -> str:
+    error = f": {_text(call['error'])}" if call["error"] is not None else ""
+    return f"{phase}: {call['purpose']} `{call['session_id']}` ({call.get('model')}){error}"
