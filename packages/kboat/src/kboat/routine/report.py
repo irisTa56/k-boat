@@ -60,7 +60,9 @@ def compose(
 def _folded(title: str, lines: Sequence[str]) -> list[str]:
     """`lines` in a callout that Obsidian shows closed, so that the day's readings, which
     stand below the run, are near at hand."""
-    return [f"> [!info]- {title}", *(f"> {line}" for line in lines), ""]
+    # An entry can hold lines of its own, and one without the mark would end the callout.
+    held = "\n".join(lines).split("\n")
+    return [f"> [!info]- {title}", *(f"> {line}" for line in held), ""]
 
 
 def put(vault: Path, today: str, report: str) -> None:
@@ -181,10 +183,6 @@ def _refresh(report: dict[str, Any]) -> list[str]:
 
 
 def _distill(report: dict[str, Any]) -> list[str]:
-    read = report["sources"] or report["books"]
-    # A guide the environment does not name is missed by nothing else: the phase takes none
-    # for the reader's choice.
-    unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
     counts = report["lifecycle"]["counts"]
     dated = [
         f"{done} {n}"
@@ -193,7 +191,6 @@ def _distill(report: dict[str, Any]) -> list[str]:
     ]
     return [
         *([f"`filed_date`: {', '.join(dated)}"] if dated else []),
-        *(["`KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
         *(
             f"{_text(e['outcome'])}: {_note(kind, e['slug'], e['title'])}"
             + "".join(
@@ -261,10 +258,18 @@ _DETAILS = {
 
 
 def _warnings(end: Ended) -> list[str]:
+    report = end.report or {}
+    read = end.phase == "distill" and (report.get("sources") or report.get("books"))
+    # A guide the environment does not name is missed by nothing else: the phase takes none
+    # for the reader's choice.
+    unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
     return [
-        f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
-        for e in each_entry(end)
-        for w in e.get("warnings", ())
+        *(["distill: `KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
+        *(
+            f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
+            for e in each_entry(end)
+            for w in e.get("warnings", ())
+        ),
     ]
 
 

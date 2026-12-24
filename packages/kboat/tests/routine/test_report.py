@@ -316,7 +316,7 @@ def test_a_report_of_any_shape_leaves_the_day_s_report_written_and_notified(
 def _needs_a_person(note: str) -> str:
     """The part of the note that asks a person to act, or nothing where it has none."""
     _, _, after = note.partition("#### Needs a person\n")
-    return after.partition("\n#### ")[0].partition("\nNot run:")[0]
+    return re.split("\n(?:#### |> |Not run:)", after)[0]
 
 
 def _not_utf_8(vault: Path) -> None:
@@ -716,7 +716,10 @@ def test_the_note_says_that_a_reading_was_distilled_with_no_writing_guide_named(
         monkeypatch.setenv("KBOAT_WRITING_GUIDES", guides)
     read: dict[str, Any] = {} if kind is None else {kind: [distilled("distilled")]}
     _run(vault, Launcher(ended("distill", **read)))
-    assert ("`KBOAT_WRITING_GUIDES` names no writing guide" in _note(vault)) is said
+    # Unfolded, since nothing else tells the reader, whose choice of a guide it is.
+    unfolded = [line for line in _note(vault).splitlines() if not line.startswith("> ")]
+    told = [line for line in unfolded if "`KBOAT_WRITING_GUIDES` names no writing guide" in line]
+    assert len(told) == said
 
 
 # The grounds of a judgment that succeeded
@@ -732,8 +735,11 @@ def test_the_note_says_why_each_concept_note_was_written(vault: Path) -> None:
     note = _note(vault)
     for told in ("Made", "no note covers it", "Grown", "adds a limit"):
         assert told in note
-    # Each under the reading it was written for.
-    assert "\n    - created: Made: no note covers it\n" in _note(vault)
+    # Each under the reading it was written for, in the callout as the phases after it are.
+    phases = phases_of(note)
+    assert "\n    - created: Made: no note covers it\n" in phases
+    assert "\n    - appended to: Grown: adds a limit\n" in phases
+    assert "\n- validate: " in phases
 
 
 def test_the_note_says_why_a_page_was_taken_for_its_article(vault: Path) -> None:
@@ -825,7 +831,7 @@ def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
     assert "\n```sh\nkboat-ingest queue\n```\n" in section
     assert "It only takes the same thing again" in section
     _, _, left = _note(vault).partition("#### Left as designed, or to the next run\n")
-    left = left.partition("\n#### ")[0]
+    left = re.split("\n(?:#### |> )", left)[0]
     assert "999999999999" in left
     assert "see `kboat-" not in left
 
