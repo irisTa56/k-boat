@@ -1,12 +1,9 @@
 """The reports a day's phases print, for tests of what a run makes of them."""
 
 import copy
-import json
-from datetime import date
 from typing import Any
 
 from kboat.routine.phase import Ended
-from kboat.validate.stats import compute_stats
 
 CALL = {"purpose": "title", "session_id": "s-1", "model": "model-1", "error": None}
 LOCKED = {"status": "locked", "holder": {"pid": 1}}
@@ -61,26 +58,6 @@ def distilled(outcome: str, **more: Any) -> dict[str, Any]:
     }
 
 
-def checked(outcome: str, **more: Any) -> dict[str, Any]:
-    return {
-        "slug": "eeeeeeeeeeee",
-        "title": "Being read",
-        "notebooklm_id": "nb-1",
-        "found_by": ["sweep"],
-        "outcome": outcome,
-        "reason": None if outcome == "healthy" else f"why {outcome}",
-        "warnings": [],
-        "evidence": {},
-        "left": [],
-        "calls": [],
-        **more,
-    }
-
-
-def failed(reason: str) -> dict[str, str]:
-    return {"path": "Repos/x.md", "owner_repo": "o/r", "reason": reason, "error": "it broke"}
-
-
 # What each phase prints on a day with nothing to do.
 QUIET: dict[str, dict[str, Any]] = {
     "doctor": {"vault": "/v", "ok": True, "checks": [], "counts": {}},
@@ -129,10 +106,6 @@ QUIET: dict[str, dict[str, Any]] = {
     "validate": {
         "violations": [],
         "counts": {"total": 0, "by_code": {}},
-        # An empty vault's, computed so that a renamed count reaches these tests.
-        "stats": compute_stats(
-            [], [], date(2026, 12, 25), repo_refreshed=[], captures=[]
-        ).to_json(),
     },
 }
 
@@ -174,16 +147,13 @@ class Launcher:
     def __init__(self, *ends: Ended) -> None:
         self.ends = {e.phase: e for e in ends}
         self.launched: list[tuple[str, list[str]]] = []
+        self.limits: list[tuple[str, float]] = []
 
     def __call__(self, phase: str, argv: list[str], *, seconds: float) -> Ended:
-        assert seconds > 0
+        self.limits.append((phase, seconds))
         self.launched.append((phase, argv))
         return self.ends.get(phase) or ended(phase)
 
     @property
     def phases(self) -> list[str]:
         return [phase for phase, _ in self.launched]
-
-
-def stats(**changed: Any) -> dict[str, Any]:
-    return json.loads(json.dumps(QUIET["validate"]["stats"])) | changed

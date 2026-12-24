@@ -21,6 +21,7 @@ from .world import QUIET, Launcher, distilled, ended, filled
 
 TODAY = "2026-12-25"
 _GRACE = 2.5
+_ASKING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 # `kboat-routine` as a terminal starts it, its first two phases ending at once and its third
 # running what the test gives.
@@ -202,7 +203,7 @@ def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine])
     assert not routine.phase_alive()
 
 
-@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM], ids=["sigint", "sigterm"])
+@pytest.mark.parametrize("signum", _ASKING, ids=lambda s: s.name.lower())
 def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
@@ -216,7 +217,7 @@ def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
     assert not routine.phase_alive()
 
 
-@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM], ids=["sigint", "sigterm"])
+@pytest.mark.parametrize("signum", _ASKING, ids=lambda s: s.name.lower())
 def test_a_second_signal_still_ends_a_phase_that_ignores_them(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:

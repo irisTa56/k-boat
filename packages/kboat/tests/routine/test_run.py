@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
@@ -46,6 +47,16 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
         ("notebooks", [*python, "kboat.notebooks", "health"]),
         ("validate", [*python, "kboat.validate", "--stats", *dated]),
     ]
+
+
+def test_each_phase_gets_its_own_time_and_no_other_s() -> None:
+    launcher = Launcher(broken("auth"))
+    _run(launcher)
+    assert launcher.limits == [("doctor", 300), ("auth", 300), ("auth", 300)]
+    launcher = Launcher()
+    _run(launcher)
+    assert launcher.limits == list(SECONDS.items())
+    assert len(set(SECONDS.values())) > 1
 
 
 def test_a_phase_that_broke_does_not_keep_the_later_ones_from_running() -> None:
@@ -143,8 +154,27 @@ def test_a_phase_that_named_no_notebook_has_its_flag_left_out() -> None:
         ended("distill", sources=[distilled("not_distilled", notebook=None)]),
         broken("pick"),
     )
-    _run(launcher)
+    kept = {e["phase"]: e for e in _run(launcher)["phases"]}
     assert dict(launcher.launched)["notebooks"][-1] == "health"
+    assert kept["distill"]["report"] is not None
+
+
+def test_a_failure_for_a_person_that_is_not_of_the_lock_does_not_end_the_run() -> None:
+    launcher = Launcher(
+        ended("ingest", captures=[capture("needs_human")], repos=[repo("needs_human")])
+    )
+    _run(launcher)
+    assert launcher.phases == ORDER
+
+
+@pytest.mark.parametrize(
+    ("phase", "ran"), [("doctor", ORDER[:1]), ("auth", ["doctor", *["auth"] * 2])]
+)
+def test_a_check_whose_answer_cannot_be_read_ends_the_run(phase: str, ran: list[str]) -> None:
+    unread = Ended(phase, phase, 0, None, "", "what it printed is not JSON", 1.0)
+    launcher = Launcher(unread)
+    _run(launcher)
+    assert launcher.phases == ran
 
 
 def test_the_log_keeps_each_phase_s_end_and_report() -> None:

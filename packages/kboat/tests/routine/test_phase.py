@@ -30,6 +30,11 @@ def test_a_stdout_that_is_no_report_breaks_the_phase(printed: str) -> None:
     assert end.broke is not None
 
 
+def test_a_phase_that_prints_nothing_has_no_report_and_did_not_break() -> None:
+    end = launch("auth", _python("pass"), seconds=30)
+    assert (end.exit_code, end.report, end.broke) == (0, None, None)
+
+
 def test_a_byte_that_is_no_text_does_not_break_the_run() -> None:
     code = "import sys; sys.stderr.buffer.write(b'told \\xff'); print('{}')"
     end = launch("ingest", _python(code), seconds=30)
@@ -135,11 +140,31 @@ def test_what_will_not_end_when_asked_is_killed(
 
 
 def test_what_a_phase_cut_off_had_printed_is_kept() -> None:
-    code = "import time; print('said', flush=True); time.sleep(60)"
+    code = (
+        "import sys, time; print('said', flush=True); "
+        "print('where', file=sys.stderr, flush=True); time.sleep(60)"
+    )
     end = launch("distill", _python(code), seconds=1.5)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert end.printed == "said\n"
+    assert end.stderr.startswith("where")
+
+
+def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.5)
+    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.5)
+    named = tmp_path / "pid"
+    code = _PARENT.replace("sleep(60)'])", "sleep(60)'], start_new_session=True)")
+    assert code != _PARENT
+    code = "print('said \u00e9', flush=True); " + code
+    started = time.monotonic()
+    end = launch("distill", [*_python(code), str(named)], seconds=1.5)
+    os.kill(int(named.read_text()), signal.SIGKILL)
+    assert time.monotonic() - started < 10
+    assert end.printed == "said \u00e9\n"
 
 
 # Says in one file that it is at work, and in another that it cleaned up after itself,
