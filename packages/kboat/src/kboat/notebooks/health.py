@@ -32,10 +32,11 @@ _SWEEP = "sweep"
 _WORKERS = 4
 
 # How long after its start a run over several still starts a restore, and a step of one. The
-# daily run cuts it off at an hour (`kboat.routine.order`); the rest is for what was started
-# last, and for deleting what was added.
-RESTORE_WITHIN_SECONDS = 3120
-STEP_WITHIN_SECONDS = 3300
+# daily run cuts it off (`kboat.routine.order`); the rest is for what was started last, and
+# for deleting what was added. The upload of a PDF alone may take six minutes, and
+# NotebookLM's client tries again by itself.
+RESTORE_WITHIN_SECONDS = 2400
+STEP_WITHIN_SECONDS = 3000
 # The same for a step of the check of one source, which a skill runs in a foreground call
 # that is cut off at ten minutes.
 CHECK_WITHIN_SECONDS = 300

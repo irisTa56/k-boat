@@ -739,6 +739,20 @@ def test_the_sweep_goes_on_with_a_restore_ten_minutes_in(
     assert done["outcome"] == "restored"
 
 
+def test_a_restore_of_the_sweep_out_of_time_takes_back_what_it_added(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    _minutes_pass_once_added(account, monkeypatch, SECONDS["notebooks"] // 60 - 5)
+
+    (done,) = _health(vault, account)["sources"]
+
+    assert done["outcome"] == "retry"
+    assert "time limit" in done["reason"]
+    assert account.holding["nb-a"] == [TALK]
+
+
 def test_the_check_of_one_source_ends_within_a_foreground_call(
     vault: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -755,11 +769,12 @@ def test_the_check_of_one_source_ends_within_a_foreground_call(
 
 
 def test_the_sweep_starts_restores_for_most_of_its_time_and_ends_before_it_is_cut_off() -> None:
-    # What is left is for the last restore, which a cut-off would leave unchecked.
-    left = SECONDS["notebooks"] - checking.RESTORE_WITHIN_SECONDS
-    assert checking.RESTORE_WITHIN_SECONDS < checking.STEP_WITHIN_SECONDS
-    assert SECONDS["notebooks"] - checking.STEP_WITHIN_SECONDS >= 300
-    assert left <= SECONDS["notebooks"] / 4
+    # What is left is for the last restore, which a cut-off would leave unchecked: part of it
+    # for its steps, and part for the last of them and for deleting what was added.
+    limit = SECONDS["notebooks"]
+    assert limit / 2 <= checking.RESTORE_WITHIN_SECONDS
+    assert limit / 6 <= checking.STEP_WITHIN_SECONDS - checking.RESTORE_WITHIN_SECONDS
+    assert limit - checking.STEP_WITHIN_SECONDS >= limit / 6
 
 
 def test_one_look_that_broke_does_not_end_the_others(
