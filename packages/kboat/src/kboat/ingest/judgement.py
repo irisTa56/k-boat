@@ -127,7 +127,10 @@ def _held_title(
     return title, None
 
 
-_JAPANESE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+# The kana letters, which tell Japanese from Chinese: that has ideographs too, and can hold
+# the `・` of the katakana block.
+_KANA = re.compile(r"[\u3041-\u3096\u30a1-\u30fa]")
+_KANA_OR_IDEOGRAPH = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
 def describe(calls: Calls, title: str, guide: Guide) -> Description | str:
@@ -147,8 +150,8 @@ def describe(calls: Calls, title: str, guide: Guide) -> Description | str:
     summary = one_line(got.get("summary"))
     raw = got.get("topics")
     topics = tuple(t for item in raw if (t := one_line(item))) if isinstance(raw, list) else ()
-    if not _JAPANESE.search(summary):
+    if not _KANA.search(summary):
         return calls.refused([f"the summary is not in Japanese: {summary!r}"])
-    if not topics or any(_JAPANESE.search(t) for t in topics):
+    if not topics or any(_KANA_OR_IDEOGRAPH.search(t) for t in topics):
         return calls.refused([f"the topics are not in English: {list(topics)!r}"])
     return Description(summary, topics)

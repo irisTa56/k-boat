@@ -96,9 +96,12 @@ def test_a_description_is_the_guide_in_the_languages_the_vault_keeps() -> None:
         "overloaded",
         {},
         {"summary": "", "topics": ["Gleam"]},
-        {"summary": "要約。", "topics": []},
+        {"summary": "要約です。", "topics": []},
         {"summary": "An English summary.", "topics": ["Gleam"]},
-        {"summary": "要約。", "topics": ["スケジューラ"]},
+        # Chinese: ideographs as Japanese has, but no kana.
+        {"summary": "用 Gleam 重写的调度器。", "topics": ["Gleam"]},
+        {"summary": "要約です。", "topics": ["スケジューラ"]},
+        {"summary": "要約です。", "topics": ["調度"]},
     ],
 )
 def test_a_description_that_is_not_one_is_an_error(answer: dict[str, Any] | str) -> None:
@@ -113,10 +116,16 @@ def test_a_description_that_is_not_one_is_an_error(answer: dict[str, Any] | str)
             ["the summary is not in Japanese: 'An English summary.'"],
         ),
         (
-            {"summary": "要約。", "topics": ["スケジューラ"]},
+            {"summary": "要約です。", "topics": ["スケジューラ"]},
             ["the topics are not in English: ['スケジューラ']"],
         ),
-        ({"summary": "要約。", "topics": ["Gleam"]}, None),
+        ({"summary": "要約です。", "topics": ["Gleam"]}, None),
+        # The middle dot sits in the katakana block, but Chinese uses it too.
+        (
+            {"summary": "史蒂夫・乔布斯的访谈。", "topics": ["Gleam"]},
+            ["the summary is not in Japanese: '史蒂夫・乔布斯的访谈。'"],
+        ),
+        ({"summary": "スティーブ・ジョブズの談話。", "topics": ["Gleam"]}, None),
         ("overloaded", None),
     ],
 )
