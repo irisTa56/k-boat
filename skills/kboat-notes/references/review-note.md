@@ -22,6 +22,7 @@ read: false
 ## The run's report
 
 `kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part above all else in the note, on every day, a day with nothing distilled included.
+A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each with the skill that says what to do, and then what was left as designed or to the next run.
   - A command beside one only takes the same thing again, so the reason has to be cleared first.

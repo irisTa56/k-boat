@@ -213,3 +213,18 @@ def test_a_command_stays_on_one_line_whatever_its_argument_holds(vault: Path) ->
     start = lines.index("```sh")
     assert lines[start + 2] == "```"
     assert "kboat-distill source" in lines[start + 1]
+
+
+@pytest.mark.parametrize(
+    "session_id",
+    [pytest.param(None, id="no session"), pytest.param("the-session", id="no model")],
+)
+def test_a_call_s_line_names_nothing_it_does_not_have(vault: Path, session_id: str | None) -> None:
+    call = {"purpose": "title", "session_id": session_id, "model": None, "error": "timed out"}
+    _run(vault, Launcher(ended("ingest", captures=[capture("ingested", calls=[call])])))
+    _, _, listed = _note(vault).partition("Model calls (1)\n")
+    line = listed.splitlines()[0]
+    assert "title" in line
+    assert "timed out" in line
+    assert "None" not in line
+    assert (session_id or "no session") in line

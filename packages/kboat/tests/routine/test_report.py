@@ -773,3 +773,17 @@ def test_the_login_is_not_said_to_take_the_same_thing_again(vault: Path) -> None
     assert f"\n```sh\n{LOGIN}\n```\n" in section
     assert "Run a command from" in section
     assert "same thing again" not in section
+
+
+def test_the_report_waits_minutes_for_a_vault_another_run_holds(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float | None] = []
+
+    def taken(where: Path, *, wait_s: float | None = None) -> Any:
+        waited.append(wait_s)
+        return vault_lock(where, wait_s=wait_s)
+
+    monkeypatch.setattr("kboat.routine.run.vault_lock", taken)
+    run(vault, TODAY, Launcher(), retry_s=0)
+    assert waited == [300.0]

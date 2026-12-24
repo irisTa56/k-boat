@@ -6,16 +6,15 @@ the report may pass for the distillation's own, which `kboat.distill.review` fin
 `### ` heading and its `Source:` line.
 """
 
-import errno
 import os
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from kboat.distill.review import as_shown, new_note
-from kboat.io_utils import atomic_write_text, file_present, name_occupied
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
+from kboat.distill.review import as_shown, opened
+from kboat.io_utils import atomic_write_text
+from kboat.schema import DIR_BY_TYPE
 
 from .order import locked
 from .phase import Ended
@@ -66,14 +65,7 @@ def put(vault: Path, today: str, report: str) -> None:
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
-    path = vault / REVIEWS_DIR / f"{today}.md"
-    path.parent.stat()  # The atomic writer would make a folder the vault lacks.
-    if file_present(path):
-        held = path.read_text(encoding="utf-8")
-    elif name_occupied(path):
-        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
-    else:
-        held = new_note(today)
+    path, held = opened(vault, today)
     head, body = _split(held)
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
@@ -272,4 +264,7 @@ def _warnings(end: Ended) -> list[str]:
 
 def _call(phase: str, call: dict[str, Any]) -> str:
     error = f": {_text(call['error'])}" if call["error"] is not None else ""
-    return f"{phase}: {call['purpose']} `{call['session_id']}` ({call.get('model')}){error}"
+    # One cut off before it answered has neither.
+    session = f"`{call['session_id']}`" if call["session_id"] else "no session"
+    model = f" ({call['model']})" if call.get("model") else ""
+    return f"{phase}: {call['purpose']} {session}{model}{error}"

@@ -99,7 +99,8 @@ class _Routine:
         self.at_work = tmp_path / "at-work"
         self.asked = tmp_path / "asked"
         self.cleaned = tmp_path / "cleaned"
-        (tmp_path / "vault").mkdir()
+        self.reviews = tmp_path / "vault" / "Reviews"
+        self.reviews.mkdir(parents=True)
         self.stderr = tmp_path / "stderr"
         command = [sys.executable, "-c", _ROUTINE.replace("HANGUP", hangup), code]
         command += [str(self.at_work), str(self.asked), str(self.cleaned)]
@@ -173,6 +174,8 @@ def test_a_run_stopped_part_way_leaves_a_log(
     for phase in ("doctor", "auth"):
         assert phases[phase]["report"]["mark"] == f"ended-{phase}"
     assert "stopped" in phases["ingest"]["broke"]
+    # A report could wait for the vault past the time a stop is given.
+    assert list(routine.reviews.iterdir()) == []
 
 
 def test_a_run_stopped_part_way_says_where_its_log_is(start: Callable[..., _Routine]) -> None:

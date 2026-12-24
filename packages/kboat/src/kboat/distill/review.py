@@ -1,9 +1,10 @@
 """One reading's section in the day's review note.
 
 The layout and its marks are the `kboat-distill` skill's, "Review report", and the
-frontmatter the `kboat-notes` skill's, "Review note". The file is only ever appended to,
-but for a list of deferred notes once it is dealt with: the rest of a section, and the
-`read` flag its reader may have ticked, are left as they are.
+frontmatter the `kboat-notes` skill's, "Review note". The daily run puts its own report
+above the sections (`kboat.routine.report`). Whatever else the file holds is left as it is,
+the `read` flag its reader may have ticked included, but for a list of deferred notes once it
+is dealt with.
 """
 
 import errno
@@ -98,9 +99,18 @@ def as_shown(text: str) -> str:
     return re.sub("(?<=%)%", r"\\%", as_text(text))
 
 
-def new_note(today: str) -> str:
-    """The day's review note with nothing in it yet."""
-    return f"---\ntype: review\ndate: {today}\nread: false\n---\n"
+def opened(vault: Path, today: str) -> tuple[Path, str]:
+    """Where the day's review note is, and what it holds, or what a new one would.
+
+    Raises `OSError` or `UnicodeDecodeError` where no writer may put it.
+    """
+    path = vault / REVIEWS_DIR / f"{today}.md"
+    path.parent.stat()  # The atomic writer would make a folder the vault lacks.
+    if file_present(path):
+        return path, path.read_text(encoding="utf-8")
+    if name_occupied(path):
+        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
+    return path, f"---\ntype: review\ndate: {today}\nread: false\n---\n"
 
 
 def append(vault: Path, today: str, section: Section) -> bool:
@@ -109,14 +119,7 @@ def append(vault: Path, today: str, section: Section) -> bool:
     Returns whether the note already held a section of the same reading. Raises `OSError`
     or `UnicodeDecodeError` where it was not added. The caller holds the vault lock.
     """
-    path = vault / REVIEWS_DIR / f"{today}.md"
-    path.parent.stat()  # The atomic writer would make a folder the vault lacks.
-    if file_present(path):
-        held = path.read_text(encoding="utf-8")
-    elif name_occupied(path):
-        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
-    else:
-        held = new_note(today)
+    path, held = opened(vault, today)
     twice = _source_line(section.reading) in held.splitlines()
     atomic_write_text(path, f"{held.rstrip()}\n\n{section.text}")
     return twice

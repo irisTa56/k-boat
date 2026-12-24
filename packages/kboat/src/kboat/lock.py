@@ -270,8 +270,7 @@ def vault_lock(vault: Path, *, wait_s: float | None = None) -> Generator[Path]:
     `wait_s` is resolved here rather than in the signature so the shipped default is one
     value, and one a test can stand in for. It stays a parameter where `poll_interval_s`
     did not, because a timeout is the thing a caller of a blocking acquire legitimately
-    varies — no CLI exposes one today, which is what makes the policy single, but the
-    knob is the library's to offer rather than an internal detail.
+    varies: `kboat-routine`'s report does, and no CLI takes one from its user.
 
     `vault` must already exist. Provisioning it is not the lock's business, and a
     mis-typed `--vault` or a misresolved `$OBSIDIAN_VAULT_PATH` should fail here rather

@@ -105,7 +105,7 @@ def test_a_run_that_is_stopped_logs_that_nothing_was_notified(
         return launcher(phase, argv, seconds=seconds)
 
     with pytest.raises(SystemExit):
-        run(TODAY, stopped, retry_s=0)
+        run(tmp_path, TODAY, stopped, retry_s=0)
 
     [log] = (tmp_path / "logs").glob("routine-*.json")
     kept: dict[str, Any] = json.loads(log.read_text(encoding="utf-8"))
