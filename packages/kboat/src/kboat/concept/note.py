@@ -280,6 +280,11 @@ def claims_held(text: str, reading: Reading) -> list[HeldClaim]:
     return found
 
 
+def opening_of(text: str) -> str:
+    """The prose above `## Observations` in the note `text`."""
+    return "\n".join(_parse(text).opening).strip()
+
+
 def without_dialogue(text: str) -> str:
     """The note `text` without its `#dialogue` claims and the code under them."""
     kept: list[str] = []

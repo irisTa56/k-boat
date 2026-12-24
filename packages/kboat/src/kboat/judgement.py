@@ -132,9 +132,9 @@ class Calls:
         in one string.
 
         A call that failed has its `error` instead, and an answer that says no, such as a
-        wall, is a judgment taken. A problem leaves out what the model was asked to quote
-        from a source, which can be a stranger's words and would reach an unattended reader
-        of the reasons; the record's `answer` holds it.
+        wall, is a judgment taken. A problem leaves out a passage the model quoted from a
+        source to show something, which the record's `answer` holds. A title or a summary in
+        one can still echo a source, so a reader takes a problem as data, like the `answer`.
         """
         self.records[-1]["refused"] = problems
         return "; ".join(problems)

@@ -463,6 +463,26 @@ def test_a_body_read_before_as_not_act_early_is_left_off_an_act_early_shortlist(
     assert "<act_early_read>no</act_early_read>" in deciding.calls[0]["system_prompt"]
 
 
+def test_a_body_read_before_as_not_act_early_is_on_record_though_not_shortlisted(
+    vault: Path, account: Account
+) -> None:
+    (vault / "Sources" / "web1.md").write_text(
+        _source("web1", body_chars="900", act_early="'no'"), encoding="utf-8"
+    )
+    answer = {
+        "interests": INTERESTS,
+        "candidates": assessed("web1", tier="act_early") + assessed("web2"),
+        "shortlist": ["web2"],
+    }
+
+    report, failed = go(vault, FakeRunner(answer, choice(["web2"])), Reader(web2=read()), account)
+
+    assert not failed
+    assert report["calls"][0].get("refused") == [
+        "read before as not act-early, and put in `act_early`: web1"
+    ]
+
+
 def test_a_body_whose_sentences_are_not_in_the_text_is_not_recorded(
     vault: Path, account: Account
 ) -> None:

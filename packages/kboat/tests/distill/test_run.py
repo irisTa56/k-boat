@@ -1,7 +1,6 @@
 """Behavior tests for the distillation of one source (`kboat.distill.run`)."""
 
 import contextlib
-import re
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
@@ -787,11 +786,15 @@ def test_an_opening_is_not_rewritten_without_a_grounded_claim(
     ]
 
 
-def test_an_opening_given_as_it_stands_is_not_said_to_be_rewritten(
-    world: World, account: Account
+@pytest.mark.parametrize(
+    "opening",
+    ["What Page table is.", "\n  What Page table is.  \n"],
+    ids=["exact", "whitespace around it"],
+)
+def test_an_opening_given_as_it_stands_is_not_marked_refused(
+    world: World, account: Account, opening: str
 ) -> None:
-    opening = "What Page table is."
-    assert opening in above_observations(world, "Page table")
+    assert opening.strip() in above_observations(world, "Page table")
     kept = APPEND | {"opening": opening, "claims": ["c3"]}
     answer = reconciliation(notes=[kept, HUGE | {"claims": ["c1", "c2"]}])
 
@@ -799,8 +802,27 @@ def test_an_opening_given_as_it_stands_is_not_said_to_be_rewritten(
 
     assert report["outcome"] == "distilled", report
     (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
-    said = r"(?<!not )\b(rewritten|rewrote|changed|revised|altered|replaced)\b"
-    assert [r for r in record.get("refused", []) if re.search(said, r)] == []
+    assert "refused" not in record
+
+
+def test_only_the_first_of_an_openings_paragraphs_is_marked_refused(
+    world: World, account: Account
+) -> None:
+    first = "What Page table is."
+    page = world.concept("Page table")
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace(first, f"{first}\n\nWhere it is kept."), encoding="utf-8")
+    before = above_observations(world, "Page table")
+    assert f"{first}\n\nWhere it is kept." in before
+    cut = APPEND | {"opening": first, "claims": ["c3"]}
+    answer = reconciliation(notes=[cut, HUGE | {"claims": ["c1", "c2"]}])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    assert above_observations(world, "Page table") == before
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert record.get("refused")
 
 
 def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:

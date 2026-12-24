@@ -35,6 +35,7 @@ from kboat.concept.note import (
     check_shown,
     claims_held,
     new_note,
+    opening_of,
     without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
@@ -912,9 +913,11 @@ class _Reconciled:
             self.warnings.append(
                 f"the opening of {title!r} was not revised: the article grounds no claim added"
             )
-            self.dropped.append(
-                f"{title!r}: `opening` given, though the article grounds no claim added"
-            )
+            # The note's own opening given back loses nothing by being left out.
+            if opening != opening_of(read):
+                self.dropped.append(
+                    f"{title!r}: `opening` given, though the article grounds no claim added"
+                )
             opening = ""
         compose = composing(opening)
         try:
