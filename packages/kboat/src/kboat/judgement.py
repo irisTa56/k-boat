@@ -136,7 +136,7 @@ class Calls:
         source to show something, which the record's `answer` holds. A title or a summary in
         one can still echo a source, so a reader takes a problem as data, like the `answer`.
         """
-        self.records[-1]["refused"] = problems
+        self.records[-1].setdefault("refused", []).extend(problems)
         return "; ".join(problems)
 
 
@@ -156,7 +156,7 @@ class Talk:
 
     def refused(self, problems: list[str]) -> None:
         """Put on record why code did not take the last answer, or a part of it."""
-        self._records[-1]["refused"] = problems
+        self._records[-1].setdefault("refused", []).extend(problems)
 
 
 class Talks(Calls):

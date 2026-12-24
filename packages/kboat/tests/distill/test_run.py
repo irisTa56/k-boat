@@ -1212,6 +1212,110 @@ def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
     assert [c["title"] for c in report["created"]] == ["Huge page"]
 
 
+NOTHING_DRAWN: dict[str, Any] = {"concepts": [], "related": [], "set_aside": []}
+NOTHING_PLACED = reconciliation(notes=[], summary=[], related=[])
+
+
+def refusals(report: dict[str, Any], purpose: str) -> list[list[str]]:
+    return [c.get("refused", []) for c in report["calls"] if c["purpose"] == purpose]
+
+
+@pytest.mark.parametrize(
+    ("purpose", "answers", "unread"),
+    [
+        (
+            "extract",
+            ({"drawn": extraction(), "placed": reconciliation()}, reconciliation()),
+            "placed",
+        ),
+        (
+            "extract",
+            (
+                {"drawn": extraction(), "placed": NOTHING_PLACED | {"merge_candidates": ["a, b"]}},
+                reconciliation(),
+            ),
+            "placed",
+        ),
+        ("reconcile", (extraction(), {"drawn": extraction(), "placed": reconciliation()}), "drawn"),
+        (
+            "reconcile",
+            (
+                extraction(),
+                {"drawn": NOTHING_DRAWN | {"set_aside": ["more"]}, "placed": reconciliation()},
+            ),
+            "drawn",
+        ),
+    ],
+    ids=[
+        "placed with the claims drawn",
+        "one list of placed with the claims drawn",
+        "drawn with the claims placed",
+        "one list of drawn with the claims placed",
+    ],
+)
+def test_the_other_steps_part_of_an_answer_is_marked_refused(
+    world: World,
+    account: Account,
+    purpose: str,
+    answers: tuple[dict[str, Any], ...],
+    unread: str,
+) -> None:
+    report = run(world, account, *answers)
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    assert [c["title"] for c in report["created"]] == ["Huge page"]
+    assert [c["purpose"] for c in report["calls"]].count("extract") == 1
+    assert [c["purpose"] for c in report["calls"]].count("reconcile") == 1
+    (reasons,) = refusals(report, purpose)
+    assert any(unread in reason for reason in reasons), report["calls"]
+
+
+def test_an_unread_part_is_marked_refused_beside_what_else_was(
+    world: World, account: Account
+) -> None:
+    tagged = reconciliation(notes=[APPEND | {"tags": ["paging"]}, HUGE])
+
+    report = run(world, account, extraction(), {"drawn": extraction(), "placed": tagged})
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    (reasons,) = refusals(report, "reconcile")
+    for lost in ("drawn", "paging"):
+        assert any(lost in reason for reason in reasons), reasons
+
+
+def test_an_unread_part_of_an_answer_sent_back_is_marked_refused_too(
+    world: World, account: Account
+) -> None:
+    both = {"drawn": extraction(), "placed": UNPLACED}
+
+    report = run(world, account, extraction(), both, reconciliation())
+
+    assert report["outcome"] == "distilled", report
+    first, second = refusals(report, "reconcile")
+    for lost in ("drawn", "not accounted for"):
+        assert any(lost in reason for reason in first), first
+    assert second == []
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        ({"drawn": extraction(), "placed": NOTHING_PLACED}, reconciliation()),
+        (extraction(), {"drawn": NOTHING_DRAWN, "placed": reconciliation()}),
+    ],
+    ids=["placed with the claims drawn", "drawn with the claims placed"],
+)
+def test_an_other_part_holding_nothing_is_not_marked_refused(
+    world: World, account: Account, answers: tuple[dict[str, Any], ...]
+) -> None:
+    report = run(world, account, *answers)
+
+    assert report["outcome"] == "distilled", report
+    assert all("refused" not in record for record in report["calls"]), report["calls"]
+
+
 def test_claims_drawn_again_where_they_were_to_be_placed_go_back(
     world: World, account: Account
 ) -> None:

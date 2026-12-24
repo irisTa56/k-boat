@@ -381,6 +381,10 @@ def _settled[T](
         got = talk.ask(purpose, prompt)
         if isinstance(got, str):
             raise NotJudgedError(got)
+        if beside := [other for other in got if other != part and any(got[other].values())]:
+            talk.refused(
+                [f"`{other}` given in the step that asks for `{part}`" for other in beside]
+            )
         try:
             if part not in got:
                 raise _RefusedError([f"this step's part, `{part}`, is missing"])
