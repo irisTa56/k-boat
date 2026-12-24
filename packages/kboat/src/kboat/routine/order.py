@@ -5,8 +5,10 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from kboat.ingest.run import Outcome as Captured
 from kboat.lock import UNAVAILABLE
 from kboat.notebooks.original import State
+from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.write import WriteStatus
 
 from .phase import MODULE, Ended
@@ -107,6 +109,11 @@ def stops(end: Ended) -> bool:
         return end.exit_code != 0 or end.broke is not None
     if end.report is None:
         return UNAVAILABLE in end.stderr
+    if UNAVAILABLE in ((end.report.get("written") or {}).get("error") or ""):
+        return True
+    # The reason of any other outcome may be a page's own words.
+    failed = (Captured.NEEDS_HUMAN, Catalogued.NEEDS_HUMAN)
     entries = [*end.report.get("captures", ()), *end.report.get("repos", ())]
-    said = [(end.report.get("written") or {}).get("error"), *(e.get("reason") for e in entries)]
-    return any(UNAVAILABLE in why for why in said if why)
+    return any(
+        e.get("outcome") in failed and UNAVAILABLE in (e.get("reason") or "") for e in entries
+    )

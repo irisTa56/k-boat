@@ -17,7 +17,7 @@ from kboat.routine.order import argv
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
-from .world import Launcher, distilled, ended
+from .world import QUIET, Launcher, distilled, ended
 
 TODAY = "2026-12-25"
 _GRACE = 2.5
@@ -39,7 +39,8 @@ code, at_work, asked, cleaned = sys.argv[1:5]
 
 def stood_in(phase, argv, *, seconds):
     if phase in ("doctor", "auth"):
-        quick = "import json; print(json.dumps({{'mark': 'ended-" + phase + "'}}))"
+        report = {QUIET!r}[phase] | {{"mark": "ended-" + phase}}
+        quick = f"import json; print(json.dumps({{report!r}}))"
         return real(phase, [sys.executable, "-c", quick], seconds=30)
     return real(phase, [sys.executable, "-c", code, at_work, asked, cleaned], seconds=60)
 

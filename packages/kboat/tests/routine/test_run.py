@@ -89,6 +89,8 @@ def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended
         ended("ingest", captures=[capture("needs_human", reason="no usable link")]),
         ended("ingest", repos=[repo("needs_human", reason="the name is taken")]),
         ended("pick", 1, written=dict(LOCKED)),
+        # A page's own words are no word of the lock.
+        ended("ingest", captures=[capture("blocked", reason=_NO_LOCK)]),
     ],
 )
 def test_a_write_that_failed_for_itself_alone_does_not_end_the_run(end: Ended) -> None:
