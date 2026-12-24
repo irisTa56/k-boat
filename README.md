@@ -78,7 +78,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-record-dialogue`](skills/kboat-record-dialogue/SKILL.md) — record in the knowledge base an `ask-kboat` answer you decided to keep: it checks and places each claim as `#dialogue` under a provenance line saying no source was read, and writes only what you confirm.
 
 The mechanical cores live in one tested Python package, [`kboat`](packages/kboat/src/kboat/), rather than in prose, so the routine is cheaper and the logic is unit-tested.
-It exposes thirteen tools over a shared frontmatter core, a code-authoritative schema (`kboat.schema`), and a schema-driven writer (`kboat.write`):
+It exposes fourteen tools over a shared frontmatter core, a code-authoritative schema (`kboat.schema`), and a schema-driven writer (`kboat.write`):
 
 - `kboat-lifecycle` — the cooldown clock and the work sets of the distillation, without the distilling.
 - `kboat-repos` — the repo catalogue: adding one repository from its `gh` metadata and a model's classification, and the full-catalogue refresh, which adopts repo renames automatically.
@@ -92,6 +92,7 @@ It exposes thirteen tools over a shared frontmatter core, a code-authoritative s
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
+- `kboat-routine` — the whole daily run: every phase one after another, each with a time limit, and a log of how each ended.
 - `kboat-notebooks` — checks that source notebooks still hold their originals and adds a lost one back, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.

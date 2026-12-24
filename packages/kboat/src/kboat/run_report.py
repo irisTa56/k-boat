@@ -19,7 +19,7 @@ from kboat.io_utils import atomic_write_text
 def emit(name: str, report: dict[str, Any], shown: dict[str, Any]) -> None:
     """Log the whole `report` under `name` and print `shown`, the same with its calls cut
     short, with the log's path as `log`."""
-    log = _write_log(name, report)
+    log = write_log(name, report)
     json.dump({**shown, "log": log}, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
 
@@ -30,14 +30,15 @@ def short(entry: dict[str, Any]) -> dict[str, Any]:
     return {**entry, "calls": calls}
 
 
-def _log_dir() -> Path:
+def log_dir() -> Path:
+    """Where the logs are kept."""
     override = os.environ.get("KBOAT_LOG_DIR")
     return Path(override) if override else Path.home() / ".k-boat" / "logs"
 
 
-def _write_log(name: str, report: dict[str, Any]) -> str | None:
+def write_log(name: str, report: dict[str, Any]) -> str | None:
     """Write the full report to a file of its own and return its path, if that worked."""
-    path = _log_dir() / f"{name}-{datetime.now().astimezone():%Y%m%dT%H%M%S.%f}.json"
+    path = log_dir() / f"{name}-{datetime.now().astimezone():%Y%m%dT%H%M%S.%f}.json"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
