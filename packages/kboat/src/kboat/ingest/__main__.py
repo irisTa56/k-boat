@@ -53,9 +53,10 @@ from kboat.nblm import NotebookLMUnavailableError, open_notebooklm
 from kboat.repos.gather import gather
 from kboat.run_report import emit, short
 
-# How long after its start a queue run still starts another source. The agent that runs it
-# is cut off at ten minutes, and the rest is what the slowest source started may take.
-START_WITHIN_SECONDS = 300
+# How long after its start a queue run still starts another source. The daily run
+# cuts it off at an hour (`kboat.routine.order`), and the rest is what the slowest source
+# started may take.
+START_WITHIN_SECONDS = 3300
 
 
 def _unavailable(exc: NotebookLMUnavailableError) -> int:
