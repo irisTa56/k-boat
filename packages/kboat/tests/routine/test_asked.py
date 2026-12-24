@@ -417,7 +417,7 @@ def test_a_write_that_failed_is_not_told_as_a_read(tmp_path: Path) -> None:
     assert "could not be read" not in finding["text"]
 
 
-def test_a_stopped_pick_s_failed_calls_alone_notify_a_line() -> None:
+def test_a_stopped_pick_s_failed_calls_alone_notify_a_line(tmp_path: Path) -> None:
     # A pick not judged is quiet by itself, and its calls stand on the report, under no entry.
     pick = ended(
         "pick",
@@ -426,7 +426,9 @@ def test_a_stopped_pick_s_failed_calls_alone_notify_a_line() -> None:
         calls=[{**CALL, "error": "overloaded"}],
         written=None,
     )
-    assert run(TODAY, Launcher(pick), retry_s=0) == ANOMALY
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    assert run(vault, TODAY, Launcher(pick), wait_s=0, retry_s=0) == ANOMALY
 
 
 def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> None:

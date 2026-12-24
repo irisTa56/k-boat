@@ -55,6 +55,20 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     note = _note(vault)
     assert note.startswith(f"---\ntype: review\ndate: {TODAY}\nread: false\n---\n\n## Run ")
     assert "Nothing needs a person." in note
+    assert "nothing picked" in note
+    for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
+        assert unsaid not in note
+
+
+def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Path) -> None:
+    launch = Launcher(
+        Ended("pick", "kboat-pick run", None, None, "", "ran past its limit", 1.0),
+        ended("validate", 1),
+    )
+    _run(vault, launch)
+    lines = _note(vault).splitlines()
+    for told in ("ingest: done", "pick: ran past its limit", "validate: exited 1"):
+        assert [line for line in lines if line.startswith(f"- {told} in 1 s")], told
 
 
 @pytest.mark.parametrize(
@@ -213,15 +227,30 @@ def test_every_kind_of_entry_has_its_model_calls_in_the_note(vault: Path) -> Non
 def test_what_was_done_is_linked_to_its_note(vault: Path) -> None:
     pick = {"slug": "f" * 12, "title": "Pick", "reason": "short"}
     launch = Launcher(
-        ended("ingest", captures=[capture("ingested")], repos=[repo("created")]),
+        ended(
+            "ingest",
+            captures=[capture("ingested"), capture("needs_human", slug="1" * 12)],
+            repos=[
+                repo("created"),
+                repo("updated") | {"slug": "3" * 12},
+                repo("needs_human") | {"slug": "2" * 12},
+            ],
+        ),
         ended("distill", books=[distilled("distilled", slug="B0ABCDEFGH")]),
         ended("pick", picks=[pick], written=QUIET["pick"]["written"] | {"picked": ["f" * 12]}),
+        ended("notebooks", sources=[checked("healthy")]),
     )
     _run(vault, launch)
     note = _note(vault)
     for link in ("Sources/aaaaaaaaaaaa", "Repos/bbbbbbbbbbbb", "Kindles/B0ABCDEFGH"):
         assert f"[[{link}]]" in note
+    assert f"[[Repos/{'3' * 12}]]" in note
     assert f"[[Sources/{'f' * 12}]] Pick: short" in note
+    assert f"[[Sources/{'1' * 12}]]" not in note
+    assert f"[[Repos/{'2' * 12}]]" not in note
+    assert "[[Sources/eeeeeeeeeeee]]" not in note
+    assert "restored:" not in note
+    assert "nothing picked" not in note
 
 
 @pytest.mark.parametrize(
@@ -561,10 +590,13 @@ def test_the_commands_are_run_from_the_checkout_wherever_the_run_was_started(
 
 def test_the_note_lists_an_entry_s_warnings(vault: Path) -> None:
     entry = capture("ingested", warnings=["the title was guessed"])
-    _run(vault, Launcher(ended("ingest", captures=[entry])))
+    unnamed = capture("retry", slug="", warnings=["the page was slow"])
+    _run(vault, Launcher(ended("ingest", captures=[entry, unnamed])))
     _, heading, warned = _note(vault).partition("#### Warnings\n")
     assert heading
-    assert "the title was guessed" in warned
+    lines = warned.splitlines()
+    assert "- ingest: aaaaaaaaaaaa: the title was guessed" in lines
+    assert "- ingest: https://example.com/a: the page was slow" in lines
 
 
 def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:

@@ -129,7 +129,7 @@ _LEFT_TO_THE_LOG = {
     "pick": {
         *("interests.interest", "interests.signal"),
         *("dropped.slug", "dropped.title", "dropped.stage", "dropped.reason"),
-        *("reads.outcome", "reads.body_chars", "reads.act_early", "reads.relevance"),
+        *("reads.body_chars", "reads.act_early", "reads.relevance"),
         *("reads.matched", "reads.reason", "written.assessed", "written.reset"),
     },
     "notebooks": {
