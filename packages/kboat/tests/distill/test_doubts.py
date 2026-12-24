@@ -313,6 +313,9 @@ def test_a_correction_of_a_dialogues_claim_is_not_checked_against_the_dialogue(
     assert ("article", "A translation cache holds recent mappings.") in shown
     assert ("article", "A page table maps pages to frames.") in shown
     assert ("dialogue", "Huge pages cut translation cache misses.") not in shown
+    # The article states the other correction, which `<corrections>` would say it does not.
+    given = judge.checks[1]["prompt"].split("<corrections>\n")[1].split("\n</corrections>")[0]
+    assert given == "Huge pages cut translation cache misses."
 
 
 def test_what_put_a_dialogue_right_is_given_to_the_check_of_what_restates_it(world: World) -> None:
