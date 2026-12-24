@@ -123,7 +123,9 @@ def _listed(findings: Sequence[Finding]) -> list[str]:
 def _phase(end: Ended) -> list[str]:
     report = end.report or {}
     how = end.broke or (f"exited {end.exit_code}" if end.exit_code else "done")
-    log = f", log `{report['log']}`" if report.get("log") else ""
+    log = ""
+    if "log" in report:
+        log = f", log `{report['log']}`" if report["log"] else ", log not written"
     told = (
         _DETAILS[end.phase](report) if end.phase in _DETAILS and report and not locked(end) else []
     )

@@ -397,7 +397,10 @@ def test_a_refresh_that_updated_nothing_and_met_only_anomalies_says_so(tmp_path:
 def test_dispositions_that_contradict_are_told_and_notify_no_line(tmp_path: Path) -> None:
     entry = {"slug": "123456789abc", "title": "Both ticked"}
     lifecycle = {"counts": {}, "anomalies": [], "ambiguous": [entry]}
-    assert run(TODAY, Launcher(ended("distill", lifecycle=lifecycle)), retry_s=0) is None
+    vault = tmp_path / "vault"
+    (vault / "Reviews").mkdir(parents=True)
+    launcher = Launcher(ended("distill", lifecycle=lifecycle))
+    assert run(vault, TODAY, launcher, wait_s=0, retry_s=0) is None
     [log] = (tmp_path / "logs").glob("routine-*.json")
     [finding] = json.loads(log.read_text(encoding="utf-8"))["findings"]
     assert not finding["notify"]

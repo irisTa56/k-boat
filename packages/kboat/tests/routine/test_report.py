@@ -787,3 +787,52 @@ def test_the_report_waits_minutes_for_a_vault_another_run_holds(
     monkeypatch.setattr("kboat.routine.run.vault_lock", taken)
     run(vault, TODAY, Launcher(), retry_s=0)
     assert waited == [300.0]
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param("my own words\n\nand more of them\n", id="plain text"),
+        pytest.param("my own words\n\n---\n\nbelow a rule\n", id="a rule further down"),
+        pytest.param("---\n\nbelow a rule that nothing closes\n", id="a rule at the top"),
+    ],
+)
+def test_a_review_note_with_no_frontmatter_keeps_all_it_held(vault: Path, held: str) -> None:
+    (vault / "Reviews" / f"{TODAY}.md").write_text(held, encoding="utf-8")
+    _run(vault, Launcher())
+    note = _note(vault)
+    assert "## Run " in note
+    assert note.endswith(held)
+
+
+def test_the_line_is_returned_where_neither_the_vault_nor_the_logs_take_the_report(
+    vault: Path, tmp_path: Path
+) -> None:
+    _no_reviews(vault)
+    (tmp_path / "logs").write_text("")
+    assert _run(vault, Launcher()) == ANOMALY
+
+
+def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
+    vault: Path,
+) -> None:
+    _run(vault, Launcher(ended("notebooks", unreferenced=None)))
+    assert "  - no list of unreferenced notebooks" in _phase_lines(_note(vault), "notebooks")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "first"),
+    [("needs_human", "#### Needs a person"), ("blocked", "Nothing needs a person.")],
+)
+def test_what_needs_a_person_stands_first_under_the_run_s_heading(
+    vault: Path, outcome: str, first: str
+) -> None:
+    # With something for each of the other parts to hold.
+    entry = capture(outcome, warnings=["a warning"])
+    quiet = capture("blocked", slug="999999999999")
+    stop = broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x")
+    # A run that stops is always notified, so only the notified one does.
+    stops = [stop] if outcome == "needs_human" else []
+    _run(vault, Launcher(ended("ingest", captures=[entry, quiet]), *stops))
+    _, _, under = _note(vault).partition("## Run ")
+    assert next(line for line in under.splitlines()[1:] if line) == first

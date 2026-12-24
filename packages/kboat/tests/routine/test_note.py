@@ -228,3 +228,18 @@ def test_a_call_s_line_names_nothing_it_does_not_have(vault: Path, session_id: s
     assert "timed out" in line
     assert "None" not in line
     assert (session_id or "no session") in line
+
+
+def _phase_line(note: str, phase: str) -> str:
+    """The line of the note's list of phases that says how `phase` ended."""
+    _, _, phases = note.partition("\n#### Phases\n")
+    [line] = [line for line in phases.splitlines() if line.startswith(f"- {phase}: ")]
+    return line
+
+
+def test_a_phase_that_could_not_write_its_log_is_said_to_have_none_written(vault: Path) -> None:
+    _run(vault, Launcher(ended("ingest", log=None)))
+    note = _note(vault)
+    assert re.search(r"\blog\b.*not written", _phase_line(note, "ingest"))
+    # The refresh's report has no `log` key, so it has no log to speak of.
+    assert not re.search(r"\blog\b|not written", _phase_line(note, "refresh"))

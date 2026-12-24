@@ -16,6 +16,7 @@ The mechanical schema of every type is code-authoritative in `kboat.schema` (the
 ## Vault preconditions
 
 The vault is one shared directory on an iCloud-synced volume, so before an unattended run reads or writes anything it has to establish that the vault is there and that its contents can be read.
+The one write made without that is `kboat-routine`'s own report, which says that the check failed, and goes to the logs folder where the vault does not take it.
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.

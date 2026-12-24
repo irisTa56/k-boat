@@ -115,3 +115,40 @@ def test_a_run_that_is_stopped_logs_that_nothing_was_notified(
         ("distill", True),
     ]
     assert kept["notified"] is None
+
+
+def _log_of(tmp_path: Path) -> dict[str, Any]:
+    [log] = (tmp_path / "logs").glob("routine-*.json")
+    return json.loads(log.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("stop", [SystemExit(143), KeyboardInterrupt()], ids=["exit", "interrupt"])
+def test_a_run_stopped_while_waiting_for_the_vault_logs_that_nothing_was_notified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: BaseException
+) -> None:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+
+    def waiting(vault: Path, *, wait_s: float) -> None:
+        raise stop
+
+    monkeypatch.setattr("kboat.routine.run.vault_lock", waiting)
+    with pytest.raises(type(stop)):
+        run(tmp_path, TODAY, Launcher(ended("ingest", captures=[capture("needs_human")])))
+
+    assert _log_of(tmp_path)["notified"] is None
+
+
+@pytest.mark.parametrize("taken", [True, False], ids=["report written", "report refused"])
+def test_a_run_that_ends_logs_the_line_it_notified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, taken: bool
+) -> None:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    if taken:
+        (tmp_path / "Reviews").mkdir()
+    launcher = Launcher(ended("ingest", captures=[capture("needs_human")]))
+
+    told = run(tmp_path, TODAY, launcher, wait_s=0.01, retry_s=0)
+
+    assert told is not None
+    assert (tmp_path / "Reviews" / f"{TODAY}.md").exists() is taken
+    assert _log_of(tmp_path)["notified"] == told

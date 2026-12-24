@@ -55,8 +55,9 @@ def run(
         _log(today, ends, findings(ends), None)
         raise
     found = findings(ends)
-    # The log's path stands in the report, so it is written first.
-    log = _log(today, ends, found, line(found))
+    # The log's path stands in the report, so it is written first, and again once what is
+    # notified is settled: a run stopped while it waits for the vault notifies nothing.
+    log = _log(today, ends, found, None)
 
     def told(found: Sequence[Finding]) -> str:
         return compose(
@@ -71,9 +72,9 @@ def run(
     if (why := _write(vault, today, told(found), wait_s)) is not None:
         found = [*found, refused(why)]
         sys.stderr.write(f"{found[-1].text}\n")
-        if log is not None:
-            _log(today, ends, found, line(found), over=log)
         _keep(told(found), at)
+    if log is not None:
+        _log(today, ends, found, line(found), over=log)
     return line(found)
 
 
@@ -97,7 +98,8 @@ def _log(
         "not_run": _not_run(ends),
         "phases": [asdict(end) for end in ends.values()],
     }
-    if (log := write_log("routine", record, over=over)) is not None:
+    log = write_log("routine", record, over=over)
+    if log is not None and over is None:
         sys.stderr.write(f"log: {log}\n")
     return log
 
