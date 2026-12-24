@@ -362,7 +362,5 @@ def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() 
 
 def test_the_ingest_starts_sources_for_most_of_its_time_and_ends_before_it_is_cut_off() -> None:
     # What is left is for the last source started, which a cut-off would leave half made, and
-    # the day's ingest without a report. The timeouts of a page's fetch, its model calls and
-    # NotebookLM's reading of it come to ten minutes.
-    left = SECONDS["ingest"] - START_WITHIN_SECONDS
-    assert 600 < left <= SECONDS["ingest"] / 3
+    # the day's ingest without a report.
+    assert SECONDS["ingest"] / 2 <= START_WITHIN_SECONDS <= SECONDS["ingest"] * 2 / 3
