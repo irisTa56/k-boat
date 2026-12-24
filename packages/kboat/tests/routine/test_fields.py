@@ -110,7 +110,7 @@ _FULL: dict[str, dict[str, Any]] = {
         "unreferenced": [{"id": "nb-2", "title": "Nobody's"}],
         "anomalies": [_UNREAD],
     },
-    "validate": {"violations": [{"path": "p", "field": "f", "code": "c"}]},
+    "validate": {"violations": [{"path": "p", "field": "f", "code": "c", "detail": "d"}]},
 }
 
 # What a person reads the log for, if ever: where the thing stands beside what is shown of

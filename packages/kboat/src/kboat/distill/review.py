@@ -95,7 +95,7 @@ def _source_line(reading: Reading) -> str:
 def as_shown(text: str) -> str:
     """`as_text`, with nothing of a note it stands in hidden by it: Obsidian hides what
     stands between two `%%`."""
-    return as_text(text).replace("%%", r"%\%")
+    return re.sub("(?<=%)%", r"\\%", as_text(text))
 
 
 def new_note(today: str) -> str:

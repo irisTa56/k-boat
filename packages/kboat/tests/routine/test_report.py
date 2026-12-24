@@ -62,7 +62,11 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     [
         (broken("doctor"), ANOMALY, 1),
         (broken("auth"), LOGIN, 2),
-        (broken("refresh", stderr="vault lock unavailable: x"), ANOMALY, 4),
+        (
+            broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x"),
+            ANOMALY,
+            4,
+        ),
     ],
 )
 def test_a_run_that_cannot_go_on_ends_there_and_says_what_did_not_run(

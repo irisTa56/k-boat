@@ -7,7 +7,7 @@ script a person runs, as a process of its own under a time limit, and one that f
 the later ones to run, but where none of them could work: a precondition that does not hold,
 a login that is no longer good, or a vault lock that cannot be operated.
 
-Its report goes to the top of the day's `Reviews/` note, unread, on every day; where the
+Its report goes to the top of the day's `Reviews/` note, on every day; where the
 vault does not take it, to the logs' folder. The log (`kboat.run_report`), whose path is on
 stderr, keeps what each phase printed on stdout whole, and the end of its stderr.
 

@@ -22,7 +22,7 @@ from .phase import Ended
 from .verdict import LOGIN, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
-# How much of one piece of a page's or a tool's text is shown; the log holds the whole.
+# How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 
 
@@ -91,8 +91,15 @@ def _split(note: str) -> tuple[str, str]:
 
 def _text(value: object) -> str:
     text = str(value)
-    cut = f"{text[:_SHOWN_CHARS]}…" if len(text) > _SHOWN_CHARS else text
-    return as_shown(cut)
+    if len(text) > 2 * _SHOWN_CHARS:
+        # Both ends, since a reason or an error stands last, behind a title of any length.
+        text = f"{text[:_SHOWN_CHARS]} … {text[-_SHOWN_CHARS:]}"
+    return as_shown(text)
+
+
+def _one_line(text: str) -> str:
+    """`text`, a command or a note's name, where an escape would change what it is."""
+    return " ".join(text.splitlines())
 
 
 def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
@@ -117,7 +124,7 @@ def _listed(findings: Sequence[Finding]) -> list[str]:
             continue
         lines += [f"  - see {f.see}"]
         if f.command is not None:
-            lines += ["", "```sh", " ".join(f.command.splitlines()), "```", ""]
+            lines += ["", "```sh", _one_line(f.command), "```", ""]
     return lines if lines[-1] == "" else [*lines, ""]
 
 
@@ -131,13 +138,13 @@ def _phase(end: Ended) -> list[str]:
     return [f"- {end.phase}: {_text(how)} in {end.seconds:.0f} s{log}", *(f"  - {t}" for t in told)]
 
 
-def _counted(kind: str, entries: Sequence[dict[str, Any]]) -> list[str]:
-    counts = Counter(e["outcome"] for e in entries)
+def _counted(kind: str, entries: Sequence[dict[str, Any]], by: str = "outcome") -> list[str]:
+    counts = Counter(e[by] for e in entries)
     return [f"{kind}: {', '.join(f'{n} {_text(k)}' for k, n in counts.items())}"] if counts else []
 
 
 def _note(note_type: str, slug: str, title: object) -> str:
-    link = f"[[{DIR_BY_TYPE[note_type]}/{slug}]]"
+    link = f"[[{DIR_BY_TYPE[note_type]}/{_one_line(slug)}]]"
     return f"{link} {_text(title)}" if title else link
 
 
@@ -161,7 +168,7 @@ def _ingest(report: dict[str, Any]) -> list[str]:
             for e in repos
             if e["outcome"] in ("created", "updated")
         ),
-        *_counted("descriptions filled in", report["backfill"]),
+        *_counted("old notes without a summary", report["backfill"]),
     ]
 
 
@@ -199,7 +206,7 @@ def _distill(report: dict[str, Any]) -> list[str]:
             for key, kind in (("sources", "source"), ("books", "kindle"))
             for e in report[key]
         ),
-        *([f"dismissed notebooks: {len(report['discards'])}"] if report["discards"] else []),
+        *_counted("dismissed notebooks", report["discards"], by="state"),
     ]
 
 
@@ -237,7 +244,10 @@ def _validate(report: dict[str, Any]) -> list[str]:
     stats = ", ".join(f"`{k}` {v}" for k, v in report["stats"].items() if v)
     return [
         f"{len(report['violations'])} violations",
-        *(_text(f"{v['path']}: {v['field']}: {v['code']}") for v in report["violations"]),
+        *(
+            f"{_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}{_why(v.get('detail'))}"
+            for v in report["violations"]
+        ),
         *([f"backlog: {stats}"] if stats else []),
     ]
 
