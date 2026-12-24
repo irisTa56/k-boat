@@ -46,17 +46,21 @@ def compose(
         lines += [f"Not run: {', '.join(not_run)}", ""]
     if quiet:
         lines += ["#### Left as designed, or to the next run", "", *_listed(quiet)]
-    lines += ["#### Phases", ""]
-    for end in ends:
-        lines += _phase(end)
-    lines += [f"- log of the run: {f'`{log}`' if log else 'not written'}", ""]
+    phases = [line for end in ends for line in _phase(end)]
+    phases += [f"- log of the run: {f'`{log}`' if log else 'not written'}"]
+    lines += _folded(f"Phases ({len(ends)})", phases)
     if warned := [w for end in ends for w in _warnings(end)]:
         lines += ["#### Warnings", "", *(f"- {w}" for w in warned), ""]
     if calls := [(end.phase, call) for end in ends for call in model_calls(end)]:
-        lines += [f"> [!info]- Model calls ({len(calls)})"]
-        lines += [f"> - {_call(phase, call)}" for phase, call in calls]
-        lines += [""]
+        listed = [f"- {_call(phase, call)}" for phase, call in calls]
+        lines += _folded(f"Model calls ({len(calls)})", listed)
     return "\n".join(lines)
+
+
+def _folded(title: str, lines: Sequence[str]) -> list[str]:
+    """`lines` in a callout that Obsidian shows closed, so that the day's readings, which
+    stand below the run, are near at hand."""
+    return [f"> [!info]- {title}", *(f"> {line}" for line in lines), ""]
 
 
 def put(vault: Path, today: str, report: str) -> None:

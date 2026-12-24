@@ -11,6 +11,7 @@ import pytest
 import kboat
 from kboat import lock
 from kboat.lock import vault_lock
+from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 from kboat.routine.verdict import ANOMALY, LOGIN
@@ -26,6 +27,7 @@ from .world import (
     distilled,
     ended,
     filled,
+    phases_of,
     repo,
 )
 
@@ -61,13 +63,26 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
         assert unsaid not in note
 
 
+def test_only_what_a_person_acts_on_stands_unfolded_above_the_distillation(vault: Path) -> None:
+    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human"), capture("ingested")])))
+    run = _note(vault).partition("\n## Distillation")[0].partition("\n## Run ")[2]
+    unfolded = [line for line in run.splitlines()[1:] if line and not line.startswith("> ")]
+    assert any("why needs_human" in line for line in unfolded)
+    assert not any(
+        line.startswith(tuple(f"- {phase}: done" for phase in SECONDS)) for line in unfolded
+    )
+    phases = phases_of(_note(vault)).splitlines()
+    assert [p for p in SECONDS if any(line.startswith(f"- {p}: ") for line in phases)] == [*SECONDS]
+    assert any(line.startswith("- log of the run: ") for line in phases)
+
+
 def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Path) -> None:
     launch = Launcher(
         Ended("pick", "kboat-pick run", None, None, "", "ran past its limit", 1.0),
         ended("validate", 1),
     )
     _run(vault, launch)
-    lines = _note(vault).splitlines()
+    lines = phases_of(_note(vault)).splitlines()
     for told in ("ingest: done", "pick: ran past its limit", "validate: exited 1"):
         assert [line for line in lines if line.startswith(f"- {told} in 1 s")], told
 
@@ -342,7 +357,7 @@ def test_the_kept_copy_tells_of_the_refusal_beside_what_the_phases_left(vault: P
 
 def _distill_phase(note: str) -> list[str]:
     """The lines the note's list of phases holds under the distillation."""
-    _, _, after = note.partition("\n- distill: ")
+    _, _, after = phases_of(note).partition("\n- distill: ")
     return after.partition("\n- ")[0].splitlines()[1:]
 
 
@@ -468,8 +483,7 @@ def test_a_day_the_pick_stopped_claims_no_pick_and_gives_no_empty_reason(
 
 def _phase_lines(note: str, phase: str) -> list[str]:
     """The lines the newest run's list of phases holds under `phase`."""
-    _, _, phases = note.partition("#### Phases\n")
-    _, _, after = phases.partition(f"\n- {phase}: ")
+    _, _, after = phases_of(note).partition(f"\n- {phase}: ")
     return after.partition("\n- ")[0].splitlines()[1:]
 
 
@@ -526,7 +540,7 @@ def test_a_choice_that_did_not_reach_its_note_is_not_listed_as_today_s_pick(
 
 def _entry_of(note: str, slug: str) -> str:
     """Each line naming `slug`, with the lines indented under it."""
-    lines = note.splitlines()
+    lines = [line.removeprefix("> ") for line in note.splitlines()]
     found: list[str] = []
     for at, line in enumerate(lines):
         if slug not in line:
@@ -579,7 +593,7 @@ def test_a_restored_source_is_shown_with_why_the_text_was_taken_for_its_article(
 
 def test_a_reading_with_no_title_is_shown_without_one(vault: Path) -> None:
     _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled", title=None)])))
-    lines = _note(vault).splitlines()
+    lines = phases_of(_note(vault)).splitlines()
     assert "  - not_distilled: [[Sources/dddddddddddd]]" in lines
 
 
@@ -626,7 +640,7 @@ def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
     assert _run(vault, Launcher(ended("ingest", captures=[capture("blocked")]))) is None
     _, heading, left = _note(vault).partition("#### Left as designed, or to the next run\n")
     assert heading
-    assert "why blocked" in left.partition("#### Phases")[0]
+    assert "why blocked" in left.partition("Phases (")[0]
 
 
 def test_the_note_lists_a_validation_violation(vault: Path) -> None:

@@ -28,6 +28,7 @@ A run that was stopped or failed itself writes none, so its absence is no sign t
   - A command beside one only takes the same thing again, so the reason has to be cleared first.
   - There is none where nothing is left to take again, or where a second run would hide what the first one found.
 - The phases follow, each with how it ended, what it did, why a model judged so of what it wrote, restored or picked, and its log, then the warnings and every model call by its session id.
+  - The phases and the model calls are each folded in a callout, so that the readings below are near at hand.
   - Why the daily pick passed a source over, and the interests it read, are in its log alone.
 - A `## Distillation` heading closes it, under which the readings' sections stand.
 - No line of it is a level-three heading or a `Source:` line, since those are how kboat-distill finds its own sections.
