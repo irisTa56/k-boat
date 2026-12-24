@@ -35,6 +35,7 @@ from kboat.concept.note import (
     check_shown,
     claims_held,
     new_note,
+    without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
 from kboat.frontmatter import strip_frontmatter
@@ -505,18 +506,16 @@ def judge(
 
 
 def _claims_stated(got: dict[str, Any], _: Extraction) -> list[Statement]:
-    """The claims drawn, but for one that puts a dialogue right with no word of it in the
-    article: it departs from all it could be held against, and on purpose."""
     return [
         Statement(
             "claim",
             concept["name"],
             "article" if claim["grounding"] == "grounded" else "dialogue",
             "\n".join(filter(None, (claim["text"], claim["code"]))),
+            put_right=claim["grounding"] == "dialogue" and claim["dialogue"] == "corrected",
         )
         for concept in got["concepts"]
         for claim in concept["claims"]
-        if claim["grounding"] == "grounded" or claim["dialogue"] != "corrected"
     ]
 
 
@@ -667,7 +666,8 @@ def _reconcile(
         return _prose_stated(got, plan, extraction.claims)
 
     def rewritten(plan: Plan) -> dict[str, str]:
-        return {a.title: a.read for a in plan.additions if a.revised}
+        # An opening may take in no `#dialogue` claim, so those are not there to support it.
+        return {a.title: without_dialogue(a.read) for a in plan.additions if a.revised}
 
     return _checked(
         talk,

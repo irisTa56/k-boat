@@ -8,6 +8,9 @@ wants things written.
 Its doubts go back to the writer, which corrects what it finds right in them and keeps the
 rest, so a doubt that is wrong costs no claim. What comes back is not checked again. A
 check that could not be made holds nothing back: what was written stands, with a warning.
+
+What a claim or an opening may rest on is the `kboat-distill` skill's accretion policy's to
+say; the instructions here restate it, as those in `kboat.distill.judging` do.
 """
 
 import json
@@ -54,8 +57,9 @@ from `article` rests on the passages alone, and what is from `dialogue` on a com
 
 _CORRECTED = """
 Where a dialogue was wrong the writer put it right, on purpose and from what is known beside the \
-sources. Take what `<corrections>` says as given, before the dialogue it corrects, and doubt no \
-statement for agreeing with it.
+sources. What `<corrections>` says stands in place of what the dialogue says there: hold a \
+statement from `dialogue` to it. The article says none of it, so it supports no statement from \
+`article`.
 """
 
 
@@ -70,6 +74,9 @@ class Statement:
     # `article`, or `dialogue` where that alone says it.
     rests_on: str
     text: str
+    # Whether it puts a dialogue right with no word of it in the article. It departs from all
+    # it could be held against, and on purpose, so it is not checked.
+    put_right: bool = False
 
 
 def dialogues(material: Material) -> str:
@@ -90,7 +97,7 @@ class Check:
         self._talks = talks
         self._told = _CHECK + (_BOOK if material.book else "")
         self._sources = f"<article>\n{material.text}\n</article>\n{dialogues(material)}"
-        # What the writer put right of the dialogues with no word of it in the article.
+        # The claims that put a dialogue right, once they are settled.
         self.corrections: list[str] = []
         # What went unchecked, and why.
         self.warnings: list[str] = []
@@ -103,7 +110,8 @@ class Check:
         `notes` are the existing notes, by title, whose opening is among the statements. A
         doubt is also on record with its call, where `weighed` adds what came of it.
         """
-        if not statements:
+        checked = [s for s in statements if not s.put_right]
+        if not checked:
             return []
         held = "".join(
             f'<existing_note title="{title}">\n{text}\n</existing_note>\n'
@@ -112,7 +120,7 @@ class Check:
         if self.corrections:
             told = "\n".join(self.corrections)
             held += f"{_CORRECTED}<corrections>\n{told}\n</corrections>\n"
-        shown = {f"s{n}": s for n, s in enumerate(statements)}
+        shown = {f"s{n}": s for n, s in enumerate(checked)}
         told = _lines(
             {"id": key, "kind": s.kind, "about": s.about, "from": s.rests_on, "text": s.text}
             for key, s in shown.items()

@@ -1,7 +1,7 @@
 # Accretion policy
 
 What becomes a claim, which note it goes in, and what is never done to the base.
-`kboat-distill` follows it in code: its prompts (`kboat.distill.judging`) restate the judgments for a model that cannot open this file, so change this file first, then them.
+`kboat-distill` follows it in code: its prompts (`kboat.distill.judging`, and `kboat.distill.doubts` for the check of what was written) restate the judgments for a model that cannot open this file, so change this file first, then them.
 `kboat-record-dialogue` follows it by hand, and [Writing by hand through Basic Memory](#writing-by-hand-through-basic-memory) is how.
 
 A distillation is unattended, so nobody approves a note before it is written: every create, append and skip is logged in the review for the human to reverse later.

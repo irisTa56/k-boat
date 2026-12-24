@@ -280,6 +280,20 @@ def claims_held(text: str, reading: Reading) -> list[HeldClaim]:
     return found
 
 
+def without_dialogue(text: str) -> str:
+    """The note `text` without its `#dialogue` claims and the code under them."""
+    kept: list[str] = []
+    dropping = False
+    for line in text.split("\n"):
+        if line.startswith("- "):
+            dropping = "#dialogue" in line
+        elif line.strip() and not line[0].isspace():
+            dropping = False
+        if not dropping:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def _lines(claims: Sequence[Claim]) -> list[str]:
     return [line for claim in claims for line in claim.lines]
 

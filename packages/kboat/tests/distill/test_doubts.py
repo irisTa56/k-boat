@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from kboat.concept.note import Claim
 from kboat.distill.judging import CREATE_CAP
 from kboat.distill.run import distil_book, distil_source
 
@@ -391,3 +392,54 @@ def test_a_note_whose_rewritten_opening_will_not_be_written_is_not_shown_to_the_
     judge = revising_in_vain(world, why)
     assert distil(world, judge)["outcome"] == "distilled"
     assert "<existing_note" not in judge.checks[1]["prompt"]
+
+
+def test_a_dialogues_claim_of_an_existing_note_is_not_shown_to_the_check(world: World) -> None:
+    held = [
+        Claim("definition", "A table is walked by level.", grounded=True, code="walk(level)"),
+        Claim(
+            "mechanism",
+            "A walk is cached by the hardware.",
+            grounded=False,
+            code="probe(cache)\n\nfill(cache)",
+        ),
+        Claim("mechanism", "An entry holds a frame number.", grounded=True),
+    ]
+    world.concept("Page table").write_text(page_note("Page table", *held), encoding="utf-8")
+    revised = placed("Page table", "append", ["c1"], opening="A page table is a map.")
+    created = reconciliation()["notes"][1]
+    judge = FakeJudge(extraction(), reconciliation(notes=[revised, created]))
+
+    assert distil(world, judge)["outcome"] == "distilled"
+    prompt = judge.checks[1]["prompt"]
+    for kept in (
+        "What Page table is.",
+        "A table is walked by level.",
+        "walk(level)",
+        "An entry holds a frame number.",
+    ):
+        assert kept in prompt
+    for left_out in ("A walk is cached by the hardware.", "probe(cache)", "fill(cache)"):
+        assert left_out not in prompt
+
+
+def test_words_kept_under_another_mark_of_the_dialogue_are_told_as_kept(world: World) -> None:
+    first, second = extraction()["concepts"]
+    larger, misses = second["claims"]
+    marked = misses | {"dialogue": "corrected"}
+    judge = FakeJudge(
+        extraction(),
+        extraction(concepts=[first, second | {"claims": [larger, marked]}]),
+        reconciliation(),
+        doubting=[doubts(("s2", "only the dialogue says so"))],
+    )
+
+    report = distil(world, judge)
+    assert report["outcome"] == "distilled"
+    assert "Huge pages cut cache misses. #dialogue" in world.concept("Huge page").read_text(
+        encoding="utf-8"
+    )
+    record = next(c for c in report["calls"] if c["purpose"] == "check_drawn")
+    assert [(d["statement"], d["kept"]) for d in record["doubts"]] == [
+        ("Huge pages cut cache misses.", True)
+    ]
