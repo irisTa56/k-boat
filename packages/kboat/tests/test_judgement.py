@@ -39,7 +39,7 @@ def test_no_call_is_given_a_tool() -> None:
         assert call["served"] is None
 
 
-def test_every_call_is_on_record_with_its_session_and_outcome() -> None:
+def test_every_call_is_on_record_with_its_session_model_and_outcome() -> None:
     calls = Calls(FakeRunner("overloaded", WALL, article()))
 
     judge_article(calls, "A", TEXT, lambda: GUIDE)
@@ -50,6 +50,7 @@ def test_every_call_is_on_record_with_its_session_and_outcome() -> None:
         ("article", "s-2", None),
         ("article_second_look", "s-3", None),
     ]
+    assert {c["model"] for c in calls.records} == {"model-1"}
 
 
 def test_an_answer_on_record_can_be_written_as_utf8_whatever_the_model_put_in_it() -> None:
