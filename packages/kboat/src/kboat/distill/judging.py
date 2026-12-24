@@ -39,7 +39,7 @@ from kboat.concept.note import (
     without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
-from kboat.frontmatter import parse_frontmatter, strip_frontmatter
+from kboat.frontmatter import strip_frontmatter
 from kboat.judgement import (
     STRING,
     UNTRUSTED,
@@ -49,6 +49,7 @@ from kboat.judgement import (
     answer_schema,
     one_line,
 )
+from kboat.knowledge import frontmatter, tags_in
 
 from .base import Base
 from .doubts import Check, Statement, dialogues, put_back
@@ -761,7 +762,7 @@ class _Reconciled:
             warnings=self.warnings,
         )
         self.problems.settle()
-        # Only now is each note appended to known to be there and to have frontmatter.
+        # Only now is each note appended to known to be there.
         self.dropped += self._unwritten_tags()
         return plan
 
@@ -828,9 +829,9 @@ class _Reconciled:
             if note["action"] == "create":
                 carried.update(note["tags"])
                 continue
-            held = parse_frontmatter(self.base.notes[note["title"]]).get("tags")
+            held = tags_in((frontmatter(self.base.notes[note["title"]]) or {}).get("tags"))
             # A tag the note has already loses nothing by being left out.
-            if lost := [t for t in note["tags"] if not isinstance(held, list) or t not in held]:
+            if lost := [t for t in note["tags"] if t not in held]:
                 told.append(f"{note['title']!r}: `tags` given, though the note exists: {lost}")
         if unused := [n["tag"] for n in self.got["new_tags"] if n["tag"] not in carried]:
             told.append(f"`new_tags` that no note created carries: {unused}")

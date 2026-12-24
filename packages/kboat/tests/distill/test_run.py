@@ -871,6 +871,34 @@ def test_a_tag_that_loses_nothing_is_not_marked_refused(
     assert "refused" not in record
 
 
+@pytest.mark.parametrize(
+    "written", ["tags: [memory]", "tags: memory"], ids=["a flow list", "a single scalar"]
+)
+@pytest.mark.parametrize(
+    ("tag", "lacked"),
+    [("memory", False), ("paging", True)],
+    ids=["its own tag", "a tag it lacks"],
+)
+def test_an_appends_tag_is_told_by_what_the_note_holds_in_any_form(
+    world: World, account: Account, written: str, tag: str, lacked: bool
+) -> None:
+    page = world.concept("Page table")
+    text = page.read_text(encoding="utf-8")
+    rewritten = text.replace("tags:\n- memory", written)
+    assert rewritten != text
+    page.write_text(rewritten, encoding="utf-8")
+    answer = reconciliation(notes=[APPEND | {"tags": [tag]}, HUGE])
+
+    report = run(world, account, extraction(), answer)
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    if lacked:
+        assert any(tag in reason for reason in record.get("refused", [])), record
+    else:
+        assert "refused" not in record
+
+
 def test_a_new_tag_of_a_note_put_off_by_the_cap_is_not_marked_refused(
     world: World, account: Account
 ) -> None:

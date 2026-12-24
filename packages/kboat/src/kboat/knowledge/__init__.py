@@ -121,7 +121,7 @@ def flagged_titles(notes: Iterable[ConceptNote]) -> list[dict[str, str | None]]:
     return flagged
 
 
-def _tags(value: object) -> list[str]:
+def tags_in(value: object) -> list[str]:
     """The tag strings a `tags` value carries, whichever YAML form wrote them."""
     if isinstance(value, str):
         return [value] if value.strip() else []
@@ -142,7 +142,7 @@ def tag_census(notes: Iterable[ConceptNote]) -> TagCensus:
     counts: Counter[str] = Counter()
     untagged: list[str] = []
     for note in notes:
-        tags = _tags(note.frontmatter.get("tags"))
+        tags = tags_in(note.frontmatter.get("tags"))
         if not tags:
             untagged.append(note.file)
         counts.update(tags)
