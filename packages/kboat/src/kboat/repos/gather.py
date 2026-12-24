@@ -1,22 +1,17 @@
 """Fetch a repo's GitHub metadata and README excerpt via the `gh` CLI.
 
-`gather <url>` is called by the `kboat-repos` skill at ingest time: it returns
-the mechanical metadata as JSON, and a cheap subagent reads that to judge
-role/domain/summary and write the note (no LLM call lives here). `github_fields`
-maps a raw `gh repo view` payload to the note's GitHub-derived frontmatter and is
-shared with `refresh` so ingest and refresh produce identical field shapes.
+`gather` resolves a GitHub URL to a record: what the URL is, and for a repository the
+mechanical metadata `kboat.repos.catalogue` judges and writes. `github_fields` maps a
+raw `gh repo view` payload to the note's GitHub-derived frontmatter and is shared with
+`refresh` so ingest and refresh produce identical field shapes.
 """
 
-import argparse
 import json
 import re
 import shutil
 import subprocess
-import sys
 from datetime import date
 from enum import StrEnum
-
-from kboat.cli import add_today_argument
 
 from .identity import canonical_slug, canonical_url, github_file_source, parse_repo
 from .status import derive_status
@@ -195,7 +190,7 @@ def github_fields(github: dict, *, today: date) -> dict[str, object]:
 
     Shared by `gather` (ingest) and `refresh` so both write the same shape. The
     judgement fields (role/domain/summary) and `reading`/`added_date` are NOT here —
-    they are owned by the agent and the routine respectively.
+    they are the classification's, the human's and the schema's.
     """
     language = repo_languages(github)
     topics = [t["name"] for t in (github.get("repositoryTopics") or [])]
@@ -230,8 +225,8 @@ def resolved_identity(meta: dict) -> tuple[str | None, str | None]:
     return (owner or None, name or None)
 
 
-# What each of `gather`'s verdicts means, and what its reader owes it, is the
-# `kboat-repos` skill's to say. What belongs here is why the code has this shape.
+# What a caller does on each of `gather`'s verdicts is `kboat.ingest.drain`'s and
+# `kboat.repos.catalogue`'s. What belongs here is why there are these.
 #
 # `defect-payload` is deliberately not spelled `error-*`. The other verdict earns
 # a "keep the queue file and retry" reflex, and a name in the same family would
@@ -255,16 +250,12 @@ def resolved_identity(meta: dict) -> tuple[str | None, str | None]:
 # The boundaries below are several narrow ones rather than one wrapper around the
 # body, because the two classes interleave: `gh_repo_view` can fail either way,
 # and the identity mapping sits between it and the README fetch. All of them are
-# blind — the CLI edge promises one JSON record whatever happens, and a traceback
-# would leave an unattended run with nothing to report at all.
+# blind: a caller gets one record whatever happens, so a queue run always has a
+# verdict to report for the link.
 
 
 class Verdict(StrEnum):
-    """Every `status` a `gather` record carries — the set the skill branches on.
-
-    One declaration, so a verdict added here is one `test_doc_value_sets` compares
-    the skill's enumerations against, rather than a bare string it never sees.
-    """
+    """Every `status` a `gather` record carries."""
 
     OK = "ok"
     SKIP_NOT_A_REPO = "skip-not-a-repo"
@@ -304,8 +295,8 @@ def _mapped(
         "title": f"{owner}/{repo}",
         "status": Verdict.OK,
         # The mechanical, ready-to-write GitHub-derived frontmatter (the 10%
-        # language rule, `status`, etc.) so the skill never re-derives it —
-        # it only adds the judged role/domain/summary on top.
+        # language rule, `status`, etc.), which the judged
+        # role/domain/summary are written on top of.
         "fields": github_fields(meta, today=today),
         "readme_excerpt": excerpt,
         # Why the excerpt is empty, when it is. A repo with no README and a repo
@@ -369,7 +360,7 @@ def gather(url: str, *, today: date) -> dict:
     # Re-key off the canonical owner/repo `gh` resolved to (handles renames,
     # transfers, and case), so the note's url/slug/title are authoritative.
     # `gh_repo_view` has already established that both are there, so the boundary
-    # here is the CLI edge's blanket promise rather than a live case: a payload
+    # here keeps the promise of one record rather than meeting a live case: a payload
     # shape that ever got past it must still come back as a record.
     try:
         res_owner, res_repo = resolved_identity(meta)
@@ -396,21 +387,3 @@ def gather(url: str, *, today: date) -> dict:
         return _payload_defect(record, exc)
     record.update(mapped)
     return record
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="kboat-repos gather",
-        description="Fetch a GitHub repo's metadata + README excerpt as JSON.",
-    )
-    parser.add_argument("url", help="A GitHub repository URL (any variant).")
-    add_today_argument(parser)
-    args = parser.parse_args(argv)
-
-    record = gather(args.url, today=date.fromisoformat(args.today))
-    json.dump(record, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.write("\n")
-    # Every non-`ok` verdict exits non-zero, `defect-payload` included: the exit
-    # code says only that no note came of this, and the record says which verdict
-    # it was and what the skill owes it.
-    return 0 if record.get("status") == Verdict.OK else 1

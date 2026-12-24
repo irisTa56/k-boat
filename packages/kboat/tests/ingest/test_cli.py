@@ -184,7 +184,7 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     }
     made = {
         "captures": [{"path": "Queue/a.md", "outcome": "needs_human", "calls": [call]}],
-        "repos": [{"path": "Queue/b.md", "record": {"status": "ok"}}],
+        "repos": [{"path": "Queue/b.md", "outcome": "created", "calls": [call]}],
         "backfill": [{"slug": "s", "outcome": "filled", "calls": [call]}],
         "anomalies": [],
     }
@@ -204,7 +204,7 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     short = [{"purpose": "title", "session_id": "s-1", "model": "m-1", "error": None}]
     assert report == {
         "captures": [{**made["captures"][0], "calls": short}],
-        "repos": made["repos"],
+        "repos": [{**made["repos"][0], "calls": short}],
         "backfill": [{**made["backfill"][0], "calls": short}],
         "anomalies": [],
         "log": str(log),

@@ -28,6 +28,7 @@ ANSWERS: dict[str, dict[str, Any] | str] = {
     "pdf_title": {"title": "Fearless Pipelines"},
     "extraction": {"verdict": "readable", "reason": "prose"},
     "describe": {"summary": "要約。", "topics": ["Gleam"]},
+    "classify_repo": {"summary": "道具。", "role": "library", "domain": ["data"]},
 }
 
 
@@ -120,6 +121,7 @@ class World:
             frozenset({"title"}): "pdf_title" if "<first_page>" in kw["prompt"] else "title",
             frozenset({"summary", "topics"}): "describe",
             frozenset({"verdict", "reason"}): "extraction",
+            frozenset({"summary", "role", "domain"}): "classify_repo",
         }.get(
             properties,
             "article_second_look" if "<account>" in kw["prompt"] else "article",

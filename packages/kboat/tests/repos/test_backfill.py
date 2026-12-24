@@ -17,8 +17,10 @@ from kboat.lock import vault_lock
 from kboat.naming import note_slug
 from kboat.repos import backfill as backfill_mod
 from kboat.repos.__main__ import main
-from kboat.repos.write import write_note
+from kboat.repos.write import Classification, write_note
 from kboat.validate.core import check_note
+
+JUDGED = Classification("library", ("devtools",), "要約。")
 
 
 def _record(owner_repo: str) -> dict[str, Any]:
@@ -28,9 +30,6 @@ def _record(owner_repo: str) -> dict[str, Any]:
         "url": url,
         "title": owner_repo,
         "fields": {"description": "desc", "status": "recent"},
-        "role": "library",
-        "domain": ["devtools"],
-        "summary": "要約。",
         "readme_error": None,
     }
 
@@ -38,7 +37,7 @@ def _record(owner_repo: str) -> dict[str, Any]:
 def _legacy_note(vault: Path, owner_repo: str = "owner/repo") -> Path:
     """A repo note as the catalogue held it before `readme` and `gone` existed."""
     record = _record(owner_repo)
-    write_note(record, vault, today_iso="2026-06-06")
+    write_note(record, JUDGED, vault, today_iso="2026-06-06")
     path = vault / "Repos" / f"{record['slug']}.md"
     text = path.read_text()
     assert "readme: fetched\n" in text and "gone: false\n" in text
@@ -80,7 +79,7 @@ def test_a_note_missing_only_one_field_gets_only_that_one(
     # The catalogue #130 already backfilled holds `readme` and lacks only `gone`;
     # its mark must come through untouched while `gone` is added.
     record = {**_record("owner/repo"), "readme_error": "HTTP 403: rate limited"}
-    write_note(record, tmp_path, today_iso="2026-06-06")
+    write_note(record, JUDGED, tmp_path, today_iso="2026-06-06")
     path = tmp_path / "Repos" / f"{record['slug']}.md"
     path.write_text(path.read_text().replace("gone: false\n", ""))
 
@@ -109,10 +108,10 @@ def test_a_ticked_gone_is_never_reset(tmp_path: Path, capsys: pytest.CaptureFixt
 def test_a_note_that_already_carries_a_mark_keeps_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # A mark `kboat-repos write` set is the one thing here that is known; the
+    # A mark cataloguing set is the one thing here that is known; the
     # backfill must never downgrade it to `unknown`.
     record = {**_record("owner/repo"), "readme_error": "HTTP 403: rate limited"}
-    write_note(record, tmp_path, today_iso="2026-06-06")
+    write_note(record, JUDGED, tmp_path, today_iso="2026-06-06")
     path = tmp_path / "Repos" / f"{record['slug']}.md"
     before = path.read_text()
 

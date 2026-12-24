@@ -7,7 +7,10 @@ Change the relevant spec first, then this package and its tests — except GitHu
 ## Console scripts
 
 - `kboat-lifecycle` — the distillation lifecycle state machine: boolean/date predicates over frontmatter, no judgement.
-- `kboat-repos` — the repo catalogue's mechanics: `gather` and `refresh` over the `gh` CLI, `write` over the shared writer, and `backfill`, which gives each repo note written before the `readme` or `gone` field existed that field at its default.
+- `kboat-repos` — the repo catalogue, over the `gh` CLI.
+  - `add <url>` catalogues one repository: a model is called without tools to judge its `role`, `domain` and `summary`, and the note is written. It prints its report as JSON and logs it as `kboat-ingest` does.
+  - `refresh` fetches every note's GitHub metadata again.
+  - `backfill` gives each repo note written before the `readme` or `gone` field existed that field at its default.
 - `kboat-pick` — the daily pick.
   - `run` makes it whole: a model shortlists the candidates and makes the final choice from what reading each shortlisted body in NotebookLM found, and the command records each body read and sets `picked`; `--dry-run` writes nothing, and the module's docstring has the report's keys and exit codes.
 - `kboat-validate` — checks every vault note against `kboat.schema` and prints violations as JSON; `--stats` adds the backlog-health counts.
@@ -23,7 +26,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-bookmarklet` — print the queue-capture bookmarklet (Obsidian URI) to paste into a browser bookmark.
 - `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
 - `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.
-  - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, hands back the GitHub repositories with their `gather` records, and fills in the description earlier sources lack.
+  - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, catalogues the GitHub repositories as `kboat-repos add` does, and fills in the description earlier sources lack.
   - `url <url> [--title <link text>]` takes one, and `--rebuild` gives a source whose note stands without a notebook a new one; a GitHub URL is refused (exit 2) without it.
   - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.

@@ -8,6 +8,7 @@ text holds.
 """
 
 import json
+import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -93,6 +94,8 @@ def answer_schema(**properties: dict[str, Any]) -> dict[str, Any]:
 
 
 STRING = {"type": "string"}
+# A character only Japanese text has here, for checking which language an answer is in.
+JAPANESE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 _ARTICLE_SCHEMA = answer_schema(
     reason=STRING, verdict={"type": "string", "enum": ["article", "wall"]}, quote=STRING
 )

@@ -266,7 +266,7 @@ def test_bad_input_and_usage(
     assert list(vault.parent.glob("evil.md")) == []
     # A content key the writer cannot read would otherwise land an empty note,
     # reported as written — and for a Kindle book the body is the write. The
-    # same refusal `kboat-repos write` makes, since the two are one contract.
+    # same refusal cataloguing a repository meets, since the two are one contract.
     bad_fields = json.dumps({"slug": "s1", "fields": "oops"})
     assert _run(["write", "--type", "source", "--vault", str(vault)], bad_fields, monkeypatch) == 2
     assert "'fields' must be a JSON object" in capsys.readouterr().err
