@@ -852,3 +852,63 @@ def test_a_second_look_that_broke_starts_no_restore(
 
     assert _check(vault, account)["outcome"] == "needs_human"
     assert account.sent == []
+
+
+def _on_listing_number(account: Account, number: int, then: Callable[[], None]) -> None:
+    """Run `then` at the listing of a notebook's sources numbered `number`, from one."""
+    listings = 0
+
+    def count() -> None:
+        nonlocal listings
+        listings += 1
+        if listings == number:
+            then()
+
+    account.on_listing = count
+
+
+def _broken() -> None:
+    raise KeyError("unforeseen")
+
+
+@pytest.mark.parametrize(
+    ("cause", "outcome", "said"),
+    [("listing", "retry", "sources refused"), ("unforeseen", "needs_human", "KeyError")],
+)
+def test_a_loss_seen_is_reported_though_the_second_look_fails(
+    vault: Path, cause: str, outcome: str, said: str
+) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    fail = (lambda: account.failing.add("sources")) if cause == "listing" else _broken
+    _on_listing_number(account, 2, fail)
+
+    done = _check(vault, account)
+
+    assert done["outcome"] == outcome
+    assert said in done["reason"]
+    assert account.sent == []
+    assert "A talk" in done["evidence"].get("lost", "")
+
+
+def test_an_original_found_again_by_the_second_look_is_not_reported_lost(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    _on_listing_number(account, 2, lambda: account.holding["nb-a"].append(PAGE))
+
+    done = _check(vault, account)
+
+    assert done["outcome"] == "healthy"
+    assert "lost" not in done["evidence"]
+    assert account.sent == []
+
+
+def test_a_first_look_that_failed_reports_no_loss(vault: Path) -> None:
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[TALK])
+    account.failing = {"sources"}
+
+    done = _check(vault, account)
+
+    assert done["outcome"] == "retry"
+    assert "lost" not in done["evidence"]

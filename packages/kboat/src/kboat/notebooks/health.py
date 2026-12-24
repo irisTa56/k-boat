@@ -157,8 +157,11 @@ class _Run:
         done = item.done
         if not item.lost:
             return
+        seen = done.reason
         # It may have come back since, and a restore takes what it finds for its own.
         self.look(item)
+        if done.outcome is not Outcome.HEALTHY:
+            done.evidence["lost"] = seen
         if item.look is None or not item.lost:
             return
         done.evidence["lost"] = item.look.reason
