@@ -83,6 +83,8 @@ def test_the_model_can_answer_only_with_the_vocabulary(tmp_path: Path) -> None:
         {**JUDGED, "domain": ["ml", "data", "media", "general"]},
         {**JUDGED, "summary": " "},
         {**JUDGED, "summary": "A protocol for agents."},
+        # Chinese: it has ideographs, as Japanese does, but no kana.
+        {**JUDGED, "summary": "一个用于构建智能体的开源框架。"},
     ],
 )
 def test_a_repository_not_judged_gets_no_note_and_waits(
@@ -124,17 +126,17 @@ def test_cataloguing_again_clears_a_gone_tick_and_says_so(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    ("verdict", "outcome"),
+    ("verdict", "outcome", "why"),
     [
-        (Verdict.ERROR_META, "retry"),
-        (Verdict.DEFECT_PAYLOAD, "needs_human"),
-        (Verdict.SKIP_NOT_A_REPO, "not_a_repository"),
-        (Verdict.SKIP_NO_SUCH_REPO, "not_a_repository"),
-        (Verdict.SOURCE_FILE, "not_a_repository"),
+        (Verdict.ERROR_META, "retry", "gh did not answer: HTTP 502"),
+        (Verdict.DEFECT_PAYLOAD, "needs_human", "could not be read: HTTP 502"),
+        (Verdict.SKIP_NOT_A_REPO, "not_a_repository", "not a repository's own"),
+        (Verdict.SKIP_NO_SUCH_REPO, "not_a_repository", "shows this login no repository"),
+        (Verdict.SOURCE_FILE, "not_a_repository", "not a repository's own"),
     ],
 )
 def test_a_link_with_no_repository_to_read_is_not_judged(
-    tmp_path: Path, verdict: Verdict, outcome: str
+    tmp_path: Path, verdict: Verdict, outcome: str, why: str
 ) -> None:
     failed = verdict in (Verdict.ERROR_META, Verdict.DEFECT_PAYLOAD)
     record = {"url": URL, "status": verdict} | ({"error": "HTTP 502"} if failed else {})
@@ -142,7 +144,7 @@ def test_a_link_with_no_repository_to_read_is_not_judged(
     done, runner = _catalogue(tmp_path, record=record)
 
     assert (done.url, done.outcome) == (URL, outcome)
-    assert done.reason is not None and ("HTTP 502" in done.reason) is failed
+    assert done.reason is not None and why in done.reason
     assert runner.calls == []
 
 
@@ -167,6 +169,13 @@ def test_a_note_that_cannot_be_read_is_left_for_a_person(tmp_path: Path) -> None
 
     assert done.outcome == "needs_human"
     assert _note(tmp_path).read_text() == "no frontmatter here\n"
+
+
+def test_a_vault_that_cannot_be_locked_is_left_for_a_person(tmp_path: Path) -> None:
+    done, _ = _catalogue(tmp_path / "missing", JUDGED)
+
+    assert done.outcome == "needs_human"
+    assert done.reason is not None and "cannot take the vault lock" in done.reason
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

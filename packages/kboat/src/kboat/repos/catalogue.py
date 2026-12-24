@@ -5,6 +5,7 @@ record on. A repository the model did not judge gets no note: the classification
 once and nothing makes it again, so a thin one would stay.
 """
 
+import re
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from pathlib import Path
@@ -12,7 +13,6 @@ from typing import Any
 
 from kboat.frontmatter import NOTE_READ_ERRORS
 from kboat.judgement import (
-    JAPANESE,
     STRING,
     UNTRUSTED,
     Calls,
@@ -45,6 +45,8 @@ DOMAINS = (
     "general",
 )
 _MAX_DOMAINS = 3
+# Kana, since a Chinese sentence has ideographs too.
+_JAPANESE = re.compile(r"[\u3040-\u30ff]")
 
 _CLASSIFY = (
     """You classify a GitHub repository for a personal catalogue.
@@ -180,7 +182,7 @@ def _classify(calls: Calls, record: dict[str, Any]) -> Classification:
         problems.append(f"not a role: {role!r}")
     if not 1 <= len(domain) <= _MAX_DOMAINS or not set(domain) <= set(DOMAINS):
         problems.append(f"not one to {_MAX_DOMAINS} of the domains: {raw!r}")
-    if not JAPANESE.search(summary):
+    if not _JAPANESE.search(summary):
         problems.append(f"the summary is not in Japanese: {summary!r}")
     if problems:
         raise NotJudgedError(calls.refused(problems))

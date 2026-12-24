@@ -5,19 +5,12 @@ What code can check about an answer it checks here: a title is one the page gave
 description is in the languages the vault keeps.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
 from kboat.ingest.pdf import PdfHead
-from kboat.judgement import (
-    JAPANESE,
-    STRING,
-    UNTRUSTED,
-    Calls,
-    answer_schema,
-    one_line,
-    squeezed,
-)
+from kboat.judgement import STRING, UNTRUSTED, Calls, answer_schema, one_line, squeezed
 from kboat.nblm import Guide
 
 # A shorter metadata title, such as an author's name, can stand on a first page as well.
@@ -134,6 +127,9 @@ def _held_title(
     return title, None
 
 
+_JAPANESE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+
+
 def describe(calls: Calls, title: str, guide: Guide) -> Description | str:
     """The note's `summary` and `topics` from NotebookLM's guide, or why there are none."""
     if not guide.summary.strip() or not guide.keywords:
@@ -151,8 +147,8 @@ def describe(calls: Calls, title: str, guide: Guide) -> Description | str:
     summary = one_line(got.get("summary"))
     raw = got.get("topics")
     topics = tuple(t for item in raw if (t := one_line(item))) if isinstance(raw, list) else ()
-    if not JAPANESE.search(summary):
+    if not _JAPANESE.search(summary):
         return calls.refused([f"the summary is not in Japanese: {summary!r}"])
-    if not topics or any(JAPANESE.search(t) for t in topics):
+    if not topics or any(_JAPANESE.search(t) for t in topics):
         return calls.refused([f"the topics are not in English: {list(topics)!r}"])
     return Description(summary, topics)

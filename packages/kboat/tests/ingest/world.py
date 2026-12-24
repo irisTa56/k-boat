@@ -28,7 +28,7 @@ ANSWERS: dict[str, dict[str, Any] | str] = {
     "pdf_title": {"title": "Fearless Pipelines"},
     "extraction": {"verdict": "readable", "reason": "prose"},
     "describe": {"summary": "要約。", "topics": ["Gleam"]},
-    "classify_repo": {"summary": "道具。", "role": "library", "domain": ["data"]},
+    "classify_repo": {"summary": "データを扱うライブラリ。", "role": "library", "domain": ["data"]},
 }
 
 

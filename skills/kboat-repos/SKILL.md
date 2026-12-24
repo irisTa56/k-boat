@@ -1,6 +1,6 @@
 ---
 name: kboat-repos
-description: Catalogue a GitHub repository into the K-Boat vault, and refresh the repo catalogue's metadata. Use when ingest routes a GitHub repo URL, when the user pastes a `https://github.com/<owner>/<repo>` link or says things like "add this repo", "save this repository", "catalogue this GitHub project", or when they want to refresh repo metadata ("refresh my repo catalogue", "update the repos"). Non-interactive; uses the `gh` CLI. Defers to kboat-notes for the repo-note schema and transitions, and to the kboat-repos package for the work itself.
+description: Catalogue a GitHub repository into the K-Boat vault, and refresh the repo catalogue's metadata. Use when the user pastes a `https://github.com/<owner>/<repo>` link or says things like "add this repo", "save this repository", "catalogue this GitHub project", or when they want to refresh repo metadata ("refresh my repo catalogue", "update the repos"). Non-interactive; uses the `gh` CLI. Defers to kboat-notes for the repo-note schema and transitions, and to the kboat-repos package for the work itself.
 ---
 
 # K-Boat repo catalogue
