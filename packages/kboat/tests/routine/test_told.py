@@ -71,6 +71,9 @@ def test_a_run_that_is_stopped_logs_that_nothing_was_notified(
 
     [log] = (tmp_path / "logs").glob("routine-*.json")
     kept: dict[str, Any] = json.loads(log.read_text(encoding="utf-8"))
-    [found] = kept["findings"]
-    assert found["notify"]
+    assert [(f["phase"], f["notify"]) for f in kept["findings"]] == [
+        ("ingest", True),
+        # The one the run was stopped in.
+        ("distill", True),
+    ]
     assert kept["notified"] is None

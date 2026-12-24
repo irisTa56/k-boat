@@ -59,7 +59,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ### S2 Feed judge
 
-- paths: `packages/kboat/src/kboat/model_call.py`, `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/kboat/src/kboat/json_text.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
+- paths: `packages/kboat/src/kboat/model_call.py`, `packages/feed-filter/src/feed_filter/judge.py`, `packages/feed-filter/src/feed_filter/judged_run.py`, `packages/feed-filter/src/feed_filter/article_run.py`, `packages/feed-filter/src/feed_filter/forum_run.py`, `packages/kboat/src/kboat/json_text.py`, `packages/kboat/src/kboat/routine/verdict.py`, `packages/feed-filter/src/feed_filter/replay.py`, `packages/feed-filter/src/feed_filter/forum_replay.py`, `packages/feed-filter/src/feed_filter/scheduled.py`, `packages/feed-filter/src/feed_filter/cli.py`
 - reached by: P1, P5
 - input: entry titles, summaries, links and full bodies placed in the judge's prompt or served by its body tool; the pages the judge fetches
 - invariants:

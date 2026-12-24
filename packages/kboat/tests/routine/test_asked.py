@@ -302,6 +302,77 @@ def test_the_reading_named_is_the_one_for_the_finding(
 # What a finding says
 
 
+@pytest.mark.parametrize(
+    ("end", "parts"),
+    [
+        (
+            ended("distill", sources=[distilled("not_distilled", title="On moss", reason="torn")]),
+            ("On moss", "torn"),
+        ),
+        (
+            ended("ingest", captures=[capture("needs_human", reason="torn")]),
+            ("https://example.com/a", "torn"),
+        ),
+        (
+            ended("ingest", captures=[capture("needs_human", url=None, reason="torn")]),
+            ("Queue/a.md", "torn"),
+        ),
+        (
+            ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])]),
+            ("model calls", "overloaded"),
+        ),
+        (ended("distill", 1, stopped="no base"), ("nothing was distilled", "no base")),
+        (ended("distill", unindexed=["On moss"]), ("not indexed", "On moss")),
+        (
+            ended("pick", 1, written={"status": "lock_unavailable", "error": "no directory"}),
+            ("lock_unavailable", "no directory"),
+        ),
+        (
+            ended("refresh", failed=[failed("payload")]),
+            ("o/r", "Repos/x.md", "payload", "it broke"),
+        ),
+        (broken("auth", stderr="token expired"), ("no report", "token expired")),
+        (
+            ended(
+                "doctor",
+                1,
+                checks=[
+                    {
+                        "name": "evicted_files",
+                        "status": "failed",
+                        "detail": "not on disk",
+                        "paths": ["/v/a.md", "/v/b.md"],
+                    }
+                ],
+            ),
+            ("evicted_files", "not on disk", "/v/a.md", "/v/b.md"),
+        ),
+        (_backlog(blocked_oldest_age_days=41), ("blocked_oldest_age_days is 41", "limit of 30")),
+        (_backlog(stalled_summaries=3), ("stalled_summaries is 3", "limit of 1")),
+    ],
+)
+def test_a_finding_s_text_names_what_it_is_about_and_why(
+    tmp_path: Path, end: Ended, parts: tuple[str, ...]
+) -> None:
+    [finding] = _asked(tmp_path, end)
+    assert [part for part in parts if part not in finding["text"]] == []
+
+
+def test_dispositions_that_contradict_are_told_and_notify_no_line(tmp_path: Path) -> None:
+    entry = {"slug": "123456789abc", "title": "Both ticked"}
+    lifecycle = {"counts": {}, "anomalies": [], "ambiguous": [entry]}
+    assert run(TODAY, Launcher(ended("distill", lifecycle=lifecycle)), retry_s=0) is None
+    [log] = (tmp_path / "logs").glob("routine-*.json")
+    [finding] = json.loads(log.read_text(encoding="utf-8"))["findings"]
+    assert not finding["notify"]
+    assert "Both ticked" in finding["text"]
+
+
+def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> None:
+    [finding] = _found(tmp_path, ended("ingest", captures=[capture("retry")]))
+    assert (finding["notify"], finding["command"]) == (False, QUEUE)
+
+
 def test_each_source_a_restore_could_not_take_out_is_named(tmp_path: Path) -> None:
     left = ["src-left-1: not deleted: refused", "src-left-2: still listed after its deletion"]
     asked = _asked(tmp_path, ended("notebooks", sources=[checked("retry", left=left)]))

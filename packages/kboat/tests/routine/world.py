@@ -125,11 +125,13 @@ COMMANDS = {
 
 def ended(phase: str, exit_code: int | None = 0, **changed: Any) -> Ended:
     """`phase` as it ends on a quiet day, but for the keys `changed`."""
+    # The login's refresh prints nothing, so a phase with no key here has no report.
+    report = copy.deepcopy(QUIET[phase]) | changed
     return Ended(
         phase=phase,
         command=COMMANDS[phase],
         exit_code=exit_code,
-        report=copy.deepcopy(QUIET[phase]) | changed,
+        report=report or None,
         stderr="",
         broke=None,
         seconds=1.0,

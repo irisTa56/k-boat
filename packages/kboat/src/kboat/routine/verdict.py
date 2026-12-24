@@ -21,7 +21,14 @@ from math import inf
 from typing import Any
 
 from kboat.distill.run import BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW
+from kboat.ingest.backfill import Filled
+from kboat.ingest.run import Outcome as Captured
 from kboat.lock import HELD
+from kboat.notebooks.original import State
+from kboat.notebooks.restore import Outcome as Checked
+from kboat.repos.catalogue import CATALOGUED
+from kboat.repos.catalogue import Outcome as Catalogued
+from kboat.repos.refresh import Reason
 
 from .order import LOST, locked
 from .phase import Ended
@@ -55,21 +62,26 @@ class Finding:
 # Each set holds the endings that are quiet. The rest of a set's values are notified.
 _CAPTURE = frozenset(
     {
-        *("ingested", "already_ingested", "already_blocked", "already_dismissed"),
-        *("already_distilled", "blocked", "retry"),
+        Captured.INGESTED,
+        Captured.ALREADY_INGESTED,
+        Captured.ALREADY_BLOCKED,
+        Captured.ALREADY_DISMISSED,
+        Captured.ALREADY_DISTILLED,
+        Captured.BLOCKED,
+        Captured.RETRY,
     }
 )
-_REPO = frozenset({"created", "updated", "not_a_repository", "retry"})
-_BACKFILL = frozenset({"filled", "retry"})
+_REPO = CATALOGUED | {Catalogued.NOT_A_REPOSITORY, Catalogued.RETRY}
+_BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
 # refreshes by the backlog.
-_REFRESH = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
+_REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
 _READING = frozenset({"distilled", "deferred"})
-_NOTEBOOK = frozenset({"healthy", "retry"})
+_NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.
-_DONE = frozenset({"ingested", "created", "updated", "filled", "distilled", "healthy"})
+_DONE = CATALOGUED | {Captured.INGESTED, Filled.FILLED, "distilled", Checked.HEALTHY}
 # The refresh failures that no later run clears, and that one cause can give many notes.
-_LASTING = ("payload", "note", "no_such_repo")
+_LASTING: tuple[Reason, ...] = ("payload", "note", "no_such_repo")
 
 # Where a reader finds what to do, by phase, and for what has a section of its own.
 _SEE = {
@@ -146,7 +158,7 @@ def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
     has since looked into, whose own finding says how that ended."""
     entries = (health.report or {}).get("sources", ()) if health is not None else ()
     # A look that did not get through settles nothing.
-    looked = {e.get("slug") for e in entries if e.get("outcome") != "retry"}
+    looked = {e.get("slug") for e in entries if e.get("outcome") != Checked.RETRY}
     # Whatever looks again would take what a restore left for the original.
     left = {e.get("slug") for e in entries if e.get("left")}
     return [
@@ -264,7 +276,7 @@ def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
 def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
     for entry in report["captures"]:
         # The others' captures are gone. The queue takes a kept one with its link text.
-        kept = entry["outcome"] in ("retry", "needs_human")
+        kept = entry["outcome"] in (Captured.RETRY, Captured.NEEDS_HUMAN)
         for found in _ended("ingest", entry, _CAPTURE, again if kept else None):
             yield replace(found, see=_AN_INGEST)
     for entry in report["repos"]:
@@ -343,7 +355,7 @@ def _wants_a_look(notebook: dict[str, Any]) -> bool:
     state = notebook["state"]
     # A look that did not get through says nothing of the notebook, and the reading's own
     # outcome tells that it was not distilled.
-    if state in ("retained", "failed"):
+    if state in ("retained", State.FAILED.name.lower()):
         return False
     return state != "discarded" or notebook["reason"] is not None
 
@@ -411,7 +423,7 @@ def _validate(report: dict[str, Any], again: str) -> Iterable[Finding]:
 def _checked(phase: str, entry: dict[str, Any], quiet: frozenset[str]) -> Iterable[Finding]:
     """The finding of one look into a notebook."""
     # A restore leaves nothing to look into again.
-    again = None if entry["outcome"] == "restored" else _check(entry["slug"])
+    again = None if entry["outcome"] == Checked.RESTORED else _check(entry["slug"])
     for found in _ended(phase, entry, quiet, again):
         yield replace(found, see=_A_CHECK)
 
