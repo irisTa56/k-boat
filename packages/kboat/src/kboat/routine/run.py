@@ -33,8 +33,7 @@ def run(today: str, launch: Launch, *, retry_s: float = AUTH_RETRY_SECONDS) -> s
         _phases(today, launch, retry_s, ends)
     except BaseException:
         # Whoever stopped the run knows that it did not end, but not how far it had come.
-        found = findings(ends)
-        _log(today, ends, found, line(found))
+        _log(today, ends, findings(ends), None)
         raise
     found = findings(ends)
     notified = line(found)

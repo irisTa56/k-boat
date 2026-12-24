@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from math import inf
 from typing import Any
 
+from kboat.distill.run import BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW
 from kboat.lock import HELD
 
 from .order import LOST, locked
@@ -98,6 +99,9 @@ _LIMITS = {
 }
 
 _LOCK_REFUSED = "another run held the vault"
+# How a reading's reason begins where another run held what it needed. Further on, the same
+# words may be a page's own.
+_HELD = tuple(f"{why}: {HELD}" for why in (BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW))
 # How much of what a phase wrote to stderr is told as why it failed; the log holds more.
 _STDERR_LINES = 3
 
@@ -313,7 +317,7 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
         for entry in report[kind]:
             notebook = entry["notebook"]
             this = shlex.join(["kboat-distill", one, entry["slug"]])
-            held = HELD in (entry["reason"] or "")
+            held = (entry["reason"] or "").startswith(_HELD)
             missed = [n for n in entry["not_made"] if n["action"] != "provenance"]
             why = "".join(f"; {n['title']}: {n['why']}" for n in missed)
             for found in _ended("distill", entry, _READING, this):

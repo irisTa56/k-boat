@@ -294,6 +294,7 @@ def test_a_run_whose_every_model_call_failed_is_notified() -> None:
     working = ended("distill", sources=[distilled("distilled")])
     assert [f.notify for f in calls_failed([failing])] == [True]
     assert calls_failed([failing, working]) == []
+    assert calls_failed([working, failing]) == []
     assert calls_failed([ended("ingest")]) == []
 
 
@@ -302,3 +303,13 @@ def test_a_note_s_name_in_a_command_is_one_word_to_the_shell() -> None:
     [found] = judge(ended("distill", sources=[distilled("not_distilled", slug=slug)]))
     assert found.command is not None
     assert shlex.split(found.command) == ["kboat-distill", "source", slug]
+
+
+def test_a_source_kept_with_its_notebook_is_quiet() -> None:
+    kept = {"state": "retained", "reason": "keep"}
+    assert judge(ended("distill", sources=[distilled("distilled", notebook=kept)])) == []
+
+
+def test_a_reading_the_distillation_told_of_is_not_told_again_as_backlog() -> None:
+    refused = ended("distill", sources=[distilled("not_distilled")])
+    assert judge_backlog(ended("validate", stats=stats(ripe_undistilled=1)), refused) == []

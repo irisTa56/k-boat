@@ -85,3 +85,4 @@ An unreadable `filed_date` falls outside this count *and* `ripe_undistilled` —
 
 What counts as *too high* is not defined here.
 A stat is a number about the vault; the thresholds that turn one into a human's problem are orchestration, so they live with the routine that reads them (`kboat.routine.verdict`) alongside the rest of its notification policy.
+Until `kboat-routine` is what runs each day, the prompt of the scheduled task that does (`~/.claude/scheduled-tasks/kboat-routine/SKILL.md`) holds them too, so a change goes to both.
