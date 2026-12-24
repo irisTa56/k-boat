@@ -4,9 +4,11 @@ import fcntl
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+import kboat.judgement
 import kboat.lock
 from kboat.lock import LOCK_DIR_ENV, lock_file
 
@@ -42,6 +44,27 @@ def isolate_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
     assert _names_under(_REAL_LOCK_ROOT) == _REAL_LOCK_NAMES, (
         f"a test created something under {_REAL_LOCK_ROOT}"
     )
+
+
+@pytest.fixture(autouse=True)
+def no_failed_call_is_marked_refused() -> Iterator[None]:
+    """Hold every test to a failed call's record carrying its `error` and no `refused`.
+
+    Here rather than in a test for each caller, since the rule is one for every caller,
+    a new one among them.
+    """
+    kept: list[dict[str, Any]] = []
+    on_record = kboat.judgement._on_record
+
+    def watched(records: list[dict[str, Any]], *args: Any) -> dict[str, Any] | str:
+        got = on_record(records, *args)
+        kept.append(records[-1])
+        return got
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(kboat.judgement, "_on_record", watched)
+        yield
+    assert [r for r in kept if r["error"] is not None and "refused" in r] == []
 
 
 @pytest.fixture

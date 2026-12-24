@@ -198,7 +198,10 @@ def test_an_extraction_is_judged_from_all_through_the_text() -> None:
 def test_a_garbled_extraction_says_what_showed_it() -> None:
     runner = FakeRunner({"reason": "mojibake throughout", "verdict": "garbled"})
 
-    assert judge_extraction(Calls(runner), "A", "Ã©Ã¨") == "mojibake throughout"
+    calls = Calls(runner)
+
+    assert judge_extraction(calls, "A", "Ã©Ã¨") == "mojibake throughout"
+    assert "refused" not in calls.records[0]
 
 
 def test_an_empty_extraction_needs_no_call() -> None:
