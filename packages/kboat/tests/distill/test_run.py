@@ -825,9 +825,72 @@ def test_only_the_first_of_an_openings_paragraphs_is_marked_refused(
     assert record.get("refused")
 
 
-def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:
-    run(world, account, extraction(), reconciliation(notes=[REVISING, HUGE]))
+TLB = {"tag": "tlb", "family": "Memory", "reason": "translation caches"}
 
+
+@pytest.mark.parametrize(
+    ("answer", "tag"),
+    [
+        ({"notes": [APPEND | {"tags": ["memory", "paging"]}, HUGE]}, "paging"),
+        ({"new_tags": [TLB]}, "tlb"),
+        ({"notes": [APPEND | {"tags": ["tlb"]}, HUGE], "new_tags": [TLB]}, "tlb"),
+    ],
+    ids=["an append's tag", "a new tag no note gives", "a new tag only an append gives"],
+)
+def test_a_tag_that_is_written_nowhere_is_marked_refused(
+    world: World, account: Account, answer: dict[str, Any], tag: str
+) -> None:
+    vocabulary = world.vocabulary.read_text(encoding="utf-8")
+
+    report = run(world, account, extraction(), reconciliation(**answer))
+
+    assert report["outcome"] == "distilled", report
+    assert report["warnings"] == []
+    page = world.concept("Page table").read_text(encoding="utf-8")
+    assert parse_frontmatter(page)["tags"] == ["memory"]
+    assert world.vocabulary.read_text(encoding="utf-8") == vocabulary
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert any(tag in reason for reason in record.get("refused", [])), record
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"notes": [APPEND | {"tags": ["memory"]}, HUGE]},
+        {"notes": [APPEND, HUGE | {"tags": ["memory", "tlb"]}], "new_tags": [TLB]},
+    ],
+    ids=["an append's own tag", "a new tag a new note carries"],
+)
+def test_a_tag_that_loses_nothing_is_not_marked_refused(
+    world: World, account: Account, answer: dict[str, Any]
+) -> None:
+    report = run(world, account, extraction(), reconciliation(**answer))
+
+    assert report["outcome"] == "distilled", report
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert "refused" not in record
+
+
+def test_a_new_tag_of_a_note_put_off_by_the_cap_is_not_marked_refused(
+    world: World, account: Account
+) -> None:
+    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
+    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
+    notes[5]["tags"] = ["tlb"]
+    answer = reconciliation(notes=notes, new_tags=[TLB])
+
+    report = run(world, account, extraction(concepts=kinds), answer)
+
+    assert report["outcome"] == "deferred", report
+    assert [d["title"] for d in report["deferred"]] == ["Kind 5"]
+    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
+    assert "refused" not in record
+
+
+def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:
+    report = run(world, account, extraction(), reconciliation(notes=[REVISING, HUGE]))
+
+    assert all("refused" not in record for record in report["calls"]), report["calls"]
     assert "A rewritten account" in above_observations(world, "Page table")
     (item,) = review_items(world, "appended-to")
     assert item.startswith("Page table")

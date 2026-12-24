@@ -39,7 +39,7 @@ from kboat.concept.note import (
     without_dialogue,
 )
 from kboat.concept.vocabulary import add_tag, read_vocabulary
-from kboat.frontmatter import strip_frontmatter
+from kboat.frontmatter import parse_frontmatter, strip_frontmatter
 from kboat.judgement import (
     STRING,
     UNTRUSTED,
@@ -761,6 +761,8 @@ class _Reconciled:
             warnings=self.warnings,
         )
         self.problems.settle()
+        # Only now is each note appended to known to be there and to have frontmatter.
+        self.dropped += self._unwritten_tags()
         return plan
 
     def _account_for_claims(self) -> None:
@@ -817,6 +819,22 @@ class _Reconciled:
                 self.problems.add(f"new_tags: {exc}")
             found[new.tag] = new
         return found
+
+    def _unwritten_tags(self) -> list[str]:
+        """What the answer says of tags that no note to create carries, which nothing writes."""
+        told: list[str] = []
+        carried: set[str] = set()
+        for note in self.got["notes"]:
+            if note["action"] == "create":
+                carried.update(note["tags"])
+                continue
+            held = parse_frontmatter(self.base.notes[note["title"]]).get("tags")
+            # A tag the note has already loses nothing by being left out.
+            if lost := [t for t in note["tags"] if not isinstance(held, list) or t not in held]:
+                told.append(f"{note['title']!r}: `tags` given, though the note exists: {lost}")
+        if unused := [n["tag"] for n in self.got["new_tags"] if n["tag"] not in carried]:
+            told.append(f"`new_tags` that no note created carries: {unused}")
+        return told
 
     def _claims(self, note: dict[str, Any]) -> list[Claim]:
         return [self.claims[c].claim for c in note["claims"] if c in self.claims]
