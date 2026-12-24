@@ -6,8 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 from kboat.lock import UNAVAILABLE
+from kboat.notebooks.original import State
+from kboat.write import WriteStatus
 
-from .phase import Ended
+from .phase import MODULE, Ended
 
 # The phases in order, with how many seconds each may take before it is cut off. Each is far
 # past what one takes, since a phase that is cut off leaves its work to the next day.
@@ -23,14 +25,14 @@ SECONDS = {
 }
 
 # The states of a notebook that the health phase is to look into.
-LOST = ("lost", "ambiguous", "gone")
+LOST = tuple(s.name.lower() for s in (State.LOST, State.AMBIGUOUS, State.GONE))
 
 
 def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
     """The command of `phase`, given how the phases before it ended."""
 
     def module(name: str, *args: str) -> list[str]:
-        return [sys.executable, "-m", f"kboat.{name}", *args]
+        return [*MODULE, f"kboat.{name}", *args]
 
     dated = ("--today", today)
     match phase:
@@ -57,8 +59,9 @@ def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
 def reported(ends: dict[str, Ended]) -> list[str]:
     """What the earlier phases found of the notebooks, each as the health phase's flag.
 
-    A phase that gave no report is left out, which the health phase's own report then says:
-    `none` is a phase that looked and found nothing.
+    A phase that named none is left out where it gave no report, or its report does not show
+    that it looked, which the health phase's own report then says: `none` is a phase that
+    looked and found nothing.
     """
     named: dict[str, Callable[[dict[str, Any]], list[str]]] = {
         "ingest": lambda r: [e["slug"] for e in r["backfill"] if e["outcome"] in LOST],
@@ -73,13 +76,29 @@ def reported(ends: dict[str, Ended]) -> list[str]:
         end = ends.get(phase)
         if end is None or end.report is None or locked(end):
             continue
-        args += [flags[phase], ",".join(slugs(end.report)) or "none"]
+        found = slugs(end.report)
+        if found or _looked(end.report):
+            args += [flags[phase], ",".join(found) or "none"]
     return args
+
+
+def _looked(report: dict[str, Any]) -> bool:
+    """Whether the report shows a look into every notebook the phase was there for."""
+    # Ingest's are among those the health phase looks into itself, so what it could not look
+    # into is not asked of it.
+    if report.get("stopped") is not None or report.get("notebooklm") is not None:
+        return False
+    # A reading that ended without a word of its notebook may have ended before the look.
+    unseen = (None, State.FAILED.name.lower())
+    return not any(
+        e["outcome"] == "not_distilled" and (e["notebook"] or {}).get("state") in unseen
+        for e in report.get("sources", ())
+    )
 
 
 def locked(end: Ended) -> bool:
     """Whether the phase printed the record of a refused lock in place of its report."""
-    return end.report is not None and end.report.get("status") == "locked"
+    return end.report is not None and end.report.get("status") == WriteStatus.LOCKED
 
 
 def stops(end: Ended) -> bool:
@@ -87,11 +106,7 @@ def stops(end: Ended) -> bool:
     if end.phase in ("doctor", "auth"):
         return end.exit_code != 0 or end.broke is not None
     if end.report is None:
-        return "vault lock unavailable" in end.stderr
-    if (written := end.report.get("written")) and written.get("status") == "lock_unavailable":
-        return True
+        return UNAVAILABLE in end.stderr
     entries = [*end.report.get("captures", ()), *end.report.get("repos", ())]
-    return any(
-        e.get("outcome") == "needs_human" and UNAVAILABLE in (e.get("reason") or "")
-        for e in entries
-    )
+    said = [(end.report.get("written") or {}).get("error"), *(e.get("reason") for e in entries)]
+    return any(UNAVAILABLE in why for why in said if why)

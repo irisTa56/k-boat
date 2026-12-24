@@ -25,15 +25,24 @@ def run(today: str, launch: Launch, *, retry_s: float = AUTH_RETRY_SECONDS) -> s
 
     The caller must not hold the vault lock, which the phases take.
     """
-    ends = _phases(today, launch, retry_s)
+    ends: dict[str, Ended] = {}
+    try:
+        _phases(today, launch, retry_s, ends)
+    finally:
+        # A run told to stop leaves here too.
+        log = _log(today, ends)
+    return log
+
+
+def _log(today: str, ends: dict[str, Ended]) -> str | None:
+    # One the run was stopped in has no end of its own, so it is among these.
     not_run = [phase for phase in SECONDS if phase not in ends]
     phases = [asdict(end) for end in ends.values()]
     return write_log("routine", {"today": today, "not_run": not_run, "phases": phases})
 
 
-def _phases(today: str, launch: Launch, retry_s: float) -> dict[str, Ended]:
-    """How each phase ended, up to the last or to the one that ends the run."""
-    ends: dict[str, Ended] = {}
+def _phases(today: str, launch: Launch, retry_s: float, ends: dict[str, Ended]) -> None:
+    """Put into `ends` how each phase ended, up to the last or to the one that ends the run."""
     for phase, seconds in SECONDS.items():
         command = argv(phase, today, ends)
         end = launch(phase, command, seconds=seconds)
@@ -47,7 +56,6 @@ def _phases(today: str, launch: Launch, retry_s: float) -> dict[str, Ended]:
         sys.stderr.write(f"{phase}: {end.broke or f'exit {end.exit_code}'}, {end.seconds} s\n")
         if stops(end):
             break
-    return ends
 
 
 def _misshapen(end: Ended) -> str | None:

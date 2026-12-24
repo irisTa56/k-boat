@@ -33,7 +33,7 @@ def _run(launcher: Any) -> dict[str, Any]:
 def test_every_phase_is_run_once_in_order_by_its_command() -> None:
     launcher = Launcher()
     _run(launcher)
-    python = [sys.executable, "-m"]
+    python = [sys.executable, "-P", "-m"]
     dated = ["--today", TODAY]
     nothing_found = ["--backfill", "none", "--distill", "none", "--pick", "none"]
     beside = os.path.join(os.path.dirname(sys.executable), "notebooklm")
@@ -71,8 +71,8 @@ _NO_LOCK = "cannot take the vault lock: [Errno 13] Permission denied"
         (broken("auth"), 2),
         (ended("ingest", captures=[capture("needs_human", reason=_NO_LOCK)]), 3),
         (ended("ingest", repos=[repo("needs_human", reason=_NO_LOCK)]), 3),
-        (broken("refresh", stderr="vault lock unavailable: x"), 4),
-        (ended("pick", 1, written={"status": "lock_unavailable", "error": "e"}), 6),
+        (broken("refresh", stderr=f"vault lock unavailable: {_NO_LOCK}"), 4),
+        (ended("pick", 1, written={"status": "lock_unavailable", "error": _NO_LOCK}), 6),
     ],
 )
 def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended, ran: int) -> None:
@@ -81,6 +81,20 @@ def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended
     assert list(dict.fromkeys(launcher.phases)) == ORDER[:ran]
     assert [phase["phase"] for phase in kept["phases"]] == ORDER[:ran]
     assert kept["not_run"] == ORDER[ran:]
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        ended("ingest", captures=[capture("needs_human", reason="no usable link")]),
+        ended("ingest", repos=[repo("needs_human", reason="the name is taken")]),
+        ended("pick", 1, written=dict(LOCKED)),
+    ],
+)
+def test_a_write_that_failed_for_itself_alone_does_not_end_the_run(end: Ended) -> None:
+    launcher = Launcher(end)
+    _run(launcher)
+    assert launcher.phases == ORDER
 
 
 def test_the_login_is_tried_again_only_after_a_wait(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,10 +120,11 @@ def test_a_login_that_works_the_second_time_lets_the_run_go_on() -> None:
     assert _run(refused_once)["not_run"] == []
 
 
-def test_the_health_phase_is_told_what_the_earlier_ones_found() -> None:
-    lost = {"state": "lost", "reason": "empty"}
+@pytest.mark.parametrize("state", ["lost", "ambiguous", "gone"])
+def test_the_health_phase_is_told_what_the_earlier_ones_found(state: str) -> None:
+    lost = {"state": state, "reason": "empty"}
     launcher = Launcher(
-        ended("ingest", backfill=[filled("lost"), filled("filled"), filled("retry")]),
+        ended("ingest", backfill=[filled(state), filled("filled"), filled("retry")]),
         ended("distill", sources=[distilled("not_distilled", notebook=lost)]),
         ended("pick", notebooks=[{"slug": "ffffffffffff", "state": "gone", "reason": "why"}]),
     )

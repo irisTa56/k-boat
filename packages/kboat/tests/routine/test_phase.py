@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from kboat.routine.order import argv
 from kboat.routine.phase import launch
 
 
@@ -34,6 +35,24 @@ def test_a_byte_that_is_no_text_does_not_break_the_run() -> None:
     end = launch("ingest", _python(code), seconds=30)
     assert (end.exit_code, end.report, end.broke) == (0, {}, None)
     assert end.stderr.startswith("told")
+
+
+def test_the_end_of_a_long_stderr_is_what_is_kept() -> None:
+    code = "import sys; sys.stderr.write('first' + 'x' * 100_000 + 'last')"
+    end = launch("ingest", _python(code), seconds=30)
+    assert end.stderr.endswith("last")
+    assert "first" not in end.stderr
+
+
+def test_the_command_kept_is_what_a_person_types_on_any_day() -> None:
+    module = argv("doctor", "2026-12-25", {})[:-1]
+    phase = [*module, "json.tool", "--today", "2026-12-25", "--help"]
+    assert launch("ingest", phase, seconds=30).command == "json-tool --help"
+    beside = [str(Path(sys.executable)), "-c", "'a b'"]
+    assert (
+        launch("auth", beside, seconds=30).command
+        == f"{Path(sys.executable).name} -c ''\"'\"'a b'\"'\"''"
+    )
 
 
 def test_a_command_that_is_not_there_breaks_the_phase(tmp_path: Path) -> None:
@@ -78,7 +97,7 @@ def test_a_phase_past_its_time_is_cut_off_with_what_it_started(tmp_path: Path) -
 def test_a_run_that_is_told_to_stop_takes_its_phase_with_it(tmp_path: Path) -> None:
     named = tmp_path / "pid"
     code = (
-        "import sys; from kboat.routine.phase import launch, stop_on_sigterm; stop_on_sigterm(); "
+        "import sys; from kboat.routine.phase import launch, end_phase_when_stopped; end_phase_when_stopped(); "
         f"launch('distill', [sys.executable, '-c', {_PARENT!r}, sys.argv[1]], seconds=60)"
     )
     with subprocess.Popen([*_python(code), str(named)]) as routine:
@@ -154,7 +173,7 @@ def test_a_phase_that_says_much_as_it_cleans_up_gets_to_the_end_of_it(
 def test_a_phase_of_a_run_that_is_told_to_stop_gets_to_clean_up(tmp_path: Path) -> None:
     at_work, cleaned = tmp_path / "at-work", tmp_path / "cleaned"
     code = (
-        "import sys; from kboat.routine.phase import launch, stop_on_sigterm; stop_on_sigterm(); "
+        "import sys; from kboat.routine.phase import launch, end_phase_when_stopped; end_phase_when_stopped(); "
         f"launch('distill', [sys.executable, '-c', {_TIDY!r}, *sys.argv[1:]], seconds=60)"
     )
     with subprocess.Popen([*_python(code), str(at_work), str(cleaned)]) as routine:

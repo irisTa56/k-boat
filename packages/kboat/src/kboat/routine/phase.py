@@ -17,9 +17,15 @@ from dataclasses import dataclass
 from types import FrameType
 from typing import Any
 
+# What starts a module as its console script would. `-P`, since `-m` alone imports from the
+# working directory first, whatever lies there.
+MODULE = [sys.executable, "-P", "-m"]
+
 # How long what is cut off has to clean up before it is killed. Taking back a source it had
 # added to a notebook is several requests.
 _GRACE_SECONDS = 60
+# How long the output of what was killed is waited for.
+_KILLED_SECONDS = 5
 # How much of a phase's stderr is kept, from its end.
 _STDERR_CHARS = 4000
 
@@ -43,14 +49,21 @@ class Ended:
     printed: str | None = None
 
 
-def stop_on_sigterm() -> None:
-    """Have a SIGTERM raise `SystemExit`, so that `launch` ends the phase it is in, and that
-    phase able to clean up whatever started this process."""
+# What asks this process to stop.
+_STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def end_phase_when_stopped() -> None:
+    """Have a SIGTERM or a SIGHUP raise `SystemExit`, so that `launch` ends the phase it is
+    in, and that phase able to clean up whatever started this process."""
 
     def leave(signum: int, frame: FrameType | None) -> None:
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, leave)
+    # `nohup` ignores it, for a run that is to outlive its terminal.
+    if signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, leave)
     # A process started with SIGINT ignored hands that on to its phases, which then would not
     # hear `_cut_off`; one with a handler hands on the default.
     signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -106,15 +119,29 @@ def _cut_off(process: subprocess.Popen[str]) -> tuple[str, str]:
 
     SIGINT, since Python raises it in the main thread and so runs what cleans up, where a
     SIGTERM ends the process at once. What the phase does in other threads has only the
-    grace to end in.
+    grace to end in. A stop asked of this process meanwhile takes effect once the phase has
+    ended, since the phase would otherwise be left running.
     """
-    _signal(process, signal.SIGINT)
-    # Read meanwhile, since a phase that fills a pipe waits for its reader.
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        process.communicate(timeout=_GRACE_SECONDS)
-    # Whatever outlived the phase would hold its output open.
-    _signal(process, signal.SIGKILL)
-    return process.communicate()
+    held = signal.pthread_sigmask(signal.SIG_BLOCK, _STOPS)
+    try:
+        _signal(process, signal.SIGINT)
+        # Read meanwhile, since a phase that fills a pipe waits for its reader.
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=_GRACE_SECONDS)
+        # Whatever outlived the phase would hold its output open.
+        _signal(process, signal.SIGKILL)
+        try:
+            return process.communicate(timeout=_KILLED_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            # A process in a session of its own is not in the group, and holds it still.
+            return _decoded(exc.stdout), _decoded(exc.stderr)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, held)
+
+
+def _decoded(output: str | bytes | None) -> str:
+    # What a wait cut short had read is bytes, whatever the pipe was opened as.
+    return output.decode("utf-8", "replace") if isinstance(output, bytes) else output or ""
 
 
 def _signal(process: subprocess.Popen[str], signum: int) -> None:
@@ -147,6 +174,7 @@ def _by_hand(argv: list[str]) -> str:
     if "--today" in argv:
         at = argv.index("--today")
         argv = argv[:at] + argv[at + 2 :]
-    if argv[:2] == [sys.executable, "-m"]:
-        return shlex.join([argv[2].replace(".", "-"), *argv[3:]])
+    if argv[: len(MODULE)] == MODULE:
+        name, *args = argv[len(MODULE) :]
+        return shlex.join([name.replace(".", "-"), *args])
     return shlex.join([os.path.basename(argv[0]), *argv[1:]])

@@ -82,7 +82,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat.model_call` — a model call for a structured answer through the Claude Agent SDK, given no write tool, alone or as a turn of one conversation.
 - `kboat.nblm` — NotebookLM for K-Boat's code: the operations it makes there, as ordinary calls several threads may make over one client. The skills still use the `notebooklm` CLI.
 - `kboat.judgement` — what a model is asked about a source NotebookLM holds, each call without a tool and on record with its session: whether a page's text holds the article, and whether a PDF's reads at all.
-- `kboat.run_report` — a report of a run that calls a model, printed with its calls cut short and kept whole under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`.
+- `kboat.run_report` — a run's report: kept whole as a log under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`, and printed with its calls cut short where the run calls a model.
 
 ## Development
 

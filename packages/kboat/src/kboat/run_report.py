@@ -1,9 +1,8 @@
-"""The report of a run that calls a model: printed short, and kept whole in a log.
+"""The report of a run, kept whole in a log, and printed short where the run calls a model.
 
-The session that started the run answers for it from the printed report, so that holds
-each unit's outcome and its calls' session ids and models; the log adds each call's
-answer and cost, and its `refused` where code did not take the answer
-(`kboat.judgement`).
+Whoever started such a run answers for it from the printed report, so that holds each
+unit's outcome and its calls' session ids and models; the log adds each call's answer and
+cost, and its `refused` where code did not take the answer (`kboat.judgement`).
 """
 
 import json
@@ -43,7 +42,7 @@ def write_log(name: str, report: dict[str, Any]) -> str | None:
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     except OSError as exc:
-        # The run is done and its report still prints, so this costs only the detail.
+        # The run is done, so a log that could not be written does not fail it here.
         sys.stderr.write(f"log not written: {exc}\n")
         return None
     return str(path)
