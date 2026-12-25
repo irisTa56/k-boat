@@ -72,7 +72,7 @@ uv sync
 # `upstream:pin-check` in CI says when the tasks on `main` differ from the pin's.
 [task_config]
 includes = [
-  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=511af103d216e8467ef7a58d96d0fea3fb8c3c5c",
+  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=c2e151a33e2ad5bd82101dbb63c3f06de82471be",
 ]
 
 # Not in `qa:**`: full-repo external link check is too slow / network-bound for pre-commit;
