@@ -15,9 +15,13 @@ once are therefore independent.
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from kboat.json_text import display_text
+
+if TYPE_CHECKING:
+    # Loading the SDK takes time, which a command that calls no model does not pay.
+    from claude_agent_sdk import EffortLevel
 
 # What a message the CLI wrote itself, such as one telling of an API error, names as its model.
 _CLI_ITSELF = "<synthetic>"
@@ -84,10 +88,6 @@ class Talker(Protocol):
     def converse(self, *, system_prompt: str, schema: dict[str, Any]) -> Conversation: ...
 
 
-class Model(Runner, Talker, Protocol):
-    """What can be called once and be talked with."""
-
-
 class SdkRunner:
     """A `Runner` and `Talker` that calls the model through the Claude Agent SDK.
 
@@ -100,7 +100,8 @@ class SdkRunner:
 
     `server` names the in-process MCP server a served text comes from, and so is part
     of the tool name the model sees. `timeout` is how many seconds a call may take, with
-    no limit where it is None; each turn of a conversation is a call.
+    no limit where it is None; each turn of a conversation is a call. `effort` is how much
+    the model is to put into an answer, or the model's own default where it is None.
     """
 
     def __init__(
@@ -111,12 +112,14 @@ class SdkRunner:
         server: str,
         max_turns: int = 8,
         timeout: float | None = None,
+        effort: EffortLevel | None = None,
     ) -> None:
         self.model = model
         self.cwd = cwd
         self.server = server
         self.max_turns = max_turns
         self.timeout = timeout
+        self.effort = effort
 
     def run(
         self,
@@ -187,6 +190,7 @@ class SdkRunner:
             cwd=self.cwd,
             system_prompt=system_prompt,
             model=self.model,
+            effort=self.effort,
             max_turns=self.max_turns,
             tools=web,
             allowed_tools=allowed,

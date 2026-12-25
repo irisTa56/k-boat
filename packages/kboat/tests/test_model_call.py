@@ -52,8 +52,11 @@ def _run(
     web_fetch: bool = False,
     served: ServedText | None = None,
     timeout: float | None = None,
+    **asked: Any,
 ) -> RunOutput:
-    runner = SdkRunner(model="haiku", cwd=tmp_path / "calls", server="srv", timeout=timeout)
+    runner = SdkRunner(
+        model="haiku", cwd=tmp_path / "calls", server="srv", timeout=timeout, **asked
+    )
     return runner.run(
         system_prompt="sys", prompt="p", schema=SCHEMA, web_fetch=web_fetch, served=served
     )
@@ -70,6 +73,17 @@ def test_a_call_returns_the_structured_answer_with_its_session_and_cost(
     assert options[0].system_prompt == "sys"
     assert options[0].model == "haiku"
     assert options[0].output_format == {"type": "json_schema", "schema": SCHEMA}
+
+
+def test_a_call_is_made_at_the_effort_asked_for_or_at_the_models_own(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    options = _fake_query(monkeypatch, [_result()])
+
+    _run(tmp_path)
+    _run(tmp_path, effort="high")
+
+    assert [o.effort for o in options] == [None, "high"]
 
 
 def _said(*models: str) -> list[AssistantMessage]:

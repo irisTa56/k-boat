@@ -645,6 +645,7 @@ def test_a_reading_refused_beside_another_distillation_is_told_and_not_notified(
         "knowledge": knowledge,
         "today": TODAY,
         "judging": unused,
+        "doubting": unused,
     }
     with vault_lock(knowledge):
         if kind == "books":

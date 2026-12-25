@@ -72,12 +72,14 @@ def run(
     def opened() -> Generator[NotebookLM]:
         yield account
 
+    judge = judge or FakeJudge(*(judged or (extraction(), reconciliation())))
     return distil_source(
         SLUG,
         vault=world.vault,
         knowledge=world.base,
         today=today,
-        judging=judge or FakeJudge(*(judged or (extraction(), reconciliation()))),
+        judging=judge,
+        doubting=judge,
         checking=FakeRunner(*checked),
         open_nblm=opened,
         dry_run=dry_run,
@@ -255,6 +257,7 @@ def test_notebooklm_not_opening_defers_the_source(world: World, account: Account
         knowledge=world.base,
         today=TODAY,
         judging=FakeJudge(),
+        doubting=FakeRunner(),
         checking=FakeRunner(),
         open_nblm=shut,
         dry_run=False,

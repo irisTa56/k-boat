@@ -79,9 +79,14 @@ from kboat.run_report import emit, short
 from .phase import run_phase
 from .run import UnknownSourceError, distil_book, distil_source
 
-# The model that draws and places the claims and checks what is written, and how long one
-# of its calls may take.
+# The model that draws and places the claims, and the one that checks what it wrote, at an
+# effort of its own. On the same texts Sonnet at high effort found more statements without
+# support than Opus at its default effort did. It also doubts more that a fair reader would
+# let pass, which the writer weighs.
 JUDGING_MODEL = "opus"
+DOUBTING_MODEL = "sonnet"
+DOUBTING_EFFORT = "high"
+# How long one call of either may take.
 JUDGING_SECONDS = 600
 
 
@@ -133,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument(
             "--model",
             default=JUDGING_MODEL,
-            help=f"The model that draws, places and checks the claims (default {JUDGING_MODEL}).",
+            help=f"The model that draws and places the claims (default {JUDGING_MODEL}).",
         )
     for command in (source, book):
         command.add_argument(
@@ -147,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("no knowledge base: pass --knowledge or set KBOAT_KNOWLEDGE_PATH")
     knowledge = Path(args.knowledge).expanduser()
     judging = call_runner("distill", model=args.model, timeout=JUDGING_SECONDS)
+    doubting = call_runner(
+        "distill", model=DOUBTING_MODEL, timeout=JUDGING_SECONDS, effort=DOUBTING_EFFORT
+    )
     guides = _guides()
 
     if args.command == "run":
@@ -156,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                 knowledge=knowledge,
                 today=args.today,
                 judging=judging,
+                doubting=doubting,
                 checking=call_runner("distill"),
                 open_nblm=open_notebooklm,
                 guides=guides,
@@ -175,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
                 knowledge=knowledge,
                 today=args.today,
                 judging=judging,
+                doubting=doubting,
                 dry_run=args.dry_run,
                 guides=guides,
             )
@@ -185,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                 knowledge=knowledge,
                 today=args.today,
                 judging=judging,
+                doubting=doubting,
                 checking=call_runner("distill"),
                 open_nblm=open_notebooklm,
                 dry_run=args.dry_run,

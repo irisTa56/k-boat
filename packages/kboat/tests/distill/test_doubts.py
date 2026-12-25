@@ -43,6 +43,7 @@ def distil(world: World, judge: FakeJudge, *guides: Path) -> dict[str, Any]:
         knowledge=world.base,
         today=TODAY,
         judging=judge,
+        doubting=judge,
         checking=FakeRunner(ARTICLE),
         open_nblm=lambda: contextlib.nullcontext(Account()),
         guides=guides,
@@ -223,12 +224,14 @@ def test_a_reading_whose_writer_does_not_answer_the_doubts_is_left_ripe(
     if step == "placed":
         answers.insert(1, reconciliation())
         doubting.insert(0, doubts())
+    judge = FakeJudge(*answers, doubting=doubting)
     report = distil_source(
         SLUG,
         vault=world.vault,
         knowledge=world.base,
         today=TODAY,
-        judging=FakeJudge(*answers, doubting=doubting),
+        judging=judge,
+        doubting=judge,
         checking=FakeRunner(ARTICLE),
         open_nblm=lambda: contextlib.nullcontext(account),
     )
@@ -306,7 +309,14 @@ def test_a_reading_with_no_claim_drawn_has_none_checked(world: World) -> None:
 def test_the_check_of_a_book_is_told_how_its_note_is_read(world: World) -> None:
     world.book.write_text(book(), encoding="utf-8")
     judge = FakeJudge(extraction(), reconciliation())
-    distil_book(ASIN, vault=world.vault, knowledge=world.base, today=TODAY, judging=judge)
+    distil_book(
+        ASIN,
+        vault=world.vault,
+        knowledge=world.base,
+        today=TODAY,
+        judging=judge,
+        doubting=judge,
+    )
     assert all("This reading is a book." in c["system_prompt"] for c in judge.checks)
     other = FakeJudge(extraction(), reconciliation())
     distil(world, other)
