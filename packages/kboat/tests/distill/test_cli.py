@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from kboat import judgement
 from kboat.distill import __main__ as cli
 from kboat.lock import vault_lock
 from kboat.nblm import NotebookLM
@@ -24,6 +25,7 @@ from .world import (
     FakeJudge,
     World,
     book,
+    doubts,
     extraction,
     reconciliation,
     source,
@@ -36,7 +38,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     def opened() -> Generator[NotebookLM]:
         yield Account()
 
-    def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
+    def runner(_command: str, *, model: str = "", **_: object) -> FakeRunner:
         return FakeJudge(extraction(), reconciliation()) if model else FakeRunner(ARTICLE)
 
     monkeypatch.setattr(cli, "open_notebooklm", opened)
@@ -64,6 +66,37 @@ def test_the_printed_report_leaves_the_texts_to_the_log(
     assert "answer" not in shown["calls"][1]
     assert "## Observations" in logged["created"][0]["text"]
     assert logged["calls"][1]["answer"]["drawn"]["concepts"]
+
+
+@pytest.mark.parametrize("command", [("source", SLUG), ("book", ASIN), ("run",)])
+@pytest.mark.parametrize(
+    ("asked", "writer"), [((), "opus"), (("--model", "haiku"), "haiku")], ids=["default", "asked"]
+)
+def test_what_one_model_writes_sonnet_checks_at_high_effort(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    command: tuple[str, ...],
+    asked: tuple[str, ...],
+    writer: str,
+) -> None:
+    world.book.write_text(book(), encoding="utf-8")
+    if command == ("run",):
+        world.note.write_text(source(distill="false"), encoding="utf-8")
+    writing = FakeJudge(extraction(), reconciliation())
+    checking = FakeRunner(doubts(), doubts())
+    made: dict[tuple[str, str | None, float], FakeRunner] = {
+        (writer, None, cli.JUDGING_SECONDS): writing,
+        ("sonnet", "high", cli.JUDGING_SECONDS): checking,
+        ("haiku", None, judgement.CALL_SECONDS): FakeRunner(ARTICLE),
+    }
+
+    def runner(*, model: str, effort: str | None, timeout: float, **_: object) -> FakeRunner:
+        return made[model, effort, timeout]
+
+    monkeypatch.setattr(judgement, "SdkRunner", runner)
+    monkeypatch.setattr(cli, "call_runner", judgement.call_runner)
+    assert whole(world, *command, *asked) == 0
+    assert (len(writing.calls), len(writing.checks), len(checking.calls)) == (2, 0, 2)
 
 
 def test_a_source_that_was_distilled_exits_0_and_names_the_review(
@@ -189,7 +222,7 @@ def test_one_book_is_distilled_by_its_asin(
 def test_a_source_the_cap_left_unfinished_is_no_failure(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
+    def runner(_command: str, *, model: str = "", **_: object) -> FakeRunner:
         placed = reconciliation(notes=made(*range(6)), related=[])
         return FakeJudge(kinds(6), placed) if model else FakeRunner(ARTICLE)
 

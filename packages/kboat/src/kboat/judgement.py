@@ -12,11 +12,14 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from kboat.json_text import display_text
-from kboat.model_call import Conversation, Model, Runner, RunOutput, SdkRunner
+from kboat.model_call import Conversation, Runner, RunOutput, SdkRunner, Talker
 from kboat.nblm import Guide
+
+if TYPE_CHECKING:
+    from claude_agent_sdk import EffortLevel
 
 _MODEL = "haiku"
 # How long one model call may take. One answers in seconds where nothing is wrong.
@@ -101,10 +104,16 @@ _EXTRACTION_SCHEMA = answer_schema(
 )
 
 
-def call_runner(command: str, *, model: str = _MODEL, timeout: float = CALL_SECONDS) -> SdkRunner:
+def call_runner(
+    command: str,
+    *,
+    model: str = _MODEL,
+    timeout: float = CALL_SECONDS,
+    effort: EffortLevel | None = None,
+) -> SdkRunner:
     """What calls `model` for `command`'s judgments, each in a session under `/tmp`."""
     cwd = Path("/tmp") / f"kboat-{command}"
-    return SdkRunner(model=model, cwd=cwd, server="kboat", timeout=timeout)
+    return SdkRunner(model=model, cwd=cwd, server="kboat", timeout=timeout, effort=effort)
 
 
 class NotJudgedError(Exception):
@@ -160,12 +169,12 @@ class Talk:
 
 
 class Talks(Calls):
-    """The conversations held over one source, and the calls made beside them, with one
-    record of every turn and call."""
+    """The conversations held over one source with `talker`, and the calls made beside them
+    through `runner`, with one record of every turn and call."""
 
-    def __init__(self, model: Model) -> None:
-        super().__init__(model)
-        self._talker = model
+    def __init__(self, talker: Talker, runner: Runner) -> None:
+        super().__init__(runner)
+        self._talker = talker
 
     def open(self, *, system_prompt: str, schema: dict[str, Any]) -> Talk:
         conversation = self._talker.converse(system_prompt=system_prompt, schema=schema)

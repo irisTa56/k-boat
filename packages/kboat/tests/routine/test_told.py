@@ -72,6 +72,7 @@ def test_a_distillation_that_meets_a_held_vault_as_it_writes_is_quiet(
         "knowledge": world.base,
         "today": reading.TODAY,
         "judging": judging,
+        "doubting": judging,
     }
     before = world.snapshot()
     with vault_lock(world.vault):

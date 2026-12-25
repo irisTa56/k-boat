@@ -45,6 +45,7 @@ def distil(world: World, judge: FakeJudge, *guides: Path) -> dict[str, Any]:
         knowledge=world.base,
         today=TODAY,
         judging=judge,
+        doubting=judge,
         checking=FakeRunner(ARTICLE),
         open_nblm=lambda: contextlib.nullcontext(Account()),
         guides=guides,
@@ -107,7 +108,13 @@ def test_a_book_is_written_by_the_guides_too(
     guide = tmp_path / "guide.md"
     guide.write_text("Say it plainly.\n", encoding="utf-8")
     report = distil_book(
-        ASIN, vault=world.vault, knowledge=world.base, today=TODAY, judging=judge, guides=[guide]
+        ASIN,
+        vault=world.vault,
+        knowledge=world.base,
+        today=TODAY,
+        judging=judge,
+        doubting=judge,
+        guides=[guide],
     )
     assert report["outcome"] == "distilled"
     told = judge.calls[0]["system_prompt"]
@@ -129,6 +136,7 @@ def test_a_guide_that_cannot_be_read_stops_the_phase_after_the_clock(
         knowledge=world.base,
         today=TODAY,
         judging=judge,
+        doubting=judge,
         checking=FakeRunner(ARTICLE),
         open_nblm=lambda: contextlib.nullcontext(account),
         guides=[tmp_path / "gone.md"],
@@ -141,7 +149,7 @@ def test_a_guide_that_cannot_be_read_stops_the_phase_after_the_clock(
 
 @pytest.fixture
 def commanded(world: World, judge: FakeJudge, monkeypatch: pytest.MonkeyPatch) -> World:
-    def runner(_command: str, *, model: str = "", timeout: float = 0) -> FakeRunner:
+    def runner(_command: str, *, model: str = "", **_: object) -> FakeRunner:
         return judge if model else FakeRunner(ARTICLE)
 
     monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Account()))
@@ -226,6 +234,7 @@ def test_the_phase_gives_the_guides_for_a_book_as_well(
         knowledge=world.base,
         today=TODAY,
         judging=judge,
+        doubting=judge,
         checking=FakeRunner(),
         open_nblm=lambda: contextlib.nullcontext(Account()),
         guides=[guide],

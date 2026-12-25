@@ -79,11 +79,13 @@ def phase(
         yield account
         closing()
 
+    judge = judge or FakeJudge(*judged)
     return run_phase(
         vault=world.vault,
         knowledge=world.base,
         today=TODAY,
-        judging=judge or FakeJudge(*judged),
+        judging=judge,
+        doubting=judge,
         checking=FakeRunner(*[ARTICLE] * checks),
         open_nblm=opened,
     )

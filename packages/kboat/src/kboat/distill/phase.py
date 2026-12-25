@@ -17,7 +17,7 @@ from kboat.io_utils import list_note_dir
 from kboat.knowledge import CONCEPTS_DIR, ConceptNote, frontmatter, without_permalink
 from kboat.lifecycle.advance import advance
 from kboat.lock import vault_lock
-from kboat.model_call import Model, Runner
+from kboat.model_call import Runner, Talker
 from kboat.nblm import NotebookLM, NotebookLMUnavailableError
 from kboat.notebooks.restore import broke
 from kboat.schema import REVIEWS_DIR
@@ -32,7 +32,8 @@ def run_phase(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Model,
+    judging: Talker,
+    doubting: Runner,
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     guides: Sequence[Path] = (),
@@ -85,6 +86,7 @@ def run_phase(
                     knowledge=knowledge,
                     today=today,
                     judging=judging,
+                    doubting=doubting,
                     checking=checking,
                     open_nblm=open_nblm,
                     guides=guides,
@@ -101,6 +103,7 @@ def run_phase(
                     knowledge=knowledge,
                     today=today,
                     judging=judging,
+                    doubting=doubting,
                     guides=guides,
                 ),
             )

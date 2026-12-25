@@ -27,7 +27,7 @@ from kboat.judgement import Calls, NotJudgedError, Talks
 from kboat.lifecycle.core import Kindle, Source, compute_plan
 from kboat.lifecycle.load import load_kindles, load_sources
 from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
-from kboat.model_call import Model, Runner
+from kboat.model_call import Runner, Talker
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
@@ -113,7 +113,8 @@ def distil_source(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Model,
+    judging: Talker,
+    doubting: Runner,
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     dry_run: bool = False,
@@ -121,9 +122,9 @@ def distil_source(
 ) -> dict[str, Any]:
     """Distil the source at `slug` and return its report.
 
-    `judging` draws and places the claims and has them checked against the source, `checking`
-    tells an article from a wall, and `guides` are the reader's guides to writing that
-    `judging` is to follow. With `dry_run` nothing is written and the source need not be
+    `judging` draws and places the claims, `doubting` checks what it wrote against the source,
+    `checking` tells an article from a wall, and `guides` are the reader's guides to writing
+    that `judging` is to follow. With `dry_run` nothing is written and the source need not be
     ripe. Raises `UnknownSourceError` where there is no such source to report on.
 
     Where an earlier run put notes off, this one makes those its review still lists and
@@ -134,7 +135,7 @@ def distil_source(
     judged, and a caller must hold neither.
     """
     report = new_report(slug, dry_run=dry_run)
-    deciding, checks = Talks(judging), Calls(checking)
+    deciding, checks = Talks(judging, doubting), Calls(checking)
     with _reported(report, checks, deciding), _base_lock(knowledge, dry_run=dry_run):
         # Under the lock, since the run it waited out may have distilled this source.
         source, stored, unripe = _find(vault, slug, date.fromisoformat(today))
@@ -156,14 +157,15 @@ def distil_book(
     vault: Path,
     knowledge: Path,
     today: str,
-    judging: Model,
+    judging: Talker,
+    doubting: Runner,
     dry_run: bool = False,
     guides: Sequence[Path] = (),
 ) -> dict[str, Any]:
     """Distil the Kindle book at `asin` from the body of its note, as `distil_source` does a
     source from its notebook, and return a report with the same keys."""
     report = new_report(asin, dry_run=dry_run)
-    deciding = Talks(judging)
+    deciding = Talks(judging, doubting)
     with _reported(report, deciding), _base_lock(knowledge, dry_run=dry_run):
         book = _find_book(vault, asin)
         report["title"] = book.title

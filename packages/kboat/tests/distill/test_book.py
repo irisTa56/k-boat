@@ -23,12 +23,14 @@ def world(tmp_path: Path) -> World:
 
 
 def run(world: World, judge: FakeJudge | None = None, *, dry_run: bool = False) -> dict[str, Any]:
+    judge = judge or FakeJudge(extraction(), reconciliation())
     return distil_book(
         ASIN,
         vault=world.vault,
         knowledge=world.base,
         today=TODAY,
-        judging=judge or FakeJudge(extraction(), reconciliation()),
+        judging=judge,
+        doubting=judge,
         dry_run=dry_run,
     )
 
