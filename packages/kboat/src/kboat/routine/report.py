@@ -233,11 +233,7 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
 
 
 def _validate(report: dict[str, Any]) -> list[str]:
-    stats = ", ".join(f"`{k}` {v}" for k, v in report["stats"].items() if v)
-    return [
-        f"{len(report['violations'])} violations",
-        *([f"backlog: {stats}"] if stats else []),
-    ]
+    return [f"{len(report['violations'])} violations"]
 
 
 _DETAILS = {
@@ -257,10 +253,12 @@ def _warnings(end: Ended) -> list[str]:
     # A guide the environment does not name is missed by nothing else: the phase takes none
     # for the reader's choice.
     unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
+    stats = ", ".join(f"`{k}` {v}" for k, v in report.get("stats", {}).items() if v)
     unlogged = "log" in report and not report["log"]
     unlisted = "unreferenced" in report and report["unreferenced"] is None
     return [
         *([f"{end.phase}: log not written"] if unlogged else []),
+        *([f"{end.phase}: backlog: {stats}"] if stats else []),
         *([f"{end.phase}: no list of unreferenced notebooks"] if unlisted else []),
         *(["distill: `KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
         *(

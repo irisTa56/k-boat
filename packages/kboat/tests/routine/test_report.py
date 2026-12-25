@@ -30,6 +30,7 @@ from .world import (
     filled,
     phases_of,
     repo,
+    stats,
 )
 
 TODAY = "2026-12-25"
@@ -72,6 +73,7 @@ def test_only_what_a_person_acts_on_stands_unfolded_above_the_distillation(vault
     assert not any(
         line.startswith(tuple(f"- {phase}: done" for phase in SECONDS)) for line in unfolded
     )
+    assert f"\n> [!info]- Phases ({len(SECONDS)})\n" in _note(vault)
     phases = phases_of(_note(vault)).splitlines()
     assert [p for p in SECONDS if any(line.startswith(f"- {p}: ") for line in phases)] == [*SECONDS]
     assert any(line.startswith("- log of the run: ") for line in phases)
@@ -672,11 +674,16 @@ def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None
     """Neither is a finding, so the day would read as one that left nothing to look at."""
     violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
     stray = {"id": "nb-stray", "title": "Nobody's"}
-    ends = [ended("validate", violations=[violation]), ended("notebooks", unreferenced=[stray])]
+    ends = [
+        ended("validate", violations=[violation], stats=stats(summary_unrecoverable=3)),
+        ended("notebooks", unreferenced=[stray]),
+    ]
     _run(vault, Launcher(*ends))
     lines = _unfolded(_note(vault))
     assert [ln for ln in lines if all(t in ln for t in ("Sources/abc.md", "title", "missing"))]
     assert [ln for ln in lines if "nb-stray" in ln and "Nobody's" in ln]
+    assert "- validate: backlog: `summary_unrecoverable` 3" in lines
+    assert "  - 1 notebooks no note references" in _phase_lines(_note(vault), "notebooks")
 
 
 def test_the_note_lists_a_validation_violation(vault: Path) -> None:
