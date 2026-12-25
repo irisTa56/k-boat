@@ -3,6 +3,7 @@
 import json
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ import pytest
 import kboat
 from kboat import lock
 from kboat.lock import vault_lock
+from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 from kboat.routine.verdict import ANOMALY, LOGIN
@@ -26,7 +28,9 @@ from .world import (
     distilled,
     ended,
     filled,
+    phases_of,
     repo,
+    stats,
 )
 
 TODAY = "2026-12-25"
@@ -61,13 +65,27 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
         assert unsaid not in note
 
 
+def test_only_what_a_person_acts_on_stands_unfolded_above_the_distillation(vault: Path) -> None:
+    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human"), capture("ingested")])))
+    run = _note(vault).partition("\n## Distillation")[0].partition("\n## Run ")[2]
+    unfolded = [line for line in run.splitlines()[1:] if line and not line.startswith("> ")]
+    assert any("why needs_human" in line for line in unfolded)
+    assert not any(
+        line.startswith(tuple(f"- {phase}: done" for phase in SECONDS)) for line in unfolded
+    )
+    assert f"\n> [!info]- Phases ({len(SECONDS)})\n" in _note(vault)
+    phases = phases_of(_note(vault)).splitlines()
+    assert [p for p in SECONDS if any(line.startswith(f"- {p}: ") for line in phases)] == [*SECONDS]
+    assert any(line.startswith("- log of the run: ") for line in phases)
+
+
 def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Path) -> None:
     launch = Launcher(
         Ended("pick", "kboat-pick run", None, None, "", "ran past its limit", 1.0),
         ended("validate", 1),
     )
     _run(vault, launch)
-    lines = _note(vault).splitlines()
+    lines = phases_of(_note(vault)).splitlines()
     for told in ("ingest: done", "pick: ran past its limit", "validate: exited 1"):
         assert [line for line in lines if line.startswith(f"- {told} in 1 s")], told
 
@@ -298,10 +316,21 @@ def test_a_report_of_any_shape_leaves_the_day_s_report_written_and_notified(
     assert "## Run " in _note(vault)
 
 
+@pytest.mark.parametrize(
+    ("phase", "key"), [("notebooks", "unreferenced"), ("validate", "violations")]
+)
+def test_a_report_without_what_the_note_warns_of_is_notified(
+    vault: Path, phase: str, key: str
+) -> None:
+    report = {k: v for k, v in QUIET[phase].items() if k != key}
+    assert _run(vault, Launcher(replace(ended(phase), report=report))) == ANOMALY
+    assert key in _needs_a_person(_note(vault))
+
+
 def _needs_a_person(note: str) -> str:
     """The part of the note that asks a person to act, or nothing where it has none."""
     _, _, after = note.partition("#### Needs a person\n")
-    return after.partition("\n#### ")[0].partition("\nNot run:")[0]
+    return re.split("\n(?:#### |> |Not run:)", after)[0]
 
 
 def _not_utf_8(vault: Path) -> None:
@@ -342,7 +371,7 @@ def test_the_kept_copy_tells_of_the_refusal_beside_what_the_phases_left(vault: P
 
 def _distill_phase(note: str) -> list[str]:
     """The lines the note's list of phases holds under the distillation."""
-    _, _, after = note.partition("\n- distill: ")
+    _, _, after = phases_of(note).partition("\n- distill: ")
     return after.partition("\n- ")[0].splitlines()[1:]
 
 
@@ -468,8 +497,7 @@ def test_a_day_the_pick_stopped_claims_no_pick_and_gives_no_empty_reason(
 
 def _phase_lines(note: str, phase: str) -> list[str]:
     """The lines the newest run's list of phases holds under `phase`."""
-    _, _, phases = note.partition("#### Phases\n")
-    _, _, after = phases.partition(f"\n- {phase}: ")
+    _, _, after = phases_of(note).partition(f"\n- {phase}: ")
     return after.partition("\n- ")[0].splitlines()[1:]
 
 
@@ -526,7 +554,7 @@ def test_a_choice_that_did_not_reach_its_note_is_not_listed_as_today_s_pick(
 
 def _entry_of(note: str, slug: str) -> str:
     """Each line naming `slug`, with the lines indented under it."""
-    lines = note.splitlines()
+    lines = [line.removeprefix("> ") for line in note.splitlines()]
     found: list[str] = []
     for at, line in enumerate(lines):
         if slug not in line:
@@ -579,7 +607,7 @@ def test_a_restored_source_is_shown_with_why_the_text_was_taken_for_its_article(
 
 def test_a_reading_with_no_title_is_shown_without_one(vault: Path) -> None:
     _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled", title=None)])))
-    lines = _note(vault).splitlines()
+    lines = phases_of(_note(vault)).splitlines()
     assert "  - not_distilled: [[Sources/dddddddddddd]]" in lines
 
 
@@ -626,7 +654,36 @@ def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
     assert _run(vault, Launcher(ended("ingest", captures=[capture("blocked")]))) is None
     _, heading, left = _note(vault).partition("#### Left as designed, or to the next run\n")
     assert heading
-    assert "why blocked" in left.partition("#### Phases")[0]
+    assert "why blocked" in left.partition("Phases (")[0]
+
+
+def _unfolded(note: str) -> list[str]:
+    return [line for line in note.splitlines() if not line.startswith("> ")]
+
+
+def test_the_model_calls_are_folded_apart_from_the_phases(vault: Path) -> None:
+    """Obsidian takes a callout right under another for more of that one."""
+    _run(vault, Launcher(ended("ingest", captures=[capture("ingested")])))
+    note = _note(vault)
+    assert "#### Warnings" not in note
+    assert "\n\n> [!info]- Phases (" in note
+    assert "\n\n> [!info]- Model calls (" in note
+
+
+def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None:
+    """Neither is a finding, so the day would read as one that left nothing to look at."""
+    violation = {"path": "Sources/abc.md", "field": "title", "code": "missing"}
+    stray = {"id": "nb-stray", "title": "Nobody's"}
+    ends = [
+        ended("validate", violations=[violation], stats=stats(summary_unrecoverable=3)),
+        ended("notebooks", unreferenced=[stray]),
+    ]
+    _run(vault, Launcher(*ends))
+    lines = _unfolded(_note(vault))
+    assert [ln for ln in lines if all(t in ln for t in ("Sources/abc.md", "title", "missing"))]
+    assert [ln for ln in lines if "nb-stray" in ln and "Nobody's" in ln]
+    assert "- validate: backlog: `summary_unrecoverable` 3" in lines
+    assert "  - 1 notebooks no note references" in _phase_lines(_note(vault), "notebooks")
 
 
 def test_the_note_lists_a_validation_violation(vault: Path) -> None:
@@ -701,8 +758,16 @@ def test_the_note_says_that_a_reading_was_distilled_with_no_writing_guide_named(
     else:
         monkeypatch.setenv("KBOAT_WRITING_GUIDES", guides)
     read: dict[str, Any] = {} if kind is None else {kind: [distilled("distilled")]}
-    _run(vault, Launcher(ended("distill", **read)))
-    assert ("`KBOAT_WRITING_GUIDES` names no writing guide" in _note(vault)) is said
+    # The check of the notebooks lists `sources` too, none of which was distilled.
+    looked = ended("notebooks", sources=[checked("healthy")])
+    _run(vault, Launcher(ended("distill", **read), looked))
+    # Unfolded, since nothing else tells the reader, whose choice of a guide it is.
+    told = [
+        line
+        for line in _unfolded(_note(vault))
+        if "`KBOAT_WRITING_GUIDES` names no writing guide" in line
+    ]
+    assert len(told) == said
 
 
 # The grounds of a judgment that succeeded
@@ -718,8 +783,11 @@ def test_the_note_says_why_each_concept_note_was_written(vault: Path) -> None:
     note = _note(vault)
     for told in ("Made", "no note covers it", "Grown", "adds a limit"):
         assert told in note
-    # Each under the reading it was written for.
-    assert "\n    - created: Made: no note covers it\n" in _note(vault)
+    # Each under the reading it was written for, in the callout as the phases after it are.
+    phases = phases_of(note)
+    assert "\n    - created: Made: no note covers it\n" in phases
+    assert "\n    - appended to: Grown: adds a limit\n" in phases
+    assert "\n- validate: " in phases
 
 
 def test_the_note_says_why_a_page_was_taken_for_its_article(vault: Path) -> None:
@@ -791,7 +859,7 @@ def test_the_note_names_the_log(vault: Path, tmp_path: Path) -> None:
 def test_a_run_that_could_not_be_logged_says_so_in_its_note(vault: Path, tmp_path: Path) -> None:
     (tmp_path / "logs").write_text("")
     assert _run(vault, Launcher()) is None
-    assert "- log of the run: not written" in _note(vault)
+    assert "- log of the run: not written" in _note(vault).splitlines()
 
 
 # What the note asks of a person
@@ -811,7 +879,7 @@ def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
     assert "\n```sh\nkboat-ingest queue\n```\n" in section
     assert "It only takes the same thing again" in section
     _, _, left = _note(vault).partition("#### Left as designed, or to the next run\n")
-    left = left.partition("\n#### ")[0]
+    left = re.split("\n(?:#### |> )", left)[0]
     assert "999999999999" in left
     assert "see `kboat-" not in left
 
@@ -872,7 +940,7 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
     vault: Path,
 ) -> None:
     _run(vault, Launcher(ended("notebooks", unreferenced=None)))
-    assert "  - no list of unreferenced notebooks" in _phase_lines(_note(vault), "notebooks")
+    assert "- notebooks: no list of unreferenced notebooks" in _note(vault).splitlines()
 
 
 @pytest.mark.parametrize(

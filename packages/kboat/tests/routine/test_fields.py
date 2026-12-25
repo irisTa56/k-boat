@@ -186,7 +186,7 @@ def test_each_field_of_a_report_is_shown_or_left_to_the_log_on_purpose(
         return [
             line
             for line in path.read_text(encoding="utf-8").splitlines()
-            if not line.startswith(("## Run ", "- log of the run: "))
+            if not line.startswith(("## Run ", "> - log of the run: "))
         ]
 
     full = copy.deepcopy(QUIET[phase]) | _FULL[phase]

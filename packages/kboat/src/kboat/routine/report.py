@@ -46,17 +46,25 @@ def compose(
         lines += [f"Not run: {', '.join(not_run)}", ""]
     if quiet:
         lines += ["#### Left as designed, or to the next run", "", *_listed(quiet)]
-    lines += ["#### Phases", ""]
-    for end in ends:
-        lines += _phase(end)
-    lines += [f"- log of the run: {f'`{log}`' if log else 'not written'}", ""]
-    if warned := [w for end in ends for w in _warnings(end)]:
+    phases = [line for end in ends for line in _phase(end)]
+    phases += [f"- log of the run: `{log}`"] if log else []
+    lines += _folded(f"Phases ({len(ends)})", phases)
+    warned = [w for end in ends for w in _warnings(end)]
+    warned += [] if log else ["log of the run: not written"]
+    if warned:
         lines += ["#### Warnings", "", *(f"- {w}" for w in warned), ""]
     if calls := [(end.phase, call) for end in ends for call in model_calls(end)]:
-        lines += [f"> [!info]- Model calls ({len(calls)})"]
-        lines += [f"> - {_call(phase, call)}" for phase, call in calls]
-        lines += [""]
+        listed = [f"- {_call(phase, call)}" for phase, call in calls]
+        lines += _folded(f"Model calls ({len(calls)})", listed)
     return "\n".join(lines)
+
+
+def _folded(title: str, lines: Sequence[str]) -> list[str]:
+    """`lines` in a callout that Obsidian shows closed, so that the day's readings, which
+    stand below the run, are near at hand."""
+    # An entry can hold lines of its own, and one without the mark would end the callout.
+    held = "\n".join(lines).split("\n")
+    return [f"> [!info]- {title}", *(f"> {line}" for line in held), ""]
 
 
 def put(vault: Path, today: str, report: str) -> None:
@@ -123,9 +131,7 @@ def _listed(findings: Sequence[Finding]) -> list[str]:
 def _phase(end: Ended) -> list[str]:
     report = end.report or {}
     how = end.broke or (f"exited {end.exit_code}" if end.exit_code else "done")
-    log = ""
-    if "log" in report:
-        log = f", log `{report['log']}`" if report["log"] else ", log not written"
+    log = f", log `{report['log']}`" if report.get("log") else ""
     told = (
         _DETAILS[end.phase](report) if end.phase in _DETAILS and report and not locked(end) else []
     )
@@ -177,10 +183,6 @@ def _refresh(report: dict[str, Any]) -> list[str]:
 
 
 def _distill(report: dict[str, Any]) -> list[str]:
-    read = report["sources"] or report["books"]
-    # A guide the environment does not name is missed by nothing else: the phase takes none
-    # for the reader's choice.
-    unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
     counts = report["lifecycle"]["counts"]
     dated = [
         f"{done} {n}"
@@ -189,7 +191,6 @@ def _distill(report: dict[str, Any]) -> list[str]:
     ]
     return [
         *([f"`filed_date`: {', '.join(dated)}"] if dated else []),
-        *(["`KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
         *(
             f"{_text(e['outcome'])}: {_note(kind, e['slug'], e['title'])}"
             + "".join(
@@ -218,6 +219,7 @@ def _pick(report: dict[str, Any]) -> list[str]:
 
 
 def _notebooks(report: dict[str, Any]) -> list[str]:
+    strays = report["unreferenced"]
     return [
         *_counted("notebooks", report["sources"]),
         *(
@@ -226,24 +228,12 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
             for e in report["sources"]
             if e["outcome"] == "restored"
         ),
-        *(
-            f"no note references the notebook `{n['id']}` {_text(n['title'])}"
-            for n in report["unreferenced"] or ()
-        ),
-        *(["no list of unreferenced notebooks"] if report["unreferenced"] is None else []),
+        *([f"{len(strays)} notebooks no note references"] if strays is not None else []),
     ]
 
 
 def _validate(report: dict[str, Any]) -> list[str]:
-    stats = ", ".join(f"`{k}` {v}" for k, v in report["stats"].items() if v)
-    return [
-        f"{len(report['violations'])} violations",
-        *(
-            f"{_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}{_why(v.get('detail'))}"
-            for v in report["violations"]
-        ),
-        *([f"backlog: {stats}"] if stats else []),
-    ]
+    return [f"{len(report['violations'])} violations"]
 
 
 _DETAILS = {
@@ -257,10 +247,34 @@ _DETAILS = {
 
 
 def _warnings(end: Ended) -> list[str]:
+    """What is no finding, and yet is for a person to look at: nothing else tells of it."""
+    report = end.report or {}
+    read = end.phase == "distill" and (report.get("sources") or report.get("books"))
+    # A guide the environment does not name is missed by nothing else: the phase takes none
+    # for the reader's choice.
+    unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
+    stats = ", ".join(f"`{k}` {v}" for k, v in report.get("stats", {}).items() if v)
+    unlogged = "log" in report and not report["log"]
+    unlisted = "unreferenced" in report and report["unreferenced"] is None
     return [
-        f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
-        for e in each_entry(end)
-        for w in e.get("warnings", ())
+        *([f"{end.phase}: log not written"] if unlogged else []),
+        *([f"{end.phase}: backlog: {stats}"] if stats else []),
+        *([f"{end.phase}: no list of unreferenced notebooks"] if unlisted else []),
+        *(["distill: `KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
+        *(
+            f"{end.phase}: {_text(e.get('slug') or e.get('url') or '')}: {_text(w)}"
+            for e in each_entry(end)
+            for w in e.get("warnings", ())
+        ),
+        *(
+            f"{end.phase}: no note references the notebook `{n['id']}` {_text(n['title'])}"
+            for n in report.get("unreferenced") or ()
+        ),
+        *(
+            f"{end.phase}: {_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}"
+            + _why(v.get("detail"))
+            for v in report.get("violations") or ()
+        ),
     ]
 
 

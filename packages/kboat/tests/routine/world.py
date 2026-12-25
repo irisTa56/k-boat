@@ -1,6 +1,7 @@
 """The reports a day's phases print, for tests of what a run makes of them."""
 
 import copy
+import itertools
 import json
 from datetime import date
 from typing import Any
@@ -190,3 +191,10 @@ class Launcher:
 
 def stats(**changed: Any) -> dict[str, Any]:
     return json.loads(json.dumps(QUIET["validate"]["stats"])) | changed
+
+
+def phases_of(note: str) -> str:
+    """The newest run's list of phases, out of the callout that folds it."""
+    _, _, after = note.partition("\n> [!info]- Phases (")
+    folded = itertools.takewhile(lambda line: line.startswith("> "), after.split("\n")[1:])
+    return "\n" + "\n".join(line.removeprefix("> ") for line in folded)

@@ -8,7 +8,7 @@ import pytest
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import LOCKED, Launcher, broken, capture, distilled, ended, filled
+from .world import LOCKED, Launcher, broken, capture, distilled, ended, filled, phases_of
 
 TODAY = "2026-12-25"
 
@@ -31,9 +31,7 @@ def _note(vault: Path) -> str:
 
 def _phase_lines(note: str, phase: str) -> list[str]:
     """The lines the note's list of phases holds under `phase`, their escapes taken off."""
-    # Below the findings, whose lines begin alike.
-    _, _, phases = note.partition("\n#### Phases\n")
-    _, _, after = phases.partition(f"\n- {phase}: ")
+    _, _, after = phases_of(note).partition(f"\n- {phase}: ")
     lines = after.partition("\n- ")[0].splitlines()[1:]
     return [line.replace("\\", "").replace("_", " ") for line in lines]
 
@@ -232,14 +230,14 @@ def test_a_call_s_line_names_nothing_it_does_not_have(vault: Path, session_id: s
 
 def _phase_line(note: str, phase: str) -> str:
     """The line of the note's list of phases that says how `phase` ended."""
-    _, _, phases = note.partition("\n#### Phases\n")
-    [line] = [line for line in phases.splitlines() if line.startswith(f"- {phase}: ")]
+    [line] = [line for line in phases_of(note).splitlines() if line.startswith(f"- {phase}: ")]
     return line
 
 
 def test_a_phase_that_could_not_write_its_log_is_said_to_have_none_written(vault: Path) -> None:
     _run(vault, Launcher(ended("ingest", log=None)))
     note = _note(vault)
-    assert re.search(r"\blog\b.*not written", _phase_line(note, "ingest"))
+    assert "- ingest: log not written" in note.splitlines()
+    assert "log" not in _phase_line(note, "ingest")
     # The refresh's report has no `log` key, so it has no log to speak of.
     assert not re.search(r"\blog\b|not written", _phase_line(note, "refresh"))
