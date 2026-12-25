@@ -23,7 +23,7 @@ Where an earlier run put notes off, it makes those the review still lists. The r
 - `notebook`, as `{state, reason}`: what became of it (`discarded`, `retained`,
   `discard_failed`), or, where it does not show the original, what a look found (`lost`,
   `ambiguous`, `gone`, `failed`); null where it was not reached;
-- `calls`, each model call's `purpose`, `session_id` and `error`;
+- `calls`, each model call's `purpose`, `session_id`, `model` and `error`;
 - `log`, the file holding the same report with the text of the notes a dry run composed, the
   review section, each call whole (`kboat.run_report`), and `guides`, each writing guide
   followed, by `path` and the `sha256` of what it held. A call that checked what was written

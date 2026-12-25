@@ -51,7 +51,7 @@ an fd the child kept would hold the lock past the parent's release for as long a
 child lived. It is `exec` this covers — a `fork`ed child that never execs keeps the
 open file description, and so the lock; nothing here forks.
 
-**One policy for every caller**, which `kboat-vault-conventions` argues for. What it
+**One policy**, which `kboat-vault-conventions` argues for with its one exception. What it
 constrains here is that the wait covers a hold measured in note writes and not the
 long ones, so `wait_s` is a bound and never a guarantee of acquiring.
 
@@ -82,6 +82,13 @@ DEFAULT_WAIT_S = 5.0
 _POLL_INTERVAL_S = 0.1
 
 
+# What every `VaultLockedError` says first, for the same reader as `UNAVAILABLE`.
+HELD = "vault is locked by"
+# What every `VaultLockUnavailableError` says first, by which a report that holds only its
+# text can be told from one of another failed write.
+UNAVAILABLE = "cannot take the vault lock"
+
+
 class VaultLockedError(Exception):
     """Another process holds the vault lock, and the wait for it expired.
 
@@ -94,7 +101,7 @@ class VaultLockedError(Exception):
         started = holder.get("started")
         who = f"pid {pid}" if pid is not None else "an unidentified process"
         since = f" since {started}" if started else ""
-        super().__init__(f"vault is locked by {who}{since}: {holder.get('path')}")
+        super().__init__(f"{HELD} {who}{since}: {holder.get('path')}")
         self.holder = holder
 
 
@@ -246,7 +253,7 @@ def _unavailable(path: Path, exc: OSError) -> VaultLockUnavailableError:
     vault root with a traceback and an empty stdout. `path` is the lock file where it
     could be named, and the vault where the vault itself was the failure.
     """
-    return VaultLockUnavailableError(exc.errno, f"cannot take the vault lock: {exc}", str(path))
+    return VaultLockUnavailableError(exc.errno, f"{UNAVAILABLE}: {exc}", str(path))
 
 
 @contextmanager
@@ -263,8 +270,7 @@ def vault_lock(vault: Path, *, wait_s: float | None = None) -> Generator[Path]:
     `wait_s` is resolved here rather than in the signature so the shipped default is one
     value, and one a test can stand in for. It stays a parameter where `poll_interval_s`
     did not, because a timeout is the thing a caller of a blocking acquire legitimately
-    varies — no CLI exposes one today, which is what makes the policy single, but the
-    knob is the library's to offer rather than an internal detail.
+    varies: `kboat-routine`'s report does, and no CLI takes one from its user.
 
     `vault` must already exist. Provisioning it is not the lock's business, and a
     mis-typed `--vault` or a misresolved `$OBSIDIAN_VAULT_PATH` should fail here rather

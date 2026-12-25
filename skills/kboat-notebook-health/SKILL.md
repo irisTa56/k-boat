@@ -1,6 +1,6 @@
 ---
 name: kboat-notebook-health
-description: Check whether a live source notebook still holds its original source, and add the original back where it has gone; also report the notebooks the account lists that no source note references. Use when the routine runs its notebook-health step after the daily pick, or when the user asks whether their notebooks are still intact, says a notebook "came up empty", or wants a source restored after NotebookLM dropped it. Restores in place — it never rebuilds a notebook, so saved dialogue survives. Defers to kboat-notes for the source-note schema and for what each outcome of a check is owed.
+description: Check whether a live source notebook still holds its original source, and add the original back where it has gone; also report the notebooks the account lists that no source note references. Use when the user asks whether their notebooks are still intact, says a notebook "came up empty", or wants a source restored after NotebookLM dropped it. Restores in place — it never rebuilds a notebook, so saved dialogue survives. Defers to kboat-notes for the source-note schema and for what each outcome of a check is owed.
 ---
 
 # K-Boat notebook health
@@ -31,12 +31,12 @@ That is the deliberate shape: this skill watches what the reader has opened.
 ## Prerequisites
 
 - Call `notebooklm` and the `kboat-*` CLIs bare, each as a single command (see kboat-notes [Environment](../kboat-notes/SKILL.md#environment)).
-- `notebooklm auth refresh` must have run; the routine's single refresh covers this step.
+- `notebooklm auth refresh` must have run.
   - If auth is unusable, stop and report.
 
 ## Step 1: run the command
 
-**The routine's sweep**: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>`, with the Bash tool's `timeout` at its maximum of `600000`.
+**The sweep the daily `kboat-routine` makes**, by hand: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>`, with the Bash tool's `timeout` at its maximum of `600000`.
 
 - Each flag takes the slugs that phase reported, joined by commas with no space, or `none` where it ran and named nothing.
   - Leave a flag out where the phase's report was not given to you, so that the report says `not_given` rather than that there was nothing.
@@ -48,7 +48,7 @@ It takes the source whatever its dispositions.
 Both print a JSON report:
 
 - `stopped` — why no notebook was looked into, or null.
-- `sources` — each source checked: its `slug`, `title`, `notebooklm_id` and `outcome`, `reason` and `warnings`, what put it in the set (`found_by`), the `evidence` the outcome rested on, what a restore added and could not take away again (`left`), and its model `calls` by session id.
+- `sources` — each source checked: its `slug`, `title`, `notebooklm_id` and `outcome`, `reason` and `warnings`, what put it in the set (`found_by`), the `evidence` the outcome rested on, what a restore added and could not take away again (`left`), and its model `calls` by session id and `model`.
 - `counts` — how many notes store a notebook id, and how many of those the account lists.
 - `anomalies` — what could not be read, as `{path, error}`: each is a note the counts do not cover.
 - `log` — the file holding the same report with each call's answer.
@@ -78,6 +78,6 @@ End the run with a summary covering:
 - **The notebooks no note references**, by id and title, or that no list was made (`unreferenced` is null).
   - Name every `anomalies` entry beside it, since a note that could not be read may be the one carrying a listed id.
   - The list is a report and nothing more: nothing tells a notebook K-Boat lost track of from one the reader made by hand, so never delete one on the strength of it.
-- The session ids of the model calls, and the `log`.
+- The session ids of the model calls, each `model` that answered them, and the `log`.
 
 No vault write happens here, so no `status: locked` refusal can arise.

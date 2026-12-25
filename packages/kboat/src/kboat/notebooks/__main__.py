@@ -53,7 +53,9 @@ from kboat.run_report import emit, short
 from .core import ID_FIELDS, NotAListingError, Notebook, Source, parse_listing, resolve
 from .health import PHASES, check, health
 
-_SLUG = re.compile(r"[\w-]+")
+# Whatever a note's file may be named, since a phase names the notes it met: iCloud, for one,
+# puts a number after a space on a conflicted copy. A comma parts two slugs.
+_SLUG = re.compile(r"[^/,]+")
 
 
 def _read_listing(path: Path) -> list[Notebook]:

@@ -16,6 +16,7 @@ The mechanical schema of every type is code-authoritative in `kboat.schema` (the
 ## Vault preconditions
 
 The vault is one shared directory on an iCloud-synced volume, so before an unattended run reads or writes anything it has to establish that the vault is there and that its contents can be read.
+The one write made without that is `kboat-routine`'s own report, which says that the check failed, and goes to the logs folder where the vault does not take it.
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.
@@ -108,8 +109,7 @@ The repair for `repeated_key` is deleting the line not meant; for the lone undec
 
 A note is never hand-assembled.
 The write is owned by `kboat.write.upsert(schema, vault, record, *, today)` in the `kboat` library, with a CLI wrapper `kboat-note write --type <t>` that reads a `{slug, fields, body?}` JSON record on stdin.
-K-Boat's prose skills give a record to the CLI on stdin, in the form the root [CLAUDE.md](../../CLAUDE.md#environment) sets; a Python member such as feed-filter calls `upsert` directly.
-`kboat-repos write` is a second CLI over the same `upsert`, differing in the record shape it accepts (a `gather` record plus the judged fields, rather than `{slug, fields, body?}`), in that its `fields` block writes only the keys it owns — dropping one the schema does not declare, one belonging to the human or the schema (`reading`, the date stamps), and one the writer sets itself from the record's top level, and reporting all three as `dropped_fields` — and in that it authors no body of its own; everything else below holds for it too.
+K-Boat's prose skills give a record to the CLI on stdin, in the form the root [CLAUDE.md](../../CLAUDE.md#environment) sets; Python code calls `upsert` directly, as feed-filter and `kboat` itself do.
 
 The rest of the contract is in [references/write-contract.md](references/write-contract.md); read it before writing a note or changing a writer.
 

@@ -21,9 +21,8 @@ before the seen-record.
 
 The write is held under the shared vault lock (`kboat.lock`), so feed-filter and a
 K-Boat run cannot interleave over the same vault. It takes the lock on the shared
-terms — wait a few seconds, then refuse — with no wait of its own to keep in step:
-one policy for every writer, and its own never-lost contract carries the entry when
-the wait does expire.
+terms — wait a few seconds, then refuse — with no wait of its own to keep in step,
+and its own never-lost contract carries the entry when the wait does expire.
 """
 
 from pathlib import Path

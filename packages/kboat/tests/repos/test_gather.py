@@ -2,7 +2,6 @@
 the GitHub-payload -> frontmatter mapping. `gather` itself is covered with `gh`
 monkeypatched."""
 
-import json
 from datetime import date
 
 import pytest
@@ -659,22 +658,3 @@ def test_gather_reports_a_non_zero_gh_as_retryable_not_a_defect(monkeypatch) -> 
 
     assert out["status"] == "error-meta"
     assert out["error"] == "HTTP 403: rate limited"
-
-
-def test_the_cli_exits_non_zero_on_a_payload_defect(monkeypatch, capsys) -> None:
-    # The escalating verdict still comes out as one JSON record on stdout, and the
-    # non-zero exit distinguishes it from `ok` — not from the retryable verdict, which
-    # exits the same way. Only the record tells the two apart.
-    def unmappable(_github: dict, *, today: date) -> dict[str, object]:
-        raise KeyError("name")
-
-    monkeypatch.setattr(
-        gather_mod, "gh_repo_view", lambda o, r: ({"owner": {"login": o}, "name": r}, None)
-    )
-    monkeypatch.setattr(gather_mod, "gh_readme", lambda o, r: ("", None))
-    monkeypatch.setattr(gather_mod, "github_fields", unmappable)
-
-    rc = gather_mod.main(["https://github.com/acme/tool", "--today", "2026-06-06"])
-
-    assert rc == 1
-    assert json.loads(capsys.readouterr().out)["status"] == "defect-payload"

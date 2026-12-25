@@ -11,7 +11,7 @@ paths:
 
 These rules govern everything in this repository that can state a fact twice: its prose, its toolchain and workflow config, and the code that composes the records its console scripts emit.
 A `CLAUDE.md`, a skill, a README, an architecture note, a report's key set where the report is built, and a CI job restating a task the task runner already defines are all inside that.
-The daily routine reads those files unattended on every run, so a copy that has stopped matching is acted on before anyone sees it.
+A session or a run acts on those files as they stand, so a copy that has stopped matching is acted on before anyone sees it.
 
 ## Do not reproduce what another file maintains
 

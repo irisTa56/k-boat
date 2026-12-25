@@ -108,13 +108,15 @@ def _unsynced(cwd: Path) -> str | None:
     return (errors or lines or [f"uv exited {result.returncode}"])[0]
 
 
-def check_environment() -> Check:
-    """Whether the environment the routine runs matches the checkout's lock.
+def checkout() -> Path:
+    """The checkout this module sits in; why that and not the caller's is in
+    `kboat-vault-conventions`."""
+    return next(p for p in Path(__file__).resolve().parents if (p / "uv.lock").is_file())
 
-    The checkout is the one this module sits in; why that and not the caller's
-    is in `kboat-vault-conventions`.
-    """
-    root = next(p for p in Path(__file__).resolve().parents if (p / "uv.lock").is_file())
+
+def check_environment() -> Check:
+    """Whether the environment the routine runs matches the lock of `checkout`."""
+    root = checkout()
     try:
         reason = _unsynced(root)
     except (OSError, subprocess.TimeoutExpired) as exc:

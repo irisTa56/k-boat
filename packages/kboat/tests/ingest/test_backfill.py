@@ -52,7 +52,7 @@ def test_a_source_gets_the_description_it_lacked(world: World) -> None:
     done = _fill(world)
 
     assert (done.slug, done.title, done.outcome) == (SLUG, "Old", Filled.FILLED)
-    assert (_note(world)["summary"], _note(world)["topics"]) == ("要約。", ["Gleam"])
+    assert (_note(world)["summary"], _note(world)["topics"]) == ("要約です。", ["Gleam"])
 
 
 def test_a_description_already_there_is_kept(world: World) -> None:

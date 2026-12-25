@@ -1,7 +1,7 @@
 # Review report (`Reviews/YYYY-MM-DD.md`)
 
 The review is the durable, **user-facing** record of what each distillation taught — read for memory consolidation, not a run log.
-`kboat-distill` writes it (`kboat.distill.review`), and a day on which no source or book was distilled gets none; what is operational goes to the [run summary](../SKILL.md#step-2-report) alone.
+`kboat-distill` writes it (`kboat.distill.review`), and a day on which no source or book was distilled gets no section; what is operational stays out of it, in the [run summary](../SKILL.md#step-2-report) or the [daily run's report](../../kboat-notes/references/review-note.md#the-runs-report) above the sections.
 
 The day's file opens with the frontmatter block of kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd), written once, so that a `read: true` its reader has since ticked is never lost.
 Each pass over a source or book adds a section of its own at the end, carrying what that pass did, and leaves the earlier ones as they stand; the one thing ever taken out again is [the list of notes put off](#the-list-of-notes-put-off).

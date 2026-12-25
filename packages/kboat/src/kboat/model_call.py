@@ -19,6 +19,9 @@ from typing import Any, Protocol
 
 from kboat.json_text import display_text
 
+# What a message the CLI wrote itself, such as one telling of an API error, names as its model.
+_CLI_ITSELF = "<synthetic>"
+
 
 @dataclass(frozen=True)
 class RunOutput:
@@ -28,6 +31,8 @@ class RunOutput:
     session_id: str | None
     cost_usd: float | None
     error: str | None
+    # The model that answered, by its full name, where the caller names only an alias.
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,13 +146,8 @@ class SdkRunner:
         # Imported here, and in `_run`, so a command that calls no model does not pay
         # for loading the SDK.
         import anyio
-        from claude_agent_sdk import ClaudeSDKError
 
-        try:
-            return anyio.run(self._run, system_prompt, prompt, schema, web_fetch, served, resume)
-        except ClaudeSDKError as exc:
-            # One failed call costs its own unit rather than ending the caller's run.
-            return RunOutput(None, None, None, display_text(f"{type(exc).__name__}: {exc}"))
+        return anyio.run(self._run, system_prompt, prompt, schema, web_fetch, served, resume)
 
     async def _run(
         self,
@@ -160,7 +160,9 @@ class SdkRunner:
     ) -> RunOutput:
         import anyio
         from claude_agent_sdk import (
+            AssistantMessage,
             ClaudeAgentOptions,
+            ClaudeSDKError,
             ResultMessage,
             create_sdk_mcp_server,
             query,
@@ -195,23 +197,33 @@ class SdkRunner:
             output_format={"type": "json_schema", "schema": schema},
         )
         result: ResultMessage | None = None
+        model: str | None = None
+        error: str | None = None
         with anyio.move_on_after(self.timeout) as scope:
-            async for message in query(prompt=prompt, options=options):
-                if isinstance(message, ResultMessage):
-                    result = message
-        if scope.cancelled_caught and result is None:
-            return RunOutput(None, None, None, f"the call took longer than {self.timeout} s")
+            try:
+                async for message in query(prompt=prompt, options=options):
+                    if isinstance(message, ResultMessage):
+                        result = message
+                    elif isinstance(message, AssistantMessage) and message.model != _CLI_ITSELF:
+                        model = message.model
+            except ClaudeSDKError as exc:
+                # One failed call costs its own unit rather than ending the caller's run.
+                # The SDK raises after an error result too, whose session and cost still count.
+                error = f"{type(exc).__name__}: {exc}"
         if result is None:
-            return RunOutput(None, None, None, "the call ended without a result")
-        error = None
-        if result.is_error or result.subtype != "success":
-            # Decoded JSON too, and a caller may write a failed call's error to a note.
-            error = display_text(f"{result.subtype}: {result.errors or result.result}")
+            if error is None and scope.cancelled_caught:
+                error = f"the call took longer than {self.timeout} s"
+            error = error or "the call ended without a result"
+            return RunOutput(None, None, None, display_text(error), model)
+        if error is None and (result.is_error or result.subtype != "success"):
+            error = f"{result.subtype}: {result.errors or result.result}"
         return RunOutput(
-            structured=result.structured_output,
+            structured=result.structured_output if error is None else None,
             session_id=result.session_id,
             cost_usd=result.total_cost_usd,
-            error=error,
+            # Decoded JSON too, and a caller may write a failed call's error to a note.
+            error=None if error is None else display_text(error),
+            model=model,
         )
 
 

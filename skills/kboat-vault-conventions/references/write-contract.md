@@ -15,7 +15,7 @@ From a `{slug, fields, body?}` record, `upsert` guarantees:
     - A property a human hand-added under a name of their own is a different matter — the write carries it back untouched (below).
 - **What holds the slug decides create versus merge**, asked the way "A name is asked about through `kboat.io_utils`" below says and in its order, never by a bare `exists()`.
   - A file there is merged into (the next bullet), and a slug nothing holds is created.
-  - A slug held by something that is not a file — a directory, or a symlink that leads nowhere — raises an `OSError` and writes nothing, which `kboat-note write` and `kboat-repos write` report as `write failed: …` and feed-filter as `error: …`, each with exit 1.
+  - A slug held by something that is not a file — a directory, or a symlink that leads nowhere — raises an `OSError` and writes nothing, which `kboat-note write` reports as `write failed: …` and feed-filter as `error: …`, each with exit 1.
     - No run frees that name, so it is a human's.
   - A probe the vault refuses raises the same way, so a refusal is never reported as a free name.
 - **A note naming a key twice is refused.** An existing note that names any key on more than one top-level line — counted as `kboat-validate`'s `repeated_key` counts it — is refused as `{status: "repeated_key", slug, path, keys}`, written nowhere, `keys` listing every such key.

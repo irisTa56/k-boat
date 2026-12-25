@@ -49,7 +49,8 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
-- **One policy: wait a little, then refuse.** Every writer takes the lock on the same terms — a few seconds' wait, then a refusal.
+- **One policy: wait a little, then refuse.** Every writer but the daily report takes the lock on the same terms — a few seconds' wait, then a refusal.
+  - `kboat-routine` waits minutes to write that report (`kboat.routine.run`) and notifies a refusal, because no later run writes that day's.
   - There is no attended/unattended split, because the `kboat-*` CLIs are run both ways: by a person at a keyboard and by the scheduled routine.
   - A person does not perceive the wait, and an expired one hands back the same holder record an immediate refusal would have.
   - What rules out refusing immediately is that holds are not all short.
@@ -61,19 +62,19 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - A refusal belongs in the run summary rather than a notification, since the next run recovers on its own.
   - For feed-filter the entry is simply not written, and its never-lost contract carries it: nothing is recorded seen, so the next gather rediscovers it.
     - That is why the wait matters more to it than to a K-Boat phase, whose work survives being deferred — the dispositions, the cooldown clock and the queue are all still on disk and every phase is idempotent.
-  - `kboat-ingest` prints its own report instead, with a refusal as a source's outcome `retry` and a lock that cannot be taken as `needs_human`, since by then it may have written notes and has more to say than who holds the vault.
+  - `kboat-ingest` and `kboat-repos add` print their own report instead, with a refusal as the outcome `retry` and a lock that cannot be taken as `needs_human`, since by then there are model calls to report, and in an ingest perhaps notes written.
   - `kboat-pick run` prints its own report too, with a refusal as its `written` holding the `locked` record and a lock that cannot be taken as `{"status": "lock_unavailable", "error": …}` there, since by then it has its model calls' sessions to report.
   - `kboat-distill` does as well once a source or book is under way, for either lock and for one that cannot be taken: that one's `outcome` is `not_distilled`, and `reason` says which lock and who holds it.
     - `run` first keeps the cooldown clock, and a refusal there ends it with the `locked` record as it does `kboat-lifecycle`.
     - Its second hold of the vault lock comes after the source is distilled and the notebook deleted, so what stops that one is told in `notebook`'s `reason` and leaves `outcome` as `distilled`; the note then still names the deleted notebook.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
-  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; the note writers fold it into their `write failed: …`, and feed-filter into its `error: …`.
+  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; `kboat-note write` folds it into its `write failed: …`, and feed-filter into its `error: …`.
     - What is common to all of them is the shape, not the wording.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
   - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory, so one that cannot be created, a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one), or one on a filesystem refusing `flock` leaves doctor reporting `ok` while every write fails.
     - Read the stderr line rather than assuming a green doctor means the lock is fine.
-  - How an unattended run raises it belongs to the scheduled-task prompt, not here.
+  - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
 
 ## What is outside
 

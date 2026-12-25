@@ -6,7 +6,7 @@ only value that does not overclaim for such a note (`kboat-notes` "Repo note"):
 `readme: unknown`, since whether its README was read is not recoverable, and
 `gone: false`, since nobody has ticked it. This writes those defaults and nothing
 else: a field the note already has a line for is left as it is, whatever it
-holds, so a value `kboat-repos write` or a human set is never overwritten and a
+holds, so a value cataloguing or a human set is never overwritten and a
 malformed one stays for `kboat-validate` to report.
 
 One command for every such field rather than one per field: what differs between

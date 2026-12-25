@@ -1,11 +1,9 @@
 """CLI entry point: `kboat-repos <subcommand>`.
 
-Four subcommands, all printing JSON on stdout:
+Three subcommands, all printing JSON on stdout:
 
-- `gather <url>` — one repo's canonical identity, ready-to-write `fields`, and
-  README excerpt (for ingest-time classification by the `kboat-repos` skill).
-- `write` — assemble and write a `Repos/<slug>.md` note from a gather record +
-  classification (JSON on stdin), so the agent never hand-writes frontmatter.
+- `add <url>` — fetch one repository's metadata, have a model classify it, and write its
+  `Repos/<slug>.md` note, as `kboat-ingest queue` does for a captured one.
 - `refresh` — re-fetch every `Repos/*.md` note's GitHub-derived frontmatter and
   recompute `status`, adopting renames, preserving the judgement layer and body.
 - `backfill --dry-run|--apply` — write each backfilled field (`readme`, `gone`)
@@ -21,11 +19,10 @@ and it is run again for a note the first run could not mark (`kboat-notes`
 
 import sys
 
-from . import backfill, gather, refresh, write
+from . import add, backfill, refresh
 
 _COMMANDS = {
-    "gather": gather.main,
-    "write": write.main,
+    "add": add.main,
     "refresh": refresh.main,
     "backfill": backfill.main,
 }

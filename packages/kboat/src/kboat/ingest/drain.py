@@ -29,6 +29,8 @@ from kboat.model_call import Runner
 from kboat.naming import note_slug
 from kboat.nblm import NotebookLM
 from kboat.queue.captures import list_captures, remove_capture
+from kboat.repos.catalogue import CATALOGUED, Catalogued, catalogue
+from kboat.repos.catalogue import Outcome as Ending
 from kboat.repos.gather import Verdict
 from kboat.schema import QUEUE_DIR
 
@@ -47,7 +49,7 @@ class _Capture:
 
 
 def is_github(url: str) -> bool:
-    """Whether `url` is on GitHub, and so `kboat.repos.gather`'s to classify first.
+    """Whether `url` is on GitHub, and so `kboat.repos.gather`'s to route first.
 
     Raises `ValueError` for a URL no parser can take.
     """
@@ -71,17 +73,18 @@ def drain(
 
     The report's `captures` holds one entry for each capture but a repository's, in the
     queue's order: its `path`, how its ingest ended, its `calls`, and what became of the
-    `capture`, `removed`, `absent` or `kept`. A repository's is in `repos` with its
-    `gather` record, and is the caller's to catalogue and to remove.
+    `capture`, `removed`, `absent` or `kept`. A repository's is in `repos` instead, with
+    the same keys but for how its cataloguing ended.
     """
     until = time.monotonic() + seconds
     listing, queue_unread = list_captures(vault, QUEUE_DIR)
-    reports: dict[str, dict[str, Any]] = {}
-    repos: list[dict[str, Any]] = []
+    captures: dict[str, dict[str, Any]] = {}
+    repos: dict[str, dict[str, Any]] = {}
     files: list[dict[str, Any]] = listing["files"]  # ty: ignore[invalid-assignment]
 
-    def routed(entry: dict[str, Any]) -> _Capture | Ingest | dict[str, Any]:
-        """The capture to ingest, how it ended already, or a repository's record."""
+    def routed(entry: dict[str, Any]) -> _Capture | Ingest | None:
+        """The capture to ingest, or how it ended already; None for a repository, which is
+        catalogued here."""
         path, url, title = entry["path"], entry["url"], entry["title"]
         if url is None:
             return _unstarted("", Outcome.NEEDS_HUMAN, f"no usable link: {entry['error']}")
@@ -94,20 +97,24 @@ def drain(
         if time.monotonic() >= until:
             return _unstarted(url, Outcome.RETRY, _OUT_OF_TIME)
         record = gather(url, today=date.fromisoformat(today))
-        match record["status"]:
-            case Verdict.OK:
-                return record
-            case Verdict.ERROR_META:
-                return _unstarted(url, Outcome.RETRY, f"gh did not answer: {record['error']}")
-            case Verdict.DEFECT_PAYLOAD:
-                reason = f"gh's answer could not be read: {record['error']}"
-                return _unstarted(url, Outcome.NEEDS_HUMAN, reason)
+        if record["status"] in (Verdict.OK, Verdict.ERROR_META, Verdict.DEFECT_PAYLOAD):
+            add_repo(path, record)
+            return None
         source = _Capture(path, record["url"], note_slug(record["url"]), title)
         if record["status"] == Verdict.SKIP_NO_SUCH_REPO:
             source.warnings.append(
                 f"gh shows this login no repository at {url}, so it was read as a page"
             )
         return source
+
+    def add_repo(path: str, record: dict[str, Any]) -> None:
+        calls = Calls(runner)
+        try:
+            done = catalogue(record, vault=vault, today=today, calls=calls)
+        except Exception as exc:  # noqa: BLE001
+            done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, _broke(exc))
+        kept = settle(path, done.warnings, settled=done.outcome in CATALOGUED)
+        repos[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls.records}
 
     def ingest(capture: _Capture) -> None:
         calls = Calls(runner)
@@ -128,17 +135,21 @@ def drain(
                 # The other captures are none the worse for it.
                 done = _unstarted(capture.url, Outcome.NEEDS_HUMAN, _broke(exc))
         done.warnings[:0] = capture.warnings
-        settle(capture.path, done, calls)
+        ended(capture.path, done, calls.records)
 
-    def settle(path: str, done: Ingest, calls: Calls | None = None) -> None:
-        kept = "kept"
-        if done.outcome not in UNSETTLED:
-            try:
-                kept = remove_capture(vault, path)["status"]
-            except (VaultLockedError, OSError) as exc:
-                done.warnings.append(f"the capture could not be removed: {exc}")
-        made = calls.records if calls else []
-        reports[path] = {"path": path, **asdict(done), "capture": kept, "calls": made}
+    def ended(path: str, done: Ingest, calls: list[dict[str, Any]]) -> None:
+        kept = settle(path, done.warnings, settled=done.outcome not in UNSETTLED)
+        captures[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls}
+
+    def settle(path: str, warnings: list[str], *, settled: bool) -> object:
+        """Remove a capture a note stands for, and say what became of it."""
+        if not settled:
+            return "kept"
+        try:
+            return remove_capture(vault, path)["status"]
+        except (VaultLockedError, OSError) as exc:
+            warnings.append(f"the capture could not be removed: {exc}")
+            return "kept"
 
     with ThreadPoolExecutor(_WORKERS) as pool:
         by_slug: dict[str, list[_Capture]] = {}
@@ -146,9 +157,7 @@ def drain(
             if isinstance(to, _Capture):
                 by_slug.setdefault(to.slug, []).append(to)
             elif isinstance(to, Ingest):
-                settle(entry["path"], to)
-            else:
-                repos.append({"path": entry["path"], "record": to})
+                ended(entry["path"], to, [])
 
         def in_turn(captures: Sequence[_Capture]) -> None:
             for capture in captures:
@@ -182,8 +191,8 @@ def drain(
             held = Backfill(source.slug, source.title, Filled.NEEDS_HUMAN, reason)
             filled.append({**asdict(held), "calls": []})
     return {
-        "captures": [reports[f["path"]] for f in files if f["path"] in reports],
-        "repos": repos,
+        "captures": [captures[f["path"]] for f in files if f["path"] in captures],
+        "repos": [repos[f["path"]] for f in files if f["path"] in repos],
         "backfill": filled,
         "anomalies": [*listing["anomalies"], *unread_notes],  # ty: ignore[not-iterable]
     }, queue_unread or sources_unread

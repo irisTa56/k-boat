@@ -182,6 +182,7 @@ def _on_record(records: list[dict[str, Any]], purpose: str, out: RunOutput) -> d
         {
             "purpose": purpose,
             "session_id": out.session_id,
+            "model": out.model,
             "cost_usd": out.cost_usd,
             "error": error,
             "answer": answer,

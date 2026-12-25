@@ -101,9 +101,13 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 
 Automation:
 
-- A local Claude Code scheduled task (`kboat-routine`, daily) runs the whole pipeline under one auth refresh, with `kboat-doctor` as its precondition — a vault the precondition could not establish makes every later report a report about a vault that was not there.
+- `kboat-routine` runs the whole pipeline under one auth refresh, with `kboat-doctor` as its precondition — a vault the precondition could not establish makes every later report a report about a vault that was not there.
+  - No agent takes part: each phase is a console script run as a process of its own, and the skills are for the runs a person asks for.
+  - A local scheduler outside this repository starts it daily, and notifies the one line it may print.
   - It has to run locally: the queue, the NotebookLM auth cookies, the vault, and the Basic Memory store are all local-only, so no part of this moves to a cloud runner.
-  - Its prompt (`~/.claude/scheduled-tasks/kboat-routine/SKILL.md`) hardcodes the run's shape, and `## Keep this file current` says what a change owes it.
+  - `kboat.routine` owns the run's shape: the phases and their order, what one hands the next, what ends the run, and what is notified.
+    - It notifies every ending it does not name as quiet, so a new value of an outcome, a state or a reason it reads reaches a person until `kboat.routine.verdict` says otherwise.
+    - A new key of a phase's report is read by nothing there, so it reaches a person only once `kboat.routine.verdict` or `kboat.routine.report` takes it up.
 
 ## Tooling config
 
@@ -139,7 +143,7 @@ Where a test-driven development skill is available, work that red-green loop thr
 - Never push to `main` directly; branch first, then PR.
   - PRs are merged out-of-band, so verify the current branch before pushing — a merge can leave the tree on `main`.
 - A session that opened as a scheduled run hands a change to the repository to a fresh session, as a task chip (`spawn_task`), rather than branching and implementing there.
-  - It runs in the main checkout, as the next scheduled run will, so a branch left checked out there is the tree that run reads its skills from.
+  - It runs in the main checkout, as the next scheduled run will, so a branch left checked out there is the code that run executes.
 
 ## Writing conventions
 
@@ -155,5 +159,5 @@ Where a test-driven development skill is available, work that red-green loop thr
 This repository's prose, its toolchain config and the code composing its emitted records are governed by [.claude/rules/one-owner.md](.claude/rules/one-owner.md), which the harness loads with those paths: one owner per fact, when a copy is allowed instead, and what adding a value to a set costs.
 
 The obligation this file owns outright is toward every site no gate here reaches, wherever it turns out to sit.
-One outside this repository is drafted and confirmed back rather than applied to: a Claude Code scheduled-task prompt, of which there are several to sweep rather than one to look up, and a gitignored local copy of a tracked template are the two that recur.
-What a routine prompt hardcodes is the run's shape rather than any skill's content: the phase set and order, which phase's report feeds a later phase, the identifiers the run depends on, its own notification triggers, and the report keys it reads — along with the values it branches on inside them, which is what a renamed enum member reaches.
+One outside this repository is drafted and confirmed back rather than applied to: the scheduler's entry for an unattended command, a Claude Code scheduled-task prompt, and a gitignored local copy of a tracked template are the ones that recur.
+What such an entry or prompt hardcodes is a command's name, exit codes and printed lines, and for a prompt the report keys it reads — along with the values it branches on inside them, which is what a renamed enum member reaches.

@@ -50,6 +50,12 @@ from .review import (
     take_out,
 )
 
+# How the `reason` of what was not distilled begins where a write or a lock stopped it, for
+# whoever tells that from a page's words.
+BUSY = "another distillation is running"
+NOT_WRITTEN = "the vault was not written"
+STOPPED_AFTER_REVIEW = "stopped after the review was written"
+
 
 class UnknownSourceError(Exception):
     """No note stands at the slug, or it could not be read."""
@@ -263,7 +269,7 @@ def _base_lock(knowledge: Path, *, dry_run: bool) -> Generator[None]:
         with vault_lock(knowledge):
             yield
     except VaultLockedError as exc:
-        raise _StoppedError(f"another distillation is running: {exc.holder}") from exc
+        raise _StoppedError(f"{BUSY}: {exc}") from exc
     except VaultLockUnavailableError as exc:
         raise _StoppedError(f"the knowledge base could not be locked: {exc}") from exc
 
@@ -418,11 +424,7 @@ def _carry_out(
             if found is not None:
                 _take_out(found, material.reading, report)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
-        told = (
-            "stopped after the review was written"
-            if report["review"]
-            else "the vault was not written"
-        )
+        told = STOPPED_AFTER_REVIEW if report["review"] else NOT_WRITTEN
         report["reason"] = f"{told}: {exc}"
         return False
     return True

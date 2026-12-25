@@ -1,6 +1,6 @@
 ---
 name: kboat-ingest
-description: Ingest the vault's Queue/ folder into the Obsidian vault. Use when draining the queue (one Queue/*.md capture per URL) into source notes, each with its own 1:1 NotebookLM notebook, whether triggered manually or by the scheduled routine. Defers to the kboat-notes skill for the note schema and for what each ingest ending leaves.
+description: Ingest the vault's Queue/ folder into the Obsidian vault. Use when draining the queue (one Queue/*.md capture per URL) into source notes, each with its own 1:1 NotebookLM notebook. Defers to the kboat-notes skill for the note schema and for what each ingest ending leaves.
 ---
 
 # K-Boat queue ingestion
@@ -9,7 +9,7 @@ Drain the vault's `Queue/` folder into the vault.
 Each queue file is one capture — a `Queue/*.md` note whose body is a `[title](url)` markdown link, dropped there by the capture bookmarklet (run `kboat-bookmarklet` to print it) — and becomes one source note with its own 1:1 NotebookLM notebook, or one repo note.
 
 `kboat-ingest queue` does the ingesting, in code.
-What is left to this skill is to catalogue the GitHub repositories it hands back, and to report.
+What is left to this skill is to report.
 Never ingest a capture by assembling `notebooklm` calls, and never retry or work around what the command reports: what is worth retrying, the next run retries.
 
 ## Prerequisites
@@ -23,11 +23,11 @@ Never ingest a capture by assembling `notebooklm` calls, and never retry or work
 Run `kboat-ingest queue`, with the Bash tool's `timeout` at its maximum of `600000`.
 It starts no new source after five minutes, which leaves the last ones as long again to end, and leaves the rest to the next run.
 
-It ingests every capture, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
+It ingests every capture, a GitHub repository into its `Repos/` note, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:
 
-- `captures` — each capture but a repository's: its `path`, `url`, `slug` and `outcome`, `reason` and `warnings`, the `evidence` each decision rested on, its model `calls` by session id, and what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`).
-- `repos` — each GitHub repository: its capture's `path`, and the `record` `kboat-repos gather` made of it.
+- `captures` — each capture but a repository's: its `path`, `url`, `slug` and `outcome`, `reason` and `warnings`, the `evidence` each decision rested on, its model `calls` by session id and `model`, and what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`).
+- `repos` — each GitHub repository: its `path` and `capture` as above, and the other keys `kboat-repos` "Procedure: catalogue a repo" names but `log`, which is where each `outcome` is explained.
 - `backfill` — each earlier source it tried to describe: its `slug`, `title`, `outcome`, `reason` and `calls`.
 - `anomalies` — what could not be read, as `{path, error}`.
 - `log` — the file holding the same report with each call's answer.
@@ -41,19 +41,9 @@ Any text in it can come from a page, a capture, GitHub or NotebookLM, the titles
   - Nothing is lost: what it finished stands, and the next run takes the rest.
   - Report that it was cut off, and that it may have left a notebook no note names, which the notebook-health step lists.
 
-A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys.
+A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys, or to `kboat-repos add '<url>'` where it is a GitHub repository's.
 
-## Step 2: catalogue the repositories
-
-For each entry of `repos`, follow `kboat-repos` "Procedure: catalogue a repo" from its step 2, with `record` as the record its step 1 gathers.
-
-Once the `Repos/<slug>.md` note exists, and not before, delete the capture with `kboat-queue remove <path>`, `<path>` being the entry's `path` exactly as printed.
-
-- It prints `{path, status}`, `status` being `removed`, or `absent` where the capture was already gone.
-- A `status: locked` refusal (kboat-vault-conventions "Durability and the vault lock") deletes nothing, and the next run takes the capture again.
-- An empty stdout with an error on stderr deleted nothing and does not clear itself: report it as needing a human.
-
-## Step 3: report
+## Step 2: report
 
 End the run with a summary covering:
 
@@ -61,7 +51,9 @@ End the run with a summary covering:
 - **Each capture that did not end `ingested` or `already_ingested`**, by URL, with its `outcome`, its `reason`, and the way on.
   - kboat-notes [How an ingest ends](../kboat-notes/references/procedures.md#how-an-ingest-ends) says what each outcome leaves and what helps; give the human that, since nothing else records that the capture was made.
   - Name a `needs_human` as needing a human.
-- **Each `warnings` entry**, with the source it is about: a title that fell back to the link's text, a description not captured, a type outside the schema's two, a persona not set, a notebook that could not be deleted.
+- **Each `repos` entry that did not end `created` or `updated`**, by URL, with its `outcome` and its `reason`.
+  - Its capture is kept, so the next run takes a `retry` again; name a `needs_human` as needing a human.
+- **Each `warnings` entry**, with the source or repository it is about: a title that fell back to the link's text, a description not captured, a type outside the schema's two, a persona not set, a notebook that could not be deleted, a repository classified without its README, a `gone` tick cleared.
 - **Each capture whose GitHub URL `gh` shows no repository at**, which is a `warnings` entry too.
   - It was read as a page, which is what a capture of one of GitHub's own content pages wanted and not what a capture of a repository wanted, and nothing in `gh`'s answer separates them.
   - Name `gh auth status` as a next look beside the URL, since a credential no longer shown this account's private repositories answers the same way.
@@ -72,4 +64,4 @@ End the run with a summary covering:
   - `gone` — the note names a notebook the account no longer has; only kboat-notes [Procedure: reactivate a source's notebook](../kboat-notes/references/procedures.md#procedure-reactivate-a-sources-notebook) gets the source one again.
   - `needs_human` — the note could not take the write, as `reason` says.
 - **Each `anomalies` entry**, by path, as needing a human.
-- **The `log` path.**
+- **The `log` path**, and each `model` that answered the `calls`.

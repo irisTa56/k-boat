@@ -133,6 +133,7 @@ def test_a_whole_run_prints_what_its_reader_acts_on_and_logs_the_rest(
     (done,) = shown["sources"]
     assert (done["outcome"], done["review"]) == ("distilled", f"Reviews/{TODAY}.md")
     assert all(call["session_id"] and "answer" not in call for call in done["calls"])
+    assert {call["model"] for call in done["calls"]} == {"model-1"}
     assert logged["sources"][0]["calls"][1]["answer"]["drawn"]["concepts"]
     assert logged["lifecycle"]["phase_b"]["ripe"][0]["slug"] == SLUG
 
