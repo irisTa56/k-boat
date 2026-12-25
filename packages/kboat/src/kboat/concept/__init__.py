@@ -91,15 +91,26 @@ def paragraphs(body: str) -> list[str] | None:
 
 
 def unshown_in(text: str) -> list[str]:
-    """Each `<…>` of `text`, read as inline Markdown, that a page would not show as written:
-    HTML, and what is taken for a link though it is no URL, as in `vector<std::string>`."""
+    """Each piece of `text`, read as inline Markdown, that a page would not show as written:
+    HTML, what is taken for a link though it is no URL, as in `vector<std::string>`, and an
+    image or embed, or what is written like one, as in `vec![1]`."""
     tokens = [token for block in _MARKDOWN.parseInline(text) for token in block.children or []]
     links = [
         f"<{text.content}>"
         for link, text in pairwise(tokens)
         if (link.type, link.info) == ("link_open", "auto") and "://" not in text.content
     ]
-    return [token.content for token in tokens if token.type == "html_inline"] + links
+    html = [token.content for token in tokens if token.type == "html_inline"]
+    # CommonMark leaves as text some of what Obsidian loads: an address holding a space, and a
+    # reference defined elsewhere in the note.
+    images = [
+        f"![{token.content}]"
+        if token.type == "image"
+        else token.content[token.content.index("![") :]
+        for token in tokens
+        if token.type == "image" or (token.type == "text" and "![" in token.content)
+    ]
+    return html + links + images
 
 
 def classify(text: str) -> str | None:

@@ -9,6 +9,7 @@ That prose is the note's current account of the concept rather than any one read
 So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded` or `#dialogue`: a claim there would be credited to the first provenance line below it, the oldest reading's.
 Each sentence of that prose takes a line of its own, so that every note opens in one shape.
 In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`, or takes the `<std::string>` of `vector<std::string>` for a link and drops its brackets.
+In those same places, write `![` only in a code span, as in `vec![1]`, and add no image or embed: Obsidian requests an image's address as the note opens, and text the note was distilled from can have chosen that address.
 
 Relations between concepts use wikilinks (`- relation_type [[Other Concept]]`); both ends live in this same root, so they resolve in Basic Memory, Obsidian, and Foam.
 That holds only while a note's title is also its filename, because Basic Memory resolves `[[...]]` by title while Obsidian and Foam resolve it by filename.
