@@ -24,9 +24,7 @@ from kboat.json_text import display_text, identity_text
 # Query gather (``query-new``). Exa's neural search endpoint, and how many results
 # one query asks for. Exa prices a search by request, including the first ten
 # results; a result beyond ten is billed on top. So ten is the point where a query
-# costs exactly one unit, and raising this raises the bill. Page text is billed per page, never
-# per character — the reported total did not move with `maxCharacters` (measured at
-# absent, 500, and 5000) — so the text cap below is not a cost knob.
+# costs exactly one unit, and raising this raises the bill.
 EXA_ENDPOINT = "https://api.exa.ai/search"
 DEFAULT_QUERY_RESULTS = 10
 
@@ -35,11 +33,12 @@ DEFAULT_QUERY_RESULTS = 10
 # article path gets from ``<description>``.
 #
 # The cap is not about cost — text for the first ten results rides on the request
-# price, and raising ``maxCharacters`` tenfold leaves the reported cost unchanged
-# (measured). It is about reach: the CLI emits a query entry's text only as its
-# preview, so anything past it is bytes nobody can read. Text rather than an AI summary
-# because a summary is a separately-billed content type and paraphrases besides, and the
-# judge is assessing the page's own depth.
+# price, and a page's text is billed per page, never per character: the reported total
+# did not move with ``maxCharacters`` (measured at absent, 500, and 5000). It is about
+# reach: the CLI emits a query entry's text only as its preview, so anything past it is
+# bytes nobody can read. Text rather than an AI summary because a summary is a
+# separately-billed content type and paraphrases besides, and the judge is assessing the
+# page's own depth.
 _CONTENTS = {"text": {"maxCharacters": SUMMARY_PREVIEW_CHARS}}
 
 

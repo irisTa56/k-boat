@@ -160,9 +160,7 @@ Who changes a value decides where it goes.
 
 - What differs by machine is an environment variable, set in `mise.local.toml`; one naming a path expands a leading `~`, which mise passes on as it is.
 - What the reader chooses for themselves, such as the feed subscriptions and the selection criteria, is a gitignored file.
-- What tunes the code, such as a model, a time limit, a cap or a number of workers, is a named constant at the top of the module that uses it.
-  - A comment beside it says what the value rests on, where that is known.
-  - Where several modules use one, it sits in the module whose behaviour it sets, and the others import it.
+- What tunes the code, such as a model, a time limit, a cap or a number of workers, is a named constant at the top of the module whose behaviour it sets, and any other module that needs it imports it.
   - There is no settings module: a value is read with the code it tunes, and changing one is a change to that code.
   - `DEFAULT_` begins the name only of a value that a flag, an argument or a per-site field can override.
   - Where two such values must keep a relation, such as a phase's limit and when it stops starting work, a test holds it.
