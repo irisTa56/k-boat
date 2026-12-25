@@ -21,15 +21,9 @@ from _forum_gather import gather_forums
 
 from feed_filter import browser, cli, forum_pipeline, seen
 from feed_filter.browser import BrowserFetchError, MissingPlaywrightError
-from feed_filter.config import (
-    DEFAULT_PERSISTENT_FAILURE_RUNS,
-    DEFAULT_QUERY_RESULTS,
-    SUMMARY_PREVIEW_CHARS,
-    db_path,
-    sites_path,
-)
+from feed_filter.config import db_path, sites_path
 from feed_filter.discover import DiscoveryCandidate, DiscoveryRejection, DiscoveryResult
-from feed_filter.exa import ExaError, QueryHit, QueryOutcome
+from feed_filter.exa import DEFAULT_QUERY_RESULTS, ExaError, QueryHit, QueryOutcome
 from feed_filter.feeds import Entry, EntryKind
 from feed_filter.fetch import FetchError
 from feed_filter.forum_pipeline import (
@@ -41,8 +35,10 @@ from feed_filter.forum_pipeline import (
     RuleBCandidate,
     TriggerPost,
 )
+from feed_filter.judge import SUMMARY_PREVIEW_CHARS
 from feed_filter.pipeline import FetchOutcome
 from feed_filter.seen import count, is_seen, open_db
+from feed_filter.site_health import PERSISTENT_FAILURE_RUNS
 from feed_filter.sites import SiteConfig, add_site, load_sites
 from kboat.canonical import CanonicalUrl, canonical_url
 
@@ -761,13 +757,13 @@ def test_new_entries_counts_a_feed_url_serving_a_page_as_a_failure(
         cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(page))
     )
 
-    for _ in range(DEFAULT_PERSISTENT_FAILURE_RUNS):
+    for _ in range(PERSISTENT_FAILURE_RUNS):
         assert cli.main(["new-entries"]) == 0
         status = _out(capsys)["sites"][0]
 
     assert status["error"] == "response from https://f.example.com/feed is not a feed"
     assert status["unexpected_error"] is False
-    assert status["consecutive_failures"] == DEFAULT_PERSISTENT_FAILURE_RUNS
+    assert status["consecutive_failures"] == PERSISTENT_FAILURE_RUNS
     assert status["persistent"] is True
 
 

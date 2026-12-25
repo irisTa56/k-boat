@@ -21,8 +21,12 @@ import tomlkit
 import tomlkit.exceptions
 from tomlkit.items import Table
 
-from feed_filter.config import QUERY_SITE_ID
 from kboat.io_utils import atomic_write_text
+
+# Provenance stamped on every query-gathered entry, in place of a registered site
+# id — what marks a Feeds/ note as query-found rather than feed-found. The note's
+# own url carries which publisher it came from.
+QUERY_SITE_ID = "exa"
 
 # String optional fields: blank-normalized and emitted as strings. ``id`` and
 # ``name`` are required and handled separately.
@@ -36,8 +40,9 @@ _OPTIONAL_FIELDS = (
     "forum_subject",
 )
 
-# Forum integer tuning fields: absent → None (falls back to config defaults at
-# use time). Not in _OPTIONAL_FIELDS because they are ints, not strings.
+# Forum integer tuning fields: absent → None (falls back to
+# ``forum_pipeline``'s defaults at use time). Not in _OPTIONAL_FIELDS because they
+# are ints, not strings.
 _FORUM_INT_FIELDS = (
     "like_threshold",
     "interest_like_threshold",

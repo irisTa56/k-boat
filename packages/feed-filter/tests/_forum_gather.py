@@ -4,7 +4,8 @@ import contextlib
 from typing import Any
 
 from feed_filter import cli
-from feed_filter.config import DEFAULT_GLOBAL_CAP, db_path, sites_path
+from feed_filter.cli import DEFAULT_GLOBAL_CAP
+from feed_filter.config import db_path, sites_path
 from feed_filter.seen import open_db
 from feed_filter.sites import load_sites
 

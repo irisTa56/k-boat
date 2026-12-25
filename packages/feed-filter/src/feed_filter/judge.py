@@ -11,9 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from feed_filter.config import SUMMARY_PREVIEW_CHARS
 from kboat.json_text import display_text
 from kboat.model_call import Runner, RunOutput, ServedText
+
+# Length of the body preview the judge's prompt carries (and of a ``query-new``
+# entry's stdout ``summary``): enough to drop a clearly out-of-scope entry from
+# title and preview without reading the body.
+SUMMARY_PREVIEW_CHARS = 500
 
 
 @dataclass(frozen=True)

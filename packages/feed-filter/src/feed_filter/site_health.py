@@ -24,6 +24,16 @@ parameterized SQL, no f-string value interpolation.
 
 import sqlite3
 
+# Site-health escalation threshold. A site whose discovery feeds are
+# all unreachable for this many consecutive stateless runs is flagged
+# ``persistent`` so the run skill escalates instead of re-deriving "transient"
+# every run. The signal is discovery-feed (admit) unreachability only — a single
+# dead topic's JSON failure never counts. The default of 3 guards a real failure
+# mode: a moved or dead feed stays unreachable for many consecutive runs, which a
+# memoryless per-run "transient?" check would re-excuse as a one-run blip every
+# time, so the outage would never surface for a human.
+PERSISTENT_FAILURE_RUNS = 3
+
 
 def record_failure(conn: sqlite3.Connection, site_id: str) -> int:
     """Increment ``site_id``'s consecutive-failure counter; return the new count.

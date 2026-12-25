@@ -10,9 +10,9 @@ from typing import Any
 import httpx
 import pytest
 
-from feed_filter.config import SUMMARY_PREVIEW_CHARS
 from feed_filter.exa import ExaError, search
 from feed_filter.feeds import MAX_BODY_CHARS
+from feed_filter.judge import SUMMARY_PREVIEW_CHARS
 
 
 @pytest.fixture(autouse=True)

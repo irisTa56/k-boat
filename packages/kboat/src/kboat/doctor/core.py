@@ -89,6 +89,10 @@ _UV_SYNC_CHECK = (
 )
 
 
+# How long uv may take to answer.
+_UV_SECONDS = 60
+
+
 def _unsynced(cwd: Path) -> str | None:
     """Why uv would change the environment the routine runs, or None if it would not."""
     result = subprocess.run(
@@ -96,7 +100,7 @@ def _unsynced(cwd: Path) -> str | None:
         cwd=cwd,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=_UV_SECONDS,
         check=False,  # a non-zero exit is the finding, reported with uv's own words
     )
     if result.returncode == 0:

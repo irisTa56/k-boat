@@ -21,7 +21,7 @@ Same-host sites are serialized within one worker, and the seen-store filter stay
 
 Pure primitives:
 
-- `config.py` — constants and env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`, `FEED_FILTER_LOG_DIR`), plus `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`.
+- `config.py` — what the environment sets: the env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`, `FEED_FILTER_LOG_DIR`), plus `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`, and the Exa key.
 - `kboat.canonical` (in the `kboat` package, not this one) — URL canonicalization.
   - **Always dedupe on `canonical_url`, never the raw URL.**
   - It lives there because the vault's note slug is the hash of the same canonical form, so a second copy would let a `Feeds/` note and the seen-store that gates it disagree about what one page is.
@@ -229,9 +229,9 @@ The user-facing narrative of the observable behavior is README's "Failure and se
 - **A destructive scope is never selected by omission.**
   - `heal-site` rewrites a scrape pattern; `resnapshot-site` re-scrapes under the **stored** one and writes no config, which is the re-baseline a repointed site needs (`kboat-manage-feed-sites`).
   - They are separate spellings rather than one command with an optional argument because both mark every match seen with `kept=NULL` and nothing un-sees a row: which one runs must never turn on an argument the caller left off.
-- **Run bounds.** Per-site cap 20 and global cap 80 on entries/candidates judged (`DEFAULT_PER_SITE_CAP` / `DEFAULT_GLOBAL_CAP` in `config.py`).
-- **Bounded per-host gather concurrency (article path).** `cmd_new_entries` fetches sites in two phases: the network-only `fetch_site` runs concurrently across hosts in a thread pool bounded at `DEFAULT_GATHER_CONCURRENCY` (16), then the DB-touching `filter_gathered` runs serially on the main thread in registry order.
-  - It exists because the gather was a slow sequential sum over ~80 sites (each up to `fetch.DEFAULT_TIMEOUT`), which pushed a run past the foreground timeout and forced backgrounding.
+- **Run bounds.** A per-site cap (`pipeline.PER_SITE_CAP`) and a global cap (`cli.DEFAULT_GLOBAL_CAP`, which `--global-cap` overrides) on entries/candidates judged.
+- **Bounded per-host gather concurrency (article path).** `cmd_new_entries` fetches sites in two phases: the network-only `fetch_site` runs concurrently across hosts in a thread pool bounded at `cli.GATHER_CONCURRENCY`, then the DB-touching `filter_gathered` runs serially on the main thread in registry order.
+  - It exists because the gather was a slow sequential sum over ~80 sites (each up to `fetch.TIMEOUT`), which pushed a run past the foreground timeout and forced backgrounding.
   - Two constraints on *what runs where* are load-bearing:
     - Sites sharing a host (`_gather_host_key`) are grouped into one worker and fetched **in turn**, so no host is ever hit by two concurrent requests (crawler politeness — `sites.toml` has, e.g., six `aws.amazon.com` feeds).
     - `requires_browser` sites are fetched on the main thread because Playwright's sync API is not thread-safe.
@@ -250,6 +250,6 @@ The user-facing narrative of the observable behavior is README's "Failure and se
       - The last of those is deliberate: the admission already reported the site reachable, so a chronically raising Rule-B gather is surfaced every run through `unexpected_error` instead.
     - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered twice, a few seconds apart, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
   - `cmd_new_entries` mirrors this for article sites, which fetch a single feed/index: it increments when `gathered.error is not None` and resets otherwise, and a `zero_links` scrape (a pattern that matched nothing, not an outage) does **not** increment — the flag itself rather than this counter surfaces the site.
-  - At `DEFAULT_PERSISTENT_FAILURE_RUNS` (3) the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways: `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do), and both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all.
+  - At `site_health.PERSISTENT_FAILURE_RUNS` the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways: `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do), and both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all.
   - The CLI never auto-disables — a persistent failure is as often a recoverable migration (the elixirforum subdomain move) as a dead site, so termination stays a human decision.
   - This write is **operational telemetry, outside the never-lost dedupe authority**: it touches no `seen`/`forum_post_seen`/`forum_watch`/`completed_polls` state, so a crash after it costs at most one extra increment on a failure that would recur anyway — never a lost post.

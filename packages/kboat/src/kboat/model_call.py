@@ -26,6 +26,9 @@ if TYPE_CHECKING:
 # What a message the CLI wrote itself, such as one telling of an API error, names as its model.
 _CLI_ITSELF = "<synthetic>"
 
+# How many turns one call may take, its uses of a tool included.
+_MAX_TURNS = 8
+
 
 @dataclass(frozen=True)
 class RunOutput:
@@ -110,7 +113,7 @@ class SdkRunner:
         model: str,
         cwd: Path,
         server: str,
-        max_turns: int = 8,
+        max_turns: int = _MAX_TURNS,
         timeout: float | None = None,
         effort: EffortLevel | None = None,
     ) -> None:

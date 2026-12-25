@@ -16,9 +16,19 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from feed_filter.config import EXA_ENDPOINT, SUMMARY_PREVIEW_CHARS, env_exa_key
+from feed_filter.config import env_exa_key
 from feed_filter.feeds import MAX_BODY_CHARS
+from feed_filter.judge import SUMMARY_PREVIEW_CHARS
 from kboat.json_text import display_text, identity_text
+
+# Query gather (``query-new``). Exa's neural search endpoint, and how many results
+# one query asks for. Exa prices a search by request, including the first ten
+# results; a result beyond ten is billed on top. So ten is the point where a query
+# costs exactly one unit, and raising this raises the bill. Page text is billed per page, never
+# per character — the reported total did not move with `maxCharacters` (measured at
+# absent, 500, and 5000) — so the text cap below is not a cost knob.
+EXA_ENDPOINT = "https://api.exa.ai/search"
+DEFAULT_QUERY_RESULTS = 10
 
 # Exa's own snippet is the query gather's stand-in for feed metadata: it lets the
 # judge drop an out-of-scope page without fetching it, the same short-circuit the

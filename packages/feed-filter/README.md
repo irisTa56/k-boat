@@ -111,7 +111,7 @@ A body behind the same gate the browser gather passed is therefore unreadable to
 
 Use the `kboat-feed-run` skill.
 One pass gathers new entries across every enabled non-forum site, judges each against `prompts/selection.md` with a cheap **haiku** model call, writes the keeps as `Feeds/` notes in the vault, and records everything processed as seen.
-A run is bounded by a per-site cap (20) and a global cap (80) on entries judged.
+A run is bounded by a per-site cap and a global cap on entries judged ([ARCHITECTURE's invariants](ARCHITECTURE.md#behavioral-invariants), "Run bounds").
 
 ### Search for pages by description
 
@@ -136,7 +136,7 @@ feed-filter add-forum --id erlang-forum --name "Erlang Forums" \
   --forum-url https://erlangforums.com \
   --forum-subject "Erlang"
 
-# Optional tuning (all flags default to the values in config.py):
+# Optional tuning (all flags default to the values in forum_pipeline.py):
 #   --like-threshold N           (default 6)  — Rule-B threshold when Rule A dropped the topic
 #   --interest-like-threshold N  (default 3)  — Rule-B threshold when Rule A kept the topic
 #   --daily-watch-count N        (default 3)  — how many daily-top topics to watch

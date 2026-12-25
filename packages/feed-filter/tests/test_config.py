@@ -8,19 +8,6 @@ import pytest
 from feed_filter import config
 
 
-def test_constants() -> None:
-    assert config.DEFAULT_PER_SITE_CAP == 20
-    assert config.DEFAULT_GLOBAL_CAP == 80
-
-
-def test_forum_constants() -> None:
-    assert config.DEFAULT_LIKE_THRESHOLD == 6
-    assert config.DEFAULT_INTEREST_LIKE_THRESHOLD == 3
-    assert config.DEFAULT_DAILY_WATCH_COUNT == 3
-    assert config.DEFAULT_WEEKLY_WATCH_COUNT == 5
-    assert config.DEFAULT_POLL_OFFSETS_DAYS == (0, 1, 7)
-
-
 def test_package_root_contains_pyproject() -> None:
     # PACKAGE_ROOT must point at the feed-filter package dir (which holds its own
     # pyproject.toml and the gitignored local state), not src/ or the module dir.

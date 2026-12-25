@@ -15,8 +15,13 @@ import pytest
 from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
 
 from feed_filter import browser, fetch
-from feed_filter.config import DEFAULT_PER_SITE_CAP
-from feed_filter.pipeline import FetchOutcome, GatherResult, fetch_site, filter_gathered
+from feed_filter.pipeline import (
+    PER_SITE_CAP,
+    FetchOutcome,
+    GatherResult,
+    fetch_site,
+    filter_gathered,
+)
 from feed_filter.seen import count, open_db, snapshot
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
@@ -82,7 +87,7 @@ def test_filters_already_seen(tmp_path: Path) -> None:
 
 
 def test_per_site_cap_clamps(tmp_path: Path) -> None:
-    n = DEFAULT_PER_SITE_CAP + 5
+    n = PER_SITE_CAP + 5
 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text=_rss(n), headers={"content-type": "application/rss+xml"})
@@ -91,7 +96,7 @@ def test_per_site_cap_clamps(tmp_path: Path) -> None:
         result = _gather(conn, _FEED, client=client)
 
     assert result.index_matches == n
-    assert len(result.entries) == DEFAULT_PER_SITE_CAP
+    assert len(result.entries) == PER_SITE_CAP
 
 
 def test_broken_pattern_sets_zero_links(tmp_path: Path) -> None:

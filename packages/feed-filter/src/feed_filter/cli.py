@@ -61,13 +61,6 @@ from feed_filter.browser import (
     require_playwright_if_needed,
 )
 from feed_filter.config import (
-    DEFAULT_GATHER_CONCURRENCY,
-    DEFAULT_GLOBAL_CAP,
-    DEFAULT_JUDGE_CONCURRENCY,
-    DEFAULT_PERSISTENT_FAILURE_RUNS,
-    DEFAULT_QUERY_RESULTS,
-    QUERY_SITE_ID,
-    SUMMARY_PREVIEW_CHARS,
     MissingEnvError,
     db_path,
     log_dir,
@@ -76,7 +69,7 @@ from feed_filter.config import (
     vault_path,
 )
 from feed_filter.discover import DiscoveryCandidate, discover
-from feed_filter.exa import ExaError, search, usable_cost
+from feed_filter.exa import DEFAULT_QUERY_RESULTS, ExaError, search, usable_cost
 from feed_filter.feeds import NotAFeedError
 from feed_filter.fetch import FetchError, build_client
 from feed_filter.forum_pipeline import (
@@ -94,10 +87,12 @@ from feed_filter.forum_replay import (
     replay_forum,
 )
 from feed_filter.forum_run import ForumUnit, Poll, run_forum
+from feed_filter.judge import SUMMARY_PREVIEW_CHARS
 from feed_filter.pipeline import FetchOutcome, fetch_entries, fetch_site, filter_gathered
 from feed_filter.replay import feed_body, feed_entries, judge_entry, replay
 from feed_filter.seen import is_environment_failure, is_seen, open_db, snapshot
 from feed_filter.sites import (
+    QUERY_SITE_ID,
     SiteConfig,
     SiteConfigError,
     UnknownSiteError,
@@ -111,6 +106,27 @@ from kboat.canonical import CanonicalUrl, canonical_url
 from kboat.cli import add_today_argument
 from kboat.io_utils import unread_dir
 from kboat.model_call import Runner, SdkRunner
+
+# How many candidates one run judges, taken in turn from each site or query: the
+# bound on what a run costs.
+DEFAULT_GLOBAL_CAP = 80
+
+# Bounded concurrency for the article-path gather (``cmd_new_entries``): the max
+# number of distinct hosts fetched in parallel. The gather is otherwise a slow
+# sequential sum over ~80 sites (each up to ``fetch.TIMEOUT``), which
+# pushed a run past the foreground timeout; fetching independent hosts
+# concurrently collapses the wall-clock toward the slowest host. Bounded (not
+# unbounded) so a run opens at most this many simultaneous connections. Same-host
+# sites are grouped into one worker and fetched in turn, so no host ever sees two
+# concurrent requests (crawler politeness) — concurrency is across hosts only.
+GATHER_CONCURRENCY = 16
+
+# How many judgments a code-driven run (``run-articles``, ``run-forum``) has under
+# way at once. Each is a model call that runs a Claude Code process of its own, so a
+# capful of candidates must not start that many processes together, while judging one
+# at a time makes a run as long as every call added up, and the session that starts
+# the run waits on it.
+JUDGE_CONCURRENCY = 8
 
 
 class BadUrlError(ValueError):
@@ -337,7 +353,7 @@ def _fetch_all(sites: list[SiteConfig], *, client: httpx.Client) -> dict[str, Fe
     """Fetch every site's entries, returning ``{site_id: FetchOutcome}``.
 
     httpx sites are grouped by host (``_gather_host_key``) and fetched concurrently
-    across hosts through a pool bounded at ``DEFAULT_GATHER_CONCURRENCY``; each
+    across hosts through a pool bounded at ``GATHER_CONCURRENCY``; each
     worker fetches its host's sites in turn, so a host is never hit concurrently.
     ``requires_browser`` sites are fetched on the main thread because Playwright's
     sync API is not thread-safe. ``fetch_site`` absorbs a fetch failure into the
@@ -378,9 +394,7 @@ def _fetch_all(sites: list[SiteConfig], *, client: httpx.Client) -> dict[str, Fe
         return [(s.id, fetch_one(s)) for s in group]
 
     if host_groups:
-        with ThreadPoolExecutor(
-            max_workers=min(DEFAULT_GATHER_CONCURRENCY, len(host_groups))
-        ) as pool:
+        with ThreadPoolExecutor(max_workers=min(GATHER_CONCURRENCY, len(host_groups))) as pool:
             for group_result in pool.map(fetch_group, host_groups.values()):
                 for site_id, outcome in group_result:
                     outcomes[site_id] = outcome
@@ -454,7 +468,7 @@ def _gather_articles(
                 "unexpected_error": gathered.unexpected,
                 "consecutive_failures": failure_count,
                 "persistent": site_health.is_persistent(
-                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                    failure_count, site_health.PERSISTENT_FAILURE_RUNS
                 ),
             }
         )
@@ -472,7 +486,7 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
 
     **Bounded per-host concurrency.** The gather is two phases. First the
     network-only ``fetch_site`` runs for every httpx site, fetched concurrently
-    across hosts via a thread pool bounded at ``DEFAULT_GATHER_CONCURRENCY``; sites
+    across hosts via a thread pool bounded at ``GATHER_CONCURRENCY``; sites
     sharing a host are grouped into one worker and fetched in turn, so no host sees
     two concurrent requests (``_gather_host_key``). ``requires_browser`` sites use
     Playwright, whose sync API is not thread-safe, so they are fetched on the main
@@ -489,7 +503,7 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
 
     It also carries ``consecutive_failures`` (the durable
     per-site count from ``site_health``) and ``persistent`` (that count has
-    reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``), the article-path mirror of
+    reached ``site_health.PERSISTENT_FAILURE_RUNS``), the article-path mirror of
     ``gather_forums``. The count increments only when the site's gather errored
     this run (``gathered.error is not None``) and resets otherwise, so a stateless
     run can escalate a persistent outage at the threshold instead of re-deriving
@@ -594,7 +608,11 @@ def cmd_query_new(args: argparse.Namespace) -> int:
 JUDGE_CWD = Path("/tmp/feed-filter-judge")
 
 
-def judge_runner(model: str = "haiku") -> Runner:
+# The model that judges an article entry.
+ARTICLE_MODEL = "haiku"
+
+
+def judge_runner(model: str = ARTICLE_MODEL) -> Runner:
     """The model boundary the judge commands call through (a test replaces it)."""
     return SdkRunner(model=model, cwd=JUDGE_CWD, server="feed_filter")
 
@@ -817,7 +835,7 @@ def cmd_run_articles(args: argparse.Namespace) -> int:
             vault=vault,
             today=args.today,
             log_dir=log_dir(),
-            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            concurrency=JUDGE_CONCURRENCY,
             site_status=site_status,
         )
     _emit(report)
@@ -1117,7 +1135,7 @@ def gather_forums(
       distinguish a persistent failure from a one-run blip. It is keyed on the
       admission alone — that call is the site's reachability probe — with the
       reasoning in ARCHITECTURE's site-health bullet.
-    - ``persistent`` — that count has reached ``DEFAULT_PERSISTENT_FAILURE_RUNS``.
+    - ``persistent`` — that count has reached ``site_health.PERSISTENT_FAILURE_RUNS``.
       The CLI never auto-disables; escalation is the report's reader's, as on
       the article path.
     """
@@ -1198,7 +1216,7 @@ def gather_forums(
                 "unexpected_error": unexpected,
                 "consecutive_failures": failure_count,
                 "persistent": site_health.is_persistent(
-                    failure_count, DEFAULT_PERSISTENT_FAILURE_RUNS
+                    failure_count, site_health.PERSISTENT_FAILURE_RUNS
                 ),
             }
         )
@@ -1257,7 +1275,7 @@ def cmd_run_forum(args: argparse.Namespace) -> int:
             vault=vault,
             today=args.today,
             log_dir=log_dir(),
-            concurrency=DEFAULT_JUDGE_CONCURRENCY,
+            concurrency=JUDGE_CONCURRENCY,
             site_status=site_status,
             discourse_fetches=fetches,
         )
@@ -1467,7 +1485,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add_forum.add_argument("--id", required=True)
     p_add_forum.add_argument("--name", required=True)
     p_add_forum.add_argument("--forum-url", dest="forum_url", required=True)
-    # Optional tuning overrides (all None → config defaults apply at run time).
+    # Optional tuning overrides (all None → ``forum_pipeline``'s defaults apply at run time).
     p_add_forum.add_argument("--forum-subject", dest="forum_subject")
     p_add_forum.add_argument("--like-threshold", dest="like_threshold", type=int)
     p_add_forum.add_argument("--interest-like-threshold", dest="interest_like_threshold", type=int)
