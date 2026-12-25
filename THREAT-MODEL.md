@@ -6,7 +6,7 @@
 
 A personal reading pipeline on one user's macOS machine: Claude Code skills (`skills/`, prose an agent executes) plus two Python packages.
 `kboat` is the deterministic core the skills call (vault note writing, queue reading, one web page's ingest, notebook bookkeeping, `gh`-backed repo cataloguing).
-`feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge (Haiku, `WebFetch`) decide each one, and writes keeps as notes into the same Obsidian vault.
+`feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge decide each one (Haiku, or Sonnet for a forum topic's opening post, with `WebFetch` for all but a single forum post), and writes keeps as notes into the same Obsidian vault.
 It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and the daily `kboat-routine`, which runs the `kboat` commands with no agent and no shell (assumed: a local scheduler outside this repository starts it).
 Nothing is exposed to the network; single-user, no server of its own.
 Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.github/`, `mise.toml` tasks other than the ones the skills name.
