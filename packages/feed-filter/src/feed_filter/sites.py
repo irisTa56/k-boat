@@ -6,7 +6,7 @@ A site is a *feed* (``feed_url``), a *scrape* (``article_url_pattern`` matched
 against links on an ``index_url``), or a *forum* (``forum_url`` pointing at a
 Discourse instance); exactly one of the three, validated at construction. Forum
 sites carry optional tuning fields; the per-site values override
-the config-level defaults at use time. Site ids are unique (the seen-store and
+``forum_pipeline``'s defaults at use time. Site ids are unique (the seen-store and
 self-heal route by id). Writes go through the shared atomic writer
 (``kboat.io_utils.atomic_write_text`` — temp file + fsync + ``os.replace`` + dir
 fsync), so a crash never leaves a half-written registry, and through tomlkit so
@@ -98,7 +98,7 @@ class SiteConfig:
     forum_url: str | None = None
     # Native subject excluded from Rule-A cross-domain judgment.
     forum_subject: str | None = None
-    # Per-site tuning overrides; None falls back to the config-level defaults.
+    # Per-site tuning overrides; None falls back to ``forum_pipeline``'s defaults.
     like_threshold: int | None = None
     interest_like_threshold: int | None = None
     daily_watch_count: int | None = None

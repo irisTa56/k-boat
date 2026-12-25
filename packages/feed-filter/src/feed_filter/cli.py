@@ -230,7 +230,7 @@ def _site_to_dict(s: SiteConfig) -> dict[str, Any]:
     # reaches it here, never by reading sites.toml directly (the CLI is the only
     # contract). The tuning fields are
     # included for the same faithful-projection reason (None when unset → the
-    # config default applies at use time).
+    # ``forum_pipeline`` default applies at use time).
     return {
         "id": s.id,
         "name": s.name,

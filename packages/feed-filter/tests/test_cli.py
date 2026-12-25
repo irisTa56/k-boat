@@ -600,7 +600,7 @@ def test_list_sites_projects_forum_config(
     assert row["forum_subject"] == "Elixir"
     assert row["like_threshold"] == 8
     assert row["poll_offsets_days"] == [0, 2, 9]
-    # Unset tuning fields project as None (the config default applies at use time).
+    # Unset tuning fields project as None (``forum_pipeline``'s default applies at use time).
     assert row["interest_like_threshold"] is None
     assert row["daily_watch_count"] is None
     assert row["weekly_watch_count"] is None
