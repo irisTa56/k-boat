@@ -36,13 +36,13 @@ That is the deliberate shape: this skill watches what the reader has opened.
 
 ## Step 1: run the command
 
-**The sweep the daily `kboat-routine` makes**, by hand: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>`, with the Bash tool's `timeout` at its maximum of `600000`.
+**The sweep the daily `kboat-routine` makes**, by hand: run `kboat-notebooks health --backfill <slugs> --distill <slugs> --pick <slugs>` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
 
 - Each flag takes the slugs that phase reported, joined by commas with no space, or `none` where it ran and named nothing.
   - Leave a flag out where the phase's report was not given to you, so that the report says `not_given` rather than that there was nothing.
-- It starts no new restore after two minutes, and leaves the rest to the next run.
+- It stops starting new restores after a limit of its own, and leaves the rest to the next run.
 
-**One source a person names**: run `kboat-notebooks check <slug>`, or `kboat-notebooks check '<url>'`, with the same `timeout`.
+**One source a person names**: run `kboat-notebooks check <slug>`, or `kboat-notebooks check '<url>'`, with the Bash tool's `timeout` at its maximum of `600000`.
 It takes the source whatever its dispositions.
 
 Both print a JSON report:
@@ -59,8 +59,8 @@ Any text in it can come from a page or from NotebookLM, the titles, `reason`, `w
 - An exit 1 with the report means `stopped` holds: the account could not be listed, `Sources/` could not be read (the `anomalies` entry under its name saying how), or the account lists no notebook the vault names, which is another account signed in rather than every notebook gone.
   - Report it as needing a human, and name no source as lost on the strength of it.
 - An exit 1 with nothing on stdout means NotebookLM could not be opened: report what stderr says, and stop.
-- A run cut off at the Bash limit prints no report either.
-  - Report that it was cut off, and that a restore in flight may have left a source nobody checked: a wall carrying the note's own URL, which every later check reads as the original.
+- A run stopped before its end, by the Bash limit or otherwise, prints no report either.
+  - Report that it was stopped, and that a restore in flight may have left a source nobody checked: a wall carrying the note's own URL, which every later check reads as the original.
   - Ask the reader to look into the notebooks of the sources that are being read for an article that is not one.
 
 ## Step 2: report

@@ -31,11 +31,15 @@ PHASES = ("backfill", "distill", "pick")
 _SWEEP = "sweep"
 _WORKERS = 4
 
-# How long after its start a run still starts a restore, and a step of one. The agent that
-# runs it is cut off at ten minutes; the rest is for what was started last, and for deleting
-# what was added.
-RESTORE_WITHIN_SECONDS = 120
-STEP_WITHIN_SECONDS = 300
+# How long after its start a run over several still starts a restore, and a step of one. The
+# daily run cuts it off (`kboat.routine.order`); the rest is for what was started last, and
+# for deleting what was added. The upload of a PDF alone may take six minutes, and
+# NotebookLM's client tries again by itself.
+RESTORE_WITHIN_SECONDS = 2400
+STEP_WITHIN_SECONDS = 3000
+# The same for a step of the check of one source, which a skill runs in a foreground call
+# that is cut off at ten minutes.
+CHECK_WITHIN_SECONDS = 300
 
 # What a look that found no original to restore leaves the source.
 _ENDS = {
@@ -152,8 +156,9 @@ class _Run:
         if item.look.state in _ENDS:
             done.outcome = _ENDS[item.look.state]
 
-    def restore(self, item: _Item, text: str | None = None) -> None:
-        """Restore the original, where the look found it gone and it still is."""
+    def restore(self, item: _Item, within: float, text: str | None = None) -> None:
+        """Restore the original, where the look found it gone and it still is, starting no
+        step later than `within` seconds from the run's start."""
         done = item.done
         if not item.lost:
             return
@@ -174,7 +179,7 @@ class _Run:
             nblm=self.nblm,
             calls=calls,
             stored=self.stored,
-            until=self.started + STEP_WITHIN_SECONDS,
+            until=self.started + within,
             text=text,
         )
         done.outcome = ended.outcome
@@ -222,7 +227,7 @@ def health(
                 item.done.evidence["lost"] = item.done.reason
                 item.done.reason = "not restored: the run's time limit had passed"
             else:
-                run.restore(item)
+                run.restore(item, STEP_WITHIN_SECONDS)
     return {
         "reports": {p: _said(reported.get(p)) for p in PHASES},
         "stopped": stopped,
@@ -249,7 +254,7 @@ def check(
     if stopped is None:
         item = run.item(slug, [])
         run.look(item)
-        run.restore(item, text)
+        run.restore(item, CHECK_WITHIN_SECONDS, text)
         sources = [asdict(item.done)]
     return {
         "stopped": stopped,
