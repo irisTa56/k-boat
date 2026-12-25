@@ -102,7 +102,7 @@ class MissingEnvError(ValueError):
 def sites_path() -> Path:
     """Path to the site registry. Overridable via ``FEED_FILTER_SITES``."""
     override = os.environ.get(ENV_SITES)
-    return Path(override) if override else PACKAGE_ROOT / "sites.toml"
+    return Path(override).expanduser() if override else PACKAGE_ROOT / "sites.toml"
 
 
 def selection_path() -> Path:
@@ -114,7 +114,7 @@ def selection_path() -> Path:
     locally. Only the template is version-controlled.
     """
     override = os.environ.get(ENV_SELECTION)
-    return Path(override) if override else PACKAGE_ROOT / "prompts" / "selection.md"
+    return Path(override).expanduser() if override else PACKAGE_ROOT / "prompts" / "selection.md"
 
 
 def log_dir() -> Path:
@@ -123,13 +123,13 @@ def log_dir() -> Path:
     Overridable via ``FEED_FILTER_LOG_DIR``.
     """
     override = os.environ.get(ENV_LOG_DIR)
-    return Path(override) if override else PACKAGE_ROOT / "logs"
+    return Path(override).expanduser() if override else PACKAGE_ROOT / "logs"
 
 
 def db_path() -> Path:
     """Path to the seen-store SQLite DB. Overridable via ``FEED_FILTER_DB``."""
     override = os.environ.get(ENV_DB)
-    return Path(override) if override else PACKAGE_ROOT / "feed-filter.db"
+    return Path(override).expanduser() if override else PACKAGE_ROOT / "feed-filter.db"
 
 
 def env_exa_key() -> str:
