@@ -219,6 +219,7 @@ def _pick(report: dict[str, Any]) -> list[str]:
 
 
 def _notebooks(report: dict[str, Any]) -> list[str]:
+    strays = report["unreferenced"]
     return [
         *_counted("notebooks", report["sources"]),
         *(
@@ -227,6 +228,7 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
             for e in report["sources"]
             if e["outcome"] == "restored"
         ),
+        *([f"{len(strays)} notebooks no note references"] if strays is not None else []),
     ]
 
 

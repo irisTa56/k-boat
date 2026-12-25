@@ -3,6 +3,7 @@
 import json
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -311,6 +312,17 @@ def test_a_report_of_any_shape_leaves_the_day_s_report_written_and_notified(
 ) -> None:
     assert _run(vault, Launcher(end)) == ANOMALY
     assert "## Run " in _note(vault)
+
+
+@pytest.mark.parametrize(
+    ("phase", "key"), [("notebooks", "unreferenced"), ("validate", "violations")]
+)
+def test_a_report_without_what_the_note_warns_of_is_notified(
+    vault: Path, phase: str, key: str
+) -> None:
+    report = {k: v for k, v in QUIET[phase].items() if k != key}
+    assert _run(vault, Launcher(replace(ended(phase), report=report))) == ANOMALY
+    assert key in _needs_a_person(_note(vault))
 
 
 def _needs_a_person(note: str) -> str:
