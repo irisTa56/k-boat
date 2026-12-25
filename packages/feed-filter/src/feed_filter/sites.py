@@ -6,7 +6,7 @@ A site is a *feed* (``feed_url``), a *scrape* (``article_url_pattern`` matched
 against links on an ``index_url``), or a *forum* (``forum_url`` pointing at a
 Discourse instance); exactly one of the three, validated at construction. Forum
 sites carry optional tuning fields; the per-site values override
-the config-level defaults at use time. Site ids are unique (the seen-store and
+``forum_pipeline``'s defaults at use time. Site ids are unique (the seen-store and
 self-heal route by id). Writes go through the shared atomic writer
 (``kboat.io_utils.atomic_write_text`` — temp file + fsync + ``os.replace`` + dir
 fsync), so a crash never leaves a half-written registry, and through tomlkit so
@@ -21,8 +21,12 @@ import tomlkit
 import tomlkit.exceptions
 from tomlkit.items import Table
 
-from feed_filter.config import QUERY_SITE_ID
 from kboat.io_utils import atomic_write_text
+
+# Provenance stamped on every query-gathered entry, in place of a registered site
+# id — what marks a Feeds/ note as query-found rather than feed-found. The note's
+# own url carries which publisher it came from.
+QUERY_SITE_ID = "exa"
 
 # String optional fields: blank-normalized and emitted as strings. ``id`` and
 # ``name`` are required and handled separately.
@@ -36,8 +40,9 @@ _OPTIONAL_FIELDS = (
     "forum_subject",
 )
 
-# Forum integer tuning fields: absent → None (falls back to config defaults at
-# use time). Not in _OPTIONAL_FIELDS because they are ints, not strings.
+# Forum integer tuning fields: absent → None (falls back to
+# ``forum_pipeline``'s defaults at use time). Not in _OPTIONAL_FIELDS because they
+# are ints, not strings.
 _FORUM_INT_FIELDS = (
     "like_threshold",
     "interest_like_threshold",
@@ -93,7 +98,7 @@ class SiteConfig:
     forum_url: str | None = None
     # Native subject excluded from Rule-A cross-domain judgment.
     forum_subject: str | None = None
-    # Per-site tuning overrides; None falls back to the config-level defaults.
+    # Per-site tuning overrides; None falls back to ``forum_pipeline``'s defaults.
     like_threshold: int | None = None
     interest_like_threshold: int | None = None
     daily_watch_count: int | None = None

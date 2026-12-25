@@ -55,13 +55,6 @@ from dataclasses import dataclass, field
 import httpx
 
 from feed_filter import forum_store
-from feed_filter.config import (
-    DEFAULT_DAILY_WATCH_COUNT,
-    DEFAULT_INTEREST_LIKE_THRESHOLD,
-    DEFAULT_LIKE_THRESHOLD,
-    DEFAULT_POLL_OFFSETS_DAYS,
-    DEFAULT_WEEKLY_WATCH_COUNT,
-)
 from feed_filter.discourse import (
     latest_feed_url,
     parse_topic,
@@ -73,6 +66,13 @@ from feed_filter.feeds import Entry, parse_feed
 from feed_filter.fetch import FetchError, fetch, pause_before_refetch
 from feed_filter.sites import SiteConfig
 from kboat.canonical import canonical_url
+
+# What a forum gets where its ``sites.toml`` entry leaves the tuning field unset.
+DEFAULT_LIKE_THRESHOLD = 6  # Rule-B threshold for non-interest topics
+DEFAULT_INTEREST_LIKE_THRESHOLD = 3  # Rule-B threshold when Rule-A kept the topic
+DEFAULT_DAILY_WATCH_COUNT = 3  # top-N from daily top feed
+DEFAULT_WEEKLY_WATCH_COUNT = 5  # top-N from weekly top feed
+DEFAULT_POLL_OFFSETS_DAYS: tuple[int, ...] = (0, 1, 7)  # poll schedule offsets
 
 # HTTP statuses that mark a topic permanently unfetchable. A deleted Discourse
 # topic returns 404 for its ``/t/<id>.json`` indefinitely (observed in the wild:

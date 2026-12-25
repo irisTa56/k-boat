@@ -154,6 +154,17 @@ Where a test-driven development skill is available, work that red-green loop thr
 - Source, repo, and feed notes are named by a URL hash and Kindle notes by their ASIN, with the readable title always in `title`.
   - `kboat-vault-conventions` has the hash recipe, the rule for every other name, and the frontmatter conventions.
 
+## Where a setting goes
+
+Who changes a value decides where it goes.
+
+- What differs by machine is an environment variable, set in `mise.local.toml`; one naming a path expands a leading `~`, which mise passes on as it is.
+- What the reader chooses for themselves, such as the feed subscriptions and the selection criteria, is a gitignored file.
+- What tunes the code, such as a model, a time limit, a cap or a number of workers, is a named constant at the top of the module whose behaviour it sets, and any other module that needs it imports it.
+  - There is no settings module: a value is read with the code it tunes, and changing one is a change to that code.
+  - `DEFAULT_` begins the name only of a value that a flag, an argument or a per-site field can override.
+  - Where two such values must keep a relation, such as a phase's limit and when it stops starting work, a test holds it.
+
 ## Keep this file current
 
 This repository's prose, its toolchain config and the code composing its emitted records are governed by [.claude/rules/one-owner.md](.claude/rules/one-owner.md), which the harness loads with those paths: one owner per fact, when a copy is allowed instead, and what adding a value to a set costs.

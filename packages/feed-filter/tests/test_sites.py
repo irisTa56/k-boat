@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from tomlkit.items import Table
 
-from feed_filter.config import QUERY_SITE_ID
 from feed_filter.sites import (
+    QUERY_SITE_ID,
     SiteConfig,
     _opt_int,
     _opt_int_list,

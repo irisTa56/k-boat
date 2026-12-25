@@ -105,7 +105,7 @@ There is **no discovery** (there is no article cluster to pick) and **no cold-st
    - Infer it from the forum's title/description, or ask the user.
    - Omit it for a general-interest forum with no single subject (Rule A then judges on interest alone).
 
-4. **Optional tuning** — each flag defaults to the value in `config.py`, so pass only what the user wants to change:
+4. **Optional tuning** — each flag defaults to the value in `forum_pipeline.py`, so pass only what the user wants to change:
    - `--like-threshold N` (default 6) — Rule-B like bar when Rule A dropped the topic.
    - `--interest-like-threshold N` (default 3) — Rule-B like bar when Rule A kept the topic.
    - `--daily-watch-count N` (default 3) / `--weekly-watch-count N` (default 5) — how many daily / weekly top topics to watch.

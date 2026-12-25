@@ -31,12 +31,14 @@ import httpx
 
 from feed_filter import browser
 from feed_filter.browser import BrowserFetchError
-from feed_filter.config import DEFAULT_PER_SITE_CAP
 from feed_filter.feeds import Entry, NotAFeedError, parse_feed_strict
 from feed_filter.fetch import FetchError, fetch, pause_before_refetch
 from feed_filter.scrape import scrape_index
 from feed_filter.seen import is_seen
 from feed_filter.sites import SiteConfig
+
+# How many of one site's new entries a run judges, so that no site fills the run.
+PER_SITE_CAP = 20
 
 
 @dataclass(frozen=True)
@@ -168,7 +170,7 @@ def filter_gathered(
 
     index_matches = len(outcome.entries)
     fresh = [e for e in outcome.entries if not is_seen(conn, e.canonical_url)]
-    entries = fresh[:DEFAULT_PER_SITE_CAP]
+    entries = fresh[:PER_SITE_CAP]
     zero_links = site.kind == "scrape" and index_matches == 0
     return GatherResult(
         entries=entries,

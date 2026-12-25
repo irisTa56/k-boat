@@ -55,6 +55,9 @@ __all__ = [
 # How many messages of a chat to ask for, far more than a reading's holds.
 _CHAT_MESSAGES = 1000
 
+# How long a source is waited for unless the caller says.
+_WAIT_SECONDS = 90
+
 # Every notebook's chat persona; what it is for is `kboat-notes`' "Procedure: set the
 # notebook chat persona", whose copy of it the steps that use the CLI read.
 PERSONA = """\
@@ -235,7 +238,7 @@ class NotebookLM:
             for nb in self._portal.call(self._client.notebooks.list)
         )
 
-    def wait(self, notebook_id: str, source_id: str, *, timeout: float = 90) -> Waited:
+    def wait(self, notebook_id: str, source_id: str, *, timeout: float = _WAIT_SECONDS) -> Waited:
         """Wait for a source to be processed, up to `timeout` seconds."""
         try:
             source = self._portal.call(

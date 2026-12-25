@@ -68,6 +68,8 @@ _TYPICAL_PATH_CAP = 12
 
 _SLUG_TOKEN = "<slug>"
 _CLUSTER_MIN_SIZE = 5
+# How many of a candidate's URLs its preview shows.
+_SAMPLE_URLS = 5
 
 RejectionReason = Literal["needs_js", "no_article_clusters", "no_html_body", "unparseable_body"]
 
@@ -196,7 +198,7 @@ def _validated_feed(feed_url: str, entries: list[Entry]) -> _ValidatedFeed:
     return _ValidatedFeed(
         feed_url=feed_url,
         entry_count=len(entries),
-        sample_urls=tuple(str(e.canonical_url) for e in entries[:5]),
+        sample_urls=tuple(str(e.canonical_url) for e in entries[:_SAMPLE_URLS]),
     )
 
 
@@ -358,7 +360,7 @@ def _scrape_candidates(
             feed_type="scrape",
             index_url=final_url,
             article_url_pattern=_regex_for_cluster_key(key),
-            sample_urls=tuple(urls[:5]),
+            sample_urls=tuple(urls[:_SAMPLE_URLS]),
             entry_count=len(urls),
         )
         for key, urls in descendants + others

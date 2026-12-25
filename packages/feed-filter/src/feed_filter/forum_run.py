@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from feed_filter.config import DEFAULT_POLL_OFFSETS_DAYS
+from feed_filter.forum_pipeline import DEFAULT_POLL_OFFSETS_DAYS
 from feed_filter.forum_store import finalize_poll, record_post, set_op_verdict
 from feed_filter.judge import (
     JudgeResult,

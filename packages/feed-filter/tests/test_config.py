@@ -1,23 +1,11 @@
 """Behavior tests for config path resolution and env overrides."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from feed_filter import config
-
-
-def test_constants() -> None:
-    assert config.DEFAULT_PER_SITE_CAP == 20
-    assert config.DEFAULT_GLOBAL_CAP == 80
-
-
-def test_forum_constants() -> None:
-    assert config.DEFAULT_LIKE_THRESHOLD == 6
-    assert config.DEFAULT_INTEREST_LIKE_THRESHOLD == 3
-    assert config.DEFAULT_DAILY_WATCH_COUNT == 3
-    assert config.DEFAULT_WEEKLY_WATCH_COUNT == 5
-    assert config.DEFAULT_POLL_OFFSETS_DAYS == (0, 1, 7)
 
 
 def test_package_root_contains_pyproject() -> None:
@@ -50,6 +38,26 @@ def test_selection_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     target = tmp_path / "elsewhere-selection.md"
     monkeypatch.setenv("FEED_FILTER_SELECTION", str(target))
     assert config.selection_path() == target
+
+
+@pytest.mark.parametrize(
+    ("variable", "resolve"),
+    [
+        ("FEED_FILTER_DB", config.db_path),
+        ("FEED_FILTER_SITES", config.sites_path),
+        ("FEED_FILTER_SELECTION", config.selection_path),
+        ("FEED_FILTER_LOG_DIR", config.log_dir),
+        ("OBSIDIAN_VAULT_PATH", config.vault_path),
+    ],
+)
+def test_a_path_variable_may_start_at_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str, resolve: Callable[[], Path]
+) -> None:
+    # Nothing between mise's `[env]` and the process expands a `~`, and one left as it
+    # is names a directory called `~` under the working directory.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv(variable, "~/elsewhere")
+    assert resolve() == tmp_path / "elsewhere"
 
 
 def test_vault_path_from_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

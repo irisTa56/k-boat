@@ -28,6 +28,12 @@ _VIEW_FIELDS = (
 # languages (a Python+C++ project) stay. The primary language is always kept.
 _LANGUAGE_MIN_SHARE = 0.10
 
+# How long one `gh` call may take.
+_GH_SECONDS = 30
+
+# How much of a README's opening is taken.
+_README_CHARS = 1200
+
 
 def _gh() -> str:
     return shutil.which("gh") or "/opt/homebrew/bin/gh"
@@ -43,7 +49,9 @@ class PayloadError(Exception):
     """
 
 
-def gh_repo_view(owner: str, repo: str, *, timeout: float = 30) -> tuple[dict | None, str | None]:
+def gh_repo_view(
+    owner: str, repo: str, *, timeout: float = _GH_SECONDS
+) -> tuple[dict | None, str | None]:
     """The repo's `gh repo view --json` payload, or `(None, stderr)` if `gh` failed.
 
     A non-zero `gh` (no such repo, not authenticated, rate limit) is the return
@@ -84,7 +92,7 @@ def gh_repo_view(owner: str, repo: str, *, timeout: float = 30) -> tuple[dict | 
 _STATUS_LINE_RE = re.compile(r"^HTTP/[\d.]+\s+(\d{3})")
 
 
-def gh_repo_exists(owner: str, repo: str, *, timeout: float = 30) -> bool | None:
+def gh_repo_exists(owner: str, repo: str, *, timeout: float = _GH_SECONDS) -> bool | None:
     """Whether GitHub has a repository at `owner/repo`, or None if it did not say.
 
     A 404 is False and a 2xx True; every other status, and a call that reached
@@ -112,7 +120,9 @@ def gh_repo_exists(owner: str, repo: str, *, timeout: float = 30) -> bool | None
     return True if 200 <= code < 300 else None
 
 
-def gh_readme(owner: str, repo: str, *, timeout: float = 30) -> tuple[str | None, str | None]:
+def gh_readme(
+    owner: str, repo: str, *, timeout: float = _GH_SECONDS
+) -> tuple[str | None, str | None]:
     """The repo's raw README, or `(None, stderr)` if `gh` failed.
 
     A repo with no README is a 404 — a non-zero exit like any other, so this
@@ -133,7 +143,7 @@ def gh_readme(owner: str, repo: str, *, timeout: float = 30) -> tuple[str | None
 _README_SKIP_PREFIXES = ("#", "![", "<", "|", "[!", ">", "---", "===")
 
 
-def first_paragraphs(readme: str, max_chars: int = 1200) -> str:
+def first_paragraphs(readme: str, max_chars: int = _README_CHARS) -> str:
     """Pull a few paragraphs of plain prose from a README.
 
     Badges, HTML, tables, and headers are dropped.

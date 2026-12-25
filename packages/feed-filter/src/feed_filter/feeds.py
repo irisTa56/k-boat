@@ -20,6 +20,14 @@ from kboat.canonical import CanonicalUrl, canonical_url, resolve_link
 
 EntryKind = Literal["feed", "scrape"]
 
+# Safety ceiling on the flattened feed body handed to the judge. ``content:encoded``
+# is the full article (often 6-20k chars); shipping it whole is the point (the
+# judge assesses depth without a per-article fetch that a gated site turns into a
+# wall). This cap only guards against a pathological feed shipping a megabyte-scale
+# body — a normal article is never truncated, so the wall-avoidance holds. Applied
+# to the plain text after tag stripping, not the raw HTML.
+MAX_BODY_CHARS = 50_000
+
 # Block-level tags whose boundaries become whitespace so prose does not run
 # together once tags are dropped; inline tags (a, em, strong, code, span) add
 # nothing, so a byline like ``<a>Name</a>, <a>Name</a>`` stays intact.
@@ -164,15 +172,6 @@ def _dedupe_url(entry: object, absolute: str) -> CanonicalUrl:
         if _MEDIUM_GUID.fullmatch(g):
             return canonical_url(g)
     return canonical_url(absolute)
-
-
-# Safety ceiling on the flattened feed body handed to the judge. ``content:encoded``
-# is the full article (often 6-20k chars); shipping it whole is the point (the
-# judge assesses depth without a per-article fetch that a gated site turns into a
-# wall). This cap only guards against a pathological feed shipping a megabyte-scale
-# body — a normal article is never truncated, so the wall-avoidance holds. Applied
-# to the plain text after tag stripping, not the raw HTML.
-MAX_BODY_CHARS = 50_000
 
 
 def _entry_body(entry: object) -> str | None:

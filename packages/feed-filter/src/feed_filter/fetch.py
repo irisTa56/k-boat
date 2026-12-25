@@ -32,7 +32,7 @@ import truststore
 
 # Generous timeout: a slow feed is worth waiting for in a batch routine that
 # runs infrequently. Applied via the client built by ``build_client``.
-DEFAULT_TIMEOUT = httpx.Timeout(20.0)
+TIMEOUT = httpx.Timeout(20.0)
 
 # Extra attempts httpx's transport makes when a connection cannot be established
 # (refused, unresolvable, connect timeout). httpcore sends them at once and half a
@@ -147,7 +147,7 @@ def build_client() -> httpx.Client:
     """
     ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     return httpx.Client(
-        timeout=DEFAULT_TIMEOUT,
+        timeout=TIMEOUT,
         headers={"User-Agent": USER_AGENT},
         # Given an explicit transport, httpx builds no proxy transport from the
         # environment, so this one carries every request and its TLS context.
