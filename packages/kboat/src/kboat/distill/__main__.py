@@ -80,9 +80,9 @@ from .phase import run_phase
 from .run import UnknownSourceError, distil_book, distil_source
 
 # The model that draws and places the claims, and the one that checks what it wrote, at an
-# effort of its own. On the same texts Sonnet at high effort found more statements without
-# support than Opus at its default effort did. It also doubts more that a fair reader would
-# let pass, which the writer weighs.
+# effort of its own. Given the same statements to check, Sonnet 5.6 at high effort found
+# more without support than Opus 5.6 at its default effort did. It also doubts more that a
+# fair reader would let pass, which the writer weighs.
 JUDGING_MODEL = "opus"
 DOUBTING_MODEL = "sonnet"
 DOUBTING_EFFORT = "high"

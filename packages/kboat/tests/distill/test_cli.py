@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from kboat import judgement
 from kboat.distill import __main__ as cli
 from kboat.lock import vault_lock
 from kboat.nblm import NotebookLM
@@ -83,17 +84,17 @@ def test_what_one_model_writes_sonnet_checks_at_high_effort(
         world.note.write_text(source(distill="false"), encoding="utf-8")
     writing = FakeJudge(extraction(), reconciliation())
     checking = FakeRunner(doubts(), doubts())
-    made: dict[tuple[str, str | None], FakeRunner] = {
-        (writer, None): writing,
-        ("sonnet", "high"): checking,
+    made: dict[tuple[str, str | None, float], FakeRunner] = {
+        (writer, None, cli.JUDGING_SECONDS): writing,
+        ("sonnet", "high", cli.JUDGING_SECONDS): checking,
+        ("haiku", None, judgement.CALL_SECONDS): FakeRunner(ARTICLE),
     }
 
-    def runner(
-        _command: str, *, model: str = "", timeout: float = 0, effort: str | None = None
-    ) -> FakeRunner:
-        return made[model, effort] if model else FakeRunner(ARTICLE)
+    def runner(*, model: str, effort: str | None, timeout: float, **_: object) -> FakeRunner:
+        return made[model, effort, timeout]
 
-    monkeypatch.setattr(cli, "call_runner", runner)
+    monkeypatch.setattr(judgement, "SdkRunner", runner)
+    monkeypatch.setattr(cli, "call_runner", judgement.call_runner)
     assert whole(world, *command, *asked) == 0
     assert (len(writing.calls), len(writing.checks), len(checking.calls)) == (2, 0, 2)
 
