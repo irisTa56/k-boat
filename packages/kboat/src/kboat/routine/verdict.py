@@ -38,27 +38,6 @@ from .phase import Ended
 LOGIN = "mise run nblm:login"
 ANOMALY = "anomaly — check run summary"
 
-
-@dataclass(frozen=True)
-class Finding:
-    """One thing a run left for someone, or for the next run."""
-
-    phase: str
-    text: str
-    notify: bool
-    # What takes the same thing again, to run by hand.
-    command: str | None = None
-    # The skill that says what to do, and its section; the phase's own where a judge names none.
-    see: str = ""
-    # Whether this is why the phase exited nonzero.
-    explains_exit: bool = False
-    # The slug of the source this is about, where what the health phase left in its notebook
-    # would mislead the command.
-    source: str | None = None
-    # Whether it is about that source's notebook alone, so that a later look settles it.
-    notebook: bool = False
-
-
 # Each set holds the endings that are quiet. The rest of a set's values are notified.
 _CAPTURE = frozenset(
     {
@@ -117,6 +96,26 @@ _LOCK_REFUSED = "another run held the vault"
 _HELD = tuple(f"{why}: {HELD}" for why in (BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW))
 # How much of what a phase wrote to stderr is told as why it failed; the log holds more.
 _STDERR_LINES = 3
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One thing a run left for someone, or for the next run."""
+
+    phase: str
+    text: str
+    notify: bool
+    # What takes the same thing again, to run by hand.
+    command: str | None = None
+    # The skill that says what to do, and its section; the phase's own where a judge names none.
+    see: str = ""
+    # Whether this is why the phase exited nonzero.
+    explains_exit: bool = False
+    # The slug of the source this is about, where what the health phase left in its notebook
+    # would mislead the command.
+    source: str | None = None
+    # Whether it is about that source's notebook alone, so that a later look settles it.
+    notebook: bool = False
 
 
 def findings(ends: dict[str, Ended]) -> list[Finding]:

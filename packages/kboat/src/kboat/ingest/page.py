@@ -33,6 +33,8 @@ _MAX_PDF_BYTES = 200_000_000
 _READ_SECONDS = 30
 # How long a whole response may take, since one that trickles never meets the limit above.
 _MAX_SECONDS = 120
+# How far into a page its own declaration of a charset is looked for.
+_CHARSET_BYTES = 4096
 
 _BROWSER = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -144,7 +146,7 @@ def _is_pdf_endpoint(url: str, response: httpx.Response, html: str) -> bool:
 
 
 def _decode(response: httpx.Response, body: bytearray) -> str:
-    declared = _META_CHARSET.search(body[:4096])
+    declared = _META_CHARSET.search(body[:_CHARSET_BYTES])
     charset = response.charset_encoding or (declared.group(1).decode() if declared else "utf-8")
     try:
         return body.decode(charset, errors="replace")

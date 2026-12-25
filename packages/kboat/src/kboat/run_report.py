@@ -32,7 +32,8 @@ def short(entry: dict[str, Any]) -> dict[str, Any]:
 def log_dir() -> Path:
     """Where the logs are kept."""
     override = os.environ.get("KBOAT_LOG_DIR")
-    return Path(override).expanduser() if override else Path.home() / ".k-boat" / "logs"
+    # `Path.expanduser` raises for a user it does not know, and the run is done by now.
+    return Path(os.path.expanduser(override)) if override else Path.home() / ".k-boat" / "logs"
 
 
 def write_log(name: str, report: dict[str, Any], *, over: str | None = None) -> str | None:

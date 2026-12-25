@@ -229,7 +229,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
 - **A destructive scope is never selected by omission.**
   - `heal-site` rewrites a scrape pattern; `resnapshot-site` re-scrapes under the **stored** one and writes no config, which is the re-baseline a repointed site needs (`kboat-manage-feed-sites`).
   - They are separate spellings rather than one command with an optional argument because both mark every match seen with `kept=NULL` and nothing un-sees a row: which one runs must never turn on an argument the caller left off.
-- **Run bounds.** A per-site cap (`pipeline.PER_SITE_CAP`) and a global cap (`cli.DEFAULT_GLOBAL_CAP`, which `--global-cap` overrides) on entries/candidates judged.
+- **Run bounds.** A global cap (`cli.DEFAULT_GLOBAL_CAP`, which `--global-cap` overrides) on the entries or forum candidates a run judges, and for articles a per-site cap on new entries (`pipeline.PER_SITE_CAP`).
 - **Bounded per-host gather concurrency (article path).** `cmd_new_entries` fetches sites in two phases: the network-only `fetch_site` runs concurrently across hosts in a thread pool bounded at `cli.GATHER_CONCURRENCY`, then the DB-touching `filter_gathered` runs serially on the main thread in registry order.
   - It exists because the gather was a slow sequential sum over ~80 sites (each up to `fetch.TIMEOUT`), which pushed a run past the foreground timeout and forced backgrounding.
   - Two constraints on *what runs where* are load-bearing:

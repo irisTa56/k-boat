@@ -128,6 +128,19 @@ GATHER_CONCURRENCY = 16
 # the run waits on it.
 JUDGE_CONCURRENCY = 8
 
+# The model that judges an article entry.
+ARTICLE_MODEL = "haiku"
+
+# The forum run's model split: the cross-domain call on an opening post needs Sonnet,
+# since haiku misreads native ecosystem tooling (an Erlang JSON parser, say) as
+# cross-domain and no prompt wording fixed that; a post's local value call stays on
+# haiku.
+TOPIC_MODEL = "sonnet"
+POST_MODEL = "haiku"
+
+# Where every judgment's session runs; why one fixed directory is ``SdkRunner``'s to say.
+JUDGE_CWD = Path("/tmp/feed-filter-judge")
+
 
 class BadUrlError(ValueError):
     """A ``--url`` argument is not a URL ``canonical_url`` can parse."""
@@ -604,25 +617,9 @@ def cmd_query_new(args: argparse.Namespace) -> int:
     return 0
 
 
-# Where every judgment's session runs; why one fixed directory is ``SdkRunner``'s to say.
-JUDGE_CWD = Path("/tmp/feed-filter-judge")
-
-
-# The model that judges an article entry.
-ARTICLE_MODEL = "haiku"
-
-
 def judge_runner(model: str = ARTICLE_MODEL) -> Runner:
     """The model boundary the judge commands call through (a test replaces it)."""
     return SdkRunner(model=model, cwd=JUDGE_CWD, server="feed_filter")
-
-
-# The forum run's model split: the cross-domain call on an opening post needs Sonnet,
-# since haiku misreads native ecosystem tooling (an Erlang JSON parser, say) as
-# cross-domain and no prompt wording fixed that; a post's local value call stays on
-# haiku.
-TOPIC_MODEL = "sonnet"
-POST_MODEL = "haiku"
 
 
 def _criteria() -> str | None:

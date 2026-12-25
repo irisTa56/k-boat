@@ -35,6 +35,13 @@ ASSET_DIRS: tuple[str, ...] = (PDFS_DIR,)
 
 REQUIRED_DIRS: tuple[str, ...] = (*NOTE_DIRS, *ASSET_DIRS)
 
+# How many paths the report names for one check, on stdout and stderr alike; the
+# total survives as `path_count`. Rationale in `kboat-vault-conventions`.
+MAX_REPORT_PATHS = 5
+
+# How long uv may take to answer.
+_UV_SECONDS = 60
+
 
 class Status(StrEnum):
     """What a check reports. Only `FAILED` decides the exit code.
@@ -47,11 +54,6 @@ class Status(StrEnum):
     OK = "ok"
     WARNING = "warning"
     FAILED = "failed"
-
-
-# How many paths the report names for one check, on stdout and stderr alike; the
-# total survives as `path_count`. Rationale in `kboat-vault-conventions`.
-MAX_REPORT_PATHS = 5
 
 
 @dataclass(frozen=True)
@@ -87,10 +89,6 @@ _UV_SYNC_CHECK = (
     *("uv", "sync", "--check", "--offline", "--inexact", "--no-dev", "--no-active"),
     *("--package", "kboat"),
 )
-
-
-# How long uv may take to answer.
-_UV_SECONDS = 60
 
 
 def _unsynced(cwd: Path) -> str | None:
