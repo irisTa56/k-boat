@@ -20,8 +20,9 @@ Never ingest a capture by assembling `notebooklm` calls, and never retry or work
 
 ## Step 1: drain the queue
 
-Run `kboat-ingest queue`, with the Bash tool's `timeout` at its maximum of `600000`.
-It starts no new source after five minutes, which leaves the last ones as long again to end, and leaves the rest to the next run.
+Run `kboat-ingest queue` as a background Bash command (`run_in_background: true`), and read its output once the notification that it finished arrives.
+A long queue outlasts a foreground call's limit, and a run cut off there prints no report.
+A run stops starting new sources after a limit of its own, and leaves the rest to the next.
 
 It ingests every capture, a GitHub repository into its `Repos/` note, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:
@@ -37,9 +38,9 @@ Any text in it can come from a page, a capture, GitHub or NotebookLM, the titles
 - An exit 1 with the report means `Queue/` or `Sources/` could not be read, the `anomalies` entry under the folder's own name saying how (kboat-vault-conventions "Vault preconditions").
   - Report it as needing a human, and go on with the rest of the report.
 - An exit 1 with nothing on stdout means the run never started: report what stderr says, and stop.
-- A run cut off at the Bash limit prints no report either.
+- A run stopped before its end prints no report either.
   - Nothing is lost: what it finished stands, and the next run takes the rest.
-  - Report that it was cut off, and that it may have left a notebook no note names, which the notebook-health step lists.
+  - Report that it was stopped, and that it may have left a notebook no note names, which the notebook-health step lists.
 
 A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys, or to `kboat-repos add '<url>'` where it is a GitHub repository's.
 

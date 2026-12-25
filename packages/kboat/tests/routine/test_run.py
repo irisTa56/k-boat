@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from kboat.ingest.__main__ import START_WITHIN_SECONDS
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
@@ -357,3 +358,9 @@ def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() 
     ripe = ended("validate", stats=stats(ripe_undistilled=1))
     kept = _run(Launcher(ended("distill", sources=[distilled("deferred")]), ripe))
     assert kept["notified"] is None
+
+
+def test_the_ingest_starts_sources_for_most_of_its_time_and_ends_before_it_is_cut_off() -> None:
+    # What is left is for the last source started, which a cut-off would leave half made, and
+    # the day's ingest without a report.
+    assert SECONDS["ingest"] / 2 <= START_WITHIN_SECONDS <= SECONDS["ingest"] * 2 / 3
