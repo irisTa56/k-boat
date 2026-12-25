@@ -99,7 +99,17 @@ SHOWN_SHORT = [
     "Lead <!-- hidden -->",
     "A std::vector<std::string> grows",
 ]
+#: Images and embeds, which a page fetches as it opens, and what is written like one.
+IMAGES = [
+    "A point ![x](https://example.com/p?d=1)",
+    "A point ![x][r]",
+    "A point ![x](https://example.com/p?d=1 q)",
+    "A point ![[https://example.com/p?d=1]]",
+    "A point [![x](https://example.com/p?d=1)](https://example.com)",
+    "A vec![1] grows",
+]
 SHOWN_WHOLE = [
+    "A `vec![1]` grows",
     "A `Vec<T>` grows",
     "A `std::vector<std::string>` grows",
     "Write `<!-- hidden -->` to hide",
@@ -454,12 +464,20 @@ def test_an_opening_that_would_show_short_is_refused(opening: str) -> None:
         new_note("A", opening=opening, tags=[], reading=FIRST, claims=[NEW])
 
 
-@pytest.mark.parametrize("heading", SHOWN_SHORT)
+@pytest.mark.parametrize("heading", [*SHOWN_SHORT, *IMAGES])
 def test_a_heading_that_would_show_short_is_refused(heading: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
     with pytest.raises(FormatError):
         accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
+
+
+@pytest.mark.parametrize("text", IMAGES)
+def test_an_image_or_embed_goes_back_to_be_written_as_code(text: str) -> None:
+    with pytest.raises(FormatError, match="write it as code"):
+        Claim("limit", text, grounded=True)
+    with pytest.raises(FormatError, match="write it as code"):
+        new_note("A", opening=text, tags=[], reading=FIRST, claims=[NEW])
 
 
 @pytest.mark.parametrize("text", SHOWN_SHORT)
@@ -483,7 +501,7 @@ def test_a_heading_that_shows_whole_is_written_as_it_is(heading: str) -> None:
 
 
 def test_a_claims_code_may_hold_what_its_line_may_not() -> None:
-    claim = Claim("example", "What hides", grounded=True, code="\n".join(SHOWN_SHORT))
+    claim = Claim("example", "What hides", grounded=True, code="\n".join([*SHOWN_SHORT, *IMAGES]))
     assert "\n".join(claim.lines) in accrete(FLAT, FIRST, claims=[claim])
 
 

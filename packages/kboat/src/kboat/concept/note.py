@@ -67,11 +67,16 @@ def as_text(title: str) -> str:
 
 
 def check_shown(text: str) -> None:
-    """Raise `FormatError` where a page would show `text` with a piece missing, as
-    `Vec<T>` outside a code span shows as `Vec`."""
+    """Raise `FormatError` where a page would not show `text` as written, as `Vec<T>` outside
+    a code span shows as `Vec`.
+
+    An image is refused whatever its address, since Obsidian requests it as the note opens and
+    the model that wrote the address had read untrusted text beside the reader's own.
+    """
     if hidden := unshown_in(text):
         raise FormatError(
-            f"read as HTML or a link and not shown as written, so write it as code: {hidden}"
+            "read as HTML, a link or an image and not shown as written, "
+            f"so write it as code: {hidden}"
         )
 
 

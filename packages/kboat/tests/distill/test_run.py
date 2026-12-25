@@ -357,6 +357,7 @@ APPEND = placed("Page table", "append", ["c1"])
         ({"notes": [APPEND, HUGE | {"claims": ["c2", "c3", "c9"]}]}, "no such claim: ['c9']"),
         ({"summary": []}, "says nothing"),
         ({"summary": [{"text": "a %% b", "dialogue": False}]}, "`;` or `%%`"),
+        ({"summary": [{"text": "a ![x](https://e.example/p)", "dialogue": False}]}, "as code"),
         ({"merge_candidates": ["Vec<T>"]}, "not shown as written"),
         ({"related": [{"title": "Nowhere", "phrase": "x"}]}, "`related`"),
         ({"new_tags": [{"tag": "mem", "family": "Memory", "reason": "r"}]}, "already names"),

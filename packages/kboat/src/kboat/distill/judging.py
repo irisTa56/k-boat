@@ -73,7 +73,8 @@ Write `name`, `text` and `code` in it, translating where the article, a dialogue
 in the language of `<note_summary>`.
 - `category` is one lower-case word for what kind of statement it is, such as `definition`, \
 `mechanism`, `insight`, `technique`, `limitation`, `result`, `example` or `rationale`.
-- Outside a code span, a page drops what looks like an HTML tag, so write `Vec<T>` in backticks.
+- Outside a code span, a page drops what looks like an HTML tag, so write `Vec<T>` in backticks. \
+It reads `![` as the start of an image, so write `vec![1]` in backticks too, and add no image.
 - Put a formula or named quantity in backticks where plain ASCII says it faithfully, and between \
 `$` signs as LaTeX where it needs mathematical typography. A symbol merely mentioned stays bare.
 - `code` is empty, or an example or formula of several lines, without a fence; the claim's text \
