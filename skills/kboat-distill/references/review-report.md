@@ -16,6 +16,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 
 - the few points most worth remembering rather than all the original covers, with what makes one point joined in one bullet, though never what the source states with what only a dialogue added
 - one point to a bullet, each legible on its own: the original's key points, what the dialogues added, and **what the reader was after** — the questions they raised and the points they doubted
+- a question or doubt the source itself answers is told in the bullet that gives the source's point, not in one of its own, and takes no `#dialogue`
 - a point the source does not itself state ends in `#dialogue`
 - what the source note's `summary` says already is not repeated
 
