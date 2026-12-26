@@ -23,6 +23,8 @@ Its **spec** is split (both at the repo-root `skills/`): the shared vault contra
 - `kboat.io_utils` also owns whether a name is free, which is not what `Path.exists()` or a glob answers: both swallow a refusal, and `exists()` follows a dangling symlink.
   - Ask its probes rather than `pathlib`; they raise rather than guessing, so a caller owes a boundary.
   - Which to ask where, and at what granularity, is `kboat-vault-conventions` "The write contract".
+- A check on how a model's text renders, such as `check_shown`, is there for the model's slips and the plain form of an attack, not for text crafted to get past it.
+  - Where crafted text still gets past, state that limit, as I29 of [THREAT-MODEL.md](../../THREAT-MODEL.md) does, rather than closing it form by form; closing it is the user's decision, on a stated gain.
 - Keep runtime dependencies few: add one only where it replaces logic this package would otherwise maintain by hand.
   - `kboat.frontmatter` stays a scanner rather than moving onto PyYAML, because the vault writers put back each entry's verbatim source, which a YAML loader does not return.
     - It hands PyYAML one entry at a time, for a string that runs over several lines, and keeps that entry's source itself.
