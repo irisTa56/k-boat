@@ -28,10 +28,10 @@ _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
 @pytest.fixture(autouse=True)
-def isolate_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """Keep every vault lock a test takes out of the real home directory.
+def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Keep every vault lock a test takes, and every log it writes, out of the real home.
 
-    A directory of its own rather than `tmp_path`, which many tests use as the vault
+    Directories of their own rather than `tmp_path`, which many tests use as the vault
     and some make read-only. Set through a `MonkeyPatch` of its own rather than the
     test's, so a test calling `monkeypatch.undo()` mid-way does not undo it too. The
     check after the test is what would notice a test that reached the real `~/.k-boat`
@@ -40,6 +40,7 @@ def isolate_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
     """
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv(LOCK_DIR_ENV, str(tmp_path_factory.mktemp("locks")))
+        mp.setenv("KBOAT_LOG_DIR", str(tmp_path_factory.mktemp("logs")))
         yield
     assert _names_under(_REAL_LOCK_ROOT) == _REAL_LOCK_NAMES, (
         f"a test created something under {_REAL_LOCK_ROOT}"
