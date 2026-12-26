@@ -63,6 +63,8 @@ Two roots, both read from `mise.local.toml` (the values in `mise.toml` are only 
 - Distillation writes concept notes as files under `KBOAT_KNOWLEDGE_PATH`, which the Basic Memory project `k-boat-knowledge` indexes as they change.
   - Basic Memory is only the search/query layer: distillation runs without it, and reports the notes it has not indexed.
   - Where the files themselves cannot be read, distillation defers (it must not extract and then discard a notebook with nowhere to write).
+- A script or command run by hand to try either member's code sets both `KBOAT_LOCK_DIR` and `KBOAT_LOG_DIR` to temporary directories, even where its vault is a throwaway one.
+  - Without the first, every throwaway vault leaves a lock file in the real `~/.k-boat/locks`, and both test suites list `~/.k-boat` after each test, so the files left there slow them.
 - Start a second Obsidian, such as one opened on a throwaway vault to test what it does, with `HOME` set to a throwaway directory as well as `--user-data-dir`.
   - Obsidian puts its CLI's socket at `~/.obsidian-cli.sock` whatever the profile, replacing the one there when it starts and deleting it when it quits, so without that `HOME` the CLI cannot reach the user's own Obsidian until it is restarted.
 

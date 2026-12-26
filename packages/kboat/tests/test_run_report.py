@@ -26,3 +26,11 @@ def test_the_report_is_printed_when_the_log_directory_names_no_user(
     shown = {"outcome": "done"}
     emit("run", shown, shown)
     assert json.loads(capsys.readouterr().out).items() >= shown.items()
+
+
+def test_a_test_that_names_no_log_directory_leaves_the_home_directory_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # `HOME` is moved, so that without the isolation the default is one under `tmp_path`.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert not log_dir().is_relative_to(tmp_path)
