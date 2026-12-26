@@ -34,6 +34,8 @@ plainly follow from it: a wrong figure, name or date; a cause, purpose, contrast
 that is not given; something made wider, narrower or more certain than it is; two things confused. \
 Rewording, translating, summing up and leaving things out are no fault, and neither is a plain \
 word of what a well-known thing is.
+That the reader asked, checked or doubted something is known from the dialogues whatever `from` \
+says: hold that much to them, and the rest of the statement to what it rests on.
 
 Go through every statement and give, in `doubts`, each one that is unsupported: its `id`, the \
 `words` of it at fault, and `why`, quoting what the source says instead or saying that it says \

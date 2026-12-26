@@ -201,7 +201,9 @@ language's own writing conventions.
 
 - the key points of the article, each understandable on its own: say plainly what the article \
 says in words that need its context;
-- what the reader was after, from the questions they asked and the points they doubted;
+- what the reader was after, from the questions they asked and the points they doubted. Where \
+the article itself answers one, give it no entry of its own: say that the reader asked in the \
+entry that gives the article's point, with `dialogue` false;
 - what the dialogues added, with `dialogue` true. It is true for every point the article does \
 not itself state.
 - Be selective: do not cover the article, give the few points most worth remembering, and join \
