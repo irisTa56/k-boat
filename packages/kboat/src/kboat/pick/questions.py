@@ -12,7 +12,7 @@ routine never writes here — it reads the file and nothing else. A question-les
 is an empty backlog (no signal this run). A file that cannot be read at all — absent,
 not a file, refused, or not UTF-8 — is not: the backlog is the pick's
 deliberate signal and a required input (`kboat-vault-conventions` "Vault
-preconditions"), unlike the notes in `Notes/`, which the pick degrades over by design.
+preconditions"), unlike the human's recent notes, which the pick degrades over by design.
 """
 
 import re

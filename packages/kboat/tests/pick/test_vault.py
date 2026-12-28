@@ -144,6 +144,54 @@ def test_a_missing_named_questions_file_is_not_made_up_for_by_the_default_one(
     assert out["questions"] == []
 
 
+def test_the_recent_notes_come_from_each_folder_the_environment_names(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for folder in ("Notes/Journal", "Desk", "Notes/Old"):
+        (vault / folder).mkdir()
+    _note(vault / "Notes" / "Journal" / "today.md", "newest\n", modified="2026-06-12")
+    _note(vault / "Desk" / "topic.md", "oldest\n", modified="2026-06-01")
+    _note(vault / "Notes" / "Old" / "past.md", "in a folder not named\n", modified="2026-06-12")
+    monkeypatch.setenv("KBOAT_NOTES_DIRS", "Notes:Notes/Journal:Desk")
+    out = _gather(vault, unread=False)
+    # One newest-first list, not one per folder.
+    assert [n["name"] for n in out["recent_notes"]] == ["today", "2026-06-04", "topic"]
+
+
+@pytest.mark.parametrize("named", ["", ":", "Notes:"], ids=["empty", "separator", "trailing"])
+def test_an_empty_name_among_the_folders_is_neither_the_vault_root_nor_no_folder(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    _note(vault / "at the root.md", "not one of the notes\n")
+    monkeypatch.setenv("KBOAT_NOTES_DIRS", named)
+    out = _gather(vault, unread=False)
+    assert [n["name"] for n in out["recent_notes"]] == ["2026-06-04"]
+
+
+def test_a_folder_the_environment_names_is_reported_where_it_is_not_one(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Named, so it was there to be read: silence would hide a mistyped or moved one.
+    (vault / "Desk").write_text("a file\n", encoding="utf-8")
+    monkeypatch.setenv("KBOAT_NOTES_DIRS", "Notes/Gone:Desk:Notes")
+    out = _gather(vault, unread=False)
+    assert _where(out) == [("Notes/Gone", "absent"), ("Desk", "not a directory")]
+    assert [n["name"] for n in out["recent_notes"]] == ["2026-06-04"]
+
+
+def test_a_note_with_a_named_property_true_is_not_read(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = vault / "Notes"
+    _note(notes / "finished.md", "---\nproject-done: true\n---\nover\n")
+    _note(notes / "dropped.md", "---\ndropped: true\n---\nover\n")
+    _note(notes / "open.md", "---\nproject-done: false\ndropped:\n---\ngoing\n", "2026-06-05")
+    monkeypatch.setenv("KBOAT_NOTES_SKIP_PROPERTIES", "project-done:dropped")
+    out = _gather(vault, unread=False)
+    assert [n["name"] for n in out["recent_notes"]] == ["open", "2026-06-04"]
+    assert out["anomalies"] == []
+
+
 def test_a_source_note_that_is_not_utf8_is_an_anomaly_and_not_a_dead_gather(vault: Path) -> None:
     (vault / "Sources" / "bad.md").write_bytes(b"---\ntype: source\ntitle: \xff\n---\n")
     out = _gather(vault, unread=False)

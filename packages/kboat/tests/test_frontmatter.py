@@ -7,6 +7,7 @@ from kboat.frontmatter import (
     FrontmatterError,
     body_after_frontmatter,
     is_iso_date,
+    is_true,
     parse_entries,
     parse_frontmatter,
     repeated_keys,
@@ -171,6 +172,35 @@ def test_a_hash_after_a_space_yaml_does_not_know_is_not_a_comment(value: str, wh
 def test_parse_requires_frontmatter() -> None:
     with pytest.raises(FrontmatterError):
         parse_frontmatter("no frontmatter here")
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("done: true", True),
+        ("done: true  # last week", True),
+        ("done: false", False),
+        ("done:", False),
+        ('done: "true"', False),  # a string to YAML
+        ("done: truest", False),
+        ("other: true", False),
+        ("nested:\n  done: true", False),
+        ("# done: true", False),
+    ],
+)
+@pytest.mark.parametrize("key", ["done", "well-done", "読了"])
+def test_is_true_reads_a_key_the_scanner_cannot_decode_as_it_reads_a_plain_one(
+    key: str, line: str, expected: bool
+) -> None:
+    text = f"---\n{line.replace('done', key)}\n---\nbody\n"
+    assert is_true(text, key) is expected
+
+
+def test_is_true_takes_a_quoted_key_and_only_the_frontmatter() -> None:
+    assert is_true('---\n"well done": true\n---\n', "well done")
+    assert not is_true("---\ntags: x\n---\ndone: true\n", "done")
+    assert not is_true("done: true\n", "done")
+    assert not is_true("---\ndone: true\n", "done")
 
 
 def test_strip_frontmatter_returns_body_when_block_present() -> None:

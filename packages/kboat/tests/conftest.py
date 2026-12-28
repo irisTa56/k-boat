@@ -48,10 +48,11 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
 
 
 @pytest.fixture(autouse=True)
-def questions_file_at_its_default() -> Iterator[None]:
-    """Keep the reader's own `$KBOAT_QUESTIONS_FILE`, which mise may set, out of every test."""
+def human_notes_at_their_defaults() -> Iterator[None]:
+    """Keep where the reader's own notes are, which mise may set, out of every test."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.delenv("KBOAT_QUESTIONS_FILE", raising=False)
+        for name in ("KBOAT_QUESTIONS_FILE", "KBOAT_NOTES_DIRS", "KBOAT_NOTES_SKIP_PROPERTIES"):
+            mp.delenv(name, raising=False)
         yield
 
 

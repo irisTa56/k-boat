@@ -19,6 +19,8 @@ K-Boat's deterministic mechanical core is the [`kboat`](packages/kboat/) package
 - To call the project CLIs in a shell, first run `eval "$(mise env)"` (it loads the project environment and puts the workspace venv and the mise tools on `PATH`), then invoke them bare — `notebooklm`, `kboat-lifecycle`, `kboat-repos`.
 - Set `OBSIDIAN_VAULT_PATH` and `KBOAT_KNOWLEDGE_PATH` in the `[env]` table of a `mise.local.toml` at the repo root (gitignored). The values in `mise.toml` are only defaults and are overridden by it.
   - `KBOAT_QUESTIONS_FILE`, optional, names the file holding your open questions, as a path relative to the vault, where it is not `Boards/Questions.md` ([Layout](#layout)).
+  - `KBOAT_NOTES_DIRS`, optional, names the folders of your own notes the daily pick reads, as paths relative to the vault separated by `:`, where they are not `Notes/` alone ([Layout](#layout)).
+  - `KBOAT_NOTES_SKIP_PROPERTIES`, optional, names frontmatter properties, separated by `:`; the daily pick does not read a note where one of them is true, such as a `done` checkbox.
   - `KBOAT_WRITING_GUIDES`, optional, names your own guides to writing, as paths separated by `:`, for the model that writes the concept notes and reviews to follow ([`kboat-distill`](skills/kboat-distill/SKILL.md#writing-guides)).
 - Distilled knowledge is a Basic Memory project. Create it once, rooted at `KBOAT_KNOWLEDGE_PATH`, named `k-boat-knowledge`.
 - Claude Code gets Python diagnostics and navigation from the Astral plugin, which `.claude/settings.json` enables for this repo. Once you trust the folder, Claude Code registers the plugin's marketplace; if it then reports the plugin as not installed, run the `claude plugin install` command it shows.
@@ -34,11 +36,13 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
 - `Reviews/` — one note per date, never two: the report of the day's `kboat-routine` run, and below it a section for each reading distilled that day, read for memory consolidation. Each carries a `read` flag you tick once you have read it.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
-- `Notes/` — your own notes, date-named daily notes and topic notes side by side, which K-Boat only reads.
+- `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
+  - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.
+  - A folder you name that is not there is reported, and the pick is made without it.
   - The daily pick reads the ones modified in the last two weeks as an ambient interest signal, whatever their names, and sets aside errands and other notes that show no interest.
   - It ranks without them when there are none, so the notes themselves are optional.
 - `Boards/Questions.md`, or the file `KBOAT_QUESTIONS_FILE` names — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on.
-  - Keep it out of `Notes/`, where the pick would read it as a recent note too; the other notes in the folder you keep it in are yours alone, and K-Boat reads none of them.
+  - Keep it out of the folders of your own notes above, where the pick would read it as a recent note too; the other notes in the folder you keep it in are yours alone, and K-Boat reads none of them.
 - `Bases/` — the standalone Bases, one `.base` file each:
   - `Sources.base`:
     - a Today view of the day's picks and what you are mid-read, shown by default;
@@ -52,9 +56,9 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - `Reviews.base` — over the review reports: an Unread view (shown by default) and an All view, each with a `read` checkbox to tick off.
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
-Every folder above but `Bases/`, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
+Every folder above but `Bases/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
 Create them once, when you set the vault up.
-The notes in `Notes/` and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
+Your own notes and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
 
 The vault lock, which keeps two runs from overwriting each other, is not in the vault: it is a file under `~/.k-boat/locks/` (or `$KBOAT_LOCK_DIR`), created on the first run that writes.
 **Do not delete it**: removing it while a run is in flight lets the next one lock a different file and write at the same time.
