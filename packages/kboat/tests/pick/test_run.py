@@ -19,7 +19,7 @@ from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError, NotebookLMUn
 from kboat.pick import run as run_module
 from kboat.pick.notes import parse_frontmatter
 from kboat.pick.run import run
-from kboat.schema import DEFAULT_QUESTIONS_FILE
+from kboat.schema import questions_file
 
 from ..fake_runner import FakeRunner
 
@@ -71,7 +71,7 @@ def vault(tmp_path: Path) -> Path:
         _source("old", picked=True).replace("reading: false", "reading: true"), encoding="utf-8"
     )
     (tmp_path / "Notes").mkdir()
-    questions = tmp_path / DEFAULT_QUESTIONS_FILE
+    questions = tmp_path / questions_file()
     questions.parent.mkdir()
     questions.write_text("- how do agents plan?\n", encoding="utf-8")
     return tmp_path
@@ -239,14 +239,14 @@ def test_a_dry_run_writes_nothing_and_reports_the_same_pick(vault: Path, account
 def test_a_required_input_not_read_stops_the_run_before_any_call(
     vault: Path, account: Account
 ) -> None:
-    (vault / DEFAULT_QUESTIONS_FILE).unlink()
+    (vault / questions_file()).unlink()
     deciding = FakeRunner()
 
     report, failed = go(vault, deciding, Reader(), account)
 
     assert failed
     assert report["stopped"] == "a required input could not be read"
-    assert [a["path"] for a in report["anomalies"]] == [DEFAULT_QUESTIONS_FILE]
+    assert [a["path"] for a in report["anomalies"]] == [questions_file()]
     assert deciding.calls == []
     assert picked(vault) == {"old"}
 
@@ -426,7 +426,7 @@ def test_a_final_choice_not_taken_is_on_record_as_refused(vault: Path, account: 
 def test_without_questions_or_notes_only_an_act_early_candidate_is_shortlisted(
     vault: Path, account: Account
 ) -> None:
-    (vault / DEFAULT_QUESTIONS_FILE).write_text("", encoding="utf-8")
+    (vault / questions_file()).write_text("", encoding="utf-8")
 
     report, failed = go(vault, FakeRunner(shortlist("web1", rest=("web2",))), Reader(), account)
 

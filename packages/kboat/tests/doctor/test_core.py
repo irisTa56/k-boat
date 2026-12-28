@@ -19,7 +19,7 @@ from kboat.doctor.core import (
     _scan,
     run_checks,
 )
-from kboat.schema import DEFAULT_QUESTIONS_FILE, DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR, REVIEWS_DIR
+from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR, REVIEWS_DIR, questions_file
 
 Evict = Callable[[Path, str], Path]
 
@@ -220,7 +220,7 @@ class TestFolders:
 
 class TestQuestionsFile:
     def test_missing_questions_file_fails(self, healthy_vault: Path) -> None:
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).unlink()
+        (healthy_vault / questions_file()).unlink()
         check = by_name(healthy_vault)["questions_file"]
         assert check.status == Status.FAILED
         assert "missing" in check.detail
@@ -228,34 +228,41 @@ class TestQuestionsFile:
     def test_the_file_the_environment_names_is_the_one_checked(
         self, healthy_vault: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        default = healthy_vault / questions_file()
         monkeypatch.setenv("KBOAT_QUESTIONS_FILE", "Desk/❓ Open questions.md")
         check = by_name(healthy_vault)["questions_file"]
         assert check.status == Status.FAILED
         assert check.detail == "missing Desk/❓ Open questions.md in the vault"
 
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).unlink()
+        default.unlink()
         (healthy_vault / "Desk").mkdir()
         (healthy_vault / "Desk" / "❓ Open questions.md").write_text("- q\n", encoding="utf-8")
+        assert by_name(healthy_vault)["questions_file"].status == Status.OK
+
+    def test_an_empty_name_is_the_default(
+        self, healthy_vault: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("KBOAT_QUESTIONS_FILE", "")
         assert by_name(healthy_vault)["questions_file"].status == Status.OK
 
     def test_a_dangling_symlink_named_like_the_questions_file_is_not_missing(
         self, healthy_vault: Path
     ) -> None:
         # The name is taken, so telling the human to create the file is wrong.
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).unlink()
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).symlink_to(healthy_vault / "nowhere")
+        (healthy_vault / questions_file()).unlink()
+        (healthy_vault / questions_file()).symlink_to(healthy_vault / "nowhere")
         check = by_name(healthy_vault)["questions_file"]
         assert check.status == Status.FAILED
-        assert check.detail == f"{DEFAULT_QUESTIONS_FILE} is not a file"
+        assert check.detail == f"{questions_file()} is not a file"
 
     def test_directory_named_like_the_questions_file_fails(self, healthy_vault: Path) -> None:
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).unlink()
-        (healthy_vault / DEFAULT_QUESTIONS_FILE).mkdir()
+        (healthy_vault / questions_file()).unlink()
+        (healthy_vault / questions_file()).mkdir()
         check = by_name(healthy_vault)["questions_file"]
         assert check.status == Status.FAILED
         # Present, just not as a file: calling it missing would send the human to
         # create what is already there.
-        assert check.detail == f"{DEFAULT_QUESTIONS_FILE} is not a file"
+        assert check.detail == f"{questions_file()} is not a file"
 
 
 class TestUnreadableRoot:

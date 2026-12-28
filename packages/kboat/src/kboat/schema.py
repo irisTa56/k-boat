@@ -275,14 +275,12 @@ PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
 # recently modified ones as its ambient interest signal and ranks without them, so
 # unlike the paths above the folder is not a `kboat-doctor` precondition.
 NOTES_DIR = "Notes"
-# The daily pick's open-questions backlog, where `$KBOAT_QUESTIONS_FILE` names no other.
-DEFAULT_QUESTIONS_FILE = "Boards/Questions.md"
 
 
 def questions_file() -> str:
-    """The open-questions backlog, relative to the vault: `$KBOAT_QUESTIONS_FILE`, else the default.
+    """The daily pick's open-questions backlog, relative to the vault.
 
     From the environment, unlike the folders above, since the file sits among the human's own
     notes, whose names and folders are theirs to choose.
     """
-    return os.environ.get("KBOAT_QUESTIONS_FILE") or DEFAULT_QUESTIONS_FILE
+    return os.environ.get("KBOAT_QUESTIONS_FILE") or "Boards/Questions.md"

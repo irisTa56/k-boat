@@ -7,7 +7,6 @@ import kboat
 import kboat.schema
 from kboat.schema import (
     BY_TYPE,
-    DEFAULT_QUESTIONS_FILE,
     DIR_BY_TYPE,
     FEED,
     KINDLE,
@@ -19,6 +18,7 @@ from kboat.schema import (
     SOURCE,
     Field,
     Kind,
+    questions_file,
 )
 
 _ALL = (SOURCE, KINDLE, REPO, FEED)
@@ -117,7 +117,7 @@ def test_no_module_spells_a_vault_path_of_its_own() -> None:
         QUEUE_DIR,
         REVIEWS_DIR,
         PDFS_DIR,
-        DEFAULT_QUESTIONS_FILE,
+        questions_file(),
         NOTES_DIR,
     }
     # An f-string's literal run keeps the separator, so both forms are the same mistake.

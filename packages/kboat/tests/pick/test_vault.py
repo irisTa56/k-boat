@@ -13,7 +13,7 @@ from kboat.frontmatter import repeated_keys
 from kboat.lock import vault_lock
 from kboat.pick.notes import Value, parse_frontmatter
 from kboat.pick.vault import gather, record_read, set_picks
-from kboat.schema import DEFAULT_QUESTIONS_FILE
+from kboat.schema import questions_file
 
 TODAY = date(2026, 6, 12)
 
@@ -65,7 +65,7 @@ def vault(tmp_path: Path) -> Path:
     notes = tmp_path / "Notes"
     notes.mkdir()
     _note(notes / "2026-06-04.md", "---\ntags: [daily]\n---\n\ncurious about agentic workflows\n")
-    questions = tmp_path / DEFAULT_QUESTIONS_FILE
+    questions = tmp_path / questions_file()
     questions.parent.mkdir()
     questions.write_text(
         "- how do agents plan?\n    - the deliberate signal\n- what is a MoE?\n",
@@ -181,14 +181,14 @@ def test_a_questions_file_the_pick_cannot_read_is_a_required_input_unread(
 ) -> None:
     # The backlog is the pick's deliberate signal: a pick made without it would
     # read exactly like one steered by it, so no way of losing it is an empty one.
-    questions = vault / DEFAULT_QUESTIONS_FILE
+    questions = vault / questions_file()
     make(questions)
     try:
         out = _gather(vault, unread=True)
     finally:
         if questions.is_file():
             questions.chmod(0o644)
-    assert _where(out) == [(DEFAULT_QUESTIONS_FILE, word)]
+    assert _where(out) == [(questions_file(), word)]
     assert out["questions"] == []
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
@@ -265,7 +265,7 @@ def test_an_unreadable_vault_root_is_not_reported_as_a_missing_sources(vault: Pa
     finally:
         vault.chmod(0o755)
     assert ("Sources", "refused") in _where(out)
-    assert (DEFAULT_QUESTIONS_FILE, "refused") in _where(out)
+    assert (questions_file(), "refused") in _where(out)
 
 
 def test_gather_lookback_window_drops_stale_notes(vault: Path) -> None:
