@@ -700,6 +700,73 @@ def test_the_note_lists_an_unreferenced_notebook(vault: Path) -> None:
     assert "Nobody's notebook" in note
 
 
+_STRAY = {"id": "nb-stray", "title": "Nobody's"}
+
+
+def _stray_lines(note: str) -> list[str]:
+    return [line for line in note.splitlines() if "`nb-stray`" in line]
+
+
+def _reviewed(vault: Path, day: str, mark: str) -> Path:
+    """An earlier day's review that lists the notebook, its box holding `mark`."""
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
+    (line,) = _stray_lines(_note(vault))
+    assert line.startswith("- [ ] ")
+    today = vault / "Reviews" / f"{TODAY}.md"
+    path = vault / "Reviews" / f"{day}.md"
+    path.write_text(_note(vault).replace(line, line.replace("[ ]", f"[{mark}]", 1)))
+    today.unlink()
+    return path
+
+
+def test_a_notebook_ticked_in_an_earlier_review_is_counted_and_not_listed(vault: Path) -> None:
+    _reviewed(vault, "2026-12-20", "x")
+    other = {"id": "nb-other", "title": "Another"}
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY, other])))
+    note = _note(vault)
+    assert _stray_lines(note) == []
+    assert [line for line in _unfolded(note) if "`nb-other`" in line]
+    assert "  - 2 notebooks no note references" in _phase_lines(note, "notebooks")
+
+
+def test_a_tick_in_a_review_written_before_still_counts(vault: Path) -> None:
+    """Spelled out, since the line's wording is how the ticks in old reviews are found."""
+    line = "- [x] notebooks: no note references the notebook `nb-stray` Nobody's\n"
+    (vault / "Reviews" / "2026-12-20.md").write_text(line)
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
+    assert _stray_lines(_note(vault)) == []
+
+
+def test_a_notebook_left_unticked_is_listed_again(vault: Path) -> None:
+    _reviewed(vault, "2026-12-20", " ")
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
+    assert _stray_lines(_note(vault))
+
+
+def test_a_tick_in_the_day_s_own_review_holds_for_a_second_run(vault: Path) -> None:
+    _reviewed(vault, "2026-12-20", "x").rename(vault / "Reviews" / f"{TODAY}.md")
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
+    (line,) = _stray_lines(_note(vault))
+    assert line.startswith("- [x] ")
+
+
+def test_a_review_that_cannot_be_read_costs_its_own_ticks_alone_and_is_told(vault: Path) -> None:
+    _reviewed(vault, "2026-12-20", "x")
+    (vault / "Reviews" / "2026-12-19.md").write_bytes(b"\xff\n")
+    other = {"id": "nb-other", "title": "Another"}
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY, other])))
+    lines = _unfolded(_note(vault))
+    assert not [line for line in lines if "`nb-stray`" in line]
+    assert [line for line in lines if "`nb-other`" in line]
+    assert [line for line in lines if "2026-12-19" in line and "decode byte" in line]
+
+
+def test_an_unread_review_is_not_told_of_where_no_notebook_is_listed(vault: Path) -> None:
+    (vault / "Reviews" / "2026-12-19.md").write_bytes(b"\xff\n")
+    _run(vault, Launcher())
+    assert "2026-12-19" not in _note(vault)
+
+
 def test_the_note_lists_the_warnings_of_every_kind_of_entry(vault: Path) -> None:
     def warned(kind: str) -> list[str]:
         return [f"warned of the {kind}"]
