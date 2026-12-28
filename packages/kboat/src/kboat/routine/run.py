@@ -17,7 +17,7 @@ from kboat.run_report import log_dir, write_log
 
 from .order import SECONDS, argv, reported, stops
 from .phase import Ended, by_hand
-from .report import compose, put
+from .report import compose, put, read_ticks
 from .verdict import Finding, findings, line, refused
 
 # How long after a failed refresh of the login it is tried once more, since the command
@@ -58,6 +58,7 @@ def run(
     # The log's path stands in the report, so it is written first, and again once what is
     # notified is settled: a run stopped while it waits for the vault notifies nothing.
     log = _log(today, ends, found, None)
+    ticks = read_ticks(vault)
 
     def told(found: Sequence[Finding]) -> str:
         return compose(
@@ -67,6 +68,7 @@ def run(
             at=f"{at:%H:%M}",
             log=log,
             checkout=checkout(),
+            ticks=ticks,
         )
 
     if (why := _write(vault, today, told(found), wait_s)) is not None:

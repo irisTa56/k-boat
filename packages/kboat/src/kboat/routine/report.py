@@ -7,14 +7,16 @@ the report may pass for the distillation's own, which `kboat.distill.review` fin
 """
 
 import os
+import re
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from kboat.distill.review import as_shown, opened
-from kboat.io_utils import atomic_write_text
-from kboat.schema import DIR_BY_TYPE
+from kboat.io_utils import atomic_write_text, list_note_dir
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
 
 from .order import locked
 from .phase import Ended
@@ -23,6 +25,19 @@ from .verdict import LOGIN, Finding, each_entry, model_calls
 DISTILLATION_HEADING = "## Distillation"
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
+# How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
+# by it, in the reviews already written, the ones the reader ticked.
+_STRAY = "notebooks: no note references the notebook"
+_TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
+
+
+@dataclass(frozen=True)
+class Ticks:
+    """The notebooks no note references that the reader ticked, by id, and each review that
+    could not be read for them, with why."""
+
+    ids: frozenset[str] = frozenset()
+    unread: tuple[str, ...] = ()
 
 
 def compose(
@@ -33,8 +48,12 @@ def compose(
     at: str,
     log: str | None,
     checkout: Path,
+    ticks: Ticks = Ticks(),
 ) -> str:
-    """The report as Markdown, what a person has to act on first."""
+    """The report as Markdown, what a person has to act on first.
+
+    A notebook that `ticks` holds is not listed among those no note references.
+    """
     notified = [f for f in findings if f.notify]
     quiet = [f for f in findings if not f.notify]
     lines = [f"## Run {at}", ""]
@@ -49,7 +68,7 @@ def compose(
     phases = [line for end in ends for line in _phase(end)]
     phases += [f"- log of the run: `{log}`"] if log else []
     lines += _folded(f"Phases ({len(ends)})", phases)
-    warned = [w for end in ends for w in _warnings(end)]
+    warned = [w for end in ends for w in _warnings(end, ticks)]
     warned += [] if log else ["log of the run: not written"]
     if warned:
         lines += ["#### Warnings", "", *(f"- {w}" for w in warned), ""]
@@ -57,6 +76,28 @@ def compose(
         listed = [f"- {_call(phase, call)}" for phase, call in calls]
         lines += _folded(f"Model calls ({len(calls)})", listed)
     return "\n".join(lines)
+
+
+def read_ticks(vault: Path) -> Ticks:
+    """What the reader ticked in the reviews, the day's own included.
+
+    A review that cannot be read costs its own ticks alone, so that a notebook is listed once
+    too often rather than not at all.
+    """
+    ids: set[str] = set()
+    unread: list[str] = []
+    try:
+        reviews = list_note_dir(vault / REVIEWS_DIR, required=True)
+    except OSError as exc:
+        return Ticks(unread=(f"{REVIEWS_DIR}: {exc}",))
+    for path in reviews:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError) as exc:
+            unread.append(f"{REVIEWS_DIR}/{path.name}: {exc}")
+        else:
+            ids.update(found[1] for line in lines if (found := _TICKED.match(line)))
+    return Ticks(frozenset(ids), tuple(unread))
 
 
 def _folded(title: str, lines: Sequence[str]) -> list[str]:
@@ -246,7 +287,7 @@ _DETAILS = {
 }
 
 
-def _warnings(end: Ended) -> list[str]:
+def _warnings(end: Ended, ticks: Ticks) -> list[str]:
     """What is no finding, and yet is for a person to look at: nothing else tells of it."""
     report = end.report or {}
     read = end.phase == "distill" and (report.get("sources") or report.get("books"))
@@ -256,6 +297,7 @@ def _warnings(end: Ended) -> list[str]:
     stats = ", ".join(f"`{k}` {v}" for k, v in report.get("stats", {}).items() if v)
     unlogged = "log" in report and not report["log"]
     unlisted = "unreferenced" in report and report["unreferenced"] is None
+    strays = [n for n in report.get("unreferenced") or () if n["id"] not in ticks.ids]
     return [
         *([f"{end.phase}: log not written"] if unlogged else []),
         *([f"{end.phase}: backlog: {stats}"] if stats else []),
@@ -266,9 +308,11 @@ def _warnings(end: Ended) -> list[str]:
             for e in each_entry(end)
             for w in e.get("warnings", ())
         ),
+        *(f"[ ] {_STRAY} `{n['id']}` {_text(n['title'])}" for n in strays),
+        # With none listed, no tick is missed.
         *(
-            f"{end.phase}: no note references the notebook `{n['id']}` {_text(n['title'])}"
-            for n in report.get("unreferenced") or ()
+            f"{end.phase}: a ticked notebook may be listed again, its review unread: {_text(why)}"
+            for why in (ticks.unread if strays else ())
         ),
         *(
             f"{end.phase}: {_text(v['path'])}: {_text(v['field'])}: {_text(v['code'])}"
