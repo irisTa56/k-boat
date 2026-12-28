@@ -171,18 +171,23 @@ def test_a_notes_dir_that_cannot_be_listed_is_one_entry_for_the_folder(tmp_path:
     assert [(u["path"], u["error"].split(":")[0]) for u in unreadable] == [("Notes", "refused")]
 
 
-def test_a_folder_that_cannot_be_listed_or_is_absent_costs_only_itself(tmp_path: Path) -> None:
+def test_what_cannot_be_read_in_one_folder_costs_the_others_nothing(tmp_path: Path) -> None:
     _write(tmp_path / "Notes" / "Shut", "a.md", "read up on agents\n")
     _write(tmp_path / "Desk", "b.md", "read up on search\n")
+    bad = _write(tmp_path / "Notes" / "Open", "bad.md", "")
+    bad.write_bytes(b"\xff\n")
+    _touch(bad, TODAY)
     shut = tmp_path / "Notes" / "Shut"
     shut.chmod(0o000)
     try:
-        found, unreadable = extract_recent_notes(tmp_path, ["Notes/Shut", "Gone", "Desk"], TODAY)
+        found, unreadable = extract_recent_notes(
+            tmp_path, ["Notes/Shut", "Gone", "Notes/Open", "Desk"], TODAY
+        )
     finally:
         shut.chmod(0o755)
     assert [n.name for n in found] == ["b"]
     # Named by its path in the vault, since two folders can share a last name.
-    assert [u["path"] for u in unreadable] == ["Notes/Shut"]
+    assert [u["path"] for u in unreadable] == ["Notes/Shut", "Notes/Open/bad.md"]
 
 
 def test_a_note_outside_the_window_is_not_reported_even_if_unreadable(tmp_path: Path) -> None:

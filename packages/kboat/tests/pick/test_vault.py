@@ -158,6 +158,16 @@ def test_the_recent_notes_come_from_each_folder_the_environment_names(
     assert [n["name"] for n in out["recent_notes"]] == ["today", "2026-06-04", "topic"]
 
 
+@pytest.mark.parametrize("named", ["", ":", "Notes:"], ids=["empty", "separator", "trailing"])
+def test_an_empty_name_among_the_folders_is_neither_the_vault_root_nor_no_folder(
+    vault: Path, monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    _note(vault / "at the root.md", "not one of the notes\n")
+    monkeypatch.setenv("KBOAT_NOTES_DIRS", named)
+    out = _gather(vault, unread=False)
+    assert [n["name"] for n in out["recent_notes"]] == ["2026-06-04"]
+
+
 def test_a_note_with_a_named_property_true_is_not_read(
     vault: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
