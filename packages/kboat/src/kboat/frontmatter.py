@@ -469,6 +469,25 @@ def parse_frontmatter(text: str) -> dict[str, Value]:
     return {e.key: e.value for e in parse_entries(text) if e.modelled and e.key is not None}
 
 
+def is_true(text: str, key: str) -> bool:
+    """Whether the frontmatter, if any, holds `key: true` on one line of its own.
+
+    For a property the human named rather than one of ours: `parse_frontmatter` leaves
+    out a key outside the scanner's grammar, a hyphenated, spaced or non-ASCII one among
+    them, and a caller would read that absence as false.
+    """
+    try:
+        entries = parse_entries(text)
+    except FrontmatterError:
+        return False
+    return any(
+        len(e.lines) == 1
+        and names_key(e.lines[0], key)
+        and _coerce(_scan_value(e.lines[0].partition(":")[2])[0]) is True
+        for e in entries
+    )
+
+
 def body_after_frontmatter(text: str) -> str:
     """Return the note body (everything after the closing `---` fence)."""
     lines = _lines_keepends(text)

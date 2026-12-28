@@ -15,7 +15,7 @@ def _notes(
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
 ) -> list[RecentNote]:
     """The readable half, for the cases that are not about unreadable notes."""
-    return extract_recent_notes(notes_dir, today, lookback_days)[0]
+    return extract_recent_notes(notes_dir.parent, [notes_dir.name], today, lookback_days)[0]
 
 
 def _write(
@@ -132,7 +132,7 @@ def test_unclosed_frontmatter_is_not_stripped(tmp_path: Path) -> None:
 
 
 def test_missing_notes_dir_is_empty_and_silent(tmp_path: Path) -> None:
-    assert extract_recent_notes(tmp_path / "Notes", TODAY) == ([], [])
+    assert extract_recent_notes(tmp_path, ["Notes"], TODAY) == ([], [])
 
 
 def test_a_note_that_is_not_utf8_is_reported_rather_than_raised_or_dropped(
@@ -143,7 +143,7 @@ def test_a_note_that_is_not_utf8_is_reported_rather_than_raised_or_dropped(
     bad = _write(notes, "bad.md", "")
     bad.write_bytes(b"\xff\n")
     _touch(bad, TODAY)
-    found, unreadable = extract_recent_notes(notes, TODAY)
+    found, unreadable = extract_recent_notes(tmp_path, ["Notes"], TODAY)
     assert [n.name for n in found] == ["good"]
     assert [u["path"] for u in unreadable] == ["Notes/bad.md"]
 
@@ -154,7 +154,7 @@ def test_a_note_whose_time_cannot_be_read_is_reported(tmp_path: Path) -> None:
     notes = tmp_path / "Notes"
     _write(notes, "good.md", "read up on agents\n")
     (notes / "gone.md").symlink_to(tmp_path / "nowhere.md")
-    found, unreadable = extract_recent_notes(notes, TODAY)
+    found, unreadable = extract_recent_notes(tmp_path, ["Notes"], TODAY)
     assert [n.name for n in found] == ["good"]
     assert [u["path"] for u in unreadable] == ["Notes/gone.md"]
 
@@ -164,11 +164,25 @@ def test_a_notes_dir_that_cannot_be_listed_is_one_entry_for_the_folder(tmp_path:
     _write(notes, "a.md", "read up on agents\n")
     notes.chmod(0o000)
     try:
-        found, unreadable = extract_recent_notes(notes, TODAY)
+        found, unreadable = extract_recent_notes(tmp_path, ["Notes"], TODAY)
     finally:
         notes.chmod(0o755)
     assert found == []
     assert [(u["path"], u["error"].split(":")[0]) for u in unreadable] == [("Notes", "refused")]
+
+
+def test_a_folder_that_cannot_be_listed_or_is_absent_costs_only_itself(tmp_path: Path) -> None:
+    _write(tmp_path / "Notes" / "Shut", "a.md", "read up on agents\n")
+    _write(tmp_path / "Desk", "b.md", "read up on search\n")
+    shut = tmp_path / "Notes" / "Shut"
+    shut.chmod(0o000)
+    try:
+        found, unreadable = extract_recent_notes(tmp_path, ["Notes/Shut", "Gone", "Desk"], TODAY)
+    finally:
+        shut.chmod(0o755)
+    assert [n.name for n in found] == ["b"]
+    # Named by its path in the vault, since two folders can share a last name.
+    assert [u["path"] for u in unreadable] == ["Notes/Shut"]
 
 
 def test_a_note_outside_the_window_is_not_reported_even_if_unreadable(tmp_path: Path) -> None:
@@ -178,4 +192,4 @@ def test_a_note_outside_the_window_is_not_reported_even_if_unreadable(tmp_path: 
     old = _write(notes, "old.md", "", modified=date(2026, 1, 1))
     old.write_bytes(b"\xff\n")
     _touch(old, date(2026, 1, 1))
-    assert extract_recent_notes(notes, TODAY) == ([], [])
+    assert extract_recent_notes(tmp_path, ["Notes"], TODAY) == ([], [])

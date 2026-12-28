@@ -5,7 +5,9 @@ The daily-pick step turns "what do I read first?" from scanning a flat inbox int
 This section is the spec the command follows.
 
 **Input — your recent notes, no prescribed format.**
-The step reads the bodies of the notes directly in your `Notes/` folder that were modified within the look-back window — date-named daily notes and topic notes alike, whatever you wrote, in any structure — along with each note's name, which for a topic note is its title.
+The step reads the bodies of the notes directly in your `Notes/` folder, or in each folder `KBOAT_NOTES_DIRS` names in the vault, their paths separated by `:`, that were modified within the look-back window — date-named daily notes and topic notes alike, whatever you wrote, in any structure — along with each note's name, which for a topic note is its title.
+A subfolder is not read unless it is named too.
+A note whose frontmatter holds as `true` any property `KBOAT_NOTES_SKIP_PROPERTIES` names, separated the same way, is left out, so what you have finished with stops steering the pick.
 There is no required heading: an explicit question or wish becomes a strong signal, but a passing note of a topic you are chewing on counts too, and the interests are inferred from that content.
 The notes also hold what says nothing about what you want to read or learn — errands, shopping lists, schedules, done tasks, unrelated journaling — and that is meant to be set aside, not ranked on.
 A note is a signal only for the interests it shows: one that shows none adds nothing, and one that mixes an interest with errands adds only the interest.
