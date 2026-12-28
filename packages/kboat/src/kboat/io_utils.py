@@ -105,10 +105,12 @@ def list_note_dir(directory: Path, *, required: bool = False) -> list[Path]:
     A directory that is simply not there, or a name held by something that is not
     one, comes back as an empty list unless it is `required`, in which case the
     `FileNotFoundError` or `NotADirectoryError` is raised like any refusal. A
-    command reading a folder in the vault's required set passes `required`, since
-    for it an absent folder is a vault that has not synced rather than one with
-    nothing in it (`kboat-vault-conventions` "Vault preconditions"); a report-only
-    scan such as `kboat-validate`'s, or one over an optional folder, does not.
+    caller passes `required` where an absent folder has to be reported rather than
+    read as one with nothing in it: a command reading a folder in the vault's
+    required set, since there it is a vault that has not synced
+    (`kboat-vault-conventions` "Vault preconditions"), and the daily pick's scan of
+    a folder the human named. A report-only scan such as `kboat-validate`'s, or one
+    over a folder the human may simply not have, does not.
     """
     try:
         entries = sorted(directory.iterdir())
