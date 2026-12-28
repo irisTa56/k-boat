@@ -12,13 +12,13 @@ from kboat.schema import (
     KINDLE,
     NOTES_DIR,
     PDFS_DIR,
-    QUESTIONS_FILE,
     QUEUE_DIR,
     REPO,
     REVIEWS_DIR,
     SOURCE,
     Field,
     Kind,
+    questions_file,
 )
 
 _ALL = (SOURCE, KINDLE, REPO, FEED)
@@ -112,7 +112,14 @@ def test_no_module_spells_a_vault_path_of_its_own() -> None:
     value that happens to collide — the value is the thing to rename, or this test is
     the place to record why it is exempt. Do not spell a layout value here to silence it.
     """
-    declared = {*DIR_BY_TYPE.values(), QUEUE_DIR, REVIEWS_DIR, PDFS_DIR, QUESTIONS_FILE, NOTES_DIR}
+    declared = {
+        *DIR_BY_TYPE.values(),
+        QUEUE_DIR,
+        REVIEWS_DIR,
+        PDFS_DIR,
+        questions_file(),
+        NOTES_DIR,
+    }
     # An f-string's literal run keeps the separator, so both forms are the same mistake.
     spellings = declared | {f"{value}/" for value in declared}
     src = Path(kboat.__file__).parent

@@ -1,12 +1,11 @@
 """Read the open-questions backlog for the daily pick.
 
-The backlog is a single hand-maintained Markdown file beside the human's dashboard
-notes, `Boards/Questions.md`: a flat bullet list of the standing questions the human is
-chewing on over weeks — the deliberate interest signal, parallel to the recent notes'
-ambient one. Its *order* is the priority: a question higher in the list is a stronger
-interest than one below it, so the daily pick ranks question-driven picks by list
-position (`rank` 1 is the top). A question's nested sub-bullets are its `note` — free
-context the ranker may use.
+The backlog is a single hand-maintained Markdown file, which `kboat.schema.questions_file`
+names: a flat bullet list of the standing questions the human is chewing on over weeks —
+the deliberate interest signal, parallel to the recent notes' ambient one. Its *order*
+is the priority: a question higher in the list is a stronger interest than one below it,
+so the daily pick ranks question-driven picks by list position (`rank` 1 is the top). A
+question's nested sub-bullets are its `note` — free context the ranker may use.
 
 Only open questions are listed; the human resolves one by deleting its line, so the
 routine never writes here — it reads the file and nothing else. A question-less file

@@ -19,6 +19,7 @@ belongs here for the same reason the field order does: one declaration, so two
 tools cannot disagree about the same folder.
 """
 
+import os
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 
@@ -274,5 +275,12 @@ PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
 # recently modified ones as its ambient interest signal and ranks without them, so
 # unlike the paths above the folder is not a `kboat-doctor` precondition.
 NOTES_DIR = "Notes"
-# The daily pick's open-questions backlog, kept beside the human's dashboard notes.
-QUESTIONS_FILE = "Boards/Questions.md"
+
+
+def questions_file() -> str:
+    """The daily pick's open-questions backlog, relative to the vault.
+
+    From the environment, unlike the folders above, since the file sits among the human's own
+    notes, whose names and folders are theirs to choose.
+    """
+    return os.environ.get("KBOAT_QUESTIONS_FILE") or "Boards/Questions.md"

@@ -19,7 +19,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from kboat.io_utils import NOT_TRAVERSABLE
-from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUESTIONS_FILE, QUEUE_DIR, REVIEWS_DIR
+from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR, REVIEWS_DIR, questions_file
 
 # The directories a run cannot be walked past: every schema-backed type's own
 # directory (so declaring a type requires its folder) plus the two that hold
@@ -263,24 +263,25 @@ def _check_folders(vault: Path) -> list[Check]:
 
 
 def _check_questions(vault: Path) -> Check:
-    questions = vault / QUESTIONS_FILE
+    name = questions_file()
+    questions = vault / name
     try:
         found = questions.stat()
     except FileNotFoundError, NotADirectoryError:
         found = None
     except OSError as exc:
         # Its own finding, and never "missing": the remedy for missing is to create
-        # it, and `Questions.md` is the one file where doing that over an unreadable
+        # it, and the questions file is the one where doing that over an unreadable
         # original makes the sync conflict this check exists to avoid.
-        return Check("questions_file", Status.FAILED, f"{QUESTIONS_FILE} could not be read: {exc}")
+        return Check("questions_file", Status.FAILED, f"{name} could not be read: {exc}")
     if found is not None and stat.S_ISREG(found.st_mode):
         return Check("questions_file", Status.OK)
     # Presence without following symlinks, for the same reason `_check_folders`
     # uses it: a dangling symlink is a name already taken, and calling it missing
     # would send the human to create a file where one cannot be created.
     if questions.exists(follow_symlinks=False):
-        return Check("questions_file", Status.FAILED, f"{QUESTIONS_FILE} is not a file")
-    return Check("questions_file", Status.FAILED, f"missing {QUESTIONS_FILE} in the vault")
+        return Check("questions_file", Status.FAILED, f"{name} is not a file")
+    return Check("questions_file", Status.FAILED, f"missing {name} in the vault")
 
 
 def _dataless(path: Path) -> bool:

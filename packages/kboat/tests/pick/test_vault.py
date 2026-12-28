@@ -13,7 +13,7 @@ from kboat.frontmatter import repeated_keys
 from kboat.lock import vault_lock
 from kboat.pick.notes import Value, parse_frontmatter
 from kboat.pick.vault import gather, record_read, set_picks
-from kboat.schema import QUESTIONS_FILE
+from kboat.schema import questions_file
 
 TODAY = date(2026, 6, 12)
 
@@ -65,7 +65,7 @@ def vault(tmp_path: Path) -> Path:
     notes = tmp_path / "Notes"
     notes.mkdir()
     _note(notes / "2026-06-04.md", "---\ntags: [daily]\n---\n\ncurious about agentic workflows\n")
-    questions = tmp_path / QUESTIONS_FILE
+    questions = tmp_path / questions_file()
     questions.parent.mkdir()
     questions.write_text(
         "- how do agents plan?\n    - the deliberate signal\n- what is a MoE?\n",
@@ -124,6 +124,26 @@ def test_gather_lists_only_active_web_plus_recent_notes(vault: Path) -> None:
     assert out["candidates"][0]["notebooklm_id"] == "id-web1"
 
 
+def test_the_questions_come_from_the_file_the_environment_names(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named = vault / "Desk" / "❓ Open questions.md"
+    named.parent.mkdir()
+    named.write_text("- where did it move?\n", encoding="utf-8")
+    monkeypatch.setenv("KBOAT_QUESTIONS_FILE", "Desk/❓ Open questions.md")
+    out = _gather(vault, unread=False)
+    assert [q["question"] for q in out["questions"]] == ["where did it move?"]
+
+
+def test_a_missing_named_questions_file_is_not_made_up_for_by_the_default_one(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KBOAT_QUESTIONS_FILE", "Desk/gone.md")
+    out = _gather(vault, unread=True)
+    assert _where(out) == [("Desk/gone.md", "absent")]
+    assert out["questions"] == []
+
+
 def test_a_source_note_that_is_not_utf8_is_an_anomaly_and_not_a_dead_gather(vault: Path) -> None:
     (vault / "Sources" / "bad.md").write_bytes(b"---\ntype: source\ntitle: \xff\n---\n")
     out = _gather(vault, unread=False)
@@ -161,14 +181,14 @@ def test_a_questions_file_the_pick_cannot_read_is_a_required_input_unread(
 ) -> None:
     # The backlog is the pick's deliberate signal: a pick made without it would
     # read exactly like one steered by it, so no way of losing it is an empty one.
-    questions = vault / QUESTIONS_FILE
+    questions = vault / questions_file()
     make(questions)
     try:
         out = _gather(vault, unread=True)
     finally:
         if questions.is_file():
             questions.chmod(0o644)
-    assert _where(out) == [(QUESTIONS_FILE, word)]
+    assert _where(out) == [(questions_file(), word)]
     assert out["questions"] == []
     assert {c["slug"] for c in out["candidates"]} == {"web1", "web2"}
 
@@ -245,7 +265,7 @@ def test_an_unreadable_vault_root_is_not_reported_as_a_missing_sources(vault: Pa
     finally:
         vault.chmod(0o755)
     assert ("Sources", "refused") in _where(out)
-    assert (QUESTIONS_FILE, "refused") in _where(out)
+    assert (questions_file(), "refused") in _where(out)
 
 
 def test_gather_lookback_window_drops_stale_notes(vault: Path) -> None:
