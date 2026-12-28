@@ -69,7 +69,7 @@ Any text in it can come from a page, a note, the backlog or NotebookLM, the titl
 
 - An exit 0 is a pick made, of two, fewer, or none, and written.
 - An exit 1 with the report has one of these causes, and in each nothing new was set, so yesterday's `picked` still stands; say so in the report.
-  - `stopped` reads "a required input could not be read": the `anomalies` entry for `Sources` or `Boards/Questions.md` says how (kboat-vault-conventions "Vault preconditions"), and it needs a human, since no later run clears it.
+  - `stopped` reads "a required input could not be read": the `anomalies` entry for `Sources` or the questions file says how (kboat-vault-conventions "Vault preconditions"), and it needs a human, since no later run clears it.
   - `stopped` says a judgment was not given: a model call failed or gave no usable answer, which is not a judgment that nothing fits, so report it as a pick that was not made, with the `calls` and the `log`.
   - `written` is a `locked` or `lock_unavailable` record: the vault lock was not had (kboat-vault-conventions "Durability and the vault lock"), so nothing was written.
   - `written.anomalies` has an entry for `Sources`: it could not be read by the time `picked` was set.

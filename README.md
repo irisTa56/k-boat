@@ -18,6 +18,7 @@ K-Boat's deterministic mechanical core is the [`kboat`](packages/kboat/) package
 - The NotebookLM CLI comes from [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py), a dependency of the `kboat` package, so `uv sync` installs it with the rest. Authenticate once with `mise run nblm:login`, which also installs Chromium on first run.
 - To call the project CLIs in a shell, first run `eval "$(mise env)"` (it loads the project environment and puts the workspace venv and the mise tools on `PATH`), then invoke them bare — `notebooklm`, `kboat-lifecycle`, `kboat-repos`.
 - Set `OBSIDIAN_VAULT_PATH` and `KBOAT_KNOWLEDGE_PATH` in the `[env]` table of a `mise.local.toml` at the repo root (gitignored). The values in `mise.toml` are only defaults and are overridden by it.
+  - `KBOAT_QUESTIONS_FILE`, optional, names the file holding your open questions, as a path relative to the vault, where it is not `Boards/Questions.md` ([Layout](#layout)).
   - `KBOAT_WRITING_GUIDES`, optional, names your own guides to writing, as paths separated by `:`, for the model that writes the concept notes and reviews to follow ([`kboat-distill`](skills/kboat-distill/SKILL.md#writing-guides)).
 - Distilled knowledge is a Basic Memory project. Create it once, rooted at `KBOAT_KNOWLEDGE_PATH`, named `k-boat-knowledge`.
 - Claude Code gets Python diagnostics and navigation from the Astral plugin, which `.claude/settings.json` enables for this repo. Once you trust the folder, Claude Code registers the plugin's marketplace; if it then reports the plugin as not installed, run the `claude plugin install` command it shows.
@@ -36,8 +37,8 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Notes/` — your own notes, date-named daily notes and topic notes side by side, which K-Boat only reads.
   - The daily pick reads the ones modified in the last two weeks as an ambient interest signal, whatever their names, and sets aside errands and other notes that show no interest.
   - It ranks without them when there are none, so the notes themselves are optional.
-- `Boards/Questions.md` — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on.
-  - The other notes you keep in `Boards/` are yours alone: K-Boat reads none of them.
+- `Boards/Questions.md`, or the file `KBOAT_QUESTIONS_FILE` names — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on.
+  - Keep it out of `Notes/`, where the pick would read it as a recent note too; the other notes in the folder you keep it in are yours alone, and K-Boat reads none of them.
 - `Bases/` — the standalone Bases, one `.base` file each:
   - `Sources.base`:
     - a Today view of the day's picks and what you are mid-read, shown by default;
@@ -51,7 +52,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - `Reviews.base` — over the review reports: an Unread view (shown by default) and an All view, each with a `read` checkbox to tick off.
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
-Every folder above but `Bases/`, and `Boards/Questions.md`, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
+Every folder above but `Bases/`, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
 Create them once, when you set the vault up.
 The notes in `Notes/` and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
 
@@ -71,7 +72,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-kindle`](skills/kboat-kindle/SKILL.md) — add a Kindle book from its `read.amazon` URL: it reads the metadata off the Amazon page through a real browser — the desktop app's built-in one, or your own Chrome — and writes the `Kindles/<ASIN>.md` note.
 - [`kboat-repos`](skills/kboat-repos/SKILL.md) — catalogue a GitHub repository (and refresh the catalogue): `kboat-repos add` fetches its metadata via `gh`, has a model judge role/domain/summary, and writes the `Repos/<slug>.md` note.
 - [`kboat-distill`](skills/kboat-distill/SKILL.md) — the post-reading pass: advancing lifecycle state, distilling ripe sources, and distilling ripe Kindle books from their highlights, into the knowledge graph. It also holds the accretion policy every writer of concept notes follows, and defers to kboat-notes for their format.
-- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also makes the **daily pick** by hand, as `kboat-routine` does unattended, surfacing up to two web reads matched to your `Boards/Questions.md` open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
+- [`kboat-recall`](skills/kboat-recall/SKILL.md) — search your "read later" shelf by a question, over each source's saved `summary`/`topics`; also makes the **daily pick** by hand, as `kboat-routine` does unattended, surfacing up to two web reads matched to your open-questions backlog and your recently modified notes, or time-sensitive to act on early (a security advisory, a release, a best-practice) regardless of theme.
 - [`kboat-notebook-health`](skills/kboat-notebook-health/SKILL.md) — check that the sources you have opened still have their content. NotebookLM occasionally drops a source weeks after a clean ingest, leaving a notebook that looks fine and answers nothing; this adds the source back into that same notebook, so the dialogue you saved into it and everything else it carries stay where they are.
 - [`kboat-rescue`](skills/kboat-rescue/SKILL.md) — clear a source out of the DLQ (a bot-protected PDF or a walled web page): finish it by pulling it through your real browser, or give it up where the page has died or you would rather not chase it.
 - [`kboat-curate`](skills/kboat-curate/SKILL.md) — tidy the knowledge base on demand: curate the concept graph (orphans, duplicates, naming, relations) and check the concept-note tags for drift and gaps, against the KB's tag vocabulary.

@@ -48,6 +48,14 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
 
 
 @pytest.fixture(autouse=True)
+def questions_file_at_its_default() -> Iterator[None]:
+    """Keep the reader's own `$KBOAT_QUESTIONS_FILE`, which mise may set, out of every test."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("KBOAT_QUESTIONS_FILE", raising=False)
+        yield
+
+
+@pytest.fixture(autouse=True)
 def no_failed_call_is_marked_refused() -> Iterator[None]:
     """Hold every test to a failed call's record carrying its `error` and no `refused`.
 

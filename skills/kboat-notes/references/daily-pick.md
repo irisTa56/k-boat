@@ -12,7 +12,7 @@ A note is a signal only for the interests it shows: one that shows none adds not
 The step only reads the notes — it never writes one, so they stay human-authored.
 
 **Input — your open-questions backlog.**
-A standing list of questions you are chewing on over weeks, not the next day — kept as a flat bullet list in `Boards/Questions.md`, beside your dashboard notes rather than among the notes above.
+A standing list of questions you are chewing on over weeks, not the next day — kept as a flat bullet list in a file of its own, `Boards/Questions.md` unless `KBOAT_QUESTIONS_FILE` names another in the vault.
 `kboat-pick run` parses it into the questions in list order, each with a 1-based `rank`, where a smaller one (higher in the list) is a stronger interest — this ordering *is* the priority you set — and a `note`, the question's nested sub-bullets joined as free context (`""` when none).
 The list holds only open questions: you resolve one by deleting its line, and that is the whole lifecycle, so there is no separate staleness flag; the routine only reads the file, never adding, resolving, or reordering a question.
 Like the notes it is local-only (the interest signals need no network, and the pick reaches NotebookLM only for the shortlisted candidates' bodies, Stage 2 below), and a question-less file is an empty backlog — no signal this run.
@@ -38,7 +38,7 @@ If nothing clears any tier — no act-early candidate and nothing on-interest �
   - Unlike the relevance tiers this needs no interest match: an act-early candidate leads the shortlist and may take a pick slot ahead of a better interest match — the one booster that beats relevance, and the one case the pick surfaces an off-interest read.
   - Order act-early candidates newest-`added_date` first (a fresher advisory or release is likelier still current); they fill the day's slots ahead of interest picks — up to both, if two qualify — and the interest tiers fill whatever remains.
 - **Tier 1 — direct interest.** Candidates that directly match a current interest — one that answers an open question, or that matches a clear topic in the recent notes — lead the shortlist.
-  - Order within the tier by the deliberate signal first: a match to an open question outranks a notes-only match (a question is explicit, durable, and chosen on purpose), and among question matches order by the question's `rank` (a smaller `rank`, higher in `Questions.md`, is the stronger interest); break any remaining ties newest-note-first.
+  - Order within the tier by the deliberate signal first: a match to an open question outranks a notes-only match (a question is explicit, durable, and chosen on purpose), and among question matches order by the question's `rank` (a smaller `rank`, higher in the list, is the stronger interest); break any remaining ties newest-note-first.
 - **Tier 2 — same-field learning, to fill the shortlist.** If Tier 1 yields fewer than the shortlist size, extend with candidates that, while not a direct match, would teach you something in the field or theme of the open questions or the recent notes — question fields first, then newest-note-first.
   - This is the deliberate relaxation: the pick should not stay empty when a genuinely on-topic read is sitting in the inbox.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from kboat.cli import scan_required_dir
 from kboat.io_utils import atomic_write_text
-from kboat.schema import DIR_BY_TYPE, NOTES_DIR, QUESTIONS_FILE
+from kboat.schema import DIR_BY_TYPE, NOTES_DIR, questions_file
 
 from .candidates import candidate_from, is_active_web
 from .notes import NOTE_READ_ERRORS, Value, parse_frontmatter, set_assessment, set_picked
@@ -53,11 +53,11 @@ def gather(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, obje
     try:
         questions = [
             {"rank": q.rank, "question": q.question, "note": q.note}
-            for q in extract_questions(vault / QUESTIONS_FILE)
+            for q in extract_questions(vault / questions_file())
         ]
     except QuestionsUnreadableError as exc:
         questions = []
-        anomalies.append({"path": QUESTIONS_FILE, "error": str(exc)})
+        anomalies.append({"path": questions_file(), "error": str(exc)})
         unread = True
     return {
         "recent_notes": recent_notes,
