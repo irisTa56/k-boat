@@ -9,7 +9,13 @@ from pathlib import Path
 
 from kboat.cli import scan_required_dir
 from kboat.io_utils import atomic_write_text
-from kboat.schema import DIR_BY_TYPE, notes_dirs, notes_skip_properties, questions_file
+from kboat.schema import (
+    DIR_BY_TYPE,
+    NOTES_DIR,
+    named_notes_dirs,
+    notes_skip_properties,
+    questions_file,
+)
 
 from .candidates import candidate_from, is_active_web
 from .notes import NOTE_READ_ERRORS, Value, parse_frontmatter, set_assessment, set_picked
@@ -47,8 +53,14 @@ def gather(vault: Path, today: date, lookback_days: int) -> tuple[dict[str, obje
     candidates = [
         candidate_from(slug, rel, fm).to_json() for slug, rel, fm in notes if is_active_web(fm)
     ]
+    named = named_notes_dirs()
     recent, unreadable_notes = extract_recent_notes(
-        vault, notes_dirs(), today, lookback_days, notes_skip_properties()
+        vault,
+        named or [NOTES_DIR],
+        today,
+        lookback_days,
+        notes_skip_properties(),
+        report_absent=bool(named),
     )
     recent_notes = [{"name": n.name, "modified": n.modified, "body": n.body} for n in recent]
     anomalies.extend(unreadable_notes)

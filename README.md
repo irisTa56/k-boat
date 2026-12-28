@@ -38,6 +38,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
   - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.
+  - A folder you name that is not there is reported, and the pick is made without it.
   - The daily pick reads the ones modified in the last two weeks as an ambient interest signal, whatever their names, and sets aside errands and other notes that show no interest.
   - It ranks without them when there are none, so the notes themselves are optional.
 - `Boards/Questions.md`, or the file `KBOAT_QUESTIONS_FILE` names — the open-questions backlog, a hand-maintained bullet list whose order is its priority; the daily pick reads it to infer what you are chewing on.

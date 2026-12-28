@@ -271,10 +271,14 @@ DIR_BY_TYPE: dict[str, str] = {
 QUEUE_DIR = "Queue"  # the ingest inbox, one capture note per URL
 REVIEWS_DIR = "Reviews"  # one note a day: the daily run's report and the distillations'
 PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
+# The human's own notes, where `named_notes_dirs` names no other folder. The daily pick takes
+# the recently modified ones as its ambient interest signal and ranks without them, so unlike
+# the paths above neither this folder nor a named one is a `kboat-doctor` precondition.
+NOTES_DIR = "Notes"
 
 
-# Where the human's own notes are comes from the environment, unlike the folders above:
-# their names and folders are the human's to choose.
+# Where the human's own notes are can come from the environment, unlike the other folders
+# above: their names and folders are the human's to choose.
 
 
 def _named(variable: str) -> list[str]:
@@ -282,13 +286,10 @@ def _named(variable: str) -> list[str]:
     return [name for name in os.environ.get(variable, "").split(os.pathsep) if name]
 
 
-def notes_dirs() -> list[str]:
-    """The folders of the human's own notes the daily pick reads, relative to the vault.
-
-    It takes the recently modified ones as its ambient interest signal and ranks without
-    them, so unlike the paths above none of these is a `kboat-doctor` precondition.
-    """
-    return _named("KBOAT_NOTES_DIRS") or ["Notes"]
+def named_notes_dirs() -> list[str]:
+    """The folders the daily pick reads in place of `NOTES_DIR`, relative to the vault; empty
+    where the human named none."""
+    return _named("KBOAT_NOTES_DIRS")
 
 
 def notes_skip_properties() -> list[str]:

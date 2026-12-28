@@ -168,6 +168,17 @@ def test_an_empty_name_among_the_folders_is_neither_the_vault_root_nor_no_folder
     assert [n["name"] for n in out["recent_notes"]] == ["2026-06-04"]
 
 
+def test_a_folder_the_environment_names_is_reported_where_it_is_not_one(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Named, so it was there to be read: silence would hide a mistyped or moved one.
+    (vault / "Desk").write_text("a file\n", encoding="utf-8")
+    monkeypatch.setenv("KBOAT_NOTES_DIRS", "Notes/Gone:Desk:Notes")
+    out = _gather(vault, unread=False)
+    assert _where(out) == [("Notes/Gone", "absent"), ("Desk", "not a directory")]
+    assert [n["name"] for n in out["recent_notes"]] == ["2026-06-04"]
+
+
 def test_a_note_with_a_named_property_true_is_not_read(
     vault: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

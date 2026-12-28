@@ -1,16 +1,16 @@
 """Read the recently modified note bodies, newest-first, for the daily pick.
 
-The human keeps their notes in the folders `kboat.schema.notes_dirs` names — date-named
-daily notes and topic notes alike. The daily pick reads what they have been
-writing lately and lets the ranker (`kboat-recall`) infer their current interests
-from that content; there is no prescribed name, heading or format, and the ranker
-is the one that sets aside errands and other notes that say nothing about an
-interest. A note is recent when its modification time falls inside a look-back
-window (default two weeks) ending `today`, so adding to an old note brings it back
-into scope and a note named for a recent date but untouched since does not stay
-in. Bounding the window keeps the pick anchored to what the human is engaged with
-now rather than stale notes. Only each folder's own `*.md` files are read, not its
-subfolders.
+The human keeps their notes in `kboat.schema.NOTES_DIR`, or in the folders
+`kboat.schema.named_notes_dirs` gives — date-named daily notes and topic notes
+alike. The daily pick reads what they have been writing lately and lets the ranker
+(`kboat-recall`) infer their current interests from that content; there is no
+prescribed name, heading or format, and the ranker is the one that sets aside
+errands and other notes that say nothing about an interest. A note is recent when
+its modification time falls inside a look-back window (default two weeks) ending
+`today`, so adding to an old note brings it back into scope and a note named for a
+recent date but untouched since does not stay in. Bounding the window keeps the
+pick anchored to what the human is engaged with now rather than stale notes. Only
+each folder's own `*.md` files are read, not its subfolders.
 """
 
 from collections.abc import Sequence
@@ -37,6 +37,8 @@ def extract_recent_notes(
     today: date,
     lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     skip_properties: Sequence[str] = (),
+    *,
+    report_absent: bool = False,
 ) -> tuple[list[RecentNote], list[dict[str, str]]]:
     """Recent note bodies newest-first across `dirs`, and what in scope could not be read.
 
@@ -48,18 +50,20 @@ def extract_recent_notes(
     one whose frontmatter holds any of `skip_properties` as true.
 
     Each `path` in the second list is qualified with the folder as `dirs` names it,
-    since one entry can stand for the folder itself.
+    since one entry can stand for the folder itself. An absent folder has one only under
+    `report_absent`, for folders the human named: one of those was there to be read, so
+    silence would hide that it moved or was mistyped.
     """
     unreadable: list[dict[str, str]] = []
     earliest = today - timedelta(days=lookback_days)
     dated: list[tuple[float, RecentNote]] = []
     for folder in dirs:
-        # Not required: the notes are the pick's ambient signal, which it ranks without,
-        # so an absent folder yields nothing and says nothing. A refused one is
-        # reported rather than read as a fortnight the reader wrote nothing in —
-        # nothing else would tell the two apart, since `kboat-doctor` does not check it.
+        # The notes are the pick's ambient signal, which it ranks without, so no folder
+        # here stops it. A refused one is reported rather than read as a fortnight the
+        # reader wrote nothing in — nothing else would tell the two apart, since
+        # `kboat-doctor` does not check it.
         try:
-            found = list_note_dir(vault / folder)
+            found = list_note_dir(vault / folder, required=report_absent)
         except OSError as exc:
             unreadable.append({"path": folder, "error": unread_dir(exc)})
             continue

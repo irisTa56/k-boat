@@ -10,6 +10,7 @@ from kboat.schema import (
     DIR_BY_TYPE,
     FEED,
     KINDLE,
+    NOTES_DIR,
     PDFS_DIR,
     QUEUE_DIR,
     REPO,
@@ -17,7 +18,6 @@ from kboat.schema import (
     SOURCE,
     Field,
     Kind,
-    notes_dirs,
     questions_file,
 )
 
@@ -118,7 +118,7 @@ def test_no_module_spells_a_vault_path_of_its_own() -> None:
         REVIEWS_DIR,
         PDFS_DIR,
         questions_file(),
-        *notes_dirs(),
+        NOTES_DIR,
     }
     # An f-string's literal run keeps the separator, so both forms are the same mistake.
     spellings = declared | {f"{value}/" for value in declared}
