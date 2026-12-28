@@ -31,7 +31,7 @@ A run that was stopped or failed itself writes none, so its absence is no sign t
   - The phases and the model calls are each folded in a callout, so that the readings below are near at hand.
   - The warnings stay open, and hold what is for a person to look at though nothing notifies it, such as a note that breaks the schema, a notebook no note references, or the backlog's counts that are not zero.
   - A notebook no note references is a checkbox, for one made outside K-Boat: ticking it keeps that notebook out of the warnings of every later run, and an unticked one is listed again each day.
-    - The tick is kept nowhere but in the review, so unticking it, or deleting the review, lists the notebook again.
+    - The tick is kept nowhere but in the reviews, so the notebook is listed again once none of them holds a tick for it.
     - Any review counts, whichever day's, and one that cannot be read is warned of, since a notebook ticked in it is listed again.
     - The count in the folded phases holds the ticked ones too.
   - Why the daily pick passed a source over, and the interests it read, are in its log alone.

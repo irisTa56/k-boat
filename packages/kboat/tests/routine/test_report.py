@@ -729,6 +729,14 @@ def test_a_notebook_ticked_in_an_earlier_review_is_counted_and_not_listed(vault:
     assert "  - 2 notebooks no note references" in _phase_lines(note, "notebooks")
 
 
+def test_a_tick_in_a_review_written_before_still_counts(vault: Path) -> None:
+    """Spelled out, since the line's wording is how the ticks in old reviews are found."""
+    line = "- [x] notebooks: no note references the notebook `nb-stray` Nobody's\n"
+    (vault / "Reviews" / "2026-12-20.md").write_text(line)
+    _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
+    assert _stray_lines(_note(vault)) == []
+
+
 def test_a_notebook_left_unticked_is_listed_again(vault: Path) -> None:
     _reviewed(vault, "2026-12-20", " ")
     _run(vault, Launcher(ended("notebooks", unreferenced=[_STRAY])))
