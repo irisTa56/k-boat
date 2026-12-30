@@ -5,9 +5,10 @@ from pathlib import Path
 import pytest
 
 from kboat.lock import vault_lock
+from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import Launcher, capture, distilled, ended
+from .world import QUIET, Launcher, capture, distilled, ended, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -136,13 +137,49 @@ def test_a_run_shut_out_of_the_vault_sets_no_review_done(vault: Path) -> None:
 
 def test_whatever_waits_for_a_person_has_a_box(vault: Path) -> None:
     entry = distilled("not_distilled", warnings=["a warning"])
-    left = capture("retry")
-    _run(vault, Launcher(ended("distill", sources=[entry]), ended("ingest", captures=[left])))
+    _run(vault, Launcher(ended("distill", sources=[entry])))
     note = _review(vault, TODAY).read_text(encoding="utf-8")
     assert "\n- [ ] distill: not_distilled" in note
     assert "\n- [ ] distill: dddddddddddd: a warning" in note
-    # Left to the next run, and so to nobody.
+
+
+_PROVENANCE = {"title": "Some concept", "action": "provenance", "why": "refused"}
+_BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
+
+
+@pytest.mark.parametrize(
+    ("end", "told"),
+    [
+        (ended("ingest", captures=[capture("blocked")]), "ingest: blocked"),
+        (ended("ingest", captures=[capture("already_blocked")]), "ingest: already_blocked"),
+        (
+            ended("distill", lifecycle=QUIET["distill"]["lifecycle"] | {"ambiguous": [_BOTH]}),
+            "distill: its dispositions contradict",
+        ),
+        (
+            ended("distill", sources=[distilled("distilled", not_made=[_PROVENANCE])]),
+            "distill: Some concept does not say",
+        ),
+    ],
+)
+def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(
+    vault: Path, end: Ended, told: str
+) -> None:
+    assert _run(vault, Launcher(end)) is None
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    _, _, needs = note.partition("#### Needs a person\n")
+    assert f"\n- [ ] {told}" in needs.partition("\n> [!info]")[0]
+    assert "\ndone: false\n" in note
+
+
+def test_what_is_left_to_the_next_run_keeps_no_review_on_the_list(vault: Path) -> None:
+    kept = ended("ingest", captures=[capture("retry", capture="kept")])
+    _run(vault, Launcher(kept, ended("validate", stats=stats(queued_count=1))))
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "Nothing needs a person." in note
     assert "\n- ingest: retry" in note
+    assert "\n- validate: backlog: `queued_count` 1\n" in note
+    assert "\ndone: true\n" in note
 
 
 def test_a_review_already_done_is_not_written_again(vault: Path) -> None:

@@ -3,7 +3,8 @@
 The rule is that whatever is not named here as quiet is notified, so an outcome a phase
 gains later, or a report of another shape, reaches a person rather than passing unseen.
 What is quiet is a state the pipeline is designed to be in, or a failure the next run
-meets again by itself.
+meets again by itself. One of those states may still wait for a person, whom the report
+alone then tells.
 
 A finding's command only takes the same thing again: whether that would now go through is
 not judged, since the reason stands beside it and names the skill that says what
@@ -50,6 +51,8 @@ _CAPTURE = frozenset(
         Captured.RETRY,
     }
 )
+# Of the quiet endings, those that only a person ends.
+_WAITING = frozenset({Captured.BLOCKED, Captured.ALREADY_BLOCKED})
 _REPO = CATALOGUED | {Catalogued.NOT_A_REPOSITORY, Catalogued.RETRY}
 _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
@@ -116,6 +119,12 @@ class Finding:
     source: str | None = None
     # Whether it is about that source's notebook alone, so that a later look settles it.
     notebook: bool = False
+    # Whether it waits for a person though it is not worth a notification, as no run mends it.
+    waits: bool = False
+
+    @property
+    def needs_a_person(self) -> bool:
+        return self.notify or self.waits
 
 
 def findings(ends: dict[str, Ended]) -> list[Finding]:
@@ -295,7 +304,8 @@ def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
         # The others' captures are gone. The queue takes a kept one with its link text.
         kept = entry["outcome"] in (Captured.RETRY, Captured.NEEDS_HUMAN)
         for found in _ended("ingest", entry, _CAPTURE, again if kept else None):
-            yield replace(found, see=_AN_INGEST)
+            waits = entry["outcome"] in _WAITING
+            yield replace(found, see=_AN_INGEST, waits=waits)
     for entry in report["repos"]:
         # Whatever its outcome is, one without a note keeps its capture.
         for found in _ended("ingest", entry, _REPO, again):
@@ -359,11 +369,13 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
                 # The reading's own ending tells of the others.
                 if note["action"] == "provenance":
                     text = f"{note['title']} does not say that {_named(entry)} repeats it"
-                    yield Finding("distill", f"{text}, for kboat-curate", notify=False)
+                    text = f"{text}, for kboat-curate"
+                    yield Finding("distill", text, notify=False, waits=True)
     for title in report["unindexed"]:
         yield Finding("distill", f"Basic Memory has not indexed {title}", True, again)
     for entry in report["lifecycle"]["ambiguous"]:
-        yield Finding("distill", f"its dispositions contradict: {_named(entry)}", notify=False)
+        text = f"its dispositions contradict: {_named(entry)}"
+        yield Finding("distill", text, notify=False, waits=True)
     yield from _anomalies("distill", report["lifecycle"]["anomalies"], again)
 
 

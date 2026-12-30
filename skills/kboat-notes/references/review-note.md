@@ -40,11 +40,13 @@ A `- [ ]` marks each line that waits for the reader, and nothing else carries on
 A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.
+  - Some of the first is not notified, being no failure of the run, though no later run ends it either: a source that is or was already blocked, dispositions that contradict, and a provenance line that was not written.
   - A command beside one only takes the same thing again, so the reason has to be cleared first.
   - There is none where nothing is left to take again, or where a second run would hide what the first one found.
 - The phases follow, each with how it ended, what it did, why a model judged so of what it wrote, restored or picked, and its log, then the warnings and every model call by its session id.
   - The phases and the model calls are each folded in a callout, so that the readings below are near at hand.
-  - The warnings stay open, each a checkbox, and hold what is for a person to look at though nothing notifies it, such as a note that breaks the schema, a notebook no note references, or the backlog's counts that are not zero.
+  - The warnings stay open, each a checkbox, and hold what is for a person to look at though nothing notifies it, such as a note that breaks the schema or a notebook no note references.
+    - The backlog's counts that are not zero close them without a box, since they take in what the next run clears, and one over the limit the run sets it is among what needs a person.
   - The box of a notebook no note references is for one made outside K-Boat: ticking it keeps that notebook out of the warnings of every later run, and an unticked one is listed again each day.
     - The tick is kept nowhere but in the reviews, so the notebook is listed again once none of them holds a tick for it.
     - Any review counts, whichever day's, and one that cannot be read is warned of, since a notebook ticked in it is listed again.

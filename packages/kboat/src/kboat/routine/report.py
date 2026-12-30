@@ -58,11 +58,11 @@ def compose(
 
     A notebook that `ticks` holds is not listed among those no note references.
     """
-    notified = [f for f in findings if f.notify]
-    quiet = [f for f in findings if not f.notify]
+    needing = [f for f in findings if f.needs_a_person]
+    quiet = [f for f in findings if not f.needs_a_person]
     lines = [f"## Run {at}", ""]
-    if notified:
-        lines += ["#### Needs a person", "", *_how(notified, checkout), *_listed(notified)]
+    if needing:
+        lines += ["#### Needs a person", "", *_how(needing, checkout), *_listed(needing)]
     else:
         lines += ["Nothing needs a person.", ""]
     if not_run:
@@ -74,8 +74,11 @@ def compose(
     lines += _folded(f"Phases ({len(ends)})", phases)
     warned = [w for end in ends for w in _warnings(end, ticks)]
     warned += [] if log else ["log of the run: not written"]
-    if warned:
-        lines += ["#### Warnings", "", *(f"- [ ] {w}" for w in warned), ""]
+    # The counts take in what the next run clears; one over its limit is a finding.
+    counts = [line for end in ends for line in _backlog(end)]
+    if warned or counts:
+        listed = [*(f"- [ ] {w}" for w in warned), *(f"- {c}" for c in counts)]
+        lines += ["#### Warnings", "", *listed, ""]
     if calls := [(end.phase, call) for end in ends for call in model_calls(end)]:
         listed = [f"- {_call(phase, call)}" for phase, call in calls]
         lines += _folded(f"Model calls ({len(calls)})", listed)
@@ -166,9 +169,9 @@ def _one_line(text: str) -> str:
     return " ".join(text.splitlines())
 
 
-def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
+def _how(needing: Sequence[Finding], checkout: Path) -> list[str]:
     """What the commands below it are, where there are any."""
-    commands = {f.command for f in notified} - {None}
+    commands = {f.command for f in needing} - {None}
     if not commands:
         return []
     lines = [f"Run a command from `{checkout}`."]
@@ -183,8 +186,8 @@ def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
 def _listed(findings: Sequence[Finding]) -> list[str]:
     lines: list[str] = []
     for f in findings:
-        lines += [f"- {'[ ] ' if f.notify else ''}{f.phase}: {_text(f.text)}"]
-        if not f.notify:
+        lines += [f"- {'[ ] ' if f.needs_a_person else ''}{f.phase}: {_text(f.text)}"]
+        if not f.needs_a_person:
             continue
         lines += [f"  - see {f.see}"]
         if f.command is not None:
@@ -317,13 +320,11 @@ def _warnings(end: Ended, ticks: Ticks) -> list[str]:
     # A guide the environment does not name is missed by nothing else: the phase takes none
     # for the reader's choice.
     unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
-    stats = ", ".join(f"`{k}` {v}" for k, v in report.get("stats", {}).items() if v)
     unlogged = "log" in report and not report["log"]
     unlisted = "unreferenced" in report and report["unreferenced"] is None
     strays = [n for n in report.get("unreferenced") or () if n["id"] not in ticks.ids]
     return [
         *([f"{end.phase}: log not written"] if unlogged else []),
-        *([f"{end.phase}: backlog: {stats}"] if stats else []),
         *([f"{end.phase}: no list of unreferenced notebooks"] if unlisted else []),
         *(["distill: `KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
         *(
@@ -343,6 +344,12 @@ def _warnings(end: Ended, ticks: Ticks) -> list[str]:
             for v in report.get("violations") or ()
         ),
     ]
+
+
+def _backlog(end: Ended) -> list[str]:
+    counts = (end.report or {}).get("stats", {})
+    told = ", ".join(f"`{k}` {v}" for k, v in counts.items() if v)
+    return [f"{end.phase}: backlog: {told}"] if told else []
 
 
 def _call(phase: str, call: dict[str, Any]) -> str:

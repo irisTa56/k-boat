@@ -652,10 +652,10 @@ def test_the_note_lists_an_entry_s_warnings(vault: Path) -> None:
 
 
 def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
-    assert _run(vault, Launcher(ended("ingest", captures=[capture("blocked")]))) is None
+    assert _run(vault, Launcher(ended("ingest", captures=[capture("retry")]))) is None
     _, heading, left = _note(vault).partition("#### Left as designed, or to the next run\n")
     assert heading
-    assert "why blocked" in left.partition("Phases (")[0]
+    assert "why retry" in left.partition("Phases (")[0]
 
 
 def _unfolded(note: str) -> list[str]:
@@ -683,7 +683,7 @@ def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None
     lines = _unfolded(_note(vault))
     assert [ln for ln in lines if all(t in ln for t in ("Sources/abc.md", "title", "missing"))]
     assert [ln for ln in lines if "nb-stray" in ln and "Nobody's" in ln]
-    assert "- [ ] validate: backlog: `summary_unrecoverable` 3" in lines
+    assert "- validate: backlog: `summary_unrecoverable` 3" in lines
     assert "  - 1 notebooks no note references" in _phase_lines(_note(vault), "notebooks")
 
 
@@ -941,7 +941,7 @@ def _asks(vault: Path, *ends: Ended) -> str:
 def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
     vault: Path,
 ) -> None:
-    captures = [capture("needs_human"), capture("blocked", slug="999999999999")]
+    captures = [capture("needs_human"), capture("retry", slug="999999999999")]
     section = _asks(vault, ended("ingest", captures=captures))
     assert '\n  - see `kboat-notes`, "How an ingest ends"\n' in section
     assert "\n```sh\nkboat-ingest queue\n```\n" in section
@@ -1013,14 +1013,14 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
 
 @pytest.mark.parametrize(
     ("outcome", "first"),
-    [("needs_human", "#### Needs a person"), ("blocked", "Nothing needs a person.")],
+    [("needs_human", "#### Needs a person"), ("retry", "Nothing needs a person.")],
 )
 def test_what_needs_a_person_stands_first_under_the_run_s_heading(
     vault: Path, outcome: str, first: str
 ) -> None:
     # With something for each of the other parts to hold.
     entry = capture(outcome, warnings=["a warning"])
-    quiet = capture("blocked", slug="999999999999")
+    quiet = capture("retry", slug="999999999999")
     stop = broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x")
     # A run that stops is always notified, so only the notified one does.
     stops = [stop] if outcome == "needs_human" else []
