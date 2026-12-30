@@ -39,7 +39,8 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-studio` — the quizzes a distilled source is reviewed by.
   - `run` has NotebookLM make a quiz for each source marked `distill`, and says of each quiz made before which round is due, noting on the source the day each was completed, as the grades NotebookLM gives say.
   - It discards the notebook of a distilled source once the quiz's rounds are complete or the reader dropped it in a review.
-  - A model called without tools looks for errors in each quiz it offers, once for each. What it finds is in the report, which `kboat-routine` puts in the day's review before it notes on the source that the quiz was checked.
+  - A model called without tools looks for errors in each quiz it offers, once for each.
+    - What it finds is in the report, which `kboat-routine` puts in the day's review before it notes on the source that the quiz was checked.
   - The module's docstring has the report's keys and exit codes.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.
   - The path is the `file_path` Basic Memory's `bm_read` returns, and the root comes from `--knowledge` or `$KBOAT_KNOWLEDGE_PATH`.

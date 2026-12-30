@@ -37,7 +37,7 @@ So the `studio` phase has a model look for that in each quiz it offers, once for
 - `kboat-routine` writes the day of the check to the note's `quiz_checked_date` once that review is written, so that a quiz counts as checked only where the reader is told what was found.
   - So a check made by `kboat-studio run` alone is made again by the next daily run that offers the quiz.
   - A quiz made anew is checked anew, and one the reader changed after its check is not.
-- What the check says is a model's word too. It changes nothing in the quiz or in how a round is completed.
+- What the check says is a model's word too, so it changes nothing in the quiz or in how a round is completed.
   - A question whose accepted answer is wrong keeps the round from being completed by the right one: hide it in the quiz, and it no longer counts.
 
 ## The three rounds

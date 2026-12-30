@@ -13,6 +13,7 @@ import kboat
 from kboat import lock
 from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
+from kboat.routine import run as routine_run
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
@@ -1183,6 +1184,19 @@ def test_a_check_no_review_tells_of_is_not_noted(vault: Path) -> None:
     with vault_lock(vault):
         _run(vault, Launcher(ended("studio", quizzes=[entry])))
     assert _checked_date(vault) is None
+
+
+def test_a_check_is_not_noted_where_the_vault_took_no_review(
+    vault: Path, quizzed_source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object) -> None:
+        raise OSError("the disk fell over")
+
+    monkeypatch.setattr(routine_run, "put", refuse)
+    before = quizzed_source.read_text(encoding="utf-8")
+    entry = quizzed("due", slug=SLUG, check=_check("faulty", (1, "Why?", "Because.")))
+    _run(vault, Launcher(ended("studio", quizzes=[entry])))
+    assert quizzed_source.read_text(encoding="utf-8") == before
 
 
 def test_a_check_the_note_would_not_take_costs_the_report_nothing(

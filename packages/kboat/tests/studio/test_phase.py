@@ -5,6 +5,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from notebooklm import exceptions
 
@@ -770,6 +771,25 @@ def test_a_check_that_could_not_be_made_leaves_the_quiz_offered(
 
     assert (entry["outcome"], entry["check"]["state"]) == ("made", "not_checked")
     assert "refused" in entry["check"]["reason"]
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("failing", ["outputs", "questions", "fulltext page", "fulltext chat"])
+def test_a_check_that_could_not_renew_the_login_is_told_as_a_passing_failure(
+    world: World, studio: Studio, failing: str
+) -> None:
+    def refuse(call: str) -> None:
+        # The library lets httpx's own error through where it could not renew the login.
+        if call == failing:
+            raise httpx.ConnectError("connection refused")
+
+    studio._try = refuse
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner))
+
+    assert (entry["outcome"], entry["check"]["state"]) == ("made", "not_checked")
+    assert (entry["check"]["reason"], entry["warnings"]) == ("connection refused", [])
     assert runner.calls == []
 
 

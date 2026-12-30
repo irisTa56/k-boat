@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+import httpx
+
 from kboat.judgement import STRING, UNTRUSTED, Calls, answer_schema, one_line
 from kboat.lifecycle.core import Source
 from kboat.model_call import Runner
@@ -97,7 +99,8 @@ class Checking:
             faults = self._faults(calls, source, entry["quiz_id"])
         except QuizFailedError:
             raise
-        except (NotebookLMError, _NotCheckedError) as exc:
+        except (NotebookLMError, httpx.HTTPError, _NotCheckedError) as exc:
+            # `httpx`'s own is a login the library could not renew.
             entry["check"] = _result(State.NOT_CHECKED, reason=str(exc))
         except Exception as exc:  # noqa: BLE001
             entry["check"] = _result(State.NOT_CHECKED, reason=broke(exc))
