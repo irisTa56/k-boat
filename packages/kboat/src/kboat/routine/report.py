@@ -74,7 +74,7 @@ def compose(
     lines += _folded(f"Phases ({len(ends)})", phases)
     warned = [w for end in ends for w in _warnings(end, ticks)]
     warned += [] if log else ["log of the run: not written"]
-    # The counts take in what the next run clears; one over its limit is a finding.
+    # The counts take in what the next run clears; those for a person are findings.
     counts = [line for end in ends for line in _backlog(end)]
     if warned or counts:
         listed = [*(f"- [ ] {w}" for w in warned), *(f"- {c}" for c in counts)]

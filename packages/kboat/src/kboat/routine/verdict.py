@@ -81,6 +81,7 @@ _AN_INGEST = '`kboat-notes`, "How an ingest ends"'
 _A_CHECK = '`kboat-notes`, "How a check ends"'
 _A_DISCARD = '`kboat-notes`, "Procedure: discard a source\'s notebook"'
 _A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
+_BACKLOG = '`kboat-notes`, "Backlog stats"'
 _MODEL_CALLS = '`kboat-notes`, "Environment"'
 
 # How old, or how many, a backlog is once it no longer moves by itself, and what to read then.
@@ -88,7 +89,7 @@ _MODEL_CALLS = '`kboat-notes`, "Environment"'
 # by the command beside them.
 _LIMITS = {
     "blocked_oldest_age_days": (30, "`kboat-rescue`", None),
-    "stalled_summaries": (1, '`kboat-notes`, "Backlog stats"', "kboat-ingest queue"),
+    "stalled_summaries": (1, _BACKLOG, "kboat-ingest queue"),
     "unrefreshed_repo_oldest_age_days": (7, _SEE["refresh"], "kboat-repos refresh"),
     "queued_oldest_age_days": (7, _SEE["ingest"], "kboat-ingest queue"),
 }
@@ -180,7 +181,8 @@ def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
 
 
 def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Finding]:
-    """The counts of `kboat-validate --stats` that say a backlog no longer moves by itself.
+    """The counts of `kboat-validate --stats` that say a backlog no longer moves by itself,
+    and the one that mostly waits for a person from the start.
 
     What is still ripe counts only beyond what the distillation has said of it: each reading
     it did not finish, or that it did not run its course.
@@ -209,7 +211,11 @@ def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Find
         for key, count in told.items()
         if (left := stats[key] or 0) > count
     ]
-    return [Finding("backlog", text, True, again, see) for text, see, again in over]
+    found = [Finding("backlog", text, True, again, see) for text, see, again in over]
+    if lost := stats["summary_unrecoverable"]:
+        text = f"summary_unrecoverable is {lost}"
+        found.append(Finding("backlog", text, notify=False, see=_BACKLOG, waits=True))
+    return found
 
 
 def calls_failed(ends: Iterable[Ended]) -> list[Finding]:

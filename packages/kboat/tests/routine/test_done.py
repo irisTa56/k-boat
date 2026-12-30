@@ -160,6 +160,10 @@ _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
             ended("distill", sources=[distilled("distilled", not_made=[_PROVENANCE])]),
             "distill: Some concept does not say",
         ),
+        (
+            ended("validate", stats=stats(summary_unrecoverable=3)),
+            "backlog: summary_unrecoverable is 3",
+        ),
     ],
 )
 def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(
@@ -168,7 +172,9 @@ def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(
     assert _run(vault, Launcher(end)) is None
     note = _review(vault, TODAY).read_text(encoding="utf-8")
     _, _, needs = note.partition("#### Needs a person\n")
-    assert f"\n- [ ] {told}" in needs.partition("\n> [!info]")[0]
+    lines = needs.partition("\n> [!info]")[0].splitlines()
+    [at] = [i for i, line in enumerate(lines) if line.startswith(f"- [ ] {told}")]
+    assert lines[at + 1].startswith("  - see `kboat-")
     assert "\ndone: false\n" in note
 
 
