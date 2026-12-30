@@ -481,7 +481,7 @@ Used when a source is `dismiss`ed, or once a source that is not also `keep` is d
    - With neither, the notebook is already gone — nothing to do.
      - Never conclude "already gone" from an empty `notebooklm_id` alone when the caller has an id in hand: nothing else references that notebook, so skipping the delete leaks it, and nothing names it again but `kboat-notebook-health`'s list of notebooks no note references, which cannot tell it from one the reader made by hand.
 2. Run `notebooklm delete --notebook <id> -y`.
-3. Clear `notebooklm_id`, `quiz_id` and `quiz_completed_dates` on the source note by giving each as `null`; the first clears the `gemini_url` and `notebooklm_url` derived from it too (a no-op on an ingest-time discard, where they were never written; `kboat-vault-conventions`, "The write contract").
+3. Clear `notebooklm_id`, `quiz_id`, `quiz_completed_dates` and `quiz_checked_date` on the source note by giving each as `null`; the first clears the `gemini_url` and `notebooklm_url` derived from it too (a no-op on an ingest-time discard, where they were never written; `kboat-vault-conventions`, "The write contract").
 
 ## Procedure: create or update a Kindle note
 

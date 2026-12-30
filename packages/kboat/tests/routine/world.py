@@ -88,6 +88,8 @@ def quizzed(outcome: str, **more: Any) -> dict[str, Any]:
         "round": 2,
         "warnings": [],
         "notebook": None,
+        "check": None,
+        "calls": [],
         **more,
     }
 

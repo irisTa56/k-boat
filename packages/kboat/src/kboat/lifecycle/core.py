@@ -68,6 +68,7 @@ class Source:
     quiz_id: str | None = None
     # As the note has them, whatever they hold.
     quiz_completed_dates: tuple[str, ...] = ()
+    quiz_checked_date: str | None = None
 
     @classmethod
     def from_frontmatter(
@@ -113,6 +114,7 @@ class Source:
                 for d in (dates if isinstance(dates, list) else [dates])
                 if d not in (None, "")
             ),
+            quiz_checked_date=_nonblank(fm.get("quiz_checked_date")),
         )
 
     @property

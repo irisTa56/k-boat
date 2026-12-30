@@ -170,6 +170,7 @@ SOURCE = NoteSchema(
         ),
         Field("quiz_id", Kind.STR, empty_ok=True, present=False),
         Field("quiz_completed_dates", Kind.STR_LIST, empty_ok=True, present=False),
+        Field("quiz_checked_date", Kind.DATE, empty_ok=True, present=False),
         Field("tags", Kind.STR_LIST, empty_ok=True, list_style="inline"),
     ),
     identity="url",

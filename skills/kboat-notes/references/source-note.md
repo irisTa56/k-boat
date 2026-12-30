@@ -29,6 +29,7 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type sour
 | `notebooklm_url` | NotebookLM view of the notebook. |
 | `quiz_id` | Id of the quiz the routine made in the notebook, absent until then and cleared with `notebooklm_id`. Never hand-edited. See [Studio outputs](studio.md). |
 | `quiz_completed_dates` | List of the days the quiz's rounds were completed on, in order, absent until the first one was and cleared with `quiz_id`. Never hand-edited. See [The three rounds](studio.md#the-three-rounds). |
+| `quiz_checked_date` | Day of the review that says what a check of the quiz for errors found, absent until then and cleared with `quiz_id`. Never hand-edited. See [Checking the quiz for errors](studio.md#checking-the-quiz-for-errors). |
 | `tags` | Empty for now. |
 
 `gemini_url` and `notebooklm_url` are never written by hand.

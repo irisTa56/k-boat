@@ -68,7 +68,7 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
         ("auth", [beside, "auth", "refresh", "--verify", "--quiet"]),
         ("ingest", [*python, "kboat.ingest", "queue", *dated]),
         ("refresh", [*python, "kboat.repos", "refresh", *dated]),
-        ("studio", [*python, "kboat.studio", "run", *dated]),
+        ("studio", [*python, "kboat.studio", "run", "--check", *dated]),
         ("distill", [*python, "kboat.distill", "run", *dated]),
         ("pick", [*python, "kboat.pick", "run", *dated]),
         ("notebooks", [*python, "kboat.notebooks", "health"]),
@@ -294,6 +294,15 @@ def test_a_report_of_another_shape_costs_its_phase_and_not_the_log(end: Ended) -
     assert kept[end.phase]["report"] is None
     assert "could not be read" in kept[end.phase]["broke"]
     assert json.loads(kept[end.phase]["printed"]) == end.report
+
+
+def test_an_entry_without_its_check_that_no_review_lists_does_not_stop_the_report() -> None:
+    entry = quizzed("waiting")
+    del entry["check"]
+
+    _run(Launcher(ended("studio", quizzes=[entry])))
+
+    assert "## Run " in (_vault() / "Reviews" / f"{TODAY}.md").read_text(encoding="utf-8")
 
 
 def test_a_report_of_another_shape_is_notified() -> None:

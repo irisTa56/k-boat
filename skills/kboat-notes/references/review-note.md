@@ -43,6 +43,10 @@ A `## Quizzes` part (`kboat.studio.review`) stands above the run's report on a d
 
 - Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
 - Under it stands the box that drops it.
+- On the day of its check for errors ([Checking the quiz for errors](studio.md#checking-the-quiz-for-errors)), each question that may be wrong follows under a level-four heading with its number.
+  - A checkbox gives the question's text, to be known before answering, since the quiz numbers its questions anew once one is hidden.
+  - What is wrong with it is folded in a callout right below, since that gives the answer away.
+- One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
 
 ## The run's report

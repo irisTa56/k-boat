@@ -14,6 +14,7 @@ from kboat.doctor.core import checkout
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.run_report import log_dir, write_log
+from kboat.studio.review import checked, note_checks
 
 from .order import SECONDS, argv, reported, stops
 from .phase import Ended, by_hand
@@ -140,12 +141,18 @@ def _misshapen(end: Ended) -> str | None:
         stops(end)
         ends = {end.phase: end}
         reported(ends)
+        _checked([end])
         compose([end], findings(ends), [], at="", log=None, checkout=Path())
         # JSON may spell half of a surrogate pair, which no file takes.
         json.dumps(end.report, ensure_ascii=False).encode()
     except (LookupError, TypeError, AttributeError, ValueError) as exc:
         return f"{type(exc).__name__}: {exc}"
     return None
+
+
+def _checked(ends: Sequence[Ended]) -> list[str]:
+    studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
+    return checked(studio["quizzes"]) if studio else []
 
 
 def _write(
@@ -159,6 +166,7 @@ def _write(
     try:
         with vault_lock(vault, wait_s=wait_s):
             put(vault, today, report)
+            note_checks(vault, _checked(ends), today)
             if not any(end.phase == "doctor" and stops(end) for end in ends):
                 settle(vault, today)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:

@@ -257,7 +257,8 @@ def calls_failed(ends: Iterable[Ended]) -> list[Finding]:
             "model calls",
             f"all {len(calls)} model calls of {end.phase} failed, the last with: {calls[-1]['error']}",
             notify=True,
-            command=end.command,
+            # By hand the studio phase calls no model, so its command would seem to put it right.
+            command=None if end.phase == "studio" else end.command,
             see=_MODEL_CALLS,
         )
         for end, calls in made

@@ -12,7 +12,7 @@ from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.studio.phase import Outcome as Quizzed
 from kboat.write import WriteStatus
 
-from .phase import MODULE, Ended
+from .phase import CHECK, MODULE, Ended
 
 # The phases in order, with how many seconds each may take before it is cut off. Each is far
 # past what one takes, since a phase that is cut off leaves its work to the next day. The ingest
@@ -53,7 +53,7 @@ def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
         case "refresh":
             return module("repos", "refresh", *dated)
         case "studio":
-            return module("studio", "run", *dated)
+            return module("studio", "run", CHECK, *dated)
         case "distill":
             return module("distill", "run", *dated)
         case "pick":

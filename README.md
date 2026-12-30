@@ -95,7 +95,7 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 - `kboat-queue` — lists the `Queue/` captures as `{url, title}`, and deletes one.
 - `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement: the title, whether the text is the article or reads at all, and the summary and topics.
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook unless a quiz still holds it.
-- `kboat-studio` — has NotebookLM make a quiz for each source marked `distill`, says which quizzes are due, and discards the notebook once a quiz is done with.
+- `kboat-studio` — has NotebookLM make a quiz for each source marked `distill`, has a model look for errors in them, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
 - `kboat-routine` — the whole daily run: every phase one after another, the day's report, and at most one line to notify.

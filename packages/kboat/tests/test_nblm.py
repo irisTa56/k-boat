@@ -7,6 +7,7 @@ would go on answering to a call a release had removed or deprecated.
 """
 
 import asyncio
+import json
 from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -74,6 +75,7 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "summary": lambda n: n.summary(NB),
     "outputs": lambda n: n.outputs(NB),
     "make_quiz": lambda n: n.make_quiz(NB),
+    "questions": lambda n: n.questions(NB, "q"),
 }
 
 
@@ -124,7 +126,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         client.notebooks: ("create", "delete", "list", "get_summary"),
         client.chat: ("configure", "get_history"),
         client.settings: ("get_output_language",),
-        client.artifacts: ("list", "generate_quiz"),
+        client.artifacts: ("list", "generate_quiz", "download_quiz"),
         client.sources: (
             "add_url",
             "add_file",
@@ -414,3 +416,33 @@ def test_an_output_carries_how_it_stands_and_the_record_of_its_answers(service: 
             Output("q", "completed", raw),
             Output("i", "failed"),
         )
+
+
+def test_a_quizs_questions_come_with_their_answers(service: MagicMock) -> None:
+    asked = {"type": "multiple_choice", "question": "ページ\ud83d", "answerOptions": []}
+
+    async def download(notebook_id: str, path: str, artifact_id: str, output_format: str) -> str:
+        assert (notebook_id, artifact_id, output_format) == (NB, "q", "json")
+        Path(path).write_text(json.dumps({"title": "Quiz", "questions": [asked]}), encoding="utf-8")
+        return path
+
+    service.artifacts.download_quiz.side_effect = download
+
+    with open_notebooklm() as nblm:
+        [got] = nblm.questions(NB, "q")
+
+    assert got["type"] == "multiple_choice"
+    # Fit for a prompt and a note, which a lone surrogate is not.
+    assert got["question"].encode().decode().startswith("ページ")
+
+
+@pytest.mark.parametrize("kept", ["{}", '{"questions": []}', '{"questions": [1]}', "[]", "no"])
+def test_a_quiz_in_no_shape_known_is_an_error(service: MagicMock, kept: str) -> None:
+    async def download(notebook_id: str, path: str, **_: str) -> str:
+        Path(path).write_text(kept, encoding="utf-8")
+        return path
+
+    service.artifacts.download_quiz.side_effect = download
+
+    with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
+        nblm.questions(NB, "q")
