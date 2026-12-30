@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from math import inf
 from typing import Any
 
+from kboat.distill.phase import AWAITING_QUIZ
 from kboat.distill.run import BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW
 from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome as Captured
@@ -68,7 +69,7 @@ _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
 # refreshes by the backlog.
 _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
-_READING = frozenset({"distilled"})
+_READING = frozenset({"distilled", AWAITING_QUIZ})
 _READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # A quiz that is to be answered is the report's to offer, and notifies no one.

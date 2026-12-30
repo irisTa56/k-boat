@@ -116,7 +116,7 @@ def test_a_quiz_that_was_refused_is_left_to_the_next_run(world: World, studio: S
 
     entry = only(phase(world, studio))
 
-    assert (entry["outcome"], entry["quiz_id"]) == ("not_made", None)
+    assert (entry["outcome"], entry["quiz_id"]) == ("retry", None)
     assert "quiz refused" in entry["reason"]
     assert "quiz_id" not in held(world)
 
@@ -213,7 +213,7 @@ def test_a_quiz_the_vault_did_not_take_the_id_of_is_not_said_to_be_made(
 ) -> None:
     with vault_lock(world.vault):
         entry = only(phase(world, studio))
-    assert (entry["outcome"], entry["quiz_id"]) == ("not_made", None)
+    assert (entry["outcome"], entry["quiz_id"]) == ("retry", None)
 
 
 def test_a_note_the_writer_would_refuse_has_no_quiz_asked_for(world: World, studio: Studio) -> None:

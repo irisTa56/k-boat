@@ -25,6 +25,8 @@ kboat-notes has the source-note schema, the lifecycle state machine, and the con
 3. **It discards the notebook of each source dismissed** past its cooldown.
    - The note and any PDF stay as a de-dup tombstone, excluded from recall.
 4. **It distils each ripe source**, the oldest `filed_date` first, one at a time so that a later one is held against what an earlier one wrote.
+   - One with a notebook and no quiz yet is left as `awaiting_quiz` for a later run, since its notebook would go before the quiz was made in it (kboat-notes [Making the quiz](../kboat-notes/references/studio.md#making-the-quiz)).
+     - `--without-quiz <slug>,<slug>` names those to distil all the same. The routine names each source whose quiz failed in a way that no later run is sure to clear.
 5. **It distils each ripe Kindle book** in the same way, from the body of its note.
    - Passages copied from the book are `#grounded`, and the reader's own comments among them are treated as a dialogue is.
    - A body with no text, empty or holding only images, is not distilled, and the book waits for its highlights.
@@ -87,6 +89,7 @@ Name apart what each of these leaves to someone:
 
 - **`outcome: left_ripe` or `not_distilled`** — give the `reason`, and the title of each note in `not_made`.
   - The next run takes the source or book again, so what it asks of a human is to clear what stopped it, where the `reason` names something no run clears by itself.
+- **`outcome: awaiting_quiz`** — nothing, since the routine's next run makes the quiz first. To distil it at once, run `kboat-studio run` and then this command again, or `kboat-distill source <slug>`, which asks for no quiz.
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.
   - Name the slugs for the notebook-health step, whichever of the three it is: this report is its only route to a ripe source.
   - `failed` is a look that did not get through, and no loss: do not name it there.

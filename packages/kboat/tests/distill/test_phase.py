@@ -70,6 +70,7 @@ def phase(
     judge: FakeJudge | None = None,
     checks: int = 5,
     unavailable: bool = False,
+    without_quiz: tuple[str, ...] = (SLUG, LATER_FILED, "cccccccccccc"),
     closing: Callable[[], object] = lambda: None,
 ) -> tuple[dict[str, Any], bool]:
     @contextlib.contextmanager
@@ -88,6 +89,7 @@ def phase(
         doubting=judge,
         checking=FakeRunner(*[ARTICLE] * checks),
         open_nblm=opened,
+        without_quiz=without_quiz,
     )
 
 
@@ -119,6 +121,22 @@ def test_ripe_sources_go_oldest_filed_first_and_then_the_books(
     assert (report["today"], report["stopped"]) == (TODAY, None)
     assert [fields(p)["distilled_date"] for p in (world.note, other, world.book)] == [TODAY] * 3
     assert account.deleted == ["nb", f"nb-{LATER_FILED}"]
+
+
+def test_a_source_with_no_quiz_yet_is_left_and_the_others_are_distilled(
+    world: World, account: Account
+) -> None:
+    another(world, account, quiz_id="quiz-2")
+    judged = (nothing_drawn(), nothing_placed())
+    report, unread = phase(world, account, *judged, without_quiz=())
+    assert not unread
+    assert outcomes(report["sources"]) == [(SLUG, "awaiting_quiz"), (LATER_FILED, "distilled")]
+
+
+def test_a_source_with_no_notebook_waits_for_no_quiz(world: World, account: Account) -> None:
+    world.note.write_text(source(notebooklm_id=""), encoding="utf-8")
+    report, _ = phase(world, account, without_quiz=())
+    assert outcomes(report["sources"]) == [(SLUG, "not_distilled")]
 
 
 def test_the_order_is_by_filed_date_and_not_by_slug(world: World, account: Account) -> None:

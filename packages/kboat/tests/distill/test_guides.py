@@ -158,7 +158,9 @@ def commanded(world: World, judge: FakeJudge, monkeypatch: pytest.MonkeyPatch) -
     return world
 
 
-@pytest.mark.parametrize("command", [["run"], ["source", SLUG], ["book", ASIN]])
+@pytest.mark.parametrize(
+    "command", [["run", "--without-quiz", SLUG], ["source", SLUG], ["book", ASIN]]
+)
 def test_every_command_takes_the_guides_the_setting_names(
     commanded: World,
     judge: FakeJudge,

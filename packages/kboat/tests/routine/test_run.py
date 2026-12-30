@@ -164,6 +164,27 @@ def test_a_login_that_works_the_second_time_lets_the_run_go_on() -> None:
     assert _run(refused_once)["not_run"] == []
 
 
+def test_the_distillation_is_told_which_sources_are_to_get_no_quiz() -> None:
+    lasting = ("not_made", "unread", "broke")
+    quizzes = [
+        *(quizzed(o, slug=f"none-{o}", quiz_id=None) for o in (*lasting, "retry")),
+        *(quizzed(o, slug=f"has-{o}") for o in (*lasting, "retry", "made", "due")),
+    ]
+    launcher = Launcher(ended("studio", quizzes=quizzes))
+    _run(launcher)
+    argv = dict(launcher.launched)["distill"]
+    assert argv[-2:] == ["--without-quiz", "none-not_made,none-unread,none-broke"]
+
+
+@pytest.mark.parametrize("studio", [broken("studio"), ended("studio", 1, stopped="no session")])
+def test_the_distillation_is_told_of_none_where_the_quizzes_were_not_looked_into(
+    studio: Ended,
+) -> None:
+    launcher = Launcher(studio)
+    _run(launcher)
+    assert "--without-quiz" not in dict(launcher.launched)["distill"]
+
+
 @pytest.mark.parametrize("state", ["lost", "ambiguous", "gone"])
 def test_the_health_phase_is_told_what_the_earlier_ones_found(state: str) -> None:
     lost = {"state": state, "reason": "empty"}

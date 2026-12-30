@@ -114,8 +114,8 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
         (ended("refresh", updated=[]), False),
         (ended("refresh", anomalies=[{"path": "Repos/x.md", "error": "mangled"}]), True),
         *(
-            (ended("distill", sources=[distilled(o)]), o != "distilled")
-            for o in ("distilled", "left_ripe", "not_distilled", "unheard_of")
+            (ended("distill", sources=[distilled(o)]), o not in ("distilled", "awaiting_quiz"))
+            for o in ("distilled", "awaiting_quiz", "left_ripe", "not_distilled", "unheard_of")
         ),
         (ended("distill", books=[distilled("not_distilled")]), True),
         *(

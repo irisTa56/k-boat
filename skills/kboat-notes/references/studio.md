@@ -17,7 +17,8 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 - It is of the smaller size NotebookLM offers, with every type of question.
 - `quiz_id` is written as soon as NotebookLM accepts the request, since the id is the finished quiz's own.
   - Where the request fails, the field stays empty and the next run asks again.
-    - One that failed in a way no later run clears, such as an answer in a new shape, notifies.
+    - A source ripe by then is not distilled before a run has made its quiz, since its notebook would go with nothing to review it by (kboat-distill [What the command does](../../kboat-distill/SKILL.md#what-the-command-does)). The same holds where the phase did not run its course.
+    - One that failed in a way no later run clears, such as an answer in a new shape, notifies, and holds no distillation.
   - A quiz that a later run finds to have failed is asked for again there and then, whether or not the source is distilled by then, and the report warns of it each time.
     - Where that request fails too, it is among what needs a person, since dropping it is what lets the notebook go.
   - The notebook of a source distilled with no `quiz_id` goes as if there were no quizzes, so a quiz that can never be made holds none.

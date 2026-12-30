@@ -55,7 +55,7 @@ def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
         case "studio":
             return module("studio", "run", *dated)
         case "distill":
-            return module("distill", "run", *dated)
+            return module("distill", "run", *dated, *quizless(ends.get("studio")))
         case "pick":
             return module("pick", "run", *dated)
         case "notebooks":
@@ -86,6 +86,21 @@ def reported(ends: dict[str, Ended]) -> list[str]:
         if found := slugs(end.report):
             args += [flags[phase], ",".join(found)]
     return args
+
+
+def quizless(end: Ended | None) -> list[str]:
+    """The sources whose first quiz no later run is sure to make, as the distillation's flag.
+
+    It leaves any other source with no quiz to the next run, one the quizzes' phase never came
+    to included.
+    """
+    if end is None or end.report is None or locked(end):
+        return []
+    lasting = (Quizzed.NOT_MADE, Quizzed.UNREAD, Quizzed.BROKE)
+    slugs = [
+        e["slug"] for e in end.report["quizzes"] if e["quiz_id"] is None and e["outcome"] in lasting
+    ]
+    return ["--without-quiz", ",".join(slugs)] if slugs else []
 
 
 def locked(end: Ended) -> bool:

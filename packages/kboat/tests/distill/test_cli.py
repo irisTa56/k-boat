@@ -157,7 +157,7 @@ def whole(world: World, *command: str) -> int:
 def test_a_whole_run_prints_what_its_reader_acts_on_and_logs_the_rest(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert whole(world, "run") == 0
+    assert whole(world, "run", "--without-quiz", f"999999999999,{SLUG}") == 0
     shown: dict[str, Any] = json.loads(capsys.readouterr().out)
     logged = json.loads(Path(shown["log"]).read_text(encoding="utf-8"))
     assert set(shown["lifecycle"]) == {"counts", "ambiguous", "anomalies"}
@@ -174,7 +174,7 @@ def test_a_whole_run_exits_0_whatever_became_of_a_source(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeJudge("overloaded"))
-    assert whole(world, "run") == 0
+    assert whole(world, "run", "--without-quiz", f"999999999999,{SLUG}") == 0
     assert json.loads(capsys.readouterr().out)["sources"][0]["outcome"] == "not_distilled"
 
 

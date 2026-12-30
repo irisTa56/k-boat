@@ -32,7 +32,8 @@ class Outcome(StrEnum):
 
     # Asked for in this run, and offered for its first round.
     MADE = "made"
-    # Not made, and asked for again on the next run.
+    # Not made for what the note or the notebook holds, or, where the one before had failed, for
+    # any reason, and asked for again on the next run.
     NOT_MADE = "not_made"
     # Its round is to be completed.
     DUE = "due"
@@ -159,11 +160,14 @@ def _make(
         why = f"the note names a key twice: {', '.join(source.repeated_keys)}"
         entry |= {"outcome": Outcome.NOT_MADE, "reason": why}
         return
+    # The distillation waits for a first quiz that only a passing failure kept from being made.
+    passed = Outcome.RETRY if source.quiz_id is None else Outcome.NOT_MADE
     # A notebook that lost its original would be asked about whatever else it holds.
     identity = Identity(source.title or "", source.source_type, source.url)
     found = look(nblm, notebook_id, identity, stored)
     if found.state is not State.FOUND:
-        entry |= {"outcome": Outcome.NOT_MADE, "reason": found.reason}
+        outcome = passed if found.state is State.FAILED else Outcome.NOT_MADE
+        entry |= {"outcome": outcome, "reason": found.reason}
         return
     try:
         nblm.set_persona(notebook_id)
@@ -175,7 +179,7 @@ def _make(
             stamp(vault, SOURCE, source.slug, NO_QUIZ | {"quiz_id": quiz_id}, today)
     except (NotebookLMError, VaultLockedError) as exc:
         passing = isinstance(exc, VaultLockedError) or passes(exc)
-        entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}
+        entry |= {"outcome": passed if passing else Outcome.BROKE, "reason": str(exc)}
         return
     if source.quiz_id is not None:
         entry["warnings"].append("the quiz made before had failed, and this is another")
