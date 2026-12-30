@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from kboat.routine.order import argv
-from kboat.routine.phase import Ended, launch
+from kboat.routine.phase import _KILLED_SECONDS, Ended, launch
 from kboat.routine.run import run
 
 from .limit import LIMIT, pass_limit_once_written
@@ -341,6 +341,8 @@ def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(
 def test_a_phase_is_cut_off_though_a_process_that_left_its_session_holds_its_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # What the run is held for in production, since the test's own wait is shorter.
+    assert _KILLED_SECONDS < 10
     named = tmp_path / "pid"
     pass_limit_once_written(monkeypatch, named)
     monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
