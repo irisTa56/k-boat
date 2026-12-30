@@ -30,8 +30,8 @@ _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
-# A box that waits for the reader. That notebook's does not: left unticked, it is an answer.
-_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{_STRAY})")
+# A box that waits for the reader.
+_UNTICKED = re.compile(r"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] ")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 

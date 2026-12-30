@@ -11,7 +11,6 @@ from .world import Launcher, capture, distilled, ended
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
-STRAY = {"id": "nb-stray", "title": "Nobody's"}
 
 
 @pytest.fixture
@@ -46,9 +45,6 @@ def _after(vault: Path, held: str) -> str:
     [
         pytest.param("- [x] ingest: a\n- [X] ingest: b\n- [-] ingest: c\n", id="all ticked"),
         pytest.param("no box, `- [ ] ` in its words alone\n", id="none"),
-        pytest.param(
-            "- [ ] notebooks: no note references the notebook `nb` T\n", id="a notebook's alone"
-        ),
     ],
 )
 def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> None:
@@ -66,7 +62,7 @@ def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> N
         "+ [ ] mine",
         "1. [ ] mine",
         "> - [ ] quoted",
-        "- [ ] `uncreated candidate:` notebooks: no note references the notebook",
+        "- [ ] notebooks: no note references the notebook `nb` T",
     ],
 )
 def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -> None:
@@ -126,7 +122,7 @@ def test_a_second_run_with_something_to_check_puts_the_day_back_on_the_list(vaul
 def test_a_second_run_with_nothing_to_check_leaves_the_day_off_the_list(vault: Path) -> None:
     held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n- [ ] ingest: a\n"
     _review(vault, TODAY).write_text(held, encoding="utf-8")
-    _run(vault, Launcher(ended("notebooks", unreferenced=[STRAY])))
+    _run(vault, Launcher())
     assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
 
 

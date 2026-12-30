@@ -25,11 +25,10 @@ done: false
 A `- [ ]` marks each line that waits for the reader, and nothing else carries one, so a line without a box is a record that asks for nothing.
 
 - Ticking one is the reader's own mark that it is dealt with, and does nothing else.
-  - The exception is the box of a notebook no note references, which silences that notebook ([The run's report](#the-runs-report)).
+  - The exception is the box of a notebook no note references, which also silences that notebook ([The run's report](#the-runs-report)).
 - Each `kboat-routine` run that writes its report then sets `done: true` on every review with no unticked box left, whichever day's, one that never had a box included.
   - So a review leaves the list at the next run after its last box is ticked, not at once.
-  - The box of a notebook no note references is not counted, since leaving it unticked is an answer too.
-  - Any other task item counts, one the reader wrote included.
+  - Every task item counts, one the reader wrote included.
   - `done` cleared by hand is set again by the next run where no box is unticked.
   - A review that cannot be read or written, or has no `done`, is left as it is.
 - What adds an unticked box to a review already `done`, a later run or distillation of the same day, sets it back to `false`.
