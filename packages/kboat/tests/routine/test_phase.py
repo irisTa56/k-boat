@@ -187,13 +187,15 @@ def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
     # What the run is held for in production, since the test's own wait is shorter.
     assert _KILLED_SECONDS < 10
-    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.3)
+    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.2)
     named = tmp_path / "pid"
-    pass_limit_once_written(monkeypatch, named)
+    waits = pass_limit_once_written(monkeypatch, named)
     code = "print('said \u00e9', flush=True); " + _parent(own_session=True)
     end = launch("distill", [*_python(code), str(named)], seconds=LIMIT)
     os.kill(int(named.read_text()), signal.SIGKILL)
     assert _since_written(named) < 10
+    # By value, since the tests that wait out a grace would pass with a shorter one too.
+    assert waits == [0.3, 0.2]
     assert end.broke is not None
     assert "cut off" in end.broke
     assert end.printed == "said \u00e9\n"
