@@ -555,6 +555,9 @@ def _retained(vault: Path, source: Source, *, quizzed: bool = False) -> str | No
     held = parse_frontmatter(text)
     if held.get("quiz_id") and not quizzed:
         return "its quiz is not done with"
+    if not held.get("distilled_date"):
+        # Cleared since the run began, to have the source distilled again.
+        return "the note says no more that it is distilled"
     if held.get("keep") is True:
         return _KEPT
     if (

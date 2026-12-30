@@ -372,6 +372,28 @@ def test_the_notebook_stays_where_it_is_still_to_be_read_or_to_be_kept(
     assert (entry["outcome"], studio.deleted) == ("finished", [])
 
 
+@pytest.mark.parametrize("dropped_in_a_review", [False, True], ids=["finished", "dropped"])
+def test_a_distilled_date_cleared_while_the_phase_runs_keeps_the_notebook(
+    world: World, studio: Studio, dropped_in_a_review: bool
+) -> None:
+    studio.answered(*THREE_ROUNDS)
+    if dropped_in_a_review:
+        ticked(world, "  - [x] drop this quiz and its remaining rounds `quiz-1`")
+
+    # NotebookLM is opened once the notes are listed, and before any notebook is discarded.
+    def clear_distilled_date(call: str) -> None:
+        if call == "open":
+            text = world.note.read_text(encoding="utf-8")
+            cleared = text.replace("distilled_date: 2026-06-09", "distilled_date:")
+            world.note.write_text(cleared, encoding="utf-8")
+
+    studio._try = clear_distilled_date
+
+    phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09")
+
+    assert (studio.deleted, held(world).get("notebooklm_id")) == ([], "nb")
+
+
 def test_a_note_that_says_keep_and_then_not_keeps_its_notebook(
     world: World, studio: Studio
 ) -> None:

@@ -73,7 +73,17 @@ _READING = frozenset({"distilled"})
 _READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # A quiz that is to be answered is the report's to offer, and notifies no one.
-_QUIZ = frozenset(Quizzed) - {Quizzed.UNREAD, Quizzed.BROKE}
+_QUIZ = frozenset(
+    {
+        Quizzed.MADE,
+        Quizzed.NOT_MADE,
+        Quizzed.DUE,
+        Quizzed.WAITING,
+        Quizzed.FINISHED,
+        Quizzed.DROPPED,
+        Quizzed.RETRY,
+    }
+)
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.
 _DONE = (
     CATALOGUED
