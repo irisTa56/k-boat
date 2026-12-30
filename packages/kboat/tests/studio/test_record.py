@@ -85,7 +85,7 @@ def test_a_quiz_left_halfway_has_no_attempts() -> None:
         record(attemptHistory=[finished("2026-06-01") | {"questions": [{"questionIndex": 0}]}]),
         # Finished, and with no attempt where the attempts were.
         record(latestCompletion={"completedAtMillis": 1}),
-        record(attemptHistory=[], hiddenQuestionIndices="none"),
+        record(attemptHistory=[], hiddenQuestionIndices="12"),
     ],
 )
 def test_a_record_of_another_shape_is_not_taken_for_no_answers(held: object) -> None:

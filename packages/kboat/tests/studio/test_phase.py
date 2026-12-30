@@ -133,9 +133,26 @@ def notified_by_the_daily_run(done: tuple[dict[str, Any], bool]) -> list[Finding
     return [f for f in judge(ended("studio", **report)) if f.phase == "studio" and f.notify]
 
 
+def rpc_error(rpc_code: int | None, name: str) -> Any:
+    """A bare `RPCError`, which says by its code alone whether it passes."""
+    return pytest.param(exceptions.RPCError(name, rpc_code=rpc_code), id=name)
+
+
+LASTING_RPC_ERRORS = [
+    rpc_error(3, "invalid-argument"),
+    rpc_error(9, "failed-precondition"),
+    rpc_error(400, "bad-request"),
+    rpc_error(None, "unreadable-answer"),
+]
+
+
 @pytest.mark.parametrize(
     "error",
-    [exceptions.DecodingError("another format"), exceptions.ClientError("no such notebook")],
+    [
+        exceptions.DecodingError("another format"),
+        exceptions.ClientError("no such notebook"),
+        *LASTING_RPC_ERRORS,
+    ],
 )
 def test_a_quiz_no_later_run_would_get_made_is_notified(
     world: World, studio: Studio, error: Exception
@@ -149,7 +166,15 @@ def test_a_quiz_no_later_run_would_get_made_is_notified(
 
 
 @pytest.mark.parametrize(
-    "error", [exceptions.ServerError("unwell"), exceptions.RateLimitError("slow down")]
+    "error",
+    [
+        exceptions.ServerError("unwell"),
+        exceptions.RateLimitError("slow down"),
+        rpc_error(8, "resource-exhausted"),
+        rpc_error(13, "internal"),
+        rpc_error(14, "unavailable"),
+        rpc_error(503, "service-unavailable"),
+    ],
 )
 def test_a_quiz_a_later_run_may_get_made_is_not_notified(
     world: World, studio: Studio, error: Exception
@@ -341,7 +366,11 @@ def outputs_raising(studio: Studio, error: Exception) -> None:
         exceptions.NetworkError("unreachable"),
         exceptions.RateLimitError("slow down"),
         exceptions.ServerError("unwell"),
-        exceptions.RPCError("internal"),
+        rpc_error(4, "deadline-exceeded"),
+        rpc_error(10, "aborted"),
+        rpc_error(13, "internal"),
+        rpc_error(429, "too-many-requests"),
+        rpc_error(500, "server-error"),
         exceptions.AuthError("expired"),
     ],
 )
@@ -355,7 +384,11 @@ def test_a_quiz_that_could_not_be_asked_after_is_left_to_the_next_run(
 
 @pytest.mark.parametrize(
     "error",
-    [exceptions.ClientError("no such notebook"), exceptions.DecodingError("another format")],
+    [
+        exceptions.ClientError("no such notebook"),
+        exceptions.DecodingError("another format"),
+        *LASTING_RPC_ERRORS,
+    ],
 )
 def test_a_listing_no_later_run_would_get_is_told(
     world: World, studio: Studio, error: Exception

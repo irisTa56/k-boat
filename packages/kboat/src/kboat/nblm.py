@@ -150,13 +150,19 @@ class NotebookLMUnavailableError(Exception):
     """NotebookLM could not be opened: no usable login, or no way through to it."""
 
 
+# What the server reports of a trouble of its own: the gRPC codes for a deadline exceeded, a
+# resource exhausted, an abort, an internal error and an unavailable service, and the HTTP ones.
+_PASSING_CODES = frozenset({4, 8, 10, 13, 14, 429, 500, 502, 503, 504})
+
+
 def passes(error: NotebookLMError) -> bool:
     """Whether what failed may well go through on the next run, unlike what a notebook that is
     gone or an answer in a new shape does."""
-    # The library raises a bare `RPCError` for a failure the server reports inside an answer.
-    return type(error) is RPCError or isinstance(
-        error, (AuthError, NetworkError, RateLimitError, ServerError)
-    )
+    if type(error) is RPCError:
+        # The library raises it for what the server reports inside an answer, whether a trouble
+        # of its own or a request it will not take, and for an answer with nothing to read in it.
+        return error.rpc_code in _PASSING_CODES
+    return isinstance(error, (AuthError, NetworkError, RateLimitError, ServerError))
 
 
 def refuse_internal(url: str) -> None:
