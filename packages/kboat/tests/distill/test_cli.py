@@ -15,7 +15,6 @@ from kboat.lock import vault_lock
 from kboat.nblm import NotebookLM
 
 from ..fake_runner import FakeRunner
-from .test_deferred import kinds, made
 from .world import (
     ARTICLE,
     ASIN,
@@ -217,15 +216,3 @@ def test_one_book_is_distilled_by_its_asin(
     with pytest.raises(SystemExit) as exc:
         whole(world, "book", "B000000000")
     assert exc.value.code == 2
-
-
-def test_a_source_the_cap_left_unfinished_is_no_failure(
-    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def runner(_command: str, *, model: str = "", **_: object) -> FakeRunner:
-        placed = reconciliation(notes=made(*range(6)), related=[])
-        return FakeJudge(kinds(6), placed) if model else FakeRunner(ARTICLE)
-
-    monkeypatch.setattr(cli, "call_runner", runner)
-    assert call(world) == 0
-    assert json.loads(capsys.readouterr().out)["outcome"] == "deferred"

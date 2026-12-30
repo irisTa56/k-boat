@@ -112,8 +112,8 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
         (ended("refresh", updated=[]), False),
         (ended("refresh", anomalies=[{"path": "Repos/x.md", "error": "mangled"}]), True),
         *(
-            (ended("distill", sources=[distilled(o)]), o not in ("distilled", "deferred"))
-            for o in ("distilled", "deferred", "left_ripe", "not_distilled", "unheard_of")
+            (ended("distill", sources=[distilled(o)]), o != "distilled")
+            for o in ("distilled", "left_ripe", "not_distilled", "unheard_of")
         ),
         (ended("distill", books=[distilled("not_distilled")]), True),
         *(
@@ -295,12 +295,12 @@ def test_what_no_later_phase_can_work_without_ends_the_run(end: Ended, stopped: 
         ({"queued_oldest_age_days": 6}, ended("distill"), False),
         ({"queued_oldest_age_days": 7}, ended("distill"), True),
         ({"ripe_undistilled": 1}, ended("distill"), True),
-        ({"ripe_undistilled": 1}, ended("distill", sources=[distilled("deferred")]), False),
-        ({"ripe_undistilled": 2}, ended("distill", sources=[distilled("deferred")]), True),
+        ({"ripe_undistilled": 1}, ended("distill", sources=[distilled("left_ripe")]), False),
+        ({"ripe_undistilled": 2}, ended("distill", sources=[distilled("left_ripe")]), True),
         # A reading distilled is ripe no more, so it accounts for none of those that are.
         ({"ripe_undistilled": 1}, ended("distill", sources=[distilled("distilled")]), True),
         ({"ripe_undistilled_kindles": 1}, ended("distill"), True),
-        ({"ripe_undistilled_kindles": 1}, ended("distill", books=[distilled("deferred")]), False),
+        ({"ripe_undistilled_kindles": 1}, ended("distill", books=[distilled("left_ripe")]), False),
         # The phase that did not run its course has said so itself.
         ({"ripe_undistilled": 1}, broken("distill"), False),
         ({"ripe_undistilled": 1}, None, False),

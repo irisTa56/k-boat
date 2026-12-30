@@ -6,19 +6,16 @@ the source's notebook, has a model draw the claims and place them, writes the co
 notes, the day's review and `distilled_date`, and discards the notebook unless the source
 is marked `keep`. `book` does the same for one ripe Kindle book, from the body of its note.
 With `--dry-run` either writes and discards nothing, and takes one that is not ripe yet.
-Where an earlier run put notes off, it makes those the review still lists. The report:
+The report:
 
 - `slug`, `title`, `url` (null for a book, whose slug is its ASIN) and `dry_run`;
-- `outcome`: `distilled`; `deferred`, where all was written but the notes past the number
-  one reading may create, which the review lists for the next run; `left_ripe`, where some
-  of what it set out to write is not written for another reason; `not_distilled`, where
-  nothing was written; or `dry_run`. All but `distilled` leave no date, so a source keeps
-  its notebook and the next run takes it again;
+- `outcome`: `distilled`; `left_ripe`, where some of what it set out to write is not
+  written; `not_distilled`, where nothing was written; or `dry_run`. All but `distilled`
+  leave no date, so a source keeps its notebook and the next run takes it again;
 - `reason`, why it did not end as asked, or null, and `warnings`, what went wrong without
   changing that;
 - `created` and `appended`, each note by `title` with `why` its claims go there;
-- `not_made`, each note whose write did not land, by `title`, `action` and `why`, and
-  `deferred`, each note put off, by `title` and what it is `about`;
+- `not_made`, each note whose write did not land, by `title`, `action` and `why`;
 - `review`, the `path` of the review note the section went into, or null;
 - `notebook`, as `{state, reason}`: what became of it (`discarded`, `retained`,
   `discard_failed`), or, where it does not show the original, what a look found (`lost`,
@@ -35,7 +32,7 @@ The model follows the reader's own guides to writing (`kboat.distill.guides`) th
 `$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves
 the reading undistilled.
 
-They exit 0 for `distilled`, `deferred` and `dry_run`, 1 with the report otherwise, and 2 on
+They exit 0 for `distilled` and `dry_run`, 1 with the report otherwise, and 2 on
 a usage error, a slug or ASIN no note stands at among them.
 
 `run` is the whole phase (`kboat.distill.phase`): it keeps the cooldown clock, discards the
@@ -204,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     except UnknownSourceError as exc:
         parser.error(str(exc))
     emit("distill", report, _printed(report))
-    return 0 if report["outcome"] in ("distilled", "deferred", "dry_run") else 1
+    return 0 if report["outcome"] in ("distilled", "dry_run") else 1
 
 
 if __name__ == "__main__":

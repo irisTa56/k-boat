@@ -2,8 +2,8 @@
 
 The layout is the `kboat-notes` skill's, "Review note". What a phase reports holds text of
 pages and of a model, so each piece is put on one line with its Markdown escaped: no line of
-the report may pass for the distillation's own, which `kboat.distill.review` finds by its
-`### ` heading and its `Source:` line.
+the report may pass for one of the distillation's sections, whose heading is a `### ` and
+whose `Source:` line is how `kboat.distill.review` knows a reading the note holds already.
 """
 
 import os

@@ -55,7 +55,7 @@ _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
 # refreshes by the backlog.
 _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
-_READING = frozenset({"distilled", "deferred"})
+_READING = frozenset({"distilled"})
 _READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.

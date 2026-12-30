@@ -19,7 +19,7 @@ restate for a model that cannot open it; change that spec first, then them.
 """
 
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
@@ -56,8 +56,6 @@ from .doubts import Check, Statement, dialogues, put_back
 from .material import Material
 from .review import WRITTEN_BEFORE, noted
 
-#: How many notes one reading may create; the rest wait for a later run.
-CREATE_CAP = 5
 #: How many existing notes the first step may ask to see.
 RELATED_MAX = 20
 #: How many times one step is asked for, the times its answer is sent back included.
@@ -130,10 +128,6 @@ for a corrected one what was changed, in the language of `<note_summary>`.
 seen before anything is written: every one that may be about a concept you drew, under whatever \
 name, or may already state one of the claims, and those a concept plainly connects to.
 
-Where `<approved>` is given, the reader wants a note on each concept it names: draw the claims \
-of each under exactly that `name`, however little is said of it. Draw every other claim as you \
-would without it, whatever an earlier pass over this reading may have written.
-
 `set_aside` names, each in a short phrase in the language of `<note_summary>`, what you left \
 out that the reader may want to decide on: a concept too broad or vague for a note, one only \
 touched on, and a dialogue's claim you could not settle. Where you draw no claim at all, say \
@@ -141,7 +135,7 @@ here why.
 
 """
 
-_RECONCILE = f"""# Second step: place the claims and write the review
+_RECONCILE = """# Second step: place the claims and write the review
 
 You are given the claims you drew, each now with an id, the existing notes they may belong to, and \
 the tag vocabulary. In the notes, each claim already held is marked with an \
@@ -161,9 +155,7 @@ a concept that has a note goes there.
 - `create` makes a note, only for a specific, clearly named concept that no note given is \
 about. Make none for what you named in `set_aside`, and split none off for something a claim only \
 mentions: such a claim goes in the note of the concept it was drawn for, or in another it fits \
-better. List the notes to create with the most valuable first, since at most {CREATE_CAP} are \
-made. Where `<approved>` is given, create exactly the notes it names, each under exactly that \
-title, and no other: a claim that belongs in none of them and in no note given goes in `left`.
+better.
 - `title` of a new note is what the concept is called, with none of the characters \
 / \\ < > : " | ? * # ^ [ ] in it and no `--`, and no `.` or `-` at either end.
 - `heading`, for an `append`, says in a few words what this reading taught about the concept, \
@@ -181,9 +173,8 @@ a new one and list it in `new_tags` with the family it belongs to and the reason
 - `relations` link to other notes, each either given here or created by you: `kind` is \
 lower-case words joined by `_`, such as `part_of`, `uses`, `contrasts_with` or `related_to`, and \
 `target` is the note's exact title. Give those that hold in substance.
-- `added` says in a short phrase what the note gained, or for a `create` what the concept is, \
-so that a reader who has seen only its title can decide whether they want the note. `why` says \
-in one sentence why the claims go there.
+- `added`, for an `append`, says in a short phrase what the note gained. Empty for a `create`. \
+`why` says in one sentence why the claims go there.
 - Where a claim is `repeated` by a note that has claims under no `###` heading and others under \
 one, list that note too, with its `earlier_heading`, even where it takes no claim.
 
@@ -210,7 +201,6 @@ not itself state.
 those that make one point into one entry, though never what the article states with what only a \
 dialogue added.
 - Do not repeat `<note_summary>`, which the reader has.
-- Where `<approved>` is given, leave `summary` empty: the reader has it from the earlier pass.
 
 `related` names the notes given here that this reading connects to in a way worth noticing, \
 each with a `phrase` saying how. `merge_candidates` names pairs of the notes given here that \
@@ -316,7 +306,6 @@ class Creation:
     claims: list[str]
     new_tags: list[NewTag]
     why: str
-    about: str
 
 
 @dataclass(frozen=True)
@@ -336,19 +325,10 @@ class Addition:
 
 
 @dataclass(frozen=True)
-class Deferred:
-    """A note past the cap, whose claims are written nowhere."""
-
-    title: str
-    about: str
-
-
-@dataclass(frozen=True)
 class Plan:
     """Where every claim goes, each note composed."""
 
     creations: list[Creation]
-    deferred: list[Deferred]
     additions: list[Addition]
     skipped: list[str]
     left: list[str]
@@ -471,46 +451,30 @@ def _material(material: Material) -> str:
     )
 
 
-def _asked_for(approved: Sequence[str] | None) -> str:
-    if approved is None:
-        return ""
-    return "<approved>\n{}\n</approved>\n".format("\n".join(approved))
-
-
-def _without(titles: Iterable[str], others: Iterable[str]) -> list[str]:
-    """Those of `titles` not among `others`, told apart as the base tells titles apart."""
-    there = {title.casefold() for title in others}
-    return [title for title in titles if title.casefold() not in there]
-
-
 def judge(
     talks: Talks,
     material: Material,
     base: Base,
     today: str,
-    approved: Sequence[str] | None = None,
     guides: str = "",
 ) -> tuple[Extraction, Plan]:
     """The claims worth keeping of one reading and where each goes, every note composed and
     none written.
 
-    `approved` are the concepts to have a note, where the reader has settled that. A note of
-    each is then made and no other, whatever the cap, and what an earlier pass over this
-    reading wrote or told is not told again. `guides` are what the reader's own guides to
-    writing add to the instructions.
+    `guides` are what the reader's own guides to writing add to the instructions.
     Raises `NotJudgedError` without a usable answer.
     """
     system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
     system_prompt += guides
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
     check = Check(talks, material)
-    extraction = _extract(talk, check, material, base, approved)
+    extraction = _extract(talk, check, material, base)
     check.corrections = [
         d.claim.text
         for d in extraction.claims.values()
         if d.dialogue == "corrected" and not d.claim.grounded
     ]
-    plan = _reconcile(talk, check, material.reading, base, extraction, today, approved)
+    plan = _reconcile(talk, check, material.reading, base, extraction, today)
     return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
 
 
@@ -528,11 +492,9 @@ def _claims_stated(got: dict[str, Any], _: Extraction) -> list[Statement]:
     ]
 
 
-def _extract(
-    talk: Talk, check: Check, material: Material, base: Base, approved: Sequence[str] | None
-) -> Extraction:
+def _extract(talk: Talk, check: Check, material: Material, base: Base) -> Extraction:
     titles = "\n".join(sorted(base.notes))
-    prompt = f"<existing_titles>\n{titles}\n</existing_titles>\n{_asked_for(approved)}"
+    prompt = f"<existing_titles>\n{titles}\n</existing_titles>\n"
     prompt += f"{_material(material)}Now the first step: give `drawn` alone."
 
     def read(got: dict[str, Any]) -> Extraction:
@@ -558,8 +520,6 @@ def _extract(
                 claims[f"c{len(claims) + 1}"] = Drawn(
                     one_line(concept["name"]), claim, entry["dialogue"], gist
                 )
-        if undrawn := _without(approved or (), (d.concept for d in claims.values())):
-            problems.add(f"no claim of a concept in `<approved>`: {undrawn}")
         if unknown := [t for t in got["related"] if t not in base.notes]:
             problems.add(f"`related` names no existing title: {unknown}")
         if len(got["related"]) > RELATED_MAX:
@@ -646,7 +606,6 @@ def _reconcile(
     base: Base,
     extraction: Extraction,
     today: str,
-    approved: Sequence[str] | None,
 ) -> Plan:
     shown = _Shown(base, reading, _to_show(base, reading, extraction))
     claims = "\n".join(
@@ -669,7 +628,7 @@ def _reconcile(
     )
 
     def read(got: dict[str, Any]) -> Plan:
-        answer = _Reconciled(got, reading, base, extraction, shown, today, approved)
+        answer = _Reconciled(got, reading, base, extraction, shown, today)
         plan = answer.plan()
         if answer.dropped:
             talk.refused(answer.dropped)
@@ -706,10 +665,8 @@ class _Reconciled:
         extraction: Extraction,
         shown: _Shown,
         today: str,
-        approved: Sequence[str] | None,
     ) -> None:
         self.got = got
-        self.approved = approved
         self.reading = reading
         self.base = base
         self.claims = extraction.claims
@@ -730,18 +687,10 @@ class _Reconciled:
         if twice := sorted({n["title"] for n in notes if titles.count(n["title"].casefold()) > 1}):
             self.problems.add(f"a note listed twice: {twice}")
         made = [note for note in notes if note["action"] == "create"]
-        past_cap = made[CREATE_CAP:] if self.approved is None else []
-        if self.approved is not None:
-            named = [note["title"] for note in made]
-            if unmade := _without(self.approved, named):
-                self.problems.add(f"not created, though in `<approved>`: {unmade}")
-            if unasked := _without(named, self.approved):
-                self.problems.add(f"created, though not in `<approved>`: {unasked}")
-        deferred = [note["title"] for note in past_cap]
-        kept = {note["title"] for note in made} - set(deferred)
-        creations = [self._creation(note, kept, deferred, new_tags) for note in made]
+        titles_made = {note["title"] for note in made}
+        creations = [self._creation(note, titles_made, new_tags) for note in made]
         additions = [
-            self._addition(note, repeats.pop(note["title"], None), kept, deferred)
+            self._addition(note, repeats.pop(note["title"], None), titles_made)
             for note in notes
             if note["action"] == "append"
         ]
@@ -749,16 +698,10 @@ class _Reconciled:
         additions += [self._provenance(title, groups) for title, groups in repeats.items()]
         phrase, phrases = self.problems.phrase, self.problems.phrases
         summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
-        if self.approved is None and not any(text for text, _ in summary):
+        if not any(text for text, _ in summary):
             self.problems.add("`summary` says nothing")
-        if self.approved is not None and any(text for text, _ in summary):
-            # The review of a replay leaves it out (`Section.continues`).
-            self.dropped.append("`summary` given, though the reader has it from the earlier pass")
         plan = Plan(
-            creations=[c for c in creations if c is not None and c.title in kept],
-            deferred=[
-                Deferred(n["title"], self.problems.told(n["added"], "added")) for n in past_cap
-            ],
+            creations=[c for c in creations if c is not None],
             # A replay repeats what it placed before, which leaves the note as it is.
             additions=[a for a in additions if a is not None and a.compose(a.read) != a.read],
             skipped=self._skipped(),
@@ -811,7 +754,7 @@ class _Reconciled:
             _, claim = self.shown.held.get(entry["line"].strip("()"), (None, None))
             if claim is None or not claim.own:
                 told.append(phrase)
-            elif self.approved is None:
+            else:
                 # Taking back such a skip would write a second copy of this reading's claim.
                 told.append(f"{phrase} — {WRITTEN_BEFORE}")
         return told
@@ -847,17 +790,10 @@ class _Reconciled:
     def _claims(self, note: dict[str, Any]) -> list[Claim]:
         return [self.claims[c].claim for c in note["claims"] if c in self.claims]
 
-    def _relations(
-        self, note: dict[str, Any], made: set[str], deferred: list[str]
-    ) -> list[Relation]:
+    def _relations(self, note: dict[str, Any], made: set[str]) -> list[Relation]:
         found: list[Relation] = []
         for entry in note["relations"]:
             target = entry["target"]
-            if target in deferred:
-                self.warnings.append(
-                    f"{note['title']!r} was not linked to {target!r}, which was not made"
-                )
-                continue
             if target == note["title"] or not (target in self.base.notes or target in made):
                 self.problems.add(f"{note['title']!r}: no other note to link to: {target!r}")
                 continue
@@ -871,7 +807,6 @@ class _Reconciled:
         self,
         note: dict[str, Any],
         made: set[str],
-        deferred: list[str],
         new_tags: dict[str, NewTag],
     ) -> Creation | None:
         title, tags = note["title"], note["tags"]
@@ -893,22 +828,19 @@ class _Reconciled:
                 tags=tags,
                 reading=self.reading,
                 claims=self._claims(note),
-                relations=self._relations(note, made, deferred),
+                relations=self._relations(note, made),
             )
         except FormatError as exc:
             self.problems.add(f"{title!r}: {exc}")
             return None
         used = [new for tag, new in new_tags.items() if tag in tags]
-        # The review names it so where the write fails; one put off is checked as it is listed.
-        about = "" if title in deferred else self.problems.phrase(note["added"], "added")
-        return Creation(title, text, note["claims"], used, one_line(note["why"]), about)
+        return Creation(title, text, note["claims"], used, one_line(note["why"]))
 
     def _addition(
         self,
         note: dict[str, Any],
         groups: set[str] | None,
         made: set[str],
-        deferred: list[str],
     ) -> Addition | None:
         title = note["title"]
         if title not in self.shown.texts:
@@ -919,7 +851,7 @@ class _Reconciled:
             self.problems.add(f"{title!r}: nothing to add")
             return None
         earlier = note["earlier_heading"]
-        relations = self._relations(note, made, deferred)
+        relations = self._relations(note, made)
 
         def composing(opening: str) -> Callable[[str], str]:
             return lambda text: accrete(
@@ -969,7 +901,7 @@ class _Reconciled:
         """The line that says this reading repeated what the note holds."""
         note = {"title": title, "claims": [], "heading": "", "earlier_heading": "", "opening": ""}
         why = "it states already what the reading brought"
-        got = self._addition(note | {"relations": [], "added": "", "why": why}, groups, set(), [])
+        got = self._addition(note | {"relations": [], "added": "", "why": why}, groups, set())
         if got is None:
             self.problems.add(f"list {title!r} in `notes` with its `earlier_heading`")
         return got

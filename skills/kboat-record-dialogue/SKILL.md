@@ -18,7 +18,7 @@ A conversation that did not go through `ask-kboat` is not this skill's: the prov
 - **Input.** The question and the answer, as the user hands them over — pasted, or a file they name — and the date of the conversation.
   - This session did not take part in that conversation, so ask for what is missing rather than reconstructing it, the date included where the material does not show it.
 - **Not a distillation.** There is no notebook, no source note, no `Reviews/` section, and no stamp.
-  - The user approves each write before it is made, so kboat-distill's after-the-fact review gate and its create cap, both there because that pass runs unattended, do not apply.
+  - The user approves each write before it is made, so kboat-distill's after-the-fact review gate, there because that pass runs unattended, does not apply.
 - **Committing is not this skill's.** The knowledge root is a Git working tree of its own; leave the commit to the user, under that repository's conventions.
 
 ## Setup
