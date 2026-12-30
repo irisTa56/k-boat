@@ -80,6 +80,7 @@ The routine (kboat-distill) drives the transitions:
   - This check takes precedence over the cooldown branches below.
 - Once `filed_date` is at least 7 days old and the source is unambiguous, the routine acts, branching on the disposition:
   - `distill` (and not `dismiss`) → the source is **ripe**: distil it, write the report, stamp `distilled_date`, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
+    - One with a notebook and no `quiz_id` is left undistilled until a run has made its quiz ([Making the quiz](studio.md#making-the-quiz)).
     - A source with a `quiz_id` keeps its notebook until its quiz is done with ([When the notebook goes](studio.md#when-the-notebook-goes)).
     - A pass that did not finish with the source stamps nothing and discards nothing: the source stays ripe, so the notebook still grounds what never landed, and a later run distils it again (kboat-distill says which endings those are and how the replay avoids writing anything twice).
   - `dismiss` (alone) → discard the notebook, leaving `distilled_date` empty.
@@ -107,7 +108,7 @@ States are readable from the disposition flags plus the dates:
 - `keep` set with `notebooklm_id` present → a retained "read later" source.
 - `dismiss` set with `notebooklm_id` empty → an abandoned tombstone.
 - `distill` or `dismiss` set with `distilled_date` empty and `notebooklm_id` present → in flight.
-  - It is awaiting the cooldown, or, for `distill`, ripe and retried after a recorded error or a partial pass.
+  - It is awaiting the cooldown, or, for `distill`, ripe and either waiting for its quiz to be made, where `quiz_id` is empty, or retried after a recorded error or a partial pass.
 
 For a ripe source the notebook is discarded last (when it is discarded at all — not under `keep`), after `distilled_date` is stamped and the review report is written, so nothing it holds is destroyed before it is recorded.
 The stamp is what the discard turns on, so a pass kboat-distill leaves unstamped — for a concept left unwritten, a review-report section it could not write, or a stamp the write did not make — leaves the notebook where it is.
