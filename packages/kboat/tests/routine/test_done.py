@@ -8,7 +8,7 @@ from kboat.lock import vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, capture, distilled, ended, failed, repo, stats
+from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, repo, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -133,6 +133,27 @@ def test_a_run_shut_out_of_the_vault_sets_no_review_done(vault: Path) -> None:
     with vault_lock(vault):
         _run(vault, Launcher())
     assert _review(vault, EARLIER).read_text(encoding="utf-8") == held
+
+
+_ABSENT = {"name": "root", "status": "failed", "detail": "absent", "paths": []}
+
+
+@pytest.mark.parametrize(
+    ("end", "settled"),
+    [
+        pytest.param(ended("doctor", 1, checks=[_ABSENT]), False, id="a precondition not met"),
+        pytest.param(broken("doctor"), False, id="no precondition checked"),
+        pytest.param(broken("auth"), True, id="a login no longer good"),
+    ],
+)
+def test_a_run_whose_preconditions_do_not_hold_writes_its_report_alone(
+    vault: Path, end: Ended, settled: bool
+) -> None:
+    _review(vault, EARLIER).write_text(_held("a\n"), encoding="utf-8")
+    _run(vault, Launcher(end))
+    assert "## Run " in _review(vault, TODAY).read_text(encoding="utf-8")
+    done = "done: true\n" if settled else "done: false\n"
+    assert _review(vault, EARLIER).read_text(encoding="utf-8") == _held("a\n", done)
 
 
 def test_whatever_waits_for_a_person_has_a_box(vault: Path) -> None:

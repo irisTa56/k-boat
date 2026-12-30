@@ -26,7 +26,7 @@ A `- [ ]` marks each line that waits for the reader, and nothing else carries on
 
 - Ticking one is the reader's own mark that it is dealt with, and does nothing else.
   - The exception is the box of a notebook no note references, which also silences that notebook ([The run's report](#the-runs-report)).
-- Each `kboat-routine` run that writes its report then sets `done: true` on every review with no unticked box left, whichever day's, one that never had a box included.
+- Each `kboat-routine` run whose preconditions hold and that writes its report then sets `done: true` on every review with no unticked box left, whichever day's, one that never had a box included.
   - So a review leaves the list at the next run after its last box is ticked, not at once.
   - Every task item counts, one the reader wrote included.
   - `done` cleared by hand is set again by the next run where no box is unticked.
