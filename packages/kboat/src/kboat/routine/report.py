@@ -8,13 +8,15 @@ whose `Source:` line is how `kboat.distill.review` knows a reading the note hold
 
 import os
 import re
+import sys
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kboat.distill.review import as_shown, opened
+from kboat.distill.review import as_shown, opened, undone
+from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
 
@@ -28,6 +30,8 @@ _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
+# A box that waits for the reader.
+_UNTICKED = re.compile(r"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] ")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 
@@ -54,11 +58,11 @@ def compose(
 
     A notebook that `ticks` holds is not listed among those no note references.
     """
-    notified = [f for f in findings if f.notify]
-    quiet = [f for f in findings if not f.notify]
+    needing = [f for f in findings if f.needs_a_person]
+    quiet = [f for f in findings if not f.needs_a_person]
     lines = [f"## Run {at}", ""]
-    if notified:
-        lines += ["#### Needs a person", "", *_how(notified, checkout), *_listed(notified)]
+    if needing:
+        lines += ["#### Needs a person", "", *_how(needing, checkout), *_listed(needing)]
     else:
         lines += ["Nothing needs a person.", ""]
     if not_run:
@@ -70,8 +74,11 @@ def compose(
     lines += _folded(f"Phases ({len(ends)})", phases)
     warned = [w for end in ends for w in _warnings(end, ticks)]
     warned += [] if log else ["log of the run: not written"]
-    if warned:
-        lines += ["#### Warnings", "", *(f"- {w}" for w in warned), ""]
+    # The counts take in what the next run clears; those for a person are findings.
+    counts = [line for end in ends for line in _backlog(end)]
+    if warned or counts:
+        listed = [*(f"- [ ] {w}" for w in warned), *(f"- {c}" for c in counts)]
+        lines += ["#### Warnings", "", *listed, ""]
     if calls := [(end.phase, call) for end in ends for call in model_calls(end)]:
         listed = [f"- {_call(phase, call)}" for phase, call in calls]
         lines += _folded(f"Model calls ({len(calls)})", listed)
@@ -115,10 +122,29 @@ def put(vault: Path, today: str, report: str) -> None:
     lock.
     """
     path, held = opened(vault, today)
-    head, body = _split(held)
+    head, body = _split(undone(held) if _waits(report) else held)
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
     atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
+
+
+def settle(vault: Path) -> None:
+    """Set `done` on each review with no box left that waits for its reader.
+
+    One that cannot be read or written is told on stderr and costs no other its flag. The
+    caller holds the vault lock.
+    """
+    for path in list_note_dir(vault / REVIEWS_DIR, required=True):
+        try:
+            note = path.read_text(encoding="utf-8")
+            if parse_frontmatter(note).get("done") is False and not _waits(note):
+                atomic_write_text(path, set_field(note, "done", "true"))
+        except (OSError, UnicodeDecodeError, FrontmatterError) as exc:
+            sys.stderr.write(f"{REVIEWS_DIR}/{path.name}: `done` not set: {exc}\n")
+
+
+def _waits(text: str) -> bool:
+    return any(_UNTICKED.match(line) for line in text.splitlines())
 
 
 def _split(note: str) -> tuple[str, str]:
@@ -143,9 +169,9 @@ def _one_line(text: str) -> str:
     return " ".join(text.splitlines())
 
 
-def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
+def _how(needing: Sequence[Finding], checkout: Path) -> list[str]:
     """What the commands below it are, where there are any."""
-    commands = {f.command for f in notified} - {None}
+    commands = {f.command for f in needing} - {None}
     if not commands:
         return []
     lines = [f"Run a command from `{checkout}`."]
@@ -160,8 +186,8 @@ def _how(notified: Sequence[Finding], checkout: Path) -> list[str]:
 def _listed(findings: Sequence[Finding]) -> list[str]:
     lines: list[str] = []
     for f in findings:
-        lines += [f"- {f.phase}: {_text(f.text)}"]
-        if not f.notify:
+        lines += [f"- {'[ ] ' if f.needs_a_person else ''}{f.phase}: {_text(f.text)}"]
+        if not f.needs_a_person:
             continue
         lines += [f"  - see {f.see}"]
         if f.command is not None:
@@ -294,13 +320,11 @@ def _warnings(end: Ended, ticks: Ticks) -> list[str]:
     # A guide the environment does not name is missed by nothing else: the phase takes none
     # for the reader's choice.
     unguided = read and not os.environ.get("KBOAT_WRITING_GUIDES")
-    stats = ", ".join(f"`{k}` {v}" for k, v in report.get("stats", {}).items() if v)
     unlogged = "log" in report and not report["log"]
     unlisted = "unreferenced" in report and report["unreferenced"] is None
     strays = [n for n in report.get("unreferenced") or () if n["id"] not in ticks.ids]
     return [
         *([f"{end.phase}: log not written"] if unlogged else []),
-        *([f"{end.phase}: backlog: {stats}"] if stats else []),
         *([f"{end.phase}: no list of unreferenced notebooks"] if unlisted else []),
         *(["distill: `KBOAT_WRITING_GUIDES` names no writing guide"] if unguided else []),
         *(
@@ -308,7 +332,7 @@ def _warnings(end: Ended, ticks: Ticks) -> list[str]:
             for e in each_entry(end)
             for w in e.get("warnings", ())
         ),
-        *(f"[ ] {_STRAY} `{n['id']}` {_text(n['title'])}" for n in strays),
+        *(f"{_STRAY} `{n['id']}` {_text(n['title'])}" for n in strays),
         # With none listed, no tick is missed.
         *(
             f"{end.phase}: a ticked notebook may be listed again, its review unread: {_text(why)}"
@@ -320,6 +344,12 @@ def _warnings(end: Ended, ticks: Ticks) -> list[str]:
             for v in report.get("violations") or ()
         ),
     ]
+
+
+def _backlog(end: Ended) -> list[str]:
+    counts = (end.report or {}).get("stats", {})
+    told = ", ".join(f"`{k}` {v}" for k, v in counts.items() if v)
+    return [f"{end.phase}: backlog: {told}"] if told else []
 
 
 def _call(phase: str, call: dict[str, Any]) -> str:

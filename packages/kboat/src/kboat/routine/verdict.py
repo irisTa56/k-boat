@@ -3,7 +3,8 @@
 The rule is that whatever is not named here as quiet is notified, so an outcome a phase
 gains later, or a report of another shape, reaches a person rather than passing unseen.
 What is quiet is a state the pipeline is designed to be in, or a failure the next run
-meets again by itself.
+meets again by itself. One of those states may still wait for a person, whom the report
+alone then tells.
 
 A finding's command only takes the same thing again: whether that would now go through is
 not judged, since the reason stands beside it and names the skill that says what
@@ -50,6 +51,17 @@ _CAPTURE = frozenset(
         Captured.RETRY,
     }
 )
+# Of the quiet endings, those that only a person ends.
+_WAITING = frozenset(
+    {
+        Captured.BLOCKED,
+        Captured.ALREADY_BLOCKED,
+        # Its capture is gone, and only a person can have the page read again.
+        Captured.ALREADY_DISMISSED,
+        Captured.ALREADY_DISTILLED,
+        Catalogued.NOT_A_REPOSITORY,
+    }
+)
 _REPO = CATALOGUED | {Catalogued.NOT_A_REPOSITORY, Catalogued.RETRY}
 _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
@@ -78,6 +90,7 @@ _AN_INGEST = '`kboat-notes`, "How an ingest ends"'
 _A_CHECK = '`kboat-notes`, "How a check ends"'
 _A_DISCARD = '`kboat-notes`, "Procedure: discard a source\'s notebook"'
 _A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
+_BACKLOG = '`kboat-notes`, "Backlog stats"'
 _MODEL_CALLS = '`kboat-notes`, "Environment"'
 
 # How old, or how many, a backlog is once it no longer moves by itself, and what to read then.
@@ -85,7 +98,7 @@ _MODEL_CALLS = '`kboat-notes`, "Environment"'
 # by the command beside them.
 _LIMITS = {
     "blocked_oldest_age_days": (30, "`kboat-rescue`", None),
-    "stalled_summaries": (1, '`kboat-notes`, "Backlog stats"', "kboat-ingest queue"),
+    "stalled_summaries": (1, _BACKLOG, "kboat-ingest queue"),
     "unrefreshed_repo_oldest_age_days": (7, _SEE["refresh"], "kboat-repos refresh"),
     "queued_oldest_age_days": (7, _SEE["ingest"], "kboat-ingest queue"),
 }
@@ -116,6 +129,12 @@ class Finding:
     source: str | None = None
     # Whether it is about that source's notebook alone, so that a later look settles it.
     notebook: bool = False
+    # Whether it waits for a person though it is not worth a notification, as no run mends it.
+    waits: bool = False
+
+    @property
+    def needs_a_person(self) -> bool:
+        return self.notify or self.waits
 
 
 def findings(ends: dict[str, Ended]) -> list[Finding]:
@@ -171,7 +190,8 @@ def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
 
 
 def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Finding]:
-    """The counts of `kboat-validate --stats` that say a backlog no longer moves by itself.
+    """The counts of `kboat-validate --stats` that say a backlog no longer moves by itself,
+    and the one that mostly waits for a person from the start.
 
     What is still ripe counts only beyond what the distillation has said of it: each reading
     it did not finish, or that it did not run its course.
@@ -200,7 +220,11 @@ def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Find
         for key, count in told.items()
         if (left := stats[key] or 0) > count
     ]
-    return [Finding("backlog", text, True, again, see) for text, see, again in over]
+    found = [Finding("backlog", text, True, again, see) for text, see, again in over]
+    if lost := stats["summary_unrecoverable"]:
+        text = f"summary_unrecoverable is {lost}"
+        found.append(Finding("backlog", text, notify=False, see=_BACKLOG, waits=True))
+    return found
 
 
 def calls_failed(ends: Iterable[Ended]) -> list[Finding]:
@@ -277,7 +301,8 @@ def _ended(
     text = f"{outcome}: {_named(entry)}"
     if entry.get("reason"):
         text = f"{text}: {entry['reason']}"
-    return [Finding(phase, text, notify=outcome not in quiet, command=command)]
+    waits = outcome in _WAITING
+    return [Finding(phase, text, notify=outcome not in quiet, command=command, waits=waits)]
 
 
 def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -287,7 +312,7 @@ def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
             if check["paths"]:
                 text = f"{text}: {', '.join(check['paths'])}"
             warned = check["status"] == "warning"
-            yield Finding("doctor", text, not warned, again)
+            yield Finding("doctor", text, not warned, again, waits=warned)
 
 
 def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -314,7 +339,9 @@ def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
     failed = report["failed"]
     for entry in failed:
         text = f"{entry['reason']}: {entry['owner_repo']} ({entry['path']}): {entry['error']}"
-        yield Finding("refresh", text, entry["reason"] not in _REFRESH, again)
+        # The validation has a box for a note whose shape is wrong.
+        waits = entry["reason"] == "no_such_repo"
+        yield Finding("refresh", text, entry["reason"] not in _REFRESH, again, waits=waits)
     moved = {a["from"] for a in report["adopted"] if a["from"] != a["to"]}
     for entry in report["rename_collisions"]:
         text = (
@@ -359,10 +386,12 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
                 # The reading's own ending tells of the others.
                 if note["action"] == "provenance":
                     text = f"{note['title']} does not say that {_named(entry)} repeats it"
-                    yield Finding("distill", f"{text}, for kboat-curate", notify=False)
+                    text = f"{text}, for kboat-curate"
+                    yield Finding("distill", text, notify=False, waits=True)
     for title in report["unindexed"]:
         yield Finding("distill", f"Basic Memory has not indexed {title}", True, again)
     for entry in report["lifecycle"]["ambiguous"]:
+        # The validation has a box for it.
         yield Finding("distill", f"its dispositions contradict: {_named(entry)}", notify=False)
     yield from _anomalies("distill", report["lifecycle"]["anomalies"], again)
 

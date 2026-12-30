@@ -17,7 +17,7 @@ from kboat.run_report import log_dir, write_log
 
 from .order import SECONDS, argv, reported, stops
 from .phase import Ended, by_hand
-from .report import compose, put, read_ticks
+from .report import compose, put, read_ticks, settle
 from .verdict import Finding, findings, line, refused
 
 # How long after a failed refresh of the login it is tried once more, since the command
@@ -71,7 +71,9 @@ def run(
             ticks=ticks,
         )
 
-    if (why := _write(vault, today, told(found), wait_s)) is not None:
+    # A vault whose preconditions do not hold takes the report and no other write.
+    holds = not stops(ends["doctor"])
+    if (why := _write(vault, today, told(found), wait_s, holds=holds)) is not None:
         found = [*found, refused(why)]
         sys.stderr.write(f"{found[-1].text}\n")
         _keep(told(found), at)
@@ -148,11 +150,16 @@ def _misshapen(end: Ended) -> str | None:
     return None
 
 
-def _write(vault: Path, today: str, report: str, wait_s: float) -> str | None:
-    """Put the report in the vault, and say why it is not there where it is not."""
+def _write(vault: Path, today: str, report: str, wait_s: float, *, holds: bool) -> str | None:
+    """Put the report in the vault, and say why it is not there where it is not.
+
+    Where the vault `holds`, the reviews with nothing left to tick are marked too.
+    """
     try:
         with vault_lock(vault, wait_s=wait_s):
             put(vault, today, report)
+            if holds:
+                settle(vault)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:
         return str(exc)
     return None

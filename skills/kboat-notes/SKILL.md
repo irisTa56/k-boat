@@ -62,8 +62,8 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - So a day's note is no sign that anything was distilled; a section under its `## Distillation` heading is.
   - A distillation run by hand that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
   - Covers both source and Kindle distillation.
-  - Carries a small `type: review`/`date`/`read` frontmatter block for the read-tracking Base (see [Review note](references/review-note.md#review-note-reviewsmd)); the body layout is [The run's report](references/review-note.md#the-runs-report) and kboat-distill "Review report".
-- `Bases/Reviews.base` — a standalone Base listing the review reports with their read flag (see [Review Base](references/bases.md#review-base)).
+  - Carries a small `type: review`/`date`/`done` frontmatter block for the Base that lists what is left to check (see [Review note](references/review-note.md#review-note-reviewsmd)); the body layout is [The run's report](references/review-note.md#the-runs-report) and kboat-distill "Review report".
+- `Bases/Reviews.base` — a standalone Base listing the review reports with their `done` flag (see [Review Base](references/bases.md#review-base)).
 - `Bases/Sources.base` — a standalone Base listing sources still to read (see [Sources Base](references/bases.md#sources-base)).
 - `Kindles/` — one `type: kindle` note per Kindle book, named by ASIN.
   - No notebook; read on a Kindle and distilled from highlights pasted into the note body. See [Kindle note](references/kindle-note.md#kindle-note-kindlesmd).
