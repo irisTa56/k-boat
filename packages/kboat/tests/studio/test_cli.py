@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from kboat import judgement
 from kboat.nblm import NotebookLM, NotebookLMUnavailableError
 from kboat.studio import __main__ as cli
 
@@ -41,6 +42,21 @@ def test_a_run_prints_its_report_and_logs_the_same(
     [cut] = shown["quizzes"][0].pop("calls")
     assert (cut["purpose"], "answer" in cut) == ("check_quiz", False)
     assert logged == shown
+
+
+def test_sonnet_checks_a_quiz_at_high_effort(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    checking = FakeRunner(faults())
+    made: dict[tuple[str, str | None, float], FakeRunner] = {("sonnet", "high", 300): checking}
+
+    def runner(*, model: str, effort: str | None, timeout: float, **_: object) -> FakeRunner:
+        return made[model, effort, timeout]
+
+    monkeypatch.setattr(judgement, "SdkRunner", runner)
+    monkeypatch.setattr(cli, "call_runner", judgement.call_runner)
+    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
+
+    assert main(world) == 0
+    assert len(checking.calls) == 1
 
 
 def test_a_run_that_could_not_open_notebooklm_exits_1_with_its_report(

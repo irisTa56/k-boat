@@ -88,7 +88,7 @@ Name apart what each of these leaves to someone:
 
 - **`outcome: left_ripe` or `not_distilled`** — give the `reason`, and the title of each note in `not_made`.
   - The next run takes the source or book again, so what it asks of a human is to clear what stopped it, where the `reason` names something no run clears by itself.
-- **`outcome: awaiting_quiz`** — run `kboat-studio run` in the background as well, whose report says what keeps the quiz from being made, and then this command again (kboat-notes [What a run asks of a person](../kboat-notes/references/studio.md#what-a-run-asks-of-a-person)).
+- **`outcome: awaiting_quiz`** — run `kboat-studio run` in the background as well, whose report says what keeps the quiz from being made and can hold answers to one that was, which the reader is not told, and then this command again (kboat-notes [What a run asks of a person](../kboat-notes/references/studio.md#what-a-run-asks-of-a-person)).
   - Never run `kboat-distill source <slug>` in its place unasked: it distils the source with no quiz and discards the notebook unless the source is `keep`, and either way no quiz is made of it after that.
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.
   - Name the slugs for the notebook-health step, whichever of the three it is: this report is its only route to a ripe source.

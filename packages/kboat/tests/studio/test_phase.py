@@ -16,6 +16,8 @@ from kboat.routine.order import SECONDS
 from kboat.routine.verdict import Finding, judge
 from kboat.studio import check
 from kboat.studio.phase import run_phase
+from kboat.studio.quiz import DROP
+from kboat.studio.review import section
 
 from ..distill.world import SLUG, TODAY, URL, Account, World, source
 from ..fake_runner import FakeRunner
@@ -754,10 +756,45 @@ def test_a_quiz_that_failed_while_the_run_waited_for_it_is_not_said_to_be_made(
 
     entry = only(phase(world, studio, runner))
 
-    assert entry["outcome"] == "not_made"
+    assert entry["outcome"] == "retry"
     assert entry["reason"]
     assert entry["quiz_id"] == held(world)["quiz_id"] == "new-quiz"
     assert runner.calls == []
+
+
+def asked_of_the_reader(done: tuple[dict[str, Any], bool]) -> tuple[list[Finding], list[str]]:
+    """What the daily run leaves for a person, and what its review offers, of the quizzes."""
+    report, _ = done
+    found = judge(ended("studio", **report))
+    return [f for f in found if f.needs_a_person], section(report["quizzes"])
+
+
+def test_a_first_quiz_that_failed_while_the_run_waited_asks_nothing_of_the_reader(
+    world: World, studio: Studio
+) -> None:
+    studio.making = ["failed"]
+
+    done = phase(world, studio)
+
+    assert asked_of_the_reader(done) == ([], [])
+    assert held(world)["quiz_id"] == "new-quiz"
+    # The quiz still stands as failed, by which the next run has one made again.
+    phase(world, studio)
+    assert studio.asked.count("quiz") == 2
+
+
+def test_a_replacement_quiz_that_failed_while_the_run_waited_is_left_to_the_reader(
+    world: World, studio: Studio
+) -> None:
+    studio.answered(status="failed")
+    studio.making = ["failed"]
+
+    done = phase(world, studio, quiz_id="quiz-1")
+
+    needing, review = asked_of_the_reader(done)
+    assert needing
+    assert f"- [ ] {DROP} `new-quiz`" in review
+    assert held(world)["quiz_id"] == "new-quiz"
 
 
 @pytest.mark.parametrize("failing", ["questions", "fulltext page", "fulltext chat"])

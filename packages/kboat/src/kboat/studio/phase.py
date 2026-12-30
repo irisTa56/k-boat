@@ -47,7 +47,8 @@ class Outcome(StrEnum):
     FINISHED = "finished"
     # The reader wants no more of it.
     DROPPED = "dropped"
-    # NotebookLM or the vault did not answer this once, so it is left to the next run.
+    # NotebookLM or the vault did not answer this once, or the first quiz asked for failed, so
+    # it is left to the next run.
     RETRY = "retry"
     # It or its notebook is not there, or its answers are not in the shape known.
     UNREAD = "unread"
@@ -98,8 +99,11 @@ def run_phase(
                     try:
                         checking.check(source, entry)
                     except QuizFailedError as exc:
-                        # Its id stays, by which the next run has it made again.
-                        entry |= {"outcome": Outcome.NOT_MADE, "reason": str(exc), "round": None}
+                        # Its id stays, by which the next run has it made again. The reader
+                        # is asked about it only where it was itself made for one that failed.
+                        first = source.quiz_id is None
+                        outcome = Outcome.RETRY if first else Outcome.NOT_MADE
+                        entry |= {"outcome": outcome, "reason": str(exc), "round": None}
     except NotebookLMUnavailableError as exc:
         report["stopped"] = f"NotebookLM could not be opened: {exc}"
         return report, True

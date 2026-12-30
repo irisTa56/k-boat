@@ -1199,6 +1199,17 @@ def test_a_check_is_not_noted_where_the_vault_took_no_review(
     assert quizzed_source.read_text(encoding="utf-8") == before
 
 
+def test_a_check_on_a_note_that_cannot_be_read_costs_the_report_and_the_other_checks_nothing(
+    vault: Path, quizzed_source: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unread = quizzed_source.with_name("bad000000000.md")
+    unread.write_bytes(b"---\ntype: source\ntitle: \xff\n---\n")
+    entries = [quizzed("due", slug=s, check=_check("sound")) for s in (unread.stem, SLUG)]
+    assert _run(vault, Launcher(ended("studio", quizzes=entries))) is None
+    assert "bad000000000: `quiz_checked_date` not set" in capsys.readouterr().err
+    assert _checked_date(vault) == TODAY
+
+
 def test_a_check_the_note_would_not_take_costs_the_report_nothing(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

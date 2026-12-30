@@ -296,6 +296,15 @@ def test_a_report_of_another_shape_costs_its_phase_and_not_the_log(end: Ended) -
     assert json.loads(kept[end.phase]["printed"]) == end.report
 
 
+def test_an_entry_without_its_check_that_no_review_lists_does_not_stop_the_report() -> None:
+    entry = quizzed("waiting")
+    del entry["check"]
+
+    _run(Launcher(ended("studio", quizzes=[entry])))
+
+    assert "## Run " in (_vault() / "Reviews" / f"{TODAY}.md").read_text(encoding="utf-8")
+
+
 def test_a_report_of_another_shape_is_notified() -> None:
     assert _run(Launcher(ended("ingest", captures=None)))["notified"] == ANOMALY
 

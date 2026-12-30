@@ -59,20 +59,23 @@ def section(quizzes: Sequence[dict[str, Any]]) -> list[str]:
     return [_HEADING, "", *lines] if lines else []
 
 
-def note_checks(vault: Path, quizzes: Sequence[dict[str, Any]], today: str) -> None:
-    """Put the day of the check on the note of each source whose quiz was checked, now that
-    the review of `today` says what was found.
+def checked(quizzes: Sequence[dict[str, Any]]) -> list[str]:
+    """The slugs of the sources whose quiz this run checked."""
+    return [q["slug"] for q in quizzes if q["check"] and q["check"]["state"] != State.NOT_CHECKED]
+
+
+def note_checks(vault: Path, slugs: Sequence[str], today: str) -> None:
+    """Put the day of the check on the note of each source in `slugs`, now that the review of
+    `today` says what was found in its quiz.
 
     One that would not take it is told on stderr, and its quiz checked again. The caller holds
     the vault lock.
     """
-    for quiz in quizzes:
-        if quiz["check"] is None or quiz["check"]["state"] == State.NOT_CHECKED:
-            continue
+    for slug in slugs:
         try:
-            stamp(vault, SOURCE, quiz["slug"], {"quiz_checked_date": today}, today)
+            stamp(vault, SOURCE, slug, {"quiz_checked_date": today}, today)
         except (BadInputError, *NOTE_READ_ERRORS) as exc:
-            sys.stderr.write(f"{quiz['slug']}: `quiz_checked_date` not set: {exc}\n")
+            sys.stderr.write(f"{slug}: `quiz_checked_date` not set: {exc}\n")
 
 
 def _unchecked(check: dict[str, Any] | None) -> list[str]:

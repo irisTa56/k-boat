@@ -21,7 +21,7 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
   - A source is not distilled by the routine before it has its quiz, whatever kept the quiz from being made, and each run notifies of one that is ripe and has none.
     - Why the request failed decides nothing here, since a failure cannot be told for sure to last and a discarded notebook cannot be had back.
   - A quiz that a later run finds to have failed is asked for again there and then, whether or not the source is distilled by then, and the report warns of it each time.
-    - Where that request fails too, or the new quiz does, it is among what needs a person, since dropping it is what lets the notebook go.
+    - Where that request fails too, or the quiz made in its place does, it is among what needs a person, since dropping it is what lets the notebook go.
   - The notebook of a source distilled with no `quiz_id`, which only a person has done, goes as if there were no quizzes.
 - The notebook's chat persona is set again first ([Procedure: set the notebook chat persona](procedures.md#procedure-set-the-notebook-chat-persona)), so that an older notebook answers a question about the quiz in the quiz's language too.
 
@@ -31,7 +31,7 @@ NotebookLM can take a wrong answer for right, or say something false in explaini
 So the `studio` phase has a model look for that in each quiz it offers, once for each quiz, against the texts the notebook holds and what is known beside them.
 
 - It waits some minutes for a quiz it has just asked for, so that the first offer comes with what was found.
-  - One that failed by then is not offered ([Making the quiz](#making-the-quiz)).
+  - One that failed by then is not offered, and the next run asks for another ([Making the quiz](#making-the-quiz)).
   - One that is not ready by then, or could not be checked, as where the notebook no longer holds the original, is offered with the reason, and the next run that offers it checks it.
 - What was found stands in the review of the day of the check, and no later one repeats it ([The quizzes](review-note.md#the-quizzes)).
 - `kboat-routine` writes the day of the check to the note's `quiz_checked_date` once that review is written, so that a quiz counts as checked only where the reader is told what was found.
@@ -88,6 +88,7 @@ The `studio` phase discards it once `distilled_date` is on the note and either r
 ## What a run asks of a person
 
 The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.studio.__main__`), and `kboat.routine.verdict` decides which endings notify.
+What its `check.faults` says is not to be shown to the reader, nor told unasked, since it gives answers away: name the questions alone.
 
 - **`unread`** — open the notebook at the note's `notebooklm_url`.
   - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, unless it is `keep`, and one not distilled yet whose notebook is gone is told of when it is to be.
