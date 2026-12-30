@@ -13,6 +13,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from kboat.distill.run import NO_QUIZ, discard_reviewed, stamp
 from kboat.lifecycle.core import Source
 from kboat.lifecycle.load import load_sources
@@ -138,7 +140,8 @@ def _one(
             entry["notebook"] = discard_reviewed(vault, nblm, source, today)
     except NotebookLMError as exc:
         entry |= {"outcome": Outcome.RETRY if passes(exc) else Outcome.UNREAD, "reason": str(exc)}
-    except VaultLockedError as exc:
+    except (VaultLockedError, httpx.HTTPError) as exc:
+        # The library lets httpx's own error through where it could not renew the login.
         entry |= {"outcome": Outcome.RETRY, "reason": str(exc)}
     except Exception as exc:  # noqa: BLE001
         entry |= {"outcome": Outcome.BROKE, "reason": broke(exc)}

@@ -163,7 +163,9 @@ def passes(error: NotebookLMError) -> bool:
     if type(error) is RPCError:
         # The library raises it for what the server reports inside an answer, whether a trouble
         # of its own or a request it will not take, and for an answer with nothing to read in it.
-        return error.rpc_code in _PASSING_CODES
+        # Raised for the status of a response, it is a login that was not accepted.
+        rejected = isinstance(error.__cause__, httpx.HTTPStatusError)
+        return rejected or error.rpc_code in _PASSING_CODES
     return isinstance(error, (AuthError, NetworkError, RateLimitError, ServerError))
 
 

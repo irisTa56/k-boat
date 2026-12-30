@@ -57,7 +57,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-routine` — the whole daily run, for a scheduler to start.
   - It runs the preconditions, a refresh of the NotebookLM login, and each phase as a process of its own under a time limit, and hands what three of them found of the notebooks to the fourth.
   - A phase that fails leaves the later ones to run; a precondition that does not hold, a login no longer good, or a vault lock that cannot be operated ends the run.
-  - The report goes to the top of the day's review note, or beside the logs where the vault does not take it, and each review with no box left to tick is then marked `done`.
+  - The report goes above what the day's review note already held, or beside the logs where the vault does not take it. The run then marks the reviews nothing is left to do in as `done` (`kboat-notes` "Checkboxes in the body").
   - It prints at most one fixed line, to notify, and exits 0 whatever the phases did; `kboat.routine.verdict` names what is not worth a notification, and all else is.
 
 ## Shared modules

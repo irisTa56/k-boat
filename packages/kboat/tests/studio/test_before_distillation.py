@@ -8,6 +8,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from notebooklm import exceptions
 
@@ -28,7 +29,13 @@ from ..distill.world import (
 )
 from ..fake_runner import FakeRunner
 from ..routine.world import ended
-from .test_phase import LASTING_RPC_ERRORS, Studio, notified_by_the_daily_run, phase
+from .test_phase import (
+    LASTING_RPC_ERRORS,
+    Studio,
+    notified_by_the_daily_run,
+    phase,
+    quiz_raising,
+)
 
 NEXT_DAY = "2026-06-13"
 
@@ -176,3 +183,61 @@ def test_a_notebook_whose_sources_could_not_be_listed_this_once_is_left_to_the_n
 
     assert notified_by_the_daily_run(done) == []
     assert distilled_without_quiz(done) == []
+
+
+def http_status_error(status: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://notebooklm.google.com/")
+    response = httpx.Response(status, request=request)
+    return httpx.HTTPStatusError(f"HTTP {status}", request=request, response=response)
+
+
+def rpc_error_from_http_status(status: int) -> exceptions.RPCError:
+    """A rejected login as the library maps it: no code, and the HTTP failure as its cause."""
+    try:
+        raise exceptions.RPCError(f"HTTP {status}") from http_status_error(status)
+    except exceptions.RPCError as error:
+        return error
+
+
+# The second shape reaches the caller where the library's refresh of the login failed too.
+LOGIN_REJECTIONS = [
+    pytest.param(rpc_error_from_http_status(401), id="rpc-error-from-401"),
+    pytest.param(rpc_error_from_http_status(403), id="rpc-error-from-403"),
+    pytest.param(http_status_error(401), id="http-status-401"),
+]
+
+
+@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
+def test_a_quiz_request_whose_login_was_rejected_holds_the_distillation_back(
+    world: World, account: Studio, error: Exception
+) -> None:
+    quiz_raising(account, error)
+
+    assert distilled_without_quiz(phase(world, account)) == []
+
+
+@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
+def test_a_quiz_request_whose_login_was_rejected_is_not_notified(
+    world: World, account: Studio, error: Exception
+) -> None:
+    quiz_raising(account, error)
+
+    assert notified_by_the_daily_run(phase(world, account)) == []
+
+
+@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
+def test_a_source_listing_whose_login_was_rejected_holds_the_distillation_back(
+    world: World, account: Studio, error: Exception
+) -> None:
+    sources_raising(account, error)
+
+    assert distilled_without_quiz(phase(world, account)) == []
+
+
+@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
+def test_a_source_listing_whose_login_was_rejected_is_not_notified(
+    world: World, account: Studio, error: Exception
+) -> None:
+    sources_raising(account, error)
+
+    assert notified_by_the_daily_run(phase(world, account)) == []
