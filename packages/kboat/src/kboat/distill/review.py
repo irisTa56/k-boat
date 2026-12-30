@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from kboat.concept.note import Reading, as_text
-from kboat.io_utils import atomic_write_text, file_present, name_occupied
+from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
 from kboat.schema import REVIEWS_DIR
 
 _OPEN = "（"  # noqa: RUF001
@@ -91,7 +91,8 @@ def opened(vault: Path, today: str) -> tuple[Path, str]:
     Raises `OSError` or `UnicodeDecodeError` where no writer may put it.
     """
     path = vault / REVIEWS_DIR / f"{today}.md"
-    path.parent.stat()  # The atomic writer would make a folder the vault lacks.
+    # The atomic writer would make a folder the vault lacks.
+    list_note_dir(path.parent, required=True)
     if file_present(path):
         return path, path.read_text(encoding="utf-8")
     if name_occupied(path):

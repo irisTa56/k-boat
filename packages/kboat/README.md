@@ -33,7 +33,6 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-distill` — distils what was read into the knowledge base.
   - `run` is the whole phase: it keeps the cooldown clock, discards the notebooks of dismissed sources, and takes every ripe source and Kindle book in turn.
   - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep`.
-    - The number of notes one reading creates is capped; the review lists the rest, and the next run makes those the reader has left on the list.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.

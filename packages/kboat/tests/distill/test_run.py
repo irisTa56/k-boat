@@ -472,14 +472,16 @@ def test_every_concept_drawn_gets_its_note_however_many(world: World, account: A
     assert fields(world)["distilled_date"]
 
 
-@pytest.mark.parametrize("held", ["no folder", "no text"])
+@pytest.mark.parametrize("held", ["no folder", "a file for a folder", "no text"])
 def test_a_review_that_cannot_be_added_to_stops_the_reading_before_it_is_judged(
     world: World, account: Account, held: str
 ) -> None:
-    if held == "no folder":
-        world.review.parent.rmdir()
-    else:
+    if held == "no text":
         world.review.write_bytes(b"\xff\xfe\xff")
+    else:
+        world.review.parent.rmdir()
+    if held == "a file for a folder":
+        world.review.parent.touch()
     judge = FakeJudge(extraction(), reconciliation())
     report = run(world, account, judge=judge)
     assert (report["outcome"], judge.calls) == ("not_distilled", [])
@@ -1388,46 +1390,3 @@ def test_a_written_review_is_not_reported_as_a_vault_left_unwritten(
     assert world.review.exists()
     assert "vault was not written" not in report["reason"]
     assert "note" in report["reason"] or "gone" in report["reason"]
-
-
-class UnvaryingMeanwhile(Judge):
-    """A `Judge` that gives the same two answers as often as it is asked."""
-
-    def __init__(
-        self,
-        extracted: dict[str, Any],
-        placed: dict[str, Any],
-        *,
-        meanwhile: Callable[[], object],
-    ) -> None:
-        super().__init__(meanwhile=meanwhile)
-        self.extracted = extracted
-        self.placed = placed
-
-    def run(self, **kw: Any) -> RunOutput:
-        self.answers = [{"drawn": self.extracted, "placed": self.placed}]
-        return super().run(**kw)
-
-
-@pytest.mark.parametrize(
-    "phrase", ["a %%hidden%% part", "an Option<T> value"], ids=["comment", "tag"]
-)
-def test_a_note_not_made_is_never_listed_with_what_obsidian_hides(
-    world: World, account: Account, phrase: str
-) -> None:
-    # Seven new notes pass the create cap, so the one whose create fails joins the list.
-    concepts = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(7)]
-    notes = [
-        placed(f"Kind {n}", "create", [f"c{n + 1}"], added=phrase if n == 2 else f"kind {n}")
-        for n in range(7)
-    ]
-    judge = UnvaryingMeanwhile(
-        extraction(concepts=concepts, set_aside=[]),
-        reconciliation(notes=notes, related=[]),
-        meanwhile=lambda: world.concept("Kind 2").write_text(page_note("Kind 2"), encoding="utf-8"),
-    )
-
-    report = run(world, account, judge=judge)
-
-    review = world.review.read_text(encoding="utf-8") if world.review.exists() else ""
-    assert phrase not in review, report

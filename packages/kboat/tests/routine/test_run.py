@@ -357,7 +357,7 @@ def test_a_count_the_backlog_is_judged_by_is_missed_and_may_be_null(count: str) 
 def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() -> None:
     ripe = ended("validate", stats=stats(ripe_undistilled=1))
     kept = _run(Launcher(ended("distill", sources=[distilled("left_ripe")]), ripe))
-    assert "ripe_undistilled" not in kept["notified"]
+    assert [f["phase"] for f in kept["findings"]] == ["distill"]
 
 
 def test_the_ingest_starts_sources_for_most_of_its_time_and_ends_before_it_is_cut_off() -> None:
