@@ -65,6 +65,7 @@ class Source:
     # The keys the note names on more than one line, which the note writer
     # refuses the whole note over.
     repeated_keys: tuple[str, ...] = ()
+    quiz_id: str | None = None
 
     @classmethod
     def from_frontmatter(
@@ -103,6 +104,7 @@ class Source:
                 isinstance(topics, list) and any(isinstance(t, str) and t.strip() for t in topics)
             ),
             repeated_keys=repeated_keys,
+            quiz_id=_nonblank(fm.get("quiz_id")),
         )
 
     @property

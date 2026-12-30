@@ -15,23 +15,44 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kboat.distill.review import as_shown, opened, undone
+from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, SOURCE
+from kboat.studio.phase import OFFERED, Outcome
+from kboat.studio.quiz import DROP
 
 from .order import locked
 from .phase import Ended
 from .verdict import LOGIN, Finding, each_entry, model_calls
 
+# How a notebook's address follows from its id, as the source note has it.
+_NOTEBOOK_URL = next(
+    f.derived for f in SOURCE.fields if f.derived is not None and f.name == "notebooklm_url"
+)
 DISTILLATION_HEADING = "## Distillation"
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
-# A box that waits for the reader.
-_UNTICKED = re.compile(r"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] ")
+_QUIZ = "quiz: "
+# A box that waits for the reader. The one that drops a quiz does not: a quiz they go on with
+# leaves it unticked.
+_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{DROP})")
+# The endings that list a quiz, where there is one.
+_LISTED = OFFERED | {Outcome.UNREAD, Outcome.NOT_MADE, Outcome.BROKE}
+# The endings that tell where a quiz stands, of which those the reader has to deal with are listed.
+_KNOWN = OFFERED | {
+    Outcome.NOT_MADE,
+    Outcome.WAITING,
+    Outcome.FINISHED,
+    Outcome.DROPPED,
+    Outcome.UNREAD,
+}
+# A run that looked into every quiz lists those to answer anew, so in an older review their
+# boxes wait for no one.
+_UNTICKED_BEFORE = re.compile(rf"{_UNTICKED.pattern}(?!{_QUIZ})")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 
@@ -69,6 +90,8 @@ def compose(
         lines += [f"Not run: {', '.join(not_run)}", ""]
     if quiet:
         lines += ["#### Left as designed, or to the next run", "", *_listed(quiet)]
+    if quizzes := [line for end in ends if end.phase == "studio" for line in _offered(end)]:
+        lines += ["#### Quizzes", "", *quizzes, ""]
     phases = [line for end in ends for line in _phase(end)]
     phases += [f"- log of the run: `{log}`"] if log else []
     lines += _folded(f"Phases ({len(ends)})", phases)
@@ -91,20 +114,8 @@ def read_ticks(vault: Path) -> Ticks:
     A review that cannot be read costs its own ticks alone, so that a notebook is listed once
     too often rather than not at all.
     """
-    ids: set[str] = set()
-    unread: list[str] = []
-    try:
-        reviews = list_note_dir(vault / REVIEWS_DIR, required=True)
-    except OSError as exc:
-        return Ticks(unread=(f"{REVIEWS_DIR}: {exc}",))
-    for path in reviews:
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeDecodeError) as exc:
-            unread.append(f"{REVIEWS_DIR}/{path.name}: {exc}")
-        else:
-            ids.update(found[1] for line in lines if (found := _TICKED.match(line)))
-    return Ticks(frozenset(ids), tuple(unread))
+    ids, unread = ticked(vault, _TICKED)
+    return Ticks(ids, tuple(f"{u['path']}: {u['error']}" for u in unread))
 
 
 def _folded(title: str, lines: Sequence[str]) -> list[str]:
@@ -122,29 +133,44 @@ def put(vault: Path, today: str, report: str) -> None:
     lock.
     """
     path, held = opened(vault, today)
-    head, body = _split(undone(held) if _waits(report) else held)
+    head, body = _split(undone(held) if _waits(report, _UNTICKED) else held)
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
     atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
 
 
-def settle(vault: Path) -> None:
-    """Set `done` on each review with no box left that waits for its reader.
+def settle(vault: Path, today: str, ends: Sequence[Ended]) -> None:
+    """Set `done` on each review with no box left that waits for its reader, once the day's
+    holds the report of the run whose phases ended as `ends` says.
 
     One that cannot be read or written is told on stderr and costs no other its flag. The
     caller holds the vault lock.
     """
+    before = _UNTICKED_BEFORE if _saw_quizzes(ends) else _UNTICKED
     for path in list_note_dir(vault / REVIEWS_DIR, required=True):
         try:
             note = path.read_text(encoding="utf-8")
-            if parse_frontmatter(note).get("done") is False and not _waits(note):
+            box = _UNTICKED if path.stem == today else before
+            if parse_frontmatter(note).get("done") is False and not _waits(note, box):
                 atomic_write_text(path, set_field(note, "done", "true"))
         except (OSError, UnicodeDecodeError, FrontmatterError) as exc:
             sys.stderr.write(f"{REVIEWS_DIR}/{path.name}: `done` not set: {exc}\n")
 
 
-def _waits(text: str) -> bool:
-    return any(_UNTICKED.match(line) for line in text.splitlines())
+def _saw_quizzes(ends: Sequence[Ended]) -> bool:
+    """Whether the run found where every quiz stands."""
+    report = next((e.report for e in ends if e.phase == "studio" and not locked(e)), None)
+    return (
+        report is not None
+        and report["stopped"] is None
+        # A source note that could not be read has its quiz nowhere else in the report.
+        and not report["anomalies"]
+        and all(e["outcome"] in _KNOWN for e in report["quizzes"])
+    )
+
+
+def _waits(text: str, box: re.Pattern[str]) -> bool:
+    return any(box.match(line) for line in text.splitlines())
 
 
 def _split(note: str) -> tuple[str, str]:
@@ -181,6 +207,33 @@ def _how(needing: Sequence[Finding], checkout: Path) -> list[str]:
             "as the skill named there says."
         )
     return [*lines, ""]
+
+
+def _offered(end: Ended) -> list[str]:
+    """The quizzes to answer, each with a box, and those that only the reader can let go of,
+    each with the box that drops it."""
+    lines: list[str] = []
+    for e in (end.report or {}).get("quizzes", ()):
+        if e["quiz_id"] is None or e["outcome"] not in _LISTED:
+            continue
+        # The title stands outside the link, whose text a bracket in it would end.
+        link = f"[notebook]({_NOTEBOOK_URL.value(e['notebooklm_id'])})"
+        quiz = f"{_text(e['title'])} ({link})"
+        if e["outcome"] == Outcome.UNREAD:
+            told = f"{quiz}, whose answers could not be read"
+        elif e["outcome"] == Outcome.NOT_MADE:
+            told = f"{quiz}, whose quiz failed"
+        elif e["outcome"] == Outcome.BROKE:
+            # The quiz itself may be sound.
+            told = f"{quiz}, whose quiz met an error"
+        else:
+            grades = ", ".join(f"{n} {_text(grade)}" for grade, n in e["grades"].items())
+            latest = f", its latest attempt {grades}" if grades else ""
+            told = f"round {e['round']} of {quiz}{latest}"
+        # A finding has the box of the others.
+        box = "[ ] " if e["outcome"] in OFFERED else ""
+        lines += [f"- {box}{_QUIZ}{told}", f"  - [ ] {DROP} `{e['quiz_id']}`"]
+    return lines
 
 
 def _listed(findings: Sequence[Finding]) -> list[str]:
@@ -249,6 +302,18 @@ def _refresh(report: dict[str, Any]) -> list[str]:
     return [told, *renamed]
 
 
+def _studio(report: dict[str, Any]) -> list[str]:
+    quizzes = report["quizzes"]
+    return [
+        *_counted("quizzes", quizzes),
+        *(
+            f"notebook {_text(n['state'])}: {_note('source', e['slug'], e['title'])}"
+            for e in quizzes
+            if (n := e["notebook"]) is not None
+        ),
+    ]
+
+
 def _distill(report: dict[str, Any]) -> list[str]:
     counts = report["lifecycle"]["counts"]
     dated = [
@@ -306,6 +371,7 @@ def _validate(report: dict[str, Any]) -> list[str]:
 _DETAILS = {
     "ingest": _ingest,
     "refresh": _refresh,
+    "studio": _studio,
     "distill": _distill,
     "pick": _pick,
     "notebooks": _notebooks,

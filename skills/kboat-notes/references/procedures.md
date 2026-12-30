@@ -136,11 +136,12 @@ The steps below are for a notebook built by hand, once its source is `ready` and
 ## Procedure: set the notebook chat persona
 
 Every 1:1 notebook gets the same chat persona, set once right after `create`, so reading-time dialogue stays honest and direct instead of agreeable.
-NotebookLM and Gemini share one per-notebook custom instruction, so this single setting governs both the NotebookLM chat and the Gemini view (`gemini_url`); the output language is left to NotebookLM's own language setting, not the persona.
+NotebookLM and Gemini share one per-notebook custom instruction, so this single setting governs both the NotebookLM chat and the Gemini view (`gemini_url`).
 The persona is a per-notebook setting persisted on the notebook (it survives across chats), not a per-message flag.
 Set it with `notebooklm configure --notebook <id> --persona "<persona>"` (the bare `--persona` selects NotebookLM's "Custom" goal).
 
-The persona is fixed, and `kboat.nblm`'s `PERSONA` owns its text — the same for every notebook, the honest-dialogue principles below, kept in English per the repo's language policy (output language is set on the notebook, so the persona carries no language directive):
+The persona is fixed, and `kboat.nblm`'s `PERSONA` owns its text — the same for every notebook, the honest-dialogue principles below, kept in English per the repo's language policy.
+Its last principle is there because the quiz's own button for an explanation asks in English whatever language the quiz is in, and NotebookLM answers in the language it is asked in:
 
 ```text
 Prioritize factual accuracy and logical consistency. To support my reading, hold to transparent, honest dialogue under these principles:
@@ -150,6 +151,7 @@ Prioritize factual accuracy and logical consistency. To support my reading, hold
 4. Multiple perspectives: for questions without a single answer, present the several sides neutrally, with the information and a recommended direction.
 5. Cite sources: for claims that need verification, investigate reliable information (e.g. via web search) and make the basis explicit with source links.
 6. Don't stop at the edge of the sources: if the sources don't answer the question, say so, then answer from your broader knowledge (and, where available, a web search) rather than stopping — this is not license to speculate (principle 2): clearly mark which parts rest on the provided sources and which come from outside them. Keep "the sources don't say this" apart from "I didn't find it in the sources", and claim the former only when you are sure.
+7. Answer in my language: write in the language of the question I ask. Where a request in English quotes a quiz question, answer in the language of the quoted question, not in English.
 ```
 
 The persona is non-essential: if `configure` fails (rate limit, auth), the notebook is still fully usable, so report the failure and continue rather than treating it as a fatal ingest error.
@@ -470,7 +472,7 @@ Re-queueing the URL while it still stands gets nothing back: ingest's de-dup sto
 
 This deletes the source's 1:1 NotebookLM notebook and clears its coordinates.
 The `Sources/*.md` note is always kept, and so is a PDF source's `PDFs/<slug>.pdf` — it is the reading copy and stays after the notebook is gone.
-Used when a source is `dismiss`ed, or as the final step of distilling a source that is not also `keep`.
+Used when a source is `dismiss`ed, or once a source that is not also `keep` is distilled and its [quiz](studio.md) is done with.
 
 1. Resolve the notebook id, which is not always on the note.
    - A discard **after** ingest reads `notebooklm_id` from the source note: a `dismiss`ed or distilled source, and the unusable notebook reactivation clears in its step 2.
@@ -479,7 +481,7 @@ Used when a source is `dismiss`ed, or as the final step of distilling a source t
    - With neither, the notebook is already gone — nothing to do.
      - Never conclude "already gone" from an empty `notebooklm_id` alone when the caller has an id in hand: nothing else references that notebook, so skipping the delete leaks it, and nothing names it again but `kboat-notebook-health`'s list of notebooks no note references, which cannot tell it from one the reader made by hand.
 2. Run `notebooklm delete --notebook <id> -y`.
-3. Clear `notebooklm_id` on the source note by giving it as `null`, which clears the `gemini_url` and `notebooklm_url` derived from it too (a no-op on an ingest-time discard, where they were never written; `kboat-vault-conventions`, "The write contract").
+3. Clear `notebooklm_id` and `quiz_id` on the source note by giving each as `null`; the first clears the `gemini_url` and `notebooklm_url` derived from it too (a no-op on an ingest-time discard, where they were never written; `kboat-vault-conventions`, "The write contract").
 
 ## Procedure: create or update a Kindle note
 

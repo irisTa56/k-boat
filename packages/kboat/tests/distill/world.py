@@ -9,7 +9,7 @@ from typing import Any
 
 from kboat.concept.note import Claim, Reading, new_note
 from kboat.model_call import RunOutput
-from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError
+from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError, Output
 
 from ..fake_runner import FakeRunner, FakeTalker
 
@@ -141,6 +141,7 @@ class Account(NotebookLM):
         chat = Held("chat", "gemini_chat", None, "About huge pages")
         self.holding = {"nb": [page, chat]}
         self.texts = {"page": TEXT, "chat": "Huge pages cut cache misses."}
+        self.quizzes = [Output("quiz-1", "completed")]
         self.failing: set[str] = set()
         self.deleted: list[str] = []
         # What else happens while a notebook is being deleted.
@@ -159,6 +160,10 @@ class Account(NotebookLM):
         if notebook_id not in self.holding:
             raise NotebookLMError("Not found")
         return tuple(self.holding[notebook_id])
+
+    def outputs(self, notebook_id: str) -> tuple[Output, ...]:
+        self._try("outputs")
+        return tuple(self.quizzes)
 
     def fulltext(self, notebook_id: str, source_id: str) -> str:
         self._try(f"fulltext {source_id}")

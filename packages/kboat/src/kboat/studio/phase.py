@@ -1,0 +1,214 @@
+"""The Studio phase: a quiz made for each source marked `distill`, and
+where each quiz made before stands.
+
+The policy is the `kboat-notes` skill's, "Studio outputs". The phase runs before the
+distillation, so that the first round comes in the days a reading waits for it.
+"""
+
+from collections import Counter
+from collections.abc import Callable
+from collections.abc import Set as AbstractSet
+from contextlib import AbstractContextManager
+from datetime import date
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from kboat.distill.run import discard_reviewed, stamp
+from kboat.lifecycle.core import Source
+from kboat.lifecycle.load import load_sources
+from kboat.lock import VaultLockedError, vault_lock
+from kboat.nblm import NotebookLM, NotebookLMError, NotebookLMUnavailableError, passes
+from kboat.notebooks.original import Identity, State, look
+from kboat.notebooks.restore import broke
+from kboat.schema import REVIEWS_DIR, SOURCE
+
+from .quiz import dropped
+from .record import UnreadRecordError, read
+from .rounds import standing
+
+# How the run's report words the box that drops a quiz, before the quiz's id, and how the
+# phase finds in the reviews the ones the reader ticked.
+
+
+class Outcome(StrEnum):
+    """Where a source's quiz stands after the run."""
+
+    # Asked for in this run, and offered for its first round.
+    MADE = "made"
+    # Not made, and asked for again on the next run.
+    NOT_MADE = "not_made"
+    # Its round is to be completed.
+    DUE = "due"
+    # Its next round is not due yet.
+    WAITING = "waiting"
+    # Every round is complete.
+    FINISHED = "finished"
+    # The reader wants no more of it.
+    DROPPED = "dropped"
+    # NotebookLM did not answer this once, so nothing is known of it until the next run.
+    RETRY = "retry"
+    # It or its notebook is not there, or its answers are not in the shape known.
+    UNREAD = "unread"
+    # The note would not take the quiz's id, NotebookLM failed to make one in a way that does
+    # not pass, or an error nobody foresaw: the next run would meet it again, and may leave
+    # another quiz in the notebook.
+    BROKE = "broke"
+
+
+# Those in which the reader is to answer it.
+OFFERED = frozenset({Outcome.MADE, Outcome.DUE})
+# Those after which a distilled source's notebook has nothing left to wait for.
+_DONE = frozenset({Outcome.FINISHED, Outcome.DROPPED})
+
+
+def run_phase(
+    *,
+    vault: Path,
+    today: str,
+    open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
+) -> tuple[dict[str, Any], bool]:
+    """The phase's report, and whether something it needs could not be read.
+
+    One source that fails leaves the others to be dealt with. The vault lock is taken around
+    each write, and a caller must not hold it.
+    """
+    sources, anomalies, unread = load_sources(vault)
+    entries: list[dict[str, Any]] = []
+    report: dict[str, Any] = {"stopped": None, "quizzes": entries, "anomalies": anomalies}
+    reviewed = [s for s in sources if _is_reviewed(s)]
+    if not reviewed:
+        return report, unread
+    stored = frozenset(s.notebooklm_id for s in sources if s.notebooklm_id)
+    unwanted, unread_reviews = dropped(vault)
+    anomalies += unread_reviews
+    unread = unread or any(a["path"] == REVIEWS_DIR for a in unread_reviews)
+    try:
+        with open_nblm() as nblm:
+            for source in reviewed:
+                entries.append(_one(vault, nblm, source, today, unwanted, stored))
+    except NotebookLMUnavailableError as exc:
+        report["stopped"] = f"NotebookLM could not be opened: {exc}"
+        return report, True
+    return report, unread
+
+
+def new_entry(
+    slug: str, title: str | None, notebook_id: str | None, quiz_id: str | None
+) -> dict[str, Any]:
+    """The report on a source whose quiz nothing is known of yet."""
+    return {
+        "slug": slug,
+        "title": title,
+        "notebooklm_id": notebook_id,
+        "quiz_id": quiz_id,
+        "outcome": Outcome.BROKE,
+        "reason": None,
+        # The round to complete next, and how the latest attempt's questions were graded.
+        "round": None,
+        "grades": {},
+        "warnings": [],
+        # What became of the notebook, where the quiz no longer holds it.
+        "notebook": None,
+    }
+
+
+def _is_reviewed(source: Source) -> bool:
+    """Whether the source has a quiz, or is to get one."""
+    return (
+        source.distill
+        and not source.dismiss
+        and not source.blocked
+        and source.notebooklm_id is not None
+        and (source.quiz_id is not None or source.distilled_date is None)
+    )
+
+
+def _one(
+    vault: Path,
+    nblm: NotebookLM,
+    source: Source,
+    today: str,
+    unwanted: AbstractSet[str],
+    stored: AbstractSet[str],
+) -> dict[str, Any]:
+    entry = new_entry(source.slug, source.title, source.notebooklm_id, source.quiz_id)
+    try:
+        if source.quiz_id in unwanted:
+            entry["outcome"] = Outcome.DROPPED
+        elif source.quiz_id is None or _failed(nblm, source, today, entry):
+            _make(vault, nblm, source, today, stored, entry)
+        if entry["outcome"] in _DONE and source.distilled_date is not None:
+            entry["notebook"] = discard_reviewed(vault, nblm, source, today)
+    except NotebookLMError as exc:
+        entry |= {"outcome": Outcome.RETRY if passes(exc) else Outcome.UNREAD, "reason": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        entry |= {"outcome": Outcome.BROKE, "reason": broke(exc)}
+    return entry
+
+
+def _make(
+    vault: Path,
+    nblm: NotebookLM,
+    source: Source,
+    today: str,
+    stored: AbstractSet[str],
+    entry: dict[str, Any],
+) -> None:
+    """Have the quiz made, and its id put on the note."""
+    notebook_id = source.notebooklm_id or ""
+    if source.repeated_keys:
+        # The note would not take the quiz's id, and the next run would make another.
+        why = f"the note names a key twice: {', '.join(source.repeated_keys)}"
+        entry |= {"outcome": Outcome.NOT_MADE, "reason": why}
+        return
+    # A notebook that lost its original would be asked about whatever else it holds.
+    identity = Identity(source.title or "", source.source_type, source.url)
+    found = look(nblm, notebook_id, identity, stored)
+    if found.state is not State.FOUND:
+        entry |= {"outcome": Outcome.NOT_MADE, "reason": found.reason}
+        return
+    try:
+        nblm.set_persona(notebook_id)
+    except NotebookLMError as exc:
+        entry["warnings"].append(f"the chat persona was not set: {exc}")
+    try:
+        quiz_id = nblm.make_quiz(notebook_id)
+        with vault_lock(vault):
+            stamp(vault, SOURCE, source.slug, {"quiz_id": quiz_id}, today)
+    except (NotebookLMError, VaultLockedError) as exc:
+        passing = isinstance(exc, VaultLockedError) or passes(exc)
+        entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}
+        return
+    if source.quiz_id is not None:
+        entry["warnings"].append("the quiz made before had failed, and this is another")
+    entry |= {"outcome": Outcome.MADE, "quiz_id": quiz_id, "round": 1}
+
+
+def _failed(nblm: NotebookLM, source: Source, today: str, entry: dict[str, Any]) -> bool:
+    """See where the quiz made before stands, and whether it is to be made again."""
+    held = nblm.outputs(source.notebooklm_id or "")
+    quiz = next((o for o in held if o.id == source.quiz_id), None)
+    if quiz is None:
+        entry |= {"outcome": Outcome.UNREAD, "reason": "the notebook holds no such quiz"}
+        return False
+    if quiz.status == "failed":
+        # Its id stays on the note until another's replaces it: once the source is distilled
+        # and past getting a first quiz, that id is what has this one made again.
+        return True
+    try:
+        answers = read(quiz.record)
+    except UnreadRecordError as exc:
+        why = f"its answers could not be read: {exc}"
+        entry |= {"outcome": Outcome.UNREAD, "reason": why}
+        return False
+    if answers.attempts:
+        latest = answers.attempts[-1].grades
+        entry["grades"] = dict(Counter(g for q, g in latest.items() if q not in answers.hidden))
+    stands = standing(answers.attempts, answers.hidden, date.fromisoformat(today))
+    entry["round"] = stands.round
+    if stands.round is None:
+        entry["outcome"] = Outcome.FINISHED
+    else:
+        entry["outcome"] = Outcome.DUE if stands.due else Outcome.WAITING
+    return False

@@ -26,7 +26,8 @@ A distillation is unattended, so nobody approves a note before it is written: ev
       - Never invent a correction you cannot ground — that is the "state your limits" line, not a licence to rewrite freely.
     - **Neither confirmable nor confidently fixable** — drop it and log it as an uncreated candidate.
 - **Capture the reader's interest, not only the dialogue's facts.** The questions the reader raised, the claims they doubted, and what they found surprising mark what mattered to *them*, a signal the source text alone does not carry.
-  - It goes in the review's Summary, so that the distillation reflects the reader's line of inquiry instead of flattening it into source facts.
+  - Let it weigh in which claims are drawn, so that the distillation reflects the reader's line of inquiry instead of flattening it into source facts.
+  - Where the review has a Summary, it goes there too.
 - **Note the knowledge-base context, lightly.** Record under `related in KB:` a concept this reading plainly connects to, or one that now draws on several sources.
   - Only a note that was read may be named, never a guessed link; the systematic tidy-up (orphans, merges, missing links) is `kboat-curate`'s.
 - **The opening prose may follow the claims.** Where a reading's `#grounded` claims change what the concept is or where it stands, not where they only add a detail, revise the prose above `## Observations` to take them in (kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path)).

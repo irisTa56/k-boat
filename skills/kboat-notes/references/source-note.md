@@ -11,7 +11,7 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type sour
 | `reading_link` | Where to read. May hold a URL or an Obsidian internal link. For a web page it starts equal to `url`, then is overwritten with a "Link with Highlight" as reading progresses. For a PDF it is an Obsidian internal link to the vault file, starting as `[[<slug>.pdf]]` and upgraded by hand to a [PDF++](https://github.com/RyotaUshio/obsidian-pdf-plus) page or highlight link as reading progresses. |
 | `gemini_url` | Gemini chat view of the notebook, used for asking questions while reading. |
 | `reading` | Checkbox, set once by the human when reading starts and never reset — a finished source keeps it. It records that reading began (a "have read / am reading" marker), not a live "still in progress, not yet finished" state, so there is no chore of unchecking it on completion. No lifecycle transition turns on it, so a part-read source you keep stays honestly marked. Two routine steps do read it, in opposite directions: ticking it puts the source in the `kboat-notebook-health` sweep's own set, and takes it out of the daily pick's candidate pool for good (the `!reading` term — see [Daily pick](daily-pick.md#daily-pick)). An unticked source is still reached by that sweep wherever another phase meets it, and by a human naming it. |
-| `distill` | Checkbox (a disposition), set by the human. Opt-in to distil this source into the knowledge graph. Like any disposition, checking it takes the source off the active inbox at once; the distillation itself runs after the cooldown. Composes with `keep`: `distill` alone distils then discards the notebook, `distill` + `keep` distils but retains it. |
+| `distill` | Checkbox (a disposition), set by the human. Opt-in to distil this source into the knowledge graph. Like any disposition, checking it takes the source off the active inbox at once; the distillation itself runs after the cooldown. Composes with `keep`: `distill` alone distils, then discards the notebook once its [quiz](studio.md) is done with, `distill` + `keep` distils but retains it. |
 | `keep` | Checkbox (a disposition), set by the human. Keep this source as a searchable "read later" entry and **retain its notebook**, so the reading-time dialogue survives. Checking it takes the source off the active inbox at once. Orthogonal to `distill` (they compose) but mutually exclusive with `dismiss`. Recall searches `keep` sources. |
 | `dismiss` | Checkbox (a disposition), set by the human. Abandon this source: take it off the inbox, discard its notebook after the cooldown, and exclude it from recall. The note (and any PDF) stays as a de-dup tombstone. Mutually exclusive with `keep`/`distill` — combining them is the ambiguous state the routine refuses to process. On a DLQ entry the checkbox is inert, so there it is written — or explicitly cleared, on a source that carries `distilled_date` — by [Procedure: abandon a blocked source](procedures.md#procedure-abandon-a-blocked-source), in the same record that clears `blocked`. |
 | `source_type` | `web_page` or `pdf`. |
@@ -27,6 +27,7 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type sour
 | `act_early` | `yes` or `no`, absent until the daily pick first reads the source's body, and written beside `body_chars` by the same call: whether the body's value is perishable, so that reading it sooner is worth more than reading it later, the Tier 0 test of [Daily pick](daily-pick.md#daily-pick). It records how the body's value decays rather than what the reader wants, so it stays true while interests move, and a `no` keeps the source out of Tier 0 on every later run instead of sending a summary that oversells it to the body read again. Never hand-edited. |
 | `notebooklm_id` | NotebookLM notebook id for this source's 1:1 notebook. Cleared once the notebook is discarded. |
 | `notebooklm_url` | NotebookLM view of the notebook. |
+| `quiz_id` | Id of the quiz the routine made in the notebook, absent until then and cleared once the quiz is done with, or with `notebooklm_id`. Never hand-edited. See [Studio outputs](studio.md). |
 | `tags` | Empty for now. |
 
 `gemini_url` and `notebooklm_url` are never written by hand.
@@ -52,7 +53,7 @@ A useful Gemini exchange can be **saved back into the notebook as a NotebookLM n
 This is expected and not a 1:1 violation: the 1:1 invariant is one notebook per *original* source, and the original is identifiable by the rule above, so every other source in the notebook is saved dialogue.
 
 Distillation treats the two differently (see kboat-distill): the original source's content is the `#grounded` authority, and each saved dialogue note is treated as `#dialogue` unless the source grounds it — vetted before accreting and keyed to the **original** source's `url` for provenance (the two roots can't resolve a wikilink, and the dialogue happened over that source).
-The whole notebook — original plus any saved dialogue — is discarded last, after the original is distilled and the report is written, so nothing distillable is lost before it is recorded; a dialogue that cannot be read holds the distillation back for the same reason.
+The whole notebook — original plus any saved dialogue — is discarded last, after the original is distilled, the report is written and the [quiz](studio.md) is done with, so nothing distillable is lost before it is recorded; a dialogue that cannot be read holds the distillation back for the same reason.
 
 ## Source lifecycle and state
 
@@ -77,7 +78,8 @@ The routine (kboat-distill) drives the transitions:
   - The human resolves it; it shows in the Ambiguous Base view.
   - This check takes precedence over the cooldown branches below.
 - Once `filed_date` is at least 7 days old and the source is unambiguous, the routine acts, branching on the disposition:
-  - `distill` (and not `dismiss`) → the source is **ripe**: distil it, stamp `distilled_date`, write the report, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
+  - `distill` (and not `dismiss`) → the source is **ripe**: distil it, write the report, stamp `distilled_date`, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
+    - A source with a `quiz_id` keeps its notebook until its quiz is done with ([When the notebook goes](studio.md#when-the-notebook-goes)).
     - A pass that did not finish with the source stamps nothing and discards nothing: the source stays ripe, so the notebook still grounds what never landed, and a later run distils it again (kboat-distill says which endings those are and how the replay avoids writing anything twice).
   - `dismiss` (alone) → discard the notebook, leaving `distilled_date` empty.
     - The note and any PDF stay as a de-dup tombstone, excluded from recall.
@@ -97,7 +99,15 @@ A source whose note names a key on more than one line is held out of all three s
 Each of those passes ends in a note write, which the note writer refuses on such a note (`kboat-vault-conventions`, "The write contract"): a ripe source would be distilled again on every run without ever being stamped, and a dismissed one would lose its notebook and keep an id naming none.
 The cooldown gates only the destructive actions (`distill`, `dismiss`); during it you can still change the disposition — flip `dismiss` → `keep`, or add `distill` — in the Holding view.
 `filed_date` is the *first*-filed time, so adding `distill` to a source kept long ago distils it on the next run (its cooldown has already elapsed) rather than waiting a fresh week.
-States are readable from the disposition flags plus the dates: `distilled_date` set → distilled; `keep` set with `notebooklm_id` present → a retained "read later" source; `dismiss` set with `notebooklm_id` empty → an abandoned tombstone; a `distill` or `dismiss` source with `distilled_date` empty and `notebooklm_id` present → in flight (awaiting the cooldown, or — for `distill` — ripe and retried after a recorded error or a partial pass).
+States are readable from the disposition flags plus the dates:
+
+- `distilled_date` set → distilled.
+  - Where `quiz_id` is still present, its quiz is not done with.
+- `keep` set with `notebooklm_id` present → a retained "read later" source.
+- `dismiss` set with `notebooklm_id` empty → an abandoned tombstone.
+- `distill` or `dismiss` set with `distilled_date` empty and `notebooklm_id` present → in flight.
+  - It is awaiting the cooldown, or, for `distill`, ripe and retried after a recorded error or a partial pass.
+
 For a ripe source the notebook is discarded last (when it is discarded at all — not under `keep`), after `distilled_date` is stamped and the review report is written, so nothing it holds is destroyed before it is recorded.
 The stamp is what the discard turns on, so a pass kboat-distill leaves unstamped — for a concept left unwritten, a review-report section it could not write, or a stamp the write did not make — leaves the notebook where it is.
 

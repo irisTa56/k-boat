@@ -6,7 +6,7 @@ description: Advance filed sources through the K-Boat lifecycle and distill ripe
 # K-Boat distillation
 
 The post-reading pass.
-It moves source notes through their lifecycle and distills the ripe ones — those marked `distill` at least a week ago — into concept notes that accrete across sources, then discards the throwaway NotebookLM notebook, unless the source is also `keep`.
+It moves source notes through their lifecycle and distills the ripe ones — those marked `distill` at least a week ago — into concept notes that accrete across sources, then discards the throwaway NotebookLM notebook, unless the source is also `keep` or its quiz is not done with yet (kboat-notes [Studio outputs](../kboat-notes/references/studio.md)).
 It distills ripe **Kindle books** — those marked `distill` — from the highlights in their note body; these have no notebook and no cooldown.
 The daily `kboat-routine` runs the command unattended; this skill is for a run by hand.
 
@@ -42,6 +42,7 @@ For each source it takes these steps in order, and the order is what makes a run
    - Where anything it set out to write is not written, there is no date, so the source stays ripe and keeps its notebook.
      - Relations and headings are part of the note they are in; a provenance line alone, on a note that held every claim already, holds nothing back.
 4. The notebook is discarded, last and only for a source carrying the date, unless `keep` is set by then.
+   - One whose source has a `quiz_id` is left to the routine's `studio` phase.
 
 ## Writing guides
 

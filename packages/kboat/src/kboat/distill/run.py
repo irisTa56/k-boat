@@ -13,7 +13,7 @@ import contextlib
 import functools
 from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ from typing import Any
 from kboat.concept.note import FormatError, Reading
 from kboat.concept.store import create, rewrite
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
-from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, strip_frontmatter
+from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, repeated_keys, strip_frontmatter
 from kboat.io_utils import file_present
 from kboat.judgement import Calls, NotJudgedError, Talks
 from kboat.lifecycle.core import Kindle, Source, compute_plan
@@ -31,7 +31,14 @@ from kboat.model_call import Runner, Talker
 from kboat.nblm import Guide, NotebookLM, NotebookLMError, NotebookLMUnavailableError
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
-from kboat.schema import DIR_BY_TYPE, KINDLE, REVIEWS_DIR, SOURCE, NoteSchema
+from kboat.schema import (
+    DIR_BY_TYPE,
+    KINDLE,
+    REVIEWS_DIR,
+    SOURCE,
+    NoteSchema,
+)
+from kboat.studio.quiz import answerable
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
@@ -324,7 +331,7 @@ def _read(
     except (UnreadableError, FormatError, *NOTE_READ_ERRORS) as exc:
         raise _StoppedError(str(exc)) from exc
     report["warnings"] += material.unread
-    return material
+    return replace(material, quizzed=answerable(vault, nblm, source))
 
 
 def _guide(vault: Path, source: Source) -> Guide:
@@ -399,7 +406,7 @@ def _carry_out(
             if unfinished:
                 report["reason"] = f"not every claim was written: {unfinished}"
                 return False
-            _stamp(vault, note, {"distilled_date": today}, today)
+            stamp(vault, note.schema, note.slug, {"distilled_date": today}, today)
             report["outcome"] = "distilled"
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         told = STOPPED_AFTER_REVIEW if report["review"] else NOT_WRITTEN
@@ -489,11 +496,17 @@ def _grown(addition: Addition) -> str:
     return f"{entry} — {OPENING_REVISED}" if addition.revised else entry
 
 
-def _stamp(vault: Path, note: _Note, fields: dict[str, Any], today: str) -> None:
+def stamp(vault: Path, schema: NoteSchema, slug: str, fields: dict[str, Any], today: str) -> None:
+    """Set `fields` on the note that stands at `slug`.
+
+    Raises `BadInputError`, or what a note's read raises, where they were not set. The caller
+    holds the vault lock.
+    """
+    path = f"{DIR_BY_TYPE[schema.type]}/{slug}.md"
     # `upsert` would make a note where the reader has just removed one.
-    if not file_present(vault / note.path):
-        raise BadInputError(f"{note.path} is gone")
-    result = upsert(note.schema, vault, {"slug": note.slug, "fields": fields}, today=today)
+    if not file_present(vault / path):
+        raise BadInputError(f"{path} is gone")
+    result = upsert(schema, vault, {"slug": slug, "fields": fields}, today=today)
     if result["status"] not in WROTE_A_NOTE:
         raise BadInputError(f"the note was not written: {result}")
 
@@ -513,9 +526,14 @@ def _told_if_it_breaks[**P](
     return told
 
 
+# Why the notebook of a source marked `keep` stays.
+_KEPT = "the source is marked `keep`"
+
+
 @_told_if_it_breaks
 def _retire(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[str, str | None]:
-    """Discard the notebook of a source just distilled, unless its note says to keep it."""
+    """Discard the notebook of a source just distilled, unless its note says to keep it or
+    its quiz holds it."""
     # Read now, since the reader may have ticked `keep` while the run went on.
     retained = _retained(vault, source)
     if retained is not None:
@@ -523,11 +541,20 @@ def _retire(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[s
     return _discard(vault, nblm, source, today)
 
 
-def _retained(vault: Path, source: Source) -> str | None:
-    """Why the notebook stays, by the note as it is now, or None where it goes."""
-    held = parse_frontmatter((vault / source.path).read_text(encoding="utf-8"))
+def _retained(vault: Path, source: Source, *, quizzed: bool = False) -> str | None:
+    """Why the notebook stays, by the note as it is now, or None where it goes.
+
+    A quiz holds it unless `quizzed` says that the reader is done with that.
+    """
+    text = (vault / source.path).read_text(encoding="utf-8")
+    if repeated := repeated_keys(text):
+        # Which line was meant is not known, and the note would not let go of the notebook.
+        return _twice(tuple(repeated))
+    held = parse_frontmatter(text)
+    if held.get("quiz_id") and not quizzed:
+        return "its quiz is not done with"
     if held.get("keep") is True:
-        return "the source is marked `keep`"
+        return _KEPT
     if (
         held.get("distill") is not True
         or held.get("dismiss") is True
@@ -535,6 +562,24 @@ def _retained(vault: Path, source: Source) -> str | None:
     ):
         return "the note changed under the run"
     return None
+
+
+@_told_if_it_breaks
+def discard_reviewed(
+    vault: Path, nblm: NotebookLM, source: Source, today: str
+) -> dict[str, str | None]:
+    """Discard the notebook of a distilled source whose quiz is done with, unless its note
+    says to keep it, and say what became of it as `discard_dismissed` does.
+
+    A note that keeps its notebook lets go of the quiz, so that no run looks into it again.
+    """
+    retained = _retained(vault, source, quizzed=True)
+    if retained == _KEPT:
+        with vault_lock(vault):
+            stamp(vault, SOURCE, source.slug, {"quiz_id": None}, today)
+    if retained is not None:
+        return {"state": "retained", "reason": retained}
+    return _discard(vault, nblm, source, today)
 
 
 @_told_if_it_breaks
@@ -568,7 +613,8 @@ def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[
         return {"state": "discard_failed", "reason": str(exc)}
     try:
         with vault_lock(vault):
-            _stamp(vault, _Note(SOURCE, source.slug, source.path), {"notebooklm_id": None}, today)
+            # A quiz's id names nothing without its notebook.
+            stamp(vault, SOURCE, source.slug, {"notebooklm_id": None, "quiz_id": None}, today)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         return {"state": "discarded", "reason": f"the note still names it: {exc}"}
     return {"state": "discarded", "reason": None}

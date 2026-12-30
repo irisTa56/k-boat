@@ -27,12 +27,14 @@ from .world import (
     distilled,
     ended,
     filled,
+    quizzed,
     repo,
     stats,
 )
 
 TODAY = "2026-12-25"
-ORDER = ["doctor", "auth", "ingest", "refresh", "distill", "pick", "notebooks", "validate"]
+ORDER = ["doctor", "auth", "ingest", "refresh", "studio", "distill"]
+ORDER += ["pick", "notebooks", "validate"]
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +68,7 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
         ("auth", [beside, "auth", "refresh", "--verify", "--quiet"]),
         ("ingest", [*python, "kboat.ingest", "queue", *dated]),
         ("refresh", [*python, "kboat.repos", "refresh", *dated]),
+        ("studio", [*python, "kboat.studio", "run", *dated]),
         ("distill", [*python, "kboat.distill", "run", *dated]),
         ("pick", [*python, "kboat.pick", "run", *dated]),
         ("notebooks", [*python, "kboat.notebooks", "health"]),
@@ -110,7 +113,8 @@ _NO_LOCK = "cannot take the vault lock: [Errno 13] Permission denied"
         (ended("ingest", captures=[capture("needs_human", reason=_NO_LOCK)]), 3),
         (ended("ingest", repos=[repo("needs_human", reason=_NO_LOCK)]), 3),
         (broken("refresh", stderr=f"vault lock unavailable: {_NO_LOCK}"), 4),
-        (ended("pick", 1, written={"status": "lock_unavailable", "error": _NO_LOCK}), 6),
+        (ended("studio", quizzes=[quizzed("broke", reason=_NO_LOCK)]), 5),
+        (ended("pick", 1, written={"status": "lock_unavailable", "error": _NO_LOCK}), 7),
     ],
 )
 def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended, ran: int) -> None:

@@ -1,0 +1,82 @@
+# Studio outputs
+
+What K-Boat makes with NotebookLM's Studio, the part of a notebook that generates material from its sources: a quiz.
+
+A source marked `distill` is reviewed by answering a quiz in its notebook, three times over about a month, rather than by reading a summary of it.
+NotebookLM makes the quiz and grades it, the reader answers it at the note's `notebooklm_url`, and the routine offers it when it is due and reads the result.
+
+A Kindle book has no notebook, so it has no quiz, and its review section keeps a summary (kboat-distill "Review report").
+
+## Making the quiz
+
+The routine's `studio` phase (`kboat-studio run`), which runs before the distillation, makes one for each source that is `distill && !dismiss && !blocked`, holds a notebook, and has neither a `distilled_date` nor a `quiz_id`.
+So the first quiz is offered on the morning `filed_date` is stamped, not after the cooldown.
+
+- It draws on everything the notebook holds, saved dialogues included, and is in the account's output language, which the note's `summary` is in too.
+  - So none is made where the notebook does not show the original, and the next run looks again.
+- It is of the smaller size NotebookLM offers, with every type of question.
+- `quiz_id` is written as soon as NotebookLM accepts the request, since the id is the finished quiz's own.
+  - Where the request fails, the field stays empty and the next run asks again.
+    - One that failed in a way no later run clears, such as an answer in a new shape, notifies.
+  - A quiz that a later run finds to have failed is asked for again there and then, whether or not the source is distilled by then, and the report warns of it each time.
+    - Where that request fails too, it is among what needs a person, since dropping it is what lets the notebook go.
+  - A source distilled while it has no quiz that can be answered, since none was made or its quiz failed, is gone, was dropped or could not be looked into, has a summary in its review section.
+  - One distilled with no `quiz_id` is reviewed by that summary alone, and its notebook goes as if there were no quizzes, so a quiz that can never be made holds no notebook.
+- The notebook's chat persona is set again first ([Procedure: set the notebook chat persona](procedures.md#procedure-set-the-notebook-chat-persona)), so that an older notebook answers a question about the quiz in the quiz's language too.
+
+## The three rounds
+
+| Round | Due |
+| --- | --- |
+| 1 | once the quiz is made |
+| 2 | 6 days after round 1 is complete |
+| 3 | 24 days after round 2 is complete |
+
+Each round is the same quiz.
+A round counts from the day the one before it was completed, so a late answer moves the later rounds rather than crowding them.
+
+- **A round is complete** on the day the latest grade of every question is `correct`, counting only the attempts finished since the round was due.
+  - So answering the missed questions again completes it, and an attempt made before the round was due counts for nothing.
+  - `incorrect`, `incomplete` (a short answer that is right in part) and `skipped` are not `correct`.
+  - A grade the reader gave their own short answer counts as NotebookLM's does.
+  - A question the reader hid in the quiz is left out.
+- Nothing about the rounds is stored: each run works them out from the attempts NotebookLM keeps with the quiz.
+- **A quiz whose attempts cannot be read** is neither complete nor unanswered: its notebook stays, and the run reports it for a person.
+  - NotebookLM documents no format for them, so a change on its side ends there rather than in a discard.
+  - The same goes for a quiz or a notebook that is no longer there.
+  - Where the connection or the login failed, or NotebookLM reported a failure of its own or refused for the rate of requests, it is left to the next run.
+
+A question that comes up while answering goes to the notebook's chat, where the quiz's own button for an explanation also puts it.
+The distillation reads that chat, so what is asked in round 1 usually reaches the concept notes, and what is asked after the distillation does not.
+
+## Offering a quiz
+
+Every run lists in its report each quiz whose round is due, whose attempts it could not read, that failed and could not be made again, or that met an error no later run clears ([The run's report](review-note.md#the-runs-report)), until the round is complete or the reader drops the quiz.
+Of these, one whose attempts could not be read and one that met such an error notify ([What a run asks of a person](#what-a-run-asks-of-a-person)).
+
+- A source whose disposition changed to one without `distill` has its quiz offered no more.
+- **Dropping a quiz** is a tick on the box under it.
+  - It ends all the rounds left, and any review counts, whichever day's.
+  - It holds for that quiz alone, by its id, and not for one made later.
+  - There is no time limit: a quiz never answered is offered until it is dropped.
+
+## When the notebook goes
+
+A source with a `quiz_id` keeps its notebook past its distillation.
+The `studio` phase discards it once `distilled_date` is on the note and either round 3 is complete or the quiz was dropped, unless the source is `keep`.
+`quiz_id` is cleared then, for a `keep` source too, whose quiz is looked into no more.
+
+## What a run asks of a person
+
+The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.studio.__main__`), and `kboat.routine.verdict` decides which endings notify.
+
+- **`unread`** — open the notebook at the note's `notebooklm_url`.
+  - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, and one not distilled yet gets a summary when it is, or is told of then where its notebook is gone.
+  - Where the quiz is there and shows its answers, NotebookLM changed how it keeps them, and `kboat.studio.record` has to follow. Until it does, dropping the quiz is the one way to let the notebook go.
+- **`not_made` with a `quiz_id`** — the quiz failed, and `reason` says why there is no other. The next run asks for it again; where the reason stays the same, clear it or drop the quiz.
+- **`broke`** — clear what `reason` names before anything runs again: a quiz may have been made whose id the note did not take, and each further run leaves one more in the notebook.
+  - Where the reason cannot be cleared, drop the quiz the report lists, if it lists one.
+  - A quiz left over that way holds nothing, and can be deleted in the notebook.
+- **`stopped`** — NotebookLM did not open, most often for its login, which `mise run nblm:login` renews.
+- **`anomalies`** — a note or a review that could not be read. Of an unread review, a quiz dropped there is offered again.
+- **A notebook `discarded` with a `reason`** — it is gone and the note still names it: clear `notebooklm_id` and `quiz_id` as [Procedure: discard a source's notebook](procedures.md#procedure-discard-a-sources-notebook) does in its last step.

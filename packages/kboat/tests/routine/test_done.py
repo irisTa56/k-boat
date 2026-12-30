@@ -1,5 +1,6 @@
 """Which reviews a run takes off the reader's list, and what puts one back."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from kboat.lock import vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, repo, stats
+from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, quizzed, repo, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -69,6 +70,79 @@ def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> N
 def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -> None:
     held = _held(f"- [x] ingest: a\n{line}\n- [x] ingest: c\n")
     assert _after(vault, held) == held
+
+
+def test_a_quiz_to_answer_keeps_the_newest_review_alone_on_the_list(vault: Path) -> None:
+    """Each run lists it anew, so an older review's box for it asks for nothing more."""
+    due = Launcher(ended("studio", quizzes=[quizzed("due")]))
+    _run(vault, due)
+    first = _review(vault, TODAY)
+    assert "\ndone: false\n" in first.read_text(encoding="utf-8")
+    first.rename(_review(vault, EARLIER))
+    _run(vault, due)
+    assert "\ndone: true\n" in _review(vault, EARLIER).read_text(encoding="utf-8")
+    assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+
+
+def test_an_older_review_with_a_quiz_and_another_box_stays_on_the_list(vault: Path) -> None:
+    held = _held("- [ ] quiz: round 1 of A\n- [ ] ingest: b\n")
+    assert _after(vault, held) == held
+
+
+def test_the_box_that_drops_a_quiz_keeps_no_review_on_the_list(vault: Path) -> None:
+    # Written into the day's own review, where a box for the quiz itself would count.
+    body = "- quiz: A\n  - [ ] drop this quiz and its remaining rounds `quiz-9`\n"
+    _review(vault, TODAY).write_text(_held(body), encoding="utf-8")
+    _run(vault, Launcher())
+    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+
+
+def test_a_quiz_that_failed_and_was_not_made_again_waits_for_a_person(vault: Path) -> None:
+    why = "NotebookLM refused another"
+    again = quizzed("not_made", round=None, grades={}, reason=why)
+    assert _run(vault, Launcher(ended("studio", quizzes=[again]))) is None
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: false\n" in note
+    _, _, needs = note.partition("#### Needs a person\n")
+    needs = needs.partition("\n#### ")[0].partition("\n> [!")[0]
+    # Each box with the lines indented under it.
+    items = re.findall(r"^- \[ \] .*(?:\n(?:  .*)?)*", needs, flags=re.MULTILINE)
+    assert [item for item in items if "Quizzed" in item and why in item]
+
+
+def test_a_quiz_that_was_never_made_waits_for_no_one(vault: Path) -> None:
+    unmade = quizzed("not_made", quiz_id=None, round=None, grades={})
+    assert _run(vault, Launcher(ended("studio", quizzes=[unmade]))) is None
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "Nothing needs a person." in note
+    assert "\ndone: true\n" in note
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(ended("studio", quizzes=[quizzed("retry")]), id="a quiz left to retry"),
+        pytest.param(ended("studio", 1, stopped="NotebookLM could not be opened: x"), id="stopped"),
+        pytest.param(broken("studio"), id="no report"),
+        pytest.param(
+            ended("studio", anomalies=[{"path": "Sources/abc.md", "error": "not UTF-8"}]),
+            id="a source note not read",
+        ),
+        pytest.param(
+            ended(
+                "studio",
+                quizzes=[quizzed("broke", round=None, grades={}, reason="an unexpected error: x")],
+            ),
+            id="a quiz that broke",
+        ),
+    ],
+)
+def test_an_older_quiz_stays_on_the_list_where_the_quizzes_were_not_listed(
+    vault: Path, end: Ended
+) -> None:
+    _review(vault, EARLIER).write_text(_held("- [ ] quiz: round 2 of A\n"), encoding="utf-8")
+    _run(vault, Launcher(end))
+    assert "\ndone: false\n" in _review(vault, EARLIER).read_text(encoding="utf-8")
 
 
 def test_a_review_the_reader_took_off_the_list_stays_off(vault: Path) -> None:

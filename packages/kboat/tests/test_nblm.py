@@ -16,8 +16,11 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from notebooklm import (
+    Artifact,
     AuthTokens,
     ChatGoal,
+    GenerationState,
+    GenerationStatus,
     NotebookLMClient,
     RateLimitError,
     Source,
@@ -26,6 +29,7 @@ from notebooklm import (
     SourceProcessingError,
     SourceStatus,
     SourceTimeoutError,
+    UnknownArtifactUserState,
 )
 from notebooklm import Notebook as LibraryNotebook
 from notebooklm.options import ClientConfig, RetryOptions
@@ -37,6 +41,7 @@ from kboat.nblm import (
     NotebookLM,
     NotebookLMError,
     NotebookLMUnavailableError,
+    Output,
     RefusedUrlError,
     Waited,
     WaitStatus,
@@ -67,6 +72,8 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "guide": lambda n: n.guide(NB, SRC),
     "history": lambda n: n.history(NB),
     "summary": lambda n: n.summary(NB),
+    "outputs": lambda n: n.outputs(NB),
+    "make_quiz": lambda n: n.make_quiz(NB),
 }
 
 
@@ -116,6 +123,8 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     for api, names in {
         client.notebooks: ("create", "delete", "list", "get_summary"),
         client.chat: ("configure", "get_history"),
+        client.settings: ("get_output_language",),
+        client.artifacts: ("list", "generate_quiz"),
         client.sources: (
             "add_url",
             "add_file",
@@ -371,3 +380,37 @@ def test_the_persona_set_is_the_one_the_procedure_shows(service: MagicMock) -> N
         nblm.set_persona(NB)
 
     service.chat.configure.assert_awaited_once_with(NB, goal=ChatGoal.CUSTOM, custom_prompt=shown)
+
+
+def test_a_quiz_is_in_the_language_of_the_account(service: MagicMock) -> None:
+    service.settings.get_output_language.return_value = "ja"
+    generate = service.artifacts.generate_quiz
+    generate.return_value = GenerationStatus("made", GenerationState.PENDING)
+
+    with open_notebooklm() as nblm:
+        assert nblm.make_quiz(NB) == "made"
+
+    assert generate.await_args.kwargs["language"] == "ja"
+
+
+def test_a_quiz_that_failed_at_once_still_gives_its_id(service: MagicMock) -> None:
+    # By the id its caller finds out that the quiz failed, and has it made again.
+    failed = GenerationStatus("quiz-1", GenerationState.FAILED)
+    service.artifacts.generate_quiz.return_value = failed
+
+    with open_notebooklm() as nblm:
+        assert nblm.make_quiz(NB) == "quiz-1"
+
+
+def test_an_output_carries_how_it_stands_and_the_record_of_its_answers(service: MagicMock) -> None:
+    raw = [None, None, None, None, True]
+    service.artifacts.list.return_value = [
+        Artifact("q", "Quiz", 4, 3, _variant=2, user_state=UnknownArtifactUserState(raw)),
+        Artifact("i", "Picture", 7, 4),
+    ]
+
+    with open_notebooklm() as nblm:
+        assert nblm.outputs(NB) == (
+            Output("q", "completed", raw),
+            Output("i", "failed"),
+        )

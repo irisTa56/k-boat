@@ -168,6 +168,7 @@ SOURCE = NoteSchema(
             present=False,
             derived=Derived("notebooklm_id", "https://notebooklm.google.com/notebook/{}"),
         ),
+        Field("quiz_id", Kind.STR, empty_ok=True, present=False),
         Field("tags", Kind.STR_LIST, empty_ok=True, list_style="inline"),
     ),
     identity="url",

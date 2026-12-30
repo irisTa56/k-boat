@@ -9,6 +9,7 @@ import pytest
 from kboat.routine.order import stops
 from kboat.routine.phase import Ended
 from kboat.routine.verdict import calls_failed, judge, judge_backlog
+from kboat.studio.phase import Outcome as Quizzed
 
 from .world import (
     CALL,
@@ -21,6 +22,7 @@ from .world import (
     ended,
     failed,
     filled,
+    quizzed,
     repo,
     stats,
 )
@@ -358,3 +360,25 @@ def test_a_source_kept_with_its_notebook_is_quiet() -> None:
 def test_a_reading_the_distillation_told_of_is_not_told_again_as_backlog() -> None:
     refused = ended("distill", sources=[distilled("not_distilled")])
     assert judge_backlog(ended("validate", stats=stats(ripe_undistilled=1)), refused) == []
+
+
+@pytest.mark.parametrize("outcome", list(Quizzed))
+def test_only_a_quiz_a_person_has_to_look_into_is_notified(outcome: Quizzed) -> None:
+    told = _notified(ended("studio", quizzes=[quizzed(outcome)]))
+    assert told == (outcome in (Quizzed.UNREAD, Quizzed.BROKE))
+
+
+@pytest.mark.parametrize(
+    ("notebook", "notified"),
+    [
+        ({"state": "discarded", "reason": None}, False),
+        ({"state": "retained", "reason": "kept"}, False),
+        # The next run discards it.
+        ({"state": "discard_failed", "reason": "refused"}, False),
+        ({"state": "discarded", "reason": "the note still names it"}, True),
+    ],
+)
+def test_a_notebook_a_quiz_let_go_of_is_notified_where_no_run_mends_it(
+    notebook: dict[str, str | None], notified: bool
+) -> None:
+    assert _notified(ended("studio", quizzes=[quizzed("finished", notebook=notebook)])) == notified

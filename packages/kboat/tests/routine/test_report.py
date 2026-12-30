@@ -16,6 +16,7 @@ from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 from kboat.routine.verdict import ANOMALY, LOGIN
+from kboat.studio.quiz import dropped
 
 from .world import (
     CALL,
@@ -29,12 +30,14 @@ from .world import (
     ended,
     filled,
     phases_of,
+    quizzed,
     repo,
     stats,
 )
 
 TODAY = "2026-12-25"
-ORDER = ["doctor", "auth", "ingest", "refresh", "distill", "pick", "notebooks", "validate"]
+ORDER = ["doctor", "auth", "ingest", "refresh", "studio", "distill"]
+ORDER += ["pick", "notebooks", "validate"]
 
 
 @pytest.fixture
@@ -1027,3 +1030,74 @@ def test_what_needs_a_person_stands_first_under_the_run_s_heading(
     _run(vault, Launcher(ended("ingest", captures=[entry, quiet]), *stops))
     _, _, under = _note(vault).partition("## Run ")
     assert next(line for line in under.splitlines()[1:] if line) == first
+
+
+def _quizzes(note: str) -> str:
+    _, _, after = note.partition("#### Quizzes\n\n")
+    return after.partition("\n\n")[0]
+
+
+def test_each_quiz_that_waits_for_the_reader_has_a_box_and_one_that_drops_it(vault: Path) -> None:
+    entries = [
+        quizzed("due"),
+        quizzed("made", quiz_id="quiz-8", round=1, grades={}, title="New [one]"),
+        quizzed("unread", quiz_id="quiz-7", round=None, grades={}),
+        *(quizzed(o) for o in ("waiting", "finished", "dropped", "retry")),
+        quizzed("not_made", quiz_id=None),
+    ]
+    _run(vault, Launcher(ended("studio", quizzes=entries)))
+    url = "https://notebooklm.google.com/notebook/nb-9"
+    drop = "drop this quiz and its remaining rounds"
+    assert _quizzes(_note(vault)) == (
+        f"- [ ] quiz: round 2 of Quizzed ([notebook]({url})), its latest attempt 5 correct, 1 incorrect\n"
+        f"  - [ ] {drop} `quiz-9`\n"
+        f"- [ ] quiz: round 1 of New \\[one] ([notebook]({url}))\n"
+        f"  - [ ] {drop} `quiz-8`\n"
+        f"- quiz: Quizzed ([notebook]({url})), whose answers could not be read\n"
+        f"  - [ ] {drop} `quiz-7`"
+    )
+
+
+def test_a_quiz_that_failed_and_was_not_made_again_can_be_dropped(vault: Path) -> None:
+    failed_again = quizzed("not_made", round=None, grades={}, title="Failed")
+    unmade = quizzed("not_made", quiz_id=None, round=None, grades={}, title="Unmade")
+    _run(vault, Launcher(ended("studio", quizzes=[failed_again, unmade])))
+    part = _quizzes(_note(vault))
+    assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
+    assert "\n- quiz: Failed" in f"\n{part}"
+    assert "Unmade" not in part
+
+
+def test_a_quiz_met_by_an_unforeseen_error_can_be_dropped(vault: Path) -> None:
+    # Dropping it may be the only way to let its notebook go, though the quiz may be sound.
+    met = quizzed("broke", round=None, grades={}, title="Broken")
+    unmade = quizzed("broke", quiz_id=None, round=None, grades={}, title="Unmade")
+    _run(vault, Launcher(ended("studio", quizzes=[met, unmade])))
+    part = _quizzes(_note(vault))
+    assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
+    own = [line for line in part.splitlines() if "Broken" in line]
+    assert [line.startswith("- quiz: Broken") for line in own] == [True]
+    assert "failed" not in own[0]
+    assert "Unmade" not in part
+
+
+def test_a_day_with_no_quiz_to_answer_says_nothing_of_them(vault: Path) -> None:
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("waiting")])))
+    assert "#### Quizzes" not in _note(vault)
+
+
+def test_a_notebook_discarded_once_its_quiz_was_done_is_told_under_the_phase(vault: Path) -> None:
+    entry = quizzed("finished", notebook={"state": "discarded", "reason": None})
+    _run(vault, Launcher(ended("studio", quizzes=[entry])))
+    lines = _phase_lines(_note(vault), "studio")
+    assert [line for line in lines if "Quizzed" in line and "discarded" in line]
+    assert "  - quizzes: 1 finished" in lines
+
+
+def test_a_box_ticked_in_the_report_drops_the_quiz(vault: Path) -> None:
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due")])))
+    path = vault / "Reviews" / f"{TODAY}.md"
+    text = path.read_text(encoding="utf-8")
+    assert dropped(vault)[0] == frozenset()
+    path.write_text(text.replace("  - [ ] drop", "  - [x] drop"), encoding="utf-8")
+    assert dropped(vault)[0] == {"quiz-9"}

@@ -105,6 +105,8 @@ under the concept it was mentioned for, where it bears on that one, and name it 
 - Draw what the article teaches, with the mechanism, the reason, the condition or the figure \
 that makes it useful, and leave out announcements, asides and what any reader knows. The claims \
 of one concept together let someone who never read the article understand its point.
+- Let what the reader asked, doubted or found surprising in the dialogues weigh in which claims \
+you draw: it marks what mattered to them, which the article alone does not show.
 - Put a claim under one concept only, the one it says most about.
 
 {_CLAIMS}
@@ -188,6 +190,14 @@ The reader's review is in the language of `<note_summary>`: write \
 keeping the names of notes and established technical terms as they are, and following that \
 language's own writing conventions.
 
+`related` names the notes given here that this reading connects to in a way worth noticing, \
+each with a `phrase` saying how. `merge_candidates` names pairs of the notes given here that \
+seem to be about one concept. Each is short, or empty.
+
+In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in backticks.
+"""
+
+_SUMMARY = """
 `summary` is what the reader will read to fix the reading in memory, one point to an entry:
 
 - the key points of the article, each understandable on its own: say plainly what the article \
@@ -201,12 +211,12 @@ not itself state.
 those that make one point into one entry, though never what the article states with what only a \
 dialogue added.
 - Do not repeat `<note_summary>`, which the reader has.
+- What is said above of `;`, `%%` and backticks holds here too.
+"""
 
-`related` names the notes given here that this reading connects to in a way worth noticing, \
-each with a `phrase` saying how. `merge_candidates` names pairs of the notes given here that \
-seem to be about one concept. Each is short, or empty.
-
-In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in backticks.
+# A quiz asks the reader to recall what a summary would give away.
+_NO_SUMMARY = """
+Leave `summary` empty: the reader reviews this article by answering a quiz on it.
 """
 
 _BOOK = """
@@ -464,8 +474,9 @@ def judge(
     `guides` are what the reader's own guides to writing add to the instructions.
     Raises `NotJudgedError` without a usable answer.
     """
-    system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
-    system_prompt += guides
+    system_prompt = _TASK + _EXTRACT + _RECONCILE
+    system_prompt += (_NO_SUMMARY if material.quizzed else _SUMMARY) + UNTRUSTED
+    system_prompt += (_BOOK if material.book else "") + guides
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
     check = Check(talks, material)
     extraction = _extract(talk, check, material, base)
@@ -474,7 +485,7 @@ def judge(
         for d in extraction.claims.values()
         if d.dialogue == "corrected" and not d.claim.grounded
     ]
-    plan = _reconcile(talk, check, material.reading, base, extraction, today)
+    plan = _reconcile(talk, check, material, base, extraction, today)
     return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
 
 
@@ -594,20 +605,20 @@ def _prose_stated(got: dict[str, Any], plan: Plan, claims: dict[str, Drawn]) -> 
         if note["title"] in written and (opening := note["opening"].strip())
     ]
     return openings + [
-        Statement("summary", "", "dialogue" if point["dialogue"] else "article", point["text"])
-        for point in got["summary"]
+        Statement("summary", "", "dialogue" if said else "article", text)
+        for text, said in plan.summary
     ]
 
 
 def _reconcile(
     talk: Talk,
     check: Check,
-    reading: Reading,
+    material: Material,
     base: Base,
     extraction: Extraction,
     today: str,
 ) -> Plan:
-    shown = _Shown(base, reading, _to_show(base, reading, extraction))
+    shown = _Shown(base, material.reading, _to_show(base, material.reading, extraction))
     claims = "\n".join(
         json.dumps(
             {
@@ -628,7 +639,7 @@ def _reconcile(
     )
 
     def read(got: dict[str, Any]) -> Plan:
-        answer = _Reconciled(got, reading, base, extraction, shown, today)
+        answer = _Reconciled(got, material, base, extraction, shown, today)
         plan = answer.plan()
         if answer.dropped:
             talk.refused(answer.dropped)
@@ -660,14 +671,15 @@ class _Reconciled:
     def __init__(
         self,
         got: dict[str, Any],
-        reading: Reading,
+        material: Material,
         base: Base,
         extraction: Extraction,
         shown: _Shown,
         today: str,
     ) -> None:
         self.got = got
-        self.reading = reading
+        self.reading = material.reading
+        self.quizzed = material.quizzed
         self.base = base
         self.claims = extraction.claims
         self.shown = shown
@@ -697,9 +709,13 @@ class _Reconciled:
         # What is left repeats claims in a note the answer writes nothing to.
         additions += [self._provenance(title, groups) for title, groups in repeats.items()]
         phrase, phrases = self.problems.phrase, self.problems.phrases
-        summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
-        if not any(text for text, _ in summary):
-            self.problems.add("`summary` says nothing")
+        summary: list[tuple[str, bool]] = []
+        if not self.quizzed:
+            summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
+            if not any(text for text, _ in summary):
+                self.problems.add("`summary` says nothing")
+        elif any(point["text"].strip() for point in self.got["summary"]):
+            self.dropped.append("`summary` given, though the reader reviews it by a quiz")
         plan = Plan(
             creations=[c for c in creations if c is not None],
             # A replay repeats what it placed before, which leaves the note as it is.
