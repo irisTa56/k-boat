@@ -136,7 +136,7 @@ class _Routine:
             pytest.fail("the command did not exit")
 
     def phase_alive(self) -> bool:
-        # A moment for a phase that has ended to be reaped, far short of its clean-up.
+        # A moment for a phase that has ended to be reaped, short of its clean-up.
         end = time.monotonic() + 0.3
         while time.monotonic() < end:
             try:
@@ -223,7 +223,8 @@ def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine])
 def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
-    # Long enough for a run that the second signal ends to be gone before the phase is done.
+    # Long enough for a run that a second SIGINT ends to be gone before the phase is done. One
+    # that a second SIGTERM or SIGHUP ends waits for the phase, so only the test below tells.
     routine = start(_tidy(1.0))
     routine.process.send_signal(signum)
     routine.until(routine.asked)
