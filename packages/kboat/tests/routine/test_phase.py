@@ -12,6 +12,8 @@ import pytest
 from kboat.routine.order import argv
 from kboat.routine.phase import launch
 
+from .limit import pass_limit_once_written, written
+
 
 def _python(code: str) -> list[str]:
     return [sys.executable, "-c", code]
@@ -83,17 +85,33 @@ def _gone(pid: int) -> bool:
     return True
 
 
-# Starts a child of its own that holds the same stdout, and names it in a file.
-_PARENT = (
-    "import subprocess, sys, time; "
-    "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
-    "open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(60)"
-)
+def _parent(before: str = "", *, own_session: bool = False) -> str:
+    """The code of a phase that starts a child holding the same stdout. The child runs
+    `before`, and then names itself in a file."""
+    child = (
+        f"import os, sys, time; {before}"
+        "open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(60)"
+    )
+    return (
+        "import subprocess, sys, time; "
+        f"p = subprocess.Popen([sys.executable, '-c', {child!r}, sys.argv[1]], "
+        f"start_new_session={own_session}); time.sleep(60)"
+    )
 
 
-def test_a_phase_past_its_time_is_cut_off_with_what_it_started(tmp_path: Path) -> None:
+def test_a_phase_is_cut_off_once_its_seconds_have_passed() -> None:
+    end = launch("distill", _python("import time; time.sleep(60)"), seconds=0.2)
+    assert end.broke is not None
+    assert "cut off" in end.broke
+    assert 0.2 <= end.seconds < 30
+
+
+def test_a_phase_past_its_time_is_cut_off_with_what_it_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     named = tmp_path / "pid"
-    end = launch("distill", [*_python(_PARENT), str(named)], seconds=1.5)
+    pass_limit_once_written(monkeypatch, named)
+    end = launch("distill", [*_python(_parent()), str(named)], seconds=30)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert _gone(int(named.read_text()))
@@ -103,15 +121,15 @@ def test_a_run_that_is_told_to_stop_takes_its_phase_with_it(tmp_path: Path) -> N
     named = tmp_path / "pid"
     code = (
         "import sys; from kboat.routine.phase import launch, end_phase_when_stopped; end_phase_when_stopped(); "
-        f"launch('distill', [sys.executable, '-c', {_PARENT!r}, sys.argv[1]], seconds=60)"
+        f"launch('distill', [sys.executable, '-c', {_parent()!r}, sys.argv[1]], seconds=60)"
     )
     with subprocess.Popen([*_python(code), str(named)]) as routine:
-        until = time.monotonic() + 10
-        while not (named.exists() and named.read_text()):
+        until = time.monotonic() + 30
+        while not written(named):
             assert time.monotonic() < until
             time.sleep(0.02)
         routine.send_signal(signal.SIGTERM)
-        assert routine.wait(timeout=15) != 0
+        assert routine.wait(timeout=30) != 0
     assert _gone(int(named.read_text()))
 
 
@@ -126,25 +144,30 @@ _DEAF = (
 def test_what_will_not_end_when_asked_is_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deaf_phase: bool
 ) -> None:
-    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 1)
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
     named = tmp_path / "pid"
-    code = _PARENT.replace("'import time; ", f"'{_DEAF}import time; ")
-    assert code != _PARENT
+    pass_limit_once_written(monkeypatch, named)
+    code = _parent(_DEAF)
     if deaf_phase:
         code = _DEAF + code
     started = time.monotonic()
-    end = launch("distill", [*_python(code), str(named)], seconds=1.5)
-    assert time.monotonic() - started < 20
+    end = launch("distill", [*_python(code), str(named)], seconds=30)
+    assert time.monotonic() - started < 30
     assert end.broke is not None
     assert _gone(int(named.read_text()))
 
 
-def test_what_a_phase_cut_off_had_printed_is_kept() -> None:
+def test_what_a_phase_cut_off_had_printed_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = tmp_path / "said"
+    pass_limit_once_written(monkeypatch, said)
     code = (
         "import sys, time; print('said', flush=True); "
-        "print('where', file=sys.stderr, flush=True); time.sleep(60)"
+        "print('where', file=sys.stderr, flush=True); "
+        "open(sys.argv[1], 'w').write('said'); time.sleep(60)"
     )
-    end = launch("distill", _python(code), seconds=1.5)
+    end = launch("distill", [*_python(code), str(said)], seconds=30)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert end.printed == "said\n"
@@ -154,16 +177,15 @@ def test_what_a_phase_cut_off_had_printed_is_kept() -> None:
 def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.5)
-    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.5)
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
+    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.3)
     named = tmp_path / "pid"
-    code = _PARENT.replace("sleep(60)'])", "sleep(60)'], start_new_session=True)")
-    assert code != _PARENT
-    code = "print('said \u00e9', flush=True); " + code
+    pass_limit_once_written(monkeypatch, named)
+    code = "print('said \u00e9', flush=True); " + _parent(own_session=True)
     started = time.monotonic()
-    end = launch("distill", [*_python(code), str(named)], seconds=1.5)
+    end = launch("distill", [*_python(code), str(named)], seconds=30)
     os.kill(int(named.read_text()), signal.SIGKILL)
-    assert time.monotonic() - started < 10
+    assert time.monotonic() - started < 30
     assert end.printed == "said \u00e9\n"
 
 
@@ -182,9 +204,12 @@ finally:
 """
 
 
-def test_a_phase_past_its_time_gets_to_clean_up(tmp_path: Path) -> None:
+def test_a_phase_past_its_time_gets_to_clean_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     at_work, cleaned = tmp_path / "at-work", tmp_path / "cleaned"
-    end = launch("distill", [*_python(_TIDY), str(at_work), str(cleaned)], seconds=1.5)
+    pass_limit_once_written(monkeypatch, at_work)
+    end = launch("distill", [*_python(_TIDY), str(at_work), str(cleaned)], seconds=30)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert at_work.exists()
@@ -194,12 +219,13 @@ def test_a_phase_past_its_time_gets_to_clean_up(tmp_path: Path) -> None:
 def test_a_phase_that_says_much_as_it_cleans_up_gets_to_the_end_of_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 5)
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 20)
     at_work, cleaned = tmp_path / "at-work", tmp_path / "cleaned"
+    pass_limit_once_written(monkeypatch, at_work)
     # More than a pipe holds unread.
     says_much = _TIDY.replace("time.sleep(0.2)", "print('x' * 1_000_000, flush=True)")
     assert says_much != _TIDY
-    launch("distill", [*_python(says_much), str(at_work), str(cleaned)], seconds=1.5)
+    launch("distill", [*_python(says_much), str(at_work), str(cleaned)], seconds=30)
     assert cleaned.exists()
 
 
@@ -210,10 +236,10 @@ def test_a_phase_of_a_run_that_is_told_to_stop_gets_to_clean_up(tmp_path: Path) 
         f"launch('distill', [sys.executable, '-c', {_TIDY!r}, *sys.argv[1:]], seconds=60)"
     )
     with subprocess.Popen([*_python(code), str(at_work), str(cleaned)]) as routine:
-        until = time.monotonic() + 10
-        while not at_work.exists():
+        until = time.monotonic() + 30
+        while not written(at_work):
             assert time.monotonic() < until
             time.sleep(0.02)
         routine.send_signal(signal.SIGTERM)
-        assert routine.wait(timeout=15) != 0
+        assert routine.wait(timeout=30) != 0
     assert cleaned.exists()

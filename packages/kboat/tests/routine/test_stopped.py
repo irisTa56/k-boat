@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -17,10 +18,12 @@ from kboat.routine.order import argv
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
+from .limit import pass_limit_once_written
 from .world import QUIET, Launcher, distilled, ended, filled
 
 TODAY = "2026-12-25"
-_GRACE = 2.5
+# Longer than a phase that ends when asked takes to, however busy the machine.
+_AMPLE = 30.0
 _ASKING = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 # `kboat-routine` as a terminal starts it, its first two phases ending at once and its third
@@ -33,7 +36,7 @@ signal.signal(signal.SIGHUP, signal.HANGUP)
 import kboat.routine.phase
 from kboat.routine import __main__ as cli
 
-kboat.routine.phase._GRACE_SECONDS = {_GRACE}
+kboat.routine.phase._GRACE_SECONDS = float(sys.argv[5])
 real = cli.launch
 code, at_work, asked, cleaned = sys.argv[1:5]
 
@@ -47,10 +50,10 @@ def stood_in(phase, argv, *, seconds):
 
 
 cli.launch = stood_in
-raise SystemExit(cli.main(sys.argv[5:]))
+raise SystemExit(cli.main(sys.argv[6:]))
 """
 
-# A phase that takes a moment to clean up once it is asked to end.
+# A phase that takes `CLEANING` seconds to clean up once it is asked to end.
 _TIDY = """
 import os, sys, time
 from pathlib import Path
@@ -59,28 +62,33 @@ at_work, asked, cleaned = map(Path, sys.argv[1:])
 try:
     at_work.with_suffix(".part").write_text(str(os.getpid()))
     at_work.with_suffix(".part").rename(at_work)
-    time.sleep(30)
+    time.sleep(60)
 finally:
     asked.write_text("asked")
-    time.sleep(1.5)
+    time.sleep(CLEANING)
     cleaned.write_text("cleaned up")
 """
 
-# A phase that no signal asking it to end reaches.
+
+def _tidy(cleaning: float) -> str:
+    return _TIDY.replace("CLEANING", str(cleaning))
+
+
+# A phase that notes a signal asking it to end, and goes on.
 _DEAF = """
 import os, signal, sys, time
 from pathlib import Path
 
+at_work, asked = map(Path, sys.argv[1:3])
 for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-    signal.signal(signum, signal.SIG_IGN)
-at_work = Path(sys.argv[1])
+    signal.signal(signum, lambda signum, frame: asked.write_text("asked"))
 at_work.with_suffix(".part").write_text(str(os.getpid()))
 at_work.with_suffix(".part").rename(at_work)
-time.sleep(30)
+time.sleep(60)
 """
 
 
-# A phase that ends by itself after a moment.
+# A phase that ends by itself once the test has written `asked`.
 _BRIEF = """
 import os, sys, time
 from pathlib import Path
@@ -88,13 +96,14 @@ from pathlib import Path
 at_work, asked, cleaned = map(Path, sys.argv[1:])
 at_work.with_suffix(".part").write_text(str(os.getpid()))
 at_work.with_suffix(".part").rename(at_work)
-time.sleep(0.5)
+while not asked.exists():
+    time.sleep(0.01)
 cleaned.write_text("ran to its end")
 """
 
 
 class _Routine:
-    def __init__(self, tmp_path: Path, code: str, hangup: str) -> None:
+    def __init__(self, tmp_path: Path, code: str, hangup: str, grace: float) -> None:
         self.logs = tmp_path / "logs"
         self.at_work = tmp_path / "at-work"
         self.asked = tmp_path / "asked"
@@ -103,7 +112,7 @@ class _Routine:
         self.reviews.mkdir(parents=True)
         self.stderr = tmp_path / "stderr"
         command = [sys.executable, "-c", _ROUTINE.replace("HANGUP", hangup), code]
-        command += [str(self.at_work), str(self.asked), str(self.cleaned)]
+        command += [str(self.at_work), str(self.asked), str(self.cleaned), str(grace)]
         command += ["--vault", str(tmp_path / "vault"), "--today", TODAY]
         with self.stderr.open("wb") as stderr:
             self.process = subprocess.Popen(
@@ -114,14 +123,15 @@ class _Routine:
             )
 
     def until(self, path: Path) -> None:
-        end = time.monotonic() + 10
+        end = time.monotonic() + 30
         while not path.exists():
             assert time.monotonic() < end, f"{path.name} never came"
             time.sleep(0.02)
 
     def exit(self) -> int:
         try:
-            return self.process.wait(timeout=_GRACE + 8)
+            # Short of what a phase nobody ends sleeps for.
+            return self.process.wait(timeout=40)
         except subprocess.TimeoutExpired:
             pytest.fail("the command did not exit")
 
@@ -148,8 +158,8 @@ class _Routine:
 def start(tmp_path: Path) -> Iterator[Callable[..., _Routine]]:
     started: list[_Routine] = []
 
-    def make(code: str, *, hangup: str = "SIG_DFL") -> _Routine:
-        started.append(_Routine(tmp_path, code, hangup))
+    def make(code: str, *, hangup: str = "SIG_DFL", grace: float = _AMPLE) -> _Routine:
+        started.append(_Routine(tmp_path, code, hangup, grace))
         started[-1].until(started[-1].at_work)
         return started[-1]
 
@@ -162,7 +172,7 @@ def start(tmp_path: Path) -> Iterator[Callable[..., _Routine]]:
 def test_a_run_stopped_part_way_leaves_a_log(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
-    routine = start(_TIDY)
+    routine = start(_tidy(0.1))
     routine.process.send_signal(signum)
     assert routine.exit() != 0
 
@@ -181,7 +191,7 @@ def test_a_run_stopped_part_way_leaves_a_log(
 
 
 def test_a_run_stopped_part_way_says_where_its_log_is(start: Callable[..., _Routine]) -> None:
-    routine = start(_TIDY)
+    routine = start(_tidy(0.1))
     routine.process.send_signal(signal.SIGTERM)
     assert routine.exit() != 0
 
@@ -194,13 +204,14 @@ def test_a_run_started_with_hangups_ignored_goes_on_past_one(
 ) -> None:
     routine = start(_BRIEF, hangup="SIG_IGN")
     routine.process.send_signal(signal.SIGHUP)
+    routine.asked.write_text("sent")
 
     assert routine.exit() == 0
     assert routine.cleaned.exists()
 
 
 def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine]) -> None:
-    routine = start(_TIDY)
+    routine = start(_tidy(0.5))
     routine.process.send_signal(signal.SIGHUP)
     assert routine.exit() != 0
 
@@ -212,7 +223,8 @@ def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine])
 def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
-    routine = start(_TIDY)
+    # Long enough for a run that the second signal ends to be gone before the phase is done.
+    routine = start(_tidy(1.0))
     routine.process.send_signal(signum)
     routine.until(routine.asked)
     routine.process.send_signal(signum)
@@ -226,9 +238,11 @@ def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
 def test_a_second_signal_still_ends_a_phase_that_ignores_them(
     start: Callable[..., _Routine], signum: signal.Signals
 ) -> None:
-    routine = start(_DEAF)
+    routine = start(_DEAF, grace=0.5)
     routine.process.send_signal(signum)
-    time.sleep(0.5)
+    # On a busy machine the phase may be killed before it notes the first signal.
+    while not routine.asked.exists() and routine.process.poll() is None:
+        time.sleep(0.02)
     routine.process.send_signal(signum)
     assert routine.exit() != 0
 
@@ -324,31 +338,32 @@ def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(
 
 
 def test_a_phase_is_cut_off_though_a_process_that_left_its_session_holds_its_output(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     named = tmp_path / "pid"
+    pass_limit_once_written(monkeypatch, named)
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
+    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.3)
     phase = (
         "import subprocess, sys, time; "
-        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], "
         "start_new_session=True); "
-        "open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(30)"
+        "open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(60)"
     )
-    # In a process of its own, so that a wait without limit can be given up on.
-    code = (
-        "import sys, kboat.routine.phase as p; p._GRACE_SECONDS = 1; "
-        f"end = p.launch('distill', [sys.executable, '-c', {phase!r}, sys.argv[1]], seconds=1.5); "
-        "print(end.broke)"
+    command = [sys.executable, "-c", phase, str(named)]
+    ends: list[Ended] = []
+    # In a thread, so that a wait without limit can be given up on.
+    launching = threading.Thread(
+        target=lambda: ends.append(launch("distill", command, seconds=30)), daemon=True
     )
-    command = [sys.executable, "-c", code, str(named)]
+    launching.start()
     try:
-        with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as routine:
-            try:
-                out, _ = routine.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                routine.kill()
-                pytest.fail("`launch` did not return")
-        assert "cut off" in out
+        launching.join(timeout=40)
+        assert ends, "`launch` did not return"
+        assert "cut off" in (ends[0].broke or "")
     finally:
+        # What holds the output, so that a `launch` still waiting returns too.
         if named.exists():
             with contextlib.suppress(ProcessLookupError):
                 os.kill(int(named.read_text()), signal.SIGKILL)
+        launching.join(timeout=10)

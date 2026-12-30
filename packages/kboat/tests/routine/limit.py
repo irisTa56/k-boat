@@ -1,0 +1,36 @@
+"""A phase's time limit that passes once the phase is where a test wants it cut off."""
+
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+
+def written(path: Path) -> bool:
+    return path.exists() and path.stat().st_size > 0
+
+
+def pass_limit_once_written(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
+    """Have the limit `launch` is given pass as soon as the phase has written `path`.
+
+    A limit by the clock would have to outlast the start of an interpreter on a busy machine,
+    and be waited out on every other. Only the first wait of each process is cut short, so
+    the grace and the wait after the kill are `launch`'s own.
+    """
+
+    class Limited(subprocess.Popen[str]):
+        limited = False
+
+        def communicate(
+            self, input: str | None = None, timeout: float | None = None
+        ) -> tuple[str, str]:
+            if timeout is not None and not self.limited:
+                self.limited = True
+                until = time.monotonic() + timeout
+                while not written(path) and time.monotonic() < until:
+                    time.sleep(0.01)
+                timeout = 0.05
+            return super().communicate(input, timeout)
+
+    monkeypatch.setattr("kboat.routine.phase.subprocess.Popen", Limited)
