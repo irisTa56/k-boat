@@ -30,6 +30,7 @@ import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from notebooklm import (
     ArtifactNotReadyError,
+    ArtifactType,
     AuthError,
     ChatGoal,
     NetworkError,
@@ -382,7 +383,8 @@ class NotebookLM:
                     self._client.artifacts.download_infographic, notebook_id, str(path)
                 )
             except ArtifactNotReadyError as exc:
-                if self._portal.call(self._client.artifacts.list_infographics, notebook_id):
+                kind = ArtifactType.INFOGRAPHIC
+                if self._portal.call(self._client.artifacts.list, notebook_id, kind):
                     raise NotebookLMError("the notebook holds one unfinished or failed") from exc
                 return None
             return path.read_bytes()
