@@ -8,6 +8,8 @@ from kboat.distill.review import ticked
 from kboat.lifecycle.core import Source
 from kboat.nblm import NotebookLM, NotebookLMError
 
+# How the run's report words the box that drops a quiz, before the quiz's id, and how the
+# phase finds in the reviews the ones the reader ticked, those already written included.
 DROP = "drop this quiz and its remaining rounds"
 _DROPPED = re.compile(rf"\s*[-*+] \[\S\] {DROP} `([^`]+)`")
 

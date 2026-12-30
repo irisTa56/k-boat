@@ -27,9 +27,6 @@ from .quiz import dropped
 from .record import UnreadRecordError, read
 from .rounds import standing
 
-# How the run's report words the box that drops a quiz, before the quiz's id, and how the
-# phase finds in the reviews the ones the reader ticked.
-
 
 class Outcome(StrEnum):
     """Where a source's quiz stands after the run."""
