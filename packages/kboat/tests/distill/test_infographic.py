@@ -89,8 +89,8 @@ def _refused(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
     account.failing.add("infographic")
 
 
-def _login_not_renewed(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
-    account.failing.add("infographic login")
+def _cookies_missing(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
+    account.failing.add("infographic cookies")
 
 
 def _no_folder(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
@@ -107,7 +107,8 @@ def _no_tool(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("reduced")
 @pytest.mark.parametrize(
-    "change", [_refused, _login_not_renewed, _no_folder, _tool_fails, _no_tool]
+    "change",
+    [_refused, _cookies_missing, _no_folder, _tool_fails, _no_tool],
 )
 def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     world: World,

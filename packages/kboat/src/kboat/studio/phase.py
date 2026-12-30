@@ -216,9 +216,10 @@ def _make(
     else:
         try:
             nblm.make_infographic(notebook_id)
-        except (NotebookLMError, httpx.HTTPError) as exc:
-            # `httpx`'s own is a login the library could not renew.
-            entry["warnings"].append(f"no infographic was asked for: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            # Whatever it was, the quiz made before it stands.
+            why = f"{type(exc).__name__}: {exc}"
+            entry["warnings"].append(f"no infographic was asked for: {why}")
 
 
 def _failed(

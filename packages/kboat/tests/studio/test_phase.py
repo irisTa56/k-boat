@@ -61,8 +61,10 @@ class Studio(Account):
         return "new-quiz"
 
     def make_infographic(self, notebook_id: str) -> None:
-        if "infographic login" in self.failing:
-            raise httpx.ConnectError("login not renewed")
+        if notebook_id not in self.holding:
+            raise exceptions.NotebookLMError("Not found")
+        if "infographic cookies" in self.failing:
+            raise ValueError("Missing required cookies for downloads")
         self._try("infographic")
         self.asked.append("infographic")
 
@@ -994,7 +996,7 @@ def test_the_last_check_begun_ends_within_the_phases_limit() -> None:
     assert last <= SECONDS["studio"] * 0.95
 
 
-@pytest.mark.parametrize("failing", ["infographic", "infographic login"])
+@pytest.mark.parametrize("failing", ["infographic", "infographic cookies"])
 def test_an_infographic_that_is_refused_costs_the_quiz_nothing(
     world: World, studio: Studio, failing: str
 ) -> None:

@@ -11,15 +11,12 @@ skill's.
 
 import contextlib
 import functools
-import subprocess
 from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
-
-import httpx
 
 from kboat.concept.note import FormatError, Reading
 from kboat.concept.store import create, rewrite
@@ -434,7 +431,8 @@ def _picture(nblm: NotebookLM, source: Source, report: dict[str, Any]) -> bytes 
     try:
         image = nblm.infographic(source.notebooklm_id or "")
         return reduced(image) if image else None
-    except (NotebookLMError, httpx.HTTPError, OSError, subprocess.SubprocessError) as exc:
+    except Exception as exc:  # noqa: BLE001
+        # Whatever it was, the reading is worth writing without its picture.
         report["warnings"].append(f"no infographic: {type(exc).__name__}: {exc}")
         return None
 
