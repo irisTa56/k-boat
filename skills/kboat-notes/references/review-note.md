@@ -36,5 +36,5 @@ A run that was stopped or failed itself writes none, so its absence is no sign t
     - The count in the folded phases holds the ticked ones too.
   - Why the daily pick passed a source over, and the interests it read, are in its log alone.
 - A `## Distillation` heading closes it, under which the readings' sections stand.
-- No line of it is a level-three heading or a `Source:` line, since those are how kboat-distill finds its own sections.
+- No line of it is a level-three heading or a `Source:` line, since a section of kboat-distill's opens with those, and it knows a reading the note holds already by the second.
 - Where the vault does not take it, it is a `routine-*.md` file beside the logs, and the run notifies.
