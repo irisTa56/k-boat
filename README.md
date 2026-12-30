@@ -34,7 +34,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Kindles/` — one note per Kindle book, named by ASIN; no notebook, with reading highlights in the body.
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
-- `Reviews/` — one note per date, never two: the report of the day's `kboat-routine` run, and below it a section for each reading distilled that day, read for memory consolidation. Each carries a `read` flag you tick once you have read it.
+- `Reviews/` — one note per date, never two: the report of the day's `kboat-routine` run, and below it a section for each reading distilled that day, read for memory consolidation. What waits for you carries a checkbox, and the daily run sets the note's `done` flag once none is left unticked.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
   - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.
@@ -53,7 +53,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
     - a DLQ view of unfetched sources.
   - `Kindles.base` — over the Kindle books: a Reading-list view (books not yet finished, shown by default), an All catalogue, and a To-distill view.
   - `Repos.base` — over the GitHub repos: an All catalogue and an Active view.
-  - `Reviews.base` — over the review reports: an Unread view (shown by default) and an All view, each with a `read` checkbox to tick off.
+  - `Reviews.base` — over the review reports: a To check view (shown by default) and an All view, each with its `done` checkbox.
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
 Every folder above but `Bases/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.

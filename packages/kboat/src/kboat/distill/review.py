@@ -3,7 +3,7 @@
 The layout and its marks are the `kboat-distill` skill's, "Review report", and the
 frontmatter the `kboat-notes` skill's, "Review note". The daily run puts its own report
 above the sections (`kboat.routine.report`). Whatever else the file holds is left as it is,
-the `read` flag its reader may have ticked included.
+but for the `done` flag, which a section clears.
 """
 
 import errno
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from kboat.concept.note import Reading, as_text
+from kboat.frontmatter import FrontmatterError, set_field
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
 from kboat.schema import REVIEWS_DIR
 
@@ -41,6 +42,16 @@ class Section:
     def text(self) -> str:
         title = as_shown(self.reading.title)
         summary = [f"- {text}{' #dialogue' if said else ''}" for text, said in self.summary]
+        to_check = [
+            f"- [ ] `{label}:` {item}"
+            for label, items in (
+                ("summary", ["read the points above"]),
+                ("corrected from dialogue", self.corrected),
+                ("uncreated candidate", self.candidates),
+                ("merge candidate", self.merges),
+            )
+            for item in items
+        ]
         return "\n".join(
             [
                 f"### {title}",
@@ -57,10 +68,11 @@ class Section:
                 f"- `appended-to:` {_items(self.appended)}",
                 f"- `related in KB:` {_items(self.related)}",
                 f"- `kept from dialogue:` {_items(self.kept)}",
-                f"- `corrected from dialogue:` {_items(self.corrected)}",
                 f"- `skipped (dup of):` {_items(self.skipped)}",
-                f"- `uncreated candidates:` {_items(self.candidates)}",
-                f"- `merge candidates:` {_items(self.merges)}",
+                "",
+                "#### To check",
+                "",
+                *to_check,
                 "",
             ]
         )
@@ -97,7 +109,15 @@ def opened(vault: Path, today: str) -> tuple[Path, str]:
         return path, path.read_text(encoding="utf-8")
     if name_occupied(path):
         raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
-    return path, f"---\ntype: review\ndate: {today}\nread: false\n---\n"
+    return path, f"---\ntype: review\ndate: {today}\ndone: false\n---\n"
+
+
+def undone(note: str) -> str:
+    """The review `note`, back on its reader's list, or as it is where it has no one `done`."""
+    try:
+        return set_field(note, "done", "false")
+    except FrontmatterError:
+        return note
 
 
 def append(vault: Path, today: str, section: Section) -> bool:
@@ -108,5 +128,5 @@ def append(vault: Path, today: str, section: Section) -> bool:
     """
     path, held = opened(vault, today)
     twice = _source_line(section.reading) in held.splitlines()
-    atomic_write_text(path, f"{held.rstrip()}\n\n{section.text}")
+    atomic_write_text(path, f"{undone(held).rstrip()}\n\n{section.text}")
     return twice

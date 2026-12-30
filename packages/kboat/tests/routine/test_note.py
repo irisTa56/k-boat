@@ -168,7 +168,7 @@ def test_the_detail_of_a_violation_is_read_and_stays_in_its_line(vault: Path) ->
     assert [line for line in note.splitlines() if line.startswith(("### ", "Source: "))] == []
 
 
-_FRONT = "---\ntype: review\ndate: 2026-12-25\nread: true\nmine: kept\n---\n"
+_FRONT = "---\ntype: review\ndate: 2026-12-25\ndone: true\nmine: kept\n---\n"
 
 
 @pytest.mark.parametrize(
@@ -237,7 +237,7 @@ def _phase_line(note: str, phase: str) -> str:
 def test_a_phase_that_could_not_write_its_log_is_said_to_have_none_written(vault: Path) -> None:
     _run(vault, Launcher(ended("ingest", log=None)))
     note = _note(vault)
-    assert "- ingest: log not written" in note.splitlines()
+    assert "- [ ] ingest: log not written" in note.splitlines()
     assert "log" not in _phase_line(note, "ingest")
     # The refresh's report has no `log` key, so it has no log to speak of.
     assert not re.search(r"\blog\b|not written", _phase_line(note, "refresh"))

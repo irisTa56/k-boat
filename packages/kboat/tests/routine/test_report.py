@@ -58,7 +58,8 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     assert _run(vault, launch) is None
     assert launch.phases == ORDER
     note = _note(vault)
-    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\nread: false\n---\n\n## Run ")
+    # Nothing in it waits for the reader.
+    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n## Run ")
     assert "Nothing needs a person." in note
     assert "nothing picked" in note
     for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
@@ -114,7 +115,7 @@ def test_a_run_that_cannot_go_on_ends_there_and_says_what_did_not_run(
 def test_the_report_goes_above_the_day_s_distillation_which_stays_as_it_was(vault: Path) -> None:
     path = vault / "Reviews" / f"{TODAY}.md"
     sections = "### Read\n\nSource: https://example.com/d\n\n#### Summary\n\n- a\n"
-    path.write_text(f"---\ntype: review\ndate: {TODAY}\nread: false\n---\n\n{sections}")
+    path.write_text(f"---\ntype: review\ndate: {TODAY}\ndone: false\n---\n\n{sections}")
     _run(vault, Launcher())
     note = _note(vault)
     assert note.index("## Run ") < note.index("## Distillation") < note.index("### Read")
@@ -646,8 +647,8 @@ def test_the_note_lists_an_entry_s_warnings(vault: Path) -> None:
     _, heading, warned = _note(vault).partition("#### Warnings\n")
     assert heading
     lines = warned.splitlines()
-    assert "- ingest: aaaaaaaaaaaa: the title was guessed" in lines
-    assert "- ingest: https://example.com/a: the page was slow" in lines
+    assert "- [ ] ingest: aaaaaaaaaaaa: the title was guessed" in lines
+    assert "- [ ] ingest: https://example.com/a: the page was slow" in lines
 
 
 def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
@@ -682,7 +683,7 @@ def test_what_only_the_note_tells_a_person_of_is_not_folded(vault: Path) -> None
     lines = _unfolded(_note(vault))
     assert [ln for ln in lines if all(t in ln for t in ("Sources/abc.md", "title", "missing"))]
     assert [ln for ln in lines if "nb-stray" in ln and "Nobody's" in ln]
-    assert "- validate: backlog: `summary_unrecoverable` 3" in lines
+    assert "- [ ] validate: backlog: `summary_unrecoverable` 3" in lines
     assert "  - 1 notebooks no note references" in _phase_lines(_note(vault), "notebooks")
 
 
@@ -926,7 +927,7 @@ def test_the_note_names_the_log(vault: Path, tmp_path: Path) -> None:
 def test_a_run_that_could_not_be_logged_says_so_in_its_note(vault: Path, tmp_path: Path) -> None:
     (tmp_path / "logs").write_text("")
     assert _run(vault, Launcher()) is None
-    assert "- log of the run: not written" in _note(vault).splitlines()
+    assert "- [ ] log of the run: not written" in _note(vault).splitlines()
 
 
 # What the note asks of a person
@@ -1007,7 +1008,7 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
     vault: Path,
 ) -> None:
     _run(vault, Launcher(ended("notebooks", unreferenced=None)))
-    assert "- notebooks: no list of unreferenced notebooks" in _note(vault).splitlines()
+    assert "- [ ] notebooks: no list of unreferenced notebooks" in _note(vault).splitlines()
 
 
 @pytest.mark.parametrize(

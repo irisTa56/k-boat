@@ -134,7 +134,7 @@ Huge page is a kind of page.
         f"""---
 type: review
 date: {TODAY}
-read: false
+done: false
 ---
 
 ### How paging works
@@ -152,10 +152,12 @@ Source: {URL}
 - `appended-to:` Page table（the mapping）
 - `related in KB:` Page table（the same map）
 - `kept from dialogue:` fewer misses
-- `corrected from dialogue:` none
 - `skipped (dup of):` none
-- `uncreated candidates:` memory in general
-- `merge candidates:` none
+
+#### To check
+
+- [ ] `summary:` read the points above
+- [ ] `uncreated candidate:` memory in general
 """  # noqa: RUF001
     )
     assert fields(world)["distilled_date"] == TODAY
@@ -556,11 +558,12 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
         merge_candidates=["Page table and Huge page"],
     )
     run(world, account, extraction(), told)
-    assert review_items(world, "uncreated candidates") == [
-        "mapping in general",
-        "memory in general",
+    assert to_check(world) == [
+        "`summary:` read the points above",
+        "`uncreated candidate:` mapping in general",
+        "`uncreated candidate:` memory in general",
+        "`merge candidate:` Page table and Huge page",
     ]
-    assert review_items(world, "merge candidates") == ["Page table and Huge page"]
 
 
 @pytest.mark.usefixtures("brief_lock_wait")
@@ -676,13 +679,37 @@ def test_a_tag_no_vocabulary_holds_is_added_to_it(world: World, account: Account
 
 
 def test_a_days_second_section_leaves_what_stands_there(world: World, account: Account) -> None:
-    held = f"---\ntype: review\ndate: {TODAY}\nread: true\n---\n\n### Another\n\nSource: x\n"
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: false\n---\n\n### Another\n\nSource: x\n"
     world.review.write_text(held, encoding="utf-8")
     report = run(world, account)
     text = world.review.read_text(encoding="utf-8")
     assert text.startswith(held)
     assert text.count("\n### ") == 2
     assert report["warnings"] == []
+
+
+def test_a_section_added_to_a_review_already_done_puts_it_back_on_the_list(
+    world: World, account: Account
+) -> None:
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\nmine: kept\n---\n\nmy own words\n"
+    world.review.write_text(held, encoding="utf-8")
+    run(world, account)
+    text = world.review.read_text(encoding="utf-8")
+    assert text.startswith(held.replace("done: true", "done: false"))
+
+
+@pytest.mark.parametrize(
+    "held",
+    ["my own words\n", "---\ntype: review\n---\n\nmy own words\n", "---\ndone: true\nno end\n"],
+)
+def test_a_review_with_no_done_to_set_takes_the_section_all_the_same(
+    world: World, account: Account, held: str
+) -> None:
+    world.review.write_text(held, encoding="utf-8")
+    assert run(world, account)["outcome"] == "distilled"
+    text = world.review.read_text(encoding="utf-8")
+    assert text.startswith(held)
+    assert "\n### How paging works\n" in text
 
 
 def test_a_pages_title_shows_whole_in_the_review(world: World, account: Account) -> None:
@@ -760,6 +787,12 @@ def test_a_review_name_a_dangling_link_holds_is_not_written_over(
     )
     assert run(world, account, judge=judge)["outcome"] == "left_ripe"
     assert world.review.is_symlink()
+
+
+def to_check(world: World) -> list[str]:
+    """What the day's review has an unticked box for."""
+    lines = world.review.read_text(encoding="utf-8").splitlines()
+    return [line.removeprefix("- [ ] ") for line in lines if line.startswith("- [ ] ")]
 
 
 def review_items(world: World, label: str) -> list[str]:
@@ -1045,7 +1078,7 @@ def test_the_review_tells_a_corrected_claim_and_one_the_article_states_too(
     run(world, account, said, reconciliation())
     review = world.review.read_text(encoding="utf-8")
     assert "- `kept from dialogue:` none\n" in review
-    assert "- `corrected from dialogue:` fewer, not none\n" in review
+    assert "`corrected from dialogue:` fewer, not none" in to_check(world)
 
 
 def test_the_vault_is_held_while_the_note_lets_go_of_its_notebook(

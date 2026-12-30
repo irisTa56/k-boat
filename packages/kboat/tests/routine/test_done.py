@@ -1,0 +1,156 @@
+"""Which reviews a run takes off the reader's list, and what puts one back."""
+
+from pathlib import Path
+
+import pytest
+
+from kboat.lock import vault_lock
+from kboat.routine.run import run
+
+from .world import Launcher, capture, distilled, ended
+
+TODAY = "2026-12-25"
+EARLIER = "2026-12-20"
+STRAY = {"id": "nb-stray", "title": "Nobody's"}
+
+
+@pytest.fixture
+def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    made = tmp_path / "vault"
+    (made / "Reviews").mkdir(parents=True)
+    return made
+
+
+def _run(vault: Path, launch: Launcher) -> str | None:
+    return run(vault, TODAY, launch, wait_s=0.01, retry_s=0)
+
+
+def _review(vault: Path, day: str) -> Path:
+    return vault / "Reviews" / f"{day}.md"
+
+
+def _held(body: str, done: str = "done: false\n") -> str:
+    return f"---\ntype: review\ndate: {EARLIER}\n{done}mine: kept\n---\n\n{body}"
+
+
+def _after(vault: Path, held: str) -> str:
+    """What an earlier day's review that held `held` holds after a run."""
+    _review(vault, EARLIER).write_text(held, encoding="utf-8")
+    _run(vault, Launcher())
+    return _review(vault, EARLIER).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("- [x] ingest: a\n- [X] ingest: b\n- [-] ingest: c\n", id="all ticked"),
+        pytest.param("no box, `- [ ] ` in its words alone\n", id="none"),
+        pytest.param(
+            "- [ ] notebooks: no note references the notebook `nb` T\n", id="a notebook's alone"
+        ),
+    ],
+)
+def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> None:
+    assert _after(vault, _held(body)) == _held(body, "done: true\n")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- [ ] ingest: b",
+        "  - [ ] nested",
+        "* [ ] mine",
+        "+ [ ] mine",
+        "1. [ ] mine",
+        "> - [ ] quoted",
+        "- [ ] `uncreated candidate:` notebooks: no note references the notebook",
+    ],
+)
+def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -> None:
+    held = _held(f"- [x] ingest: a\n{line}\n- [x] ingest: c\n")
+    assert _after(vault, held) == held
+
+
+def test_a_review_the_reader_took_off_the_list_stays_off(vault: Path) -> None:
+    held = _held("- [ ] ingest: a\n", "done: true\n")
+    assert _after(vault, held) == held
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param(_held("a\n", ""), id="no done"),
+        pytest.param(_held("a\n", "done: false\ndone: false\n"), id="two of them"),
+        pytest.param("a\n", id="no frontmatter"),
+        pytest.param("---\ndone: false\n", id="no end to it"),
+    ],
+)
+def test_a_review_with_no_done_to_set_is_left_as_it_is(vault: Path, held: str) -> None:
+    assert _after(vault, held) == held
+
+
+def test_a_review_that_cannot_be_read_costs_no_other_its_flag(vault: Path) -> None:
+    _review(vault, "2026-12-19").write_bytes(b"\xff\n")
+    assert "\ndone: true\n" in _after(vault, _held("a\n"))
+    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+
+
+def test_a_review_that_cannot_be_written_costs_no_other_its_flag(
+    vault: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kboat.routine import report
+
+    write = report.atomic_write_text
+
+    def refusing(path: Path, text: str) -> None:
+        if path.stem == "2026-12-19":
+            raise PermissionError(f"refused: {path.name}")
+        write(path, text)
+
+    monkeypatch.setattr(report, "atomic_write_text", refusing)
+    _review(vault, "2026-12-19").write_text(_held("a\n"), encoding="utf-8")
+    assert "\ndone: true\n" in _after(vault, _held("a\n"))
+    assert "refused: 2026-12-19.md" in capsys.readouterr().err
+
+
+def test_a_second_run_with_something_to_check_puts_the_day_back_on_the_list(vault: Path) -> None:
+    _run(vault, Launcher())
+    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human")])))
+    assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+
+
+def test_a_second_run_with_nothing_to_check_leaves_the_day_off_the_list(vault: Path) -> None:
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n- [ ] ingest: a\n"
+    _review(vault, TODAY).write_text(held, encoding="utf-8")
+    _run(vault, Launcher(ended("notebooks", unreferenced=[STRAY])))
+    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+
+
+def test_a_run_shut_out_of_the_vault_sets_no_review_done(vault: Path) -> None:
+    held = _held("a\n")
+    _review(vault, EARLIER).write_text(held, encoding="utf-8")
+    with vault_lock(vault):
+        _run(vault, Launcher())
+    assert _review(vault, EARLIER).read_text(encoding="utf-8") == held
+
+
+def test_whatever_waits_for_a_person_has_a_box(vault: Path) -> None:
+    entry = distilled("not_distilled", warnings=["a warning"])
+    left = capture("retry")
+    _run(vault, Launcher(ended("distill", sources=[entry]), ended("ingest", captures=[left])))
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\n- [ ] distill: not_distilled" in note
+    assert "\n- [ ] distill: dddddddddddd: a warning" in note
+    # Left to the next run, and so to nobody.
+    assert "\n- ingest: retry" in note
+
+
+def test_a_review_already_done_is_not_written_again(vault: Path) -> None:
+    path = _review(vault, EARLIER)
+    path.write_text(_held("a\n", "done: true\n"), encoding="utf-8")
+    # A write puts a new file in its place.
+    before = path.stat().st_ino
+    _run(vault, Launcher())
+    assert path.stat().st_ino == before

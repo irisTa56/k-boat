@@ -299,8 +299,8 @@ views:
 
 ## Review Base
 
-A standalone Base in `Bases/`, `Reviews.base`, over `type == "review"`, leading with an **Unread** view (`read != true`) so the default view on open is exactly "reports I have not read yet", followed by an **All** view.
-Both sort by the `date` property descending — newest first — and carry the `read` checkbox as the first column so the report can be ticked off inline.
+A standalone Base in `Bases/`, `Reviews.base`, over `type == "review"`, leading with a **To check** view (`done != true`) so the default view on open is exactly "reports with something left for me", followed by an **All** view.
+Both sort by the `date` property descending — newest first — and carry the `done` checkbox as the first column, so that a report can be taken off the list inline with its boxes left as they are.
 The reports are named by date, so the file name itself is the readable link column (no `title_link` formula needed) and `date` is the sort key only, not a second column.
 
 ```yaml
@@ -309,12 +309,12 @@ filters:
     - type == "review"
 views:
   - type: table
-    name: Unread
+    name: To check
     filters:
       and:
-        - read != true
+        - done != true
     order:
-      - read
+      - done
       - file.name
     sort:
       - property: date
@@ -322,7 +322,7 @@ views:
   - type: table
     name: All
     order:
-      - read
+      - done
       - file.name
     sort:
       - property: date
