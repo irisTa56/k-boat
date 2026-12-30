@@ -34,7 +34,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Kindles/` — one note per Kindle book, named by ASIN; no notebook, with reading highlights in the body.
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
-- `Reviews/` — one note per date, never two: the report of the day's `kboat-routine` run, and below it a section for each reading distilled that day. What waits for you carries a checkbox, the quizzes that are due included, and the daily run sets the note's `done` flag once none is left unticked.
+- `Reviews/` — one note per date, never two: the quizzes that are due, the report of the day's `kboat-routine` run, and a section for each reading distilled that day. What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
   - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.

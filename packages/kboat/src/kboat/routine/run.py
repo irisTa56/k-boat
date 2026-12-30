@@ -160,7 +160,7 @@ def _write(
         with vault_lock(vault, wait_s=wait_s):
             put(vault, today, report)
             if not any(end.phase == "doctor" and stops(end) for end in ends):
-                settle(vault, today, ends)
+                settle(vault, today)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:
         return str(exc)
     return None

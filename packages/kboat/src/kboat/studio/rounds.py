@@ -1,4 +1,5 @@
-"""The rounds of a quiz, worked out from the attempts NotebookLM keeps with it.
+"""The rounds of a quiz: those completed, and what the attempts NotebookLM keeps with it
+complete since.
 
 The rules are the `kboat-notes` skill's, "The three rounds".
 """
@@ -28,22 +29,35 @@ class Attempt:
 class Standing:
     """Where a quiz stands on a day."""
 
-    # The round to complete next, or None once all are.
-    round: int | None
+    # The day each round so far was completed.
+    completed: tuple[date, ...]
+    # Whether the next is to be answered.
     due: bool
 
+    @property
+    def round(self) -> int | None:
+        """The round to complete next, or None once all are."""
+        done = len(self.completed)
+        return done + 1 if done < len(GAPS) else None
 
-def standing(attempts: Sequence[Attempt], hidden: AbstractSet[int], today: date) -> Standing:
-    """Where the quiz stands `today`, its `attempts` in the order they were finished."""
-    due = date.min
+
+def standing(
+    completed: Sequence[date],
+    attempts: Sequence[Attempt],
+    hidden: AbstractSet[int],
+    today: date,
+) -> Standing:
+    """Where the quiz stands `today`: the rounds `completed` before, and those its `attempts`,
+    in the order they were finished, complete since."""
     asked = {q for a in attempts if a.whole for q in a.grades} - hidden
-    for number, gap in enumerate(GAPS, 1):
-        due = due + timedelta(gap)
+    days = list(completed)
+    for gap in GAPS[len(days) :]:
+        due = days[-1] + timedelta(gap) if days else date.min
         done = _completed([a for a in attempts if a.day >= due], asked)
         if done is None:
-            return Standing(number, due=today >= due)
-        due = done
-    return Standing(None, due=False)
+            return Standing(tuple(days), due=today >= due)
+        days.append(done)
+    return Standing(tuple(days), due=False)
 
 
 def _completed(attempts: Sequence[Attempt], asked: AbstractSet[int]) -> date | None:

@@ -1,11 +1,10 @@
-"""The Studio phase: a quiz made for each source marked `distill`, and
-where each quiz made before stands.
+"""The Studio phase: a quiz made for each source marked `distill`, and where each quiz made
+before stands.
 
 The policy is the `kboat-notes` skill's, "Studio outputs". The phase runs before the
 distillation, so that the first round comes in the days a reading waits for it.
 """
 
-from collections import Counter
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from contextlib import AbstractContextManager
@@ -14,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from kboat.distill.run import discard_reviewed, stamp
+from kboat.distill.run import NO_QUIZ, discard_reviewed, stamp
 from kboat.lifecycle.core import Source
 from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError, vault_lock
@@ -43,7 +42,7 @@ class Outcome(StrEnum):
     FINISHED = "finished"
     # The reader wants no more of it.
     DROPPED = "dropped"
-    # NotebookLM did not answer this once, so nothing is known of it until the next run.
+    # NotebookLM or the vault did not answer this once, so it is left to the next run.
     RETRY = "retry"
     # It or its notebook is not there, or its answers are not in the shape known.
     UNREAD = "unread"
@@ -101,9 +100,8 @@ def new_entry(
         "quiz_id": quiz_id,
         "outcome": Outcome.BROKE,
         "reason": None,
-        # The round to complete next, and how the latest attempt's questions were graded.
+        # The round to complete next.
         "round": None,
-        "grades": {},
         "warnings": [],
         # What became of the notebook, where the quiz no longer holds it.
         "notebook": None,
@@ -133,12 +131,14 @@ def _one(
     try:
         if source.quiz_id in unwanted:
             entry["outcome"] = Outcome.DROPPED
-        elif source.quiz_id is None or _failed(nblm, source, today, entry):
+        elif source.quiz_id is None or _failed(vault, nblm, source, today, entry):
             _make(vault, nblm, source, today, stored, entry)
         if entry["outcome"] in _DONE and source.distilled_date is not None:
             entry["notebook"] = discard_reviewed(vault, nblm, source, today)
     except NotebookLMError as exc:
         entry |= {"outcome": Outcome.RETRY if passes(exc) else Outcome.UNREAD, "reason": str(exc)}
+    except VaultLockedError as exc:
+        entry |= {"outcome": Outcome.RETRY, "reason": str(exc)}
     except Exception as exc:  # noqa: BLE001
         entry |= {"outcome": Outcome.BROKE, "reason": broke(exc)}
     return entry
@@ -172,7 +172,7 @@ def _make(
     try:
         quiz_id = nblm.make_quiz(notebook_id)
         with vault_lock(vault):
-            stamp(vault, SOURCE, source.slug, {"quiz_id": quiz_id}, today)
+            stamp(vault, SOURCE, source.slug, NO_QUIZ | {"quiz_id": quiz_id}, today)
     except (NotebookLMError, VaultLockedError) as exc:
         passing = isinstance(exc, VaultLockedError) or passes(exc)
         entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}
@@ -182,27 +182,40 @@ def _make(
     entry |= {"outcome": Outcome.MADE, "quiz_id": quiz_id, "round": 1}
 
 
-def _failed(nblm: NotebookLM, source: Source, today: str, entry: dict[str, Any]) -> bool:
+def _failed(
+    vault: Path, nblm: NotebookLM, source: Source, today: str, entry: dict[str, Any]
+) -> bool:
     """See where the quiz made before stands, and whether it is to be made again."""
-    held = nblm.outputs(source.notebooklm_id or "")
-    quiz = next((o for o in held if o.id == source.quiz_id), None)
-    if quiz is None:
-        entry |= {"outcome": Outcome.UNREAD, "reason": "the notebook holds no such quiz"}
-        return False
-    if quiz.status == "failed":
-        # Its id stays on the note until another's replaces it: once the source is distilled
-        # and past getting a first quiz, that id is what has this one made again.
-        return True
+    day = date.fromisoformat(today)
     try:
-        answers = read(quiz.record)
-    except UnreadRecordError as exc:
-        why = f"its answers could not be read: {exc}"
-        entry |= {"outcome": Outcome.UNREAD, "reason": why}
+        completed = tuple(date.fromisoformat(d) for d in source.quiz_completed_dates)
+    except ValueError as exc:
+        why = f"the note's `quiz_completed_dates` could not be read: {exc}"
+        entry |= {"outcome": Outcome.BROKE, "reason": why}
         return False
-    if answers.attempts:
-        latest = answers.attempts[-1].grades
-        entry["grades"] = dict(Counter(g for q, g in latest.items() if q not in answers.hidden))
-    stands = standing(answers.attempts, answers.hidden, date.fromisoformat(today))
+    stands = standing(completed, (), frozenset(), day)
+    # What NotebookLM keeps is read for a round at hand alone.
+    if stands.due:
+        held = nblm.outputs(source.notebooklm_id or "")
+        quiz = next((o for o in held if o.id == source.quiz_id), None)
+        if quiz is None:
+            entry |= {"outcome": Outcome.UNREAD, "reason": "the notebook holds no such quiz"}
+            return False
+        if quiz.status == "failed":
+            # Its id stays on the note until another's replaces it: once the source is distilled
+            # and past getting a first quiz, that id is what has this one made again.
+            return True
+        try:
+            answers = read(quiz.record)
+        except UnreadRecordError as exc:
+            why = f"its answers could not be read: {exc}"
+            entry |= {"outcome": Outcome.UNREAD, "reason": why}
+            return False
+        stands = standing(completed, answers.attempts, answers.hidden, day)
+        if stands.completed != completed:
+            dates = [d.isoformat() for d in stands.completed]
+            with vault_lock(vault):
+                stamp(vault, SOURCE, source.slug, {"quiz_completed_dates": dates}, today)
     entry["round"] = stands.round
     if stands.round is None:
         entry["outcome"] = Outcome.FINISHED

@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from notebooklm import exceptions
 
 from kboat.concept.note import Claim
 from kboat.distill.run import UnknownSourceError, distil_source
@@ -15,7 +14,7 @@ from kboat.frontmatter import parse_frontmatter
 from kboat.judgement import UNTRUSTED
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
-from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError, Output
+from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
 from kboat.write import upsert
 
 from ..fake_runner import FakeRunner
@@ -142,11 +141,6 @@ done: false
 
 Source: {URL}
 
-#### Summary
-
-- Pages map to frames.
-- The reader asked why four. #dialogue
-
 #### Basic Memory Report
 
 - `created:` Huge page
@@ -157,7 +151,6 @@ Source: {URL}
 
 #### To check
 
-- [ ] `summary:` read the points above
 - [ ] `uncreated candidate:` memory in general
 """  # noqa: RUF001
     )
@@ -174,37 +167,6 @@ def test_a_source_with_a_quiz_keeps_its_notebook_past_its_distillation(
     assert (report["outcome"], report["notebook"]["state"]) == ("distilled", "retained")
     assert "quiz" in report["notebook"]["reason"]
     assert (fields(world)["quiz_id"], account.deleted) == ("quiz-1", [])
-
-
-def quiz_failed(world: World, account: Account) -> None:
-    account.quizzes = [Output("quiz-1", "failed")]
-
-
-def quiz_gone(world: World, account: Account) -> None:
-    account.quizzes = []
-
-
-def quiz_dropped(world: World, account: Account) -> None:
-    line = "  - [x] drop this quiz and its remaining rounds `quiz-1`"
-    review = world.vault / "Reviews" / "2026-06-05.md"
-    review.write_text(f"### Quizzes\n\n{line}\n", encoding="utf-8")
-
-
-def quizzes_unlisted(world: World, account: Account) -> None:
-    def refuse(notebook_id: str) -> tuple[Output, ...]:
-        raise exceptions.ServerError("unwell")
-
-    account.outputs = refuse
-
-
-@pytest.mark.parametrize("unanswerable", [quiz_failed, quiz_gone, quiz_dropped, quizzes_unlisted])
-def test_a_source_whose_quiz_cannot_be_answered_is_summed_up_in_the_review(
-    world: World, account: Account, unanswerable: Callable[[World, Account], None]
-) -> None:
-    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
-    unanswerable(world, account)
-    assert run(world, account)["outcome"] == "distilled"
-    assert "#### Summary" in world.review.read_text(encoding="utf-8")
 
 
 def left_alone(world: World, account: Account, before: dict[str, str]) -> bool:
@@ -401,9 +363,8 @@ APPEND = placed("Page table", "append", ["c1"])
         ({"notes": [APPEND, HUGE, placed("Page table", "append", [])]}, "listed twice"),
         ({"notes": [APPEND, HUGE | {"claims": ["c1", "c2", "c3"]}]}, "more than once: ['c1']"),
         ({"notes": [APPEND, HUGE | {"claims": ["c2", "c3", "c9"]}]}, "no such claim: ['c9']"),
-        ({"summary": []}, "says nothing"),
-        ({"summary": [{"text": "a %% b", "dialogue": False}]}, "`;` or `%%`"),
-        ({"summary": [{"text": "a ![x](https://e.example/p)", "dialogue": False}]}, "as code"),
+        ({"merge_candidates": ["a %% b"]}, "`;` or `%%`"),
+        ({"merge_candidates": ["a ![x](https://e.example/p)"]}, "as code"),
         ({"merge_candidates": ["Vec<T>"]}, "not shown as written"),
         ({"related": [{"title": "Nowhere", "phrase": "x"}]}, "`related`"),
         ({"new_tags": [{"tag": "mem", "family": "Memory", "reason": "r"}]}, "already names"),
@@ -601,7 +562,6 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
     )
     run(world, account, extraction(), told)
     assert to_check(world) == [
-        "`summary:` read the points above",
         "`uncreated candidate:` mapping in general",
         "`uncreated candidate:` memory in general",
         "`merge candidate:` Page table and Huge page",
@@ -844,28 +804,13 @@ def review_items(world: World, label: str) -> list[str]:
     return [line for line in lines if line.startswith(head)][-1].removeprefix(head).split("; ")
 
 
-def test_a_summary_of_a_source_with_a_quiz_is_left_out_and_on_that_answers_record(
-    world: World, account: Account
-) -> None:
-    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
-    # Whatever it holds: nobody is to read it.
-    said = [{"text": "a %% b", "dialogue": False}]
-    judge = FakeJudge(extraction(), reconciliation(summary=said))
-    report = run(world, account, judge=judge)
-    assert (report["outcome"], report["warnings"]) == ("distilled", [])
-    assert "a %% b" not in world.review.read_text(encoding="utf-8")
-    assert "a %% b" not in "".join(check["prompt"] for check in judge.checks)
-    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
-    assert any("summary" in reason for reason in record["refused"])
-
-
 def test_a_section_with_nothing_to_check_has_no_part_for_it_and_keeps_the_review_done(
     world: World, account: Account
 ) -> None:
     world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
     held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n"
     world.review.write_text(held, encoding="utf-8")
-    run(world, account, extraction(set_aside=[]), reconciliation(summary=[]))
+    run(world, account, extraction(set_aside=[]), reconciliation())
     text = world.review.read_text(encoding="utf-8")
     assert "### How paging works" in text
     assert "To check" not in text
@@ -1322,7 +1267,7 @@ def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
 
 
 NOTHING_DRAWN: dict[str, Any] = {"concepts": [], "related": [], "set_aside": []}
-NOTHING_PLACED = reconciliation(notes=[], summary=[], related=[])
+NOTHING_PLACED = reconciliation(notes=[], related=[])
 
 
 def refusals(report: dict[str, Any], purpose: str) -> list[list[str]]:

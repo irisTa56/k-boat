@@ -37,7 +37,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
 - `kboat-studio` — the quizzes a distilled source is reviewed by.
-  - `run` has NotebookLM make a quiz for each source marked `distill`, and says of each quiz made before which round is due, from the attempts NotebookLM keeps.
+  - `run` has NotebookLM make a quiz for each source marked `distill`, and says of each quiz made before which round is due, noting on the source the day each was completed, as the grades NotebookLM gives say.
   - It discards the notebook of a distilled source once the quiz's rounds are complete or the reader dropped it in a review.
   - It calls no model of its own; the module's docstring has the report's keys and exit codes.
 - `kboat-concept` — `shape`, the reading-group classifier: reads the concept note at a path relative to the knowledge root and answers whether its `## Observations` carries any `###` group at all.

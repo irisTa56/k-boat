@@ -29,8 +29,6 @@ class Material:
     unread: list[str] = field(default_factory=list)
     # Whether `text` holds passages the reader copied among comments of their own.
     book: bool = False
-    # Whether a quiz in the notebook reviews it, in place of a summary.
-    quizzed: bool = False
 
 
 _IMAGE = re.compile(r"!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)")

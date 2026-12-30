@@ -66,6 +66,8 @@ class Source:
     # refuses the whole note over.
     repeated_keys: tuple[str, ...] = ()
     quiz_id: str | None = None
+    # As the note has them, whatever they hold.
+    quiz_completed_dates: tuple[str, ...] = ()
 
     @classmethod
     def from_frontmatter(
@@ -85,6 +87,7 @@ class Source:
         # for `topics: []` — all "empty".
         summary = fm.get("summary")
         topics = fm.get("topics")
+        dates = fm.get("quiz_completed_dates")
         return cls(
             slug=slug,
             path=path,
@@ -105,6 +108,11 @@ class Source:
             ),
             repeated_keys=repeated_keys,
             quiz_id=_nonblank(fm.get("quiz_id")),
+            quiz_completed_dates=tuple(
+                str(d)
+                for d in (dates if isinstance(dates, list) else [dates])
+                if d not in (None, "")
+            ),
         )
 
     @property

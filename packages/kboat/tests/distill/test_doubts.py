@@ -122,26 +122,23 @@ def test_the_example_of_a_claim_is_checked_with_it(world: World) -> None:
     assert [s["text"] for s in stated(judge.checks[0])] == ["The kernel maps them.\nmap(page)"]
 
 
-def test_the_openings_and_the_summary_are_checked_once_the_claims_are_placed(
-    world: World,
-) -> None:
-    put_right = reconciliation(summary=[{"text": "Some pages map.", "dialogue": False}])
+def test_the_openings_are_checked_once_the_claims_are_placed(world: World) -> None:
+    append, create = reconciliation()["notes"]
+    put_right = reconciliation(notes=[append, create | {"opening": "Some pages are huge."}])
     judge = FakeJudge(
         extraction(),
         reconciliation(),
         put_right,
-        doubting=[doubts(), doubts(("s1", "the article says some"))],
+        doubting=[doubts(), doubts(("s0", "the article says some"))],
     )
     assert distil(world, judge)["outcome"] == "distilled"
     assert [(s["kind"], s["about"], s["from"], s["text"]) for s in stated(judge.checks[1])] == [
         ("opening", "Huge page", "article", "Huge page is a kind of page."),
-        ("summary", "", "article", "Pages map to frames."),
-        ("summary", "", "dialogue", "The reader asked why four."),
     ]
     assert "the article says some" in judge.calls[2]["prompt"]
-    review = world.review.read_text(encoding="utf-8")
-    assert "Some pages map." in review
-    assert "Pages map to frames." not in review
+    written = world.concept("Huge page").read_text(encoding="utf-8")
+    assert "Some pages are huge." in written
+    assert "Huge page is a kind of page." not in written
     assert (len(judge.calls), len(judge.checks)) == (3, 2)
 
 
@@ -199,17 +196,15 @@ def test_the_log_says_of_each_doubt_whether_the_words_were_kept(world: World) ->
 
 
 def test_words_now_laid_to_a_dialogue_are_not_told_as_kept(world: World) -> None:
-    moved = [
-        {"text": "Pages map to frames.", "dialogue": True},
-        {"text": "The reader asked why four.", "dialogue": True},
-    ]
+    text = "The kernel maps them."
+    said = drawn(text, grounding="dialogue", dialogue="as_stated", gist="the mapping")
     judge = FakeJudge(
-        extraction(),
-        reconciliation(),
-        reconciliation(summary=moved),
-        doubting=[doubts(), doubts(("s1", "only the dialogue says so"))],
+        extraction(concepts=[{"name": "Page table", "claims": [drawn(text)]}]),
+        extraction(concepts=[{"name": "Page table", "claims": [said]}]),
+        reconciliation(notes=[placed("Page table", "append", ["c1"])]),
+        doubting=[doubts(("s0", "only the dialogue says so"))],
     )
-    record = next(c for c in distil(world, judge)["calls"] if c["purpose"] == "check_placed")
+    record = next(c for c in distil(world, judge)["calls"] if c["purpose"] == "check_drawn")
     assert [d["kept"] for d in record["doubts"]] == [False]
 
 
@@ -302,7 +297,7 @@ def test_a_reading_with_no_claim_drawn_has_none_checked(world: World) -> None:
     said = reconciliation(notes=[], related=[])
     judge = FakeJudge(extraction(concepts=[]), said)
     distil(world, judge)
-    assert [s["kind"] for s in stated(judge.checks[0])] == ["summary", "summary"]
+    assert judge.checks == []
 
 
 def test_the_check_of_a_book_is_told_how_its_note_is_read(world: World) -> None:
@@ -335,8 +330,9 @@ def test_a_correction_of_a_dialogues_claim_is_not_checked_against_the_dialogue(
         drawn("A page table maps pages to frames."),
     ]
     concepts = [{"name": "Page table", "claims": claims}]
-    placing = reconciliation(notes=[placed("Page table", "append", ["c1", "c2", "c3", "c4"])])
-    judge = FakeJudge(extraction(concepts=concepts), placing)
+    everything = ["c1", "c2", "c3", "c4"]
+    grown = placed("Page table", "append", everything, opening="A page table is a map.")
+    judge = FakeJudge(extraction(concepts=concepts), reconciliation(notes=[grown]))
 
     assert distil(world, judge)["outcome"] == "distilled"
     shown = [(s["from"], s["text"]) for s in stated(judge.checks[0])]

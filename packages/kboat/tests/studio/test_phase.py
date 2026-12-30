@@ -257,17 +257,12 @@ def test_a_quiz_that_failed_and_is_refused_again_is_asked_for_on_a_later_run(
 
 # The reading of 2026-06-02 is not yet distilled on `TODAY`, 2026-06-12.
 @pytest.mark.parametrize(
-    ("attempts", "outcome", "number", "grades"),
+    ("attempts", "outcome", "number", "completed"),
     [
-        ([], "due", 1, {}),
-        (
-            [finished("2026-06-10", "correct", "incorrect", "incorrect")],
-            "due",
-            1,
-            {"correct": 1, "incorrect": 2},
-        ),
-        ([finished("2026-06-10", "correct")], "waiting", 2, {"correct": 1}),
-        ([finished("2026-06-05", "correct")], "due", 2, {"correct": 1}),
+        ([], "due", 1, None),
+        ([finished("2026-06-10", "correct", "incorrect")], "due", 1, None),
+        ([finished("2026-06-10", "correct")], "waiting", 2, ["2026-06-10"]),
+        ([finished("2026-06-05", "correct")], "due", 2, ["2026-06-05"]),
     ],
 )
 def test_a_quiz_made_before_is_told_by_where_its_rounds_stand(
@@ -276,14 +271,75 @@ def test_a_quiz_made_before_is_told_by_where_its_rounds_stand(
     attempts: list[dict[str, Any]],
     outcome: str,
     number: int,
-    grades: dict[str, int],
+    completed: list[str] | None,
 ) -> None:
     studio.answered(*attempts)
 
     entry = only(phase(world, studio, quiz_id="quiz-1"))
 
-    assert (entry["outcome"], entry["round"], entry["grades"]) == (outcome, number, grades)
+    assert (entry["outcome"], entry["round"]) == (outcome, number)
+    assert held(world).get("quiz_completed_dates") == completed
     assert studio.asked == []
+
+
+def dates(*days: str) -> str:
+    return "".join(f"\n  - {day}" for day in days)
+
+
+def test_a_round_completed_before_stands_though_notebooklm_lost_its_attempts(
+    world: World, studio: Studio
+) -> None:
+    studio.answered()
+    fields = {"quiz_id": "quiz-1", "quiz_completed_dates": dates("2026-06-05")}
+
+    entry = only(phase(world, studio, **fields))
+
+    assert (entry["outcome"], entry["round"]) == ("due", 2)
+    assert held(world)["quiz_completed_dates"] == ["2026-06-05"]
+
+
+def test_a_quiz_whose_next_round_is_not_due_is_not_asked_after(
+    world: World, studio: Studio
+) -> None:
+    studio.failing.add("outputs")
+    fields = {"quiz_id": "quiz-1", "quiz_completed_dates": dates("2026-06-10")}
+
+    entry = only(phase(world, studio, **fields))
+
+    assert (entry["outcome"], entry["round"]) == ("waiting", 2)
+
+
+def test_completed_dates_that_are_none_are_told_and_keep_the_notebook(
+    world: World, studio: Studio
+) -> None:
+    studio.answered(*THREE_ROUNDS)
+    fields = {"quiz_id": "quiz-1", "quiz_completed_dates": dates("soon")}
+
+    entry = only(phase(world, studio, distilled_date="2026-06-09", **fields))
+
+    assert (entry["outcome"], studio.deleted) == ("broke", [])
+    assert "quiz_completed_dates" in entry["reason"]
+    assert held(world)["quiz_completed_dates"] == ["soon"]
+
+
+def test_a_quiz_made_anew_starts_with_no_round_complete(world: World, studio: Studio) -> None:
+    studio.answered(status="failed")
+    fields = {"quiz_id": "quiz-1", "quiz_completed_dates": dates("2026-06-01")}
+
+    assert only(phase(world, studio, **fields))["outcome"] == "made"
+    assert not held(world).get("quiz_completed_dates")
+
+
+@pytest.mark.usefixtures("brief_lock_wait")
+def test_a_round_the_vault_did_not_take_is_left_to_the_next_run(
+    world: World, studio: Studio
+) -> None:
+    studio.answered(*THREE_ROUNDS)
+    world.note.write_text(source(quiz_id="quiz-1", distilled_date="2026-06-09"), encoding="utf-8")
+    with vault_lock(world.vault):
+        entry = only(phase(world, studio))
+    assert (entry["outcome"], studio.deleted) == ("retry", [])
+    assert only(phase(world, studio))["outcome"] == "finished"
 
 
 THREE_ROUNDS = [finished(day, "correct") for day in ("2026-04-01", "2026-04-10", "2026-05-10")]
@@ -300,6 +356,7 @@ def test_the_notebook_goes_once_the_source_is_distilled_and_the_rounds_are_compl
     assert entry["notebook"] == {"state": "discarded", "reason": None}
     assert studio.deleted == ["nb"]
     assert not held(world).get("quiz_id")
+    assert not held(world).get("quiz_completed_dates")
     assert not held(world).get("notebooklm_id")
 
 
@@ -336,6 +393,7 @@ def test_a_kept_source_whose_quiz_is_complete_is_looked_into_no_more(
 
     assert (entry["outcome"], studio.deleted) == ("finished", [])
     assert held(world)["notebooklm_id"] == "nb"
+    assert not held(world).get("quiz_completed_dates")
     report, _ = phase(world, studio)
     assert report["quizzes"] == []
 
@@ -488,10 +546,10 @@ def test_a_vault_whose_lock_cannot_be_taken_is_no_matter_for_the_next_run(
     assert "cannot take the vault lock" in entry["reason"]
 
 
-def test_a_question_the_reader_hid_counts_in_no_grade(world: World, studio: Studio) -> None:
+def test_a_question_the_reader_hid_is_not_waited_for(world: World, studio: Studio) -> None:
     kept = record(
         attemptHistory=[finished("2026-06-10", "correct", "incorrect")], hiddenQuestionIndices=[1]
     )
     studio.held = [Output("quiz-1", "completed", kept)]
     entry = only(phase(world, studio, quiz_id="quiz-1"))
-    assert (entry["round"], entry["grades"]) == (2, {"correct": 1})
+    assert entry["round"] == 2

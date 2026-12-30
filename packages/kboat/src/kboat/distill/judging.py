@@ -186,7 +186,7 @@ existing note. `phrase` names it.
 Two languages are in use. `title`, `heading`, `earlier_heading` and `opening` go into the \
 knowledge base and are in the language of the claims and notes given, whatever the rest is in. \
 The reader's review is in the language of `<note_summary>`: write \
-`phrase`, `added`, `summary` and `merge_candidates` in the language of `<note_summary>`, \
+`phrase`, `added` and `merge_candidates` in the language of `<note_summary>`, \
 keeping the names of notes and established technical terms as they are, and following that \
 language's own writing conventions.
 
@@ -195,28 +195,6 @@ each with a `phrase` saying how. `merge_candidates` names pairs of the notes giv
 seem to be about one concept. Each is short, or empty.
 
 In all of these, do not use `;` or `%%`, and put a name such as `Vec<T>` in backticks.
-"""
-
-_SUMMARY = """
-`summary` is what the reader will read to fix the reading in memory, one point to an entry:
-
-- the key points of the article, each understandable on its own: say plainly what the article \
-says in words that need its context;
-- what the reader was after, from the questions they asked and the points they doubted. Where \
-the article itself answers one, give it no entry of its own: say that the reader asked in the \
-entry that gives the article's point, with `dialogue` false;
-- what the dialogues added, with `dialogue` true. It is true for every point the article does \
-not itself state.
-- Be selective: do not cover the article, give the few points most worth remembering, and join \
-those that make one point into one entry, though never what the article states with what only a \
-dialogue added.
-- Do not repeat `<note_summary>`, which the reader has.
-- What is said above of `;`, `%%` and backticks holds here too.
-"""
-
-# A quiz asks the reader to recall what a summary would give away.
-_NO_SUMMARY = """
-Leave `summary` empty: the reader reviews this article by answering a quiz on it.
 """
 
 _BOOK = """
@@ -276,7 +254,6 @@ _PLACED = answer_schema(
     repeated=_list(answer_schema(claim=STRING, line=STRING, phrase=STRING)),
     left=_list(answer_schema(claims=_list(STRING), phrase=STRING)),
     new_tags=_list(answer_schema(tag=STRING, family=STRING, reason=STRING)),
-    summary=_list(answer_schema(text=STRING, dialogue={"type": "boolean"})),
     related=_list(answer_schema(title=STRING, phrase=STRING)),
     merge_candidates=_list(STRING),
 )
@@ -342,7 +319,6 @@ class Plan:
     additions: list[Addition]
     skipped: list[str]
     left: list[str]
-    summary: list[tuple[str, bool]]
     related: list[str]
     merges: list[str]
     warnings: list[str] = field(default_factory=list)
@@ -474,9 +450,8 @@ def judge(
     `guides` are what the reader's own guides to writing add to the instructions.
     Raises `NotJudgedError` without a usable answer.
     """
-    system_prompt = _TASK + _EXTRACT + _RECONCILE
-    system_prompt += (_NO_SUMMARY if material.quizzed else _SUMMARY) + UNTRUSTED
-    system_prompt += (_BOOK if material.book else "") + guides
+    system_prompt = _TASK + _EXTRACT + _RECONCILE + UNTRUSTED + (_BOOK if material.book else "")
+    system_prompt += guides
     talk = talks.open(system_prompt=system_prompt, schema=_SCHEMA)
     check = Check(talks, material)
     extraction = _extract(talk, check, material, base)
@@ -485,7 +460,7 @@ def judge(
         for d in extraction.claims.values()
         if d.dialogue == "corrected" and not d.claim.grounded
     ]
-    plan = _reconcile(talk, check, material, base, extraction, today)
+    plan = _reconcile(talk, check, material.reading, base, extraction, today)
     return extraction, replace(plan, warnings=[*check.warnings, *plan.warnings])
 
 
@@ -593,32 +568,28 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
 
 def _prose_stated(got: dict[str, Any], plan: Plan, claims: dict[str, Drawn]) -> list[Statement]:
     """The openings that `plan` writes, each resting on what the `claims` its note takes rest
-    on, and the summary."""
+    on."""
     written = {c.title for c in plan.creations} | {a.title for a in plan.additions if a.revised}
 
     def rests_on(note: dict[str, Any]) -> str:
         return "article" if any(claims[c].claim.grounded for c in note["claims"]) else "dialogue"
 
-    openings = [
+    return [
         Statement("opening", note["title"], rests_on(note), opening)
         for note in got["notes"]
         if note["title"] in written and (opening := note["opening"].strip())
-    ]
-    return openings + [
-        Statement("summary", "", "dialogue" if said else "article", text)
-        for text, said in plan.summary
     ]
 
 
 def _reconcile(
     talk: Talk,
     check: Check,
-    material: Material,
+    reading: Reading,
     base: Base,
     extraction: Extraction,
     today: str,
 ) -> Plan:
-    shown = _Shown(base, material.reading, _to_show(base, material.reading, extraction))
+    shown = _Shown(base, reading, _to_show(base, reading, extraction))
     claims = "\n".join(
         json.dumps(
             {
@@ -639,7 +610,7 @@ def _reconcile(
     )
 
     def read(got: dict[str, Any]) -> Plan:
-        answer = _Reconciled(got, material, base, extraction, shown, today)
+        answer = _Reconciled(got, reading, base, extraction, shown, today)
         plan = answer.plan()
         if answer.dropped:
             talk.refused(answer.dropped)
@@ -671,15 +642,14 @@ class _Reconciled:
     def __init__(
         self,
         got: dict[str, Any],
-        material: Material,
+        reading: Reading,
         base: Base,
         extraction: Extraction,
         shown: _Shown,
         today: str,
     ) -> None:
         self.got = got
-        self.reading = material.reading
-        self.quizzed = material.quizzed
+        self.reading = reading
         self.base = base
         self.claims = extraction.claims
         self.shown = shown
@@ -708,23 +678,14 @@ class _Reconciled:
         ]
         # What is left repeats claims in a note the answer writes nothing to.
         additions += [self._provenance(title, groups) for title, groups in repeats.items()]
-        phrase, phrases = self.problems.phrase, self.problems.phrases
-        summary: list[tuple[str, bool]] = []
-        if not self.quizzed:
-            summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
-            if not any(text for text, _ in summary):
-                self.problems.add("`summary` says nothing")
-        elif any(point["text"].strip() for point in self.got["summary"]):
-            self.dropped.append("`summary` given, though the reader reviews it by a quiz")
         plan = Plan(
             creations=[c for c in creations if c is not None],
             # A replay repeats what it placed before, which leaves the note as it is.
             additions=[a for a in additions if a is not None and a.compose(a.read) != a.read],
             skipped=self._skipped(),
             left=[self.problems.told(entry["phrase"], "left") for entry in self.got["left"]],
-            summary=[(text, said) for text, said in summary if text],
             related=self._related(),
-            merges=phrases(self.got["merge_candidates"], "merge_candidates"),
+            merges=self.problems.phrases(self.got["merge_candidates"], "merge_candidates"),
             warnings=self.warnings,
         )
         self.problems.settle()

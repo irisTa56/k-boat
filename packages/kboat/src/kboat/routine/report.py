@@ -1,9 +1,9 @@
-"""The run's report, at the top of the day's review note.
+"""The run's report, above the readings in the day's review note.
 
 The layout is the `kboat-notes` skill's, "Review note". What a phase reports holds text of
 pages and of a model, so each piece is put on one line with its Markdown escaped: no line of
-the report may pass for one of the distillation's sections, whose heading is a `### ` and
-whose `Source:` line is how `kboat.distill.review` knows a reading the note holds already.
+the report may pass for the `Source:` line by which `kboat.distill.review` knows a reading the
+note holds already.
 """
 
 import os
@@ -18,41 +18,23 @@ from typing import Any
 from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, SOURCE
-from kboat.studio.phase import OFFERED, Outcome
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
 from kboat.studio.quiz import DROP
+from kboat.studio.review import section
 
 from .order import locked
 from .phase import Ended
 from .verdict import LOGIN, Finding, each_entry, model_calls
 
-# How a notebook's address follows from its id, as the source note has it.
-_NOTEBOOK_URL = next(
-    f.derived for f in SOURCE.fields if f.derived is not None and f.name == "notebooklm_url"
-)
 DISTILLATION_HEADING = "## Distillation"
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
-_QUIZ = "quiz: "
 # A box that waits for the reader. The one that drops a quiz does not: a quiz they go on with
 # leaves it unticked.
 _UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{DROP})")
-# The endings that list a quiz, where there is one.
-_LISTED = OFFERED | {Outcome.UNREAD, Outcome.NOT_MADE, Outcome.BROKE}
-# The endings that tell where a quiz stands, of which those the reader has to deal with are listed.
-_KNOWN = OFFERED | {
-    Outcome.NOT_MADE,
-    Outcome.WAITING,
-    Outcome.FINISHED,
-    Outcome.DROPPED,
-    Outcome.UNREAD,
-}
-# A run that looked into every quiz lists those to answer anew, so in an older review their
-# boxes wait for no one.
-_UNTICKED_BEFORE = re.compile(rf"{_UNTICKED.pattern}(?!{_QUIZ})")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 
@@ -75,23 +57,20 @@ def compose(
     checkout: Path,
     ticks: Ticks = Ticks(),
 ) -> str:
-    """The report as Markdown, what a person has to act on first.
+    """The report as Markdown, what a person has to act on first, below the quizzes to answer.
 
     A notebook that `ticks` holds is not listed among those no note references.
     """
     needing = [f for f in findings if f.needs_a_person]
     quiet = [f for f in findings if not f.needs_a_person]
-    lines = [f"## Run {at}", ""]
+    studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
+    lines = [*section(studio["quizzes"] if studio else ()), f"## Run {at}", ""]
     if needing:
         lines += ["#### Needs a person", "", *_how(needing, checkout), *_listed(needing)]
-    else:
-        lines += ["Nothing needs a person.", ""]
     if not_run:
         lines += [f"Not run: {', '.join(not_run)}", ""]
     if quiet:
         lines += ["#### Left as designed, or to the next run", "", *_listed(quiet)]
-    if quizzes := [line for end in ends if end.phase == "studio" for line in _offered(end)]:
-        lines += ["#### Quizzes", "", *quizzes, ""]
     phases = [line for end in ends for line in _phase(end)]
     phases += [f"- log of the run: `{log}`"] if log else []
     lines += _folded(f"Phases ({len(ends)})", phases)
@@ -133,44 +112,32 @@ def put(vault: Path, today: str, report: str) -> None:
     lock.
     """
     path, held = opened(vault, today)
-    head, body = _split(undone(held) if _waits(report, _UNTICKED) else held)
+    head, body = _split(undone(held) if _waits(report) else held)
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
     atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
 
 
-def settle(vault: Path, today: str, ends: Sequence[Ended]) -> None:
-    """Set `done` on each review with no box left that waits for its reader, once the day's
-    holds the report of the run whose phases ended as `ends` says.
+def settle(vault: Path, today: str) -> None:
+    """Set `done` on each review of another day than `today` with no box left that waits for
+    its reader. The day's own stays on the list, whatever it holds.
 
     One that cannot be read or written is told on stderr and costs no other its flag. The
     caller holds the vault lock.
     """
-    before = _UNTICKED_BEFORE if _saw_quizzes(ends) else _UNTICKED
     for path in list_note_dir(vault / REVIEWS_DIR, required=True):
+        if path.stem == today:
+            continue
         try:
             note = path.read_text(encoding="utf-8")
-            box = _UNTICKED if path.stem == today else before
-            if parse_frontmatter(note).get("done") is False and not _waits(note, box):
+            if parse_frontmatter(note).get("done") is False and not _waits(note):
                 atomic_write_text(path, set_field(note, "done", "true"))
         except (OSError, UnicodeDecodeError, FrontmatterError) as exc:
             sys.stderr.write(f"{REVIEWS_DIR}/{path.name}: `done` not set: {exc}\n")
 
 
-def _saw_quizzes(ends: Sequence[Ended]) -> bool:
-    """Whether the run found where every quiz stands."""
-    report = next((e.report for e in ends if e.phase == "studio" and not locked(e)), None)
-    return (
-        report is not None
-        and report["stopped"] is None
-        # A source note that could not be read has its quiz nowhere else in the report.
-        and not report["anomalies"]
-        and all(e["outcome"] in _KNOWN for e in report["quizzes"])
-    )
-
-
-def _waits(text: str, box: re.Pattern[str]) -> bool:
-    return any(box.match(line) for line in text.splitlines())
+def _waits(text: str) -> bool:
+    return any(_UNTICKED.match(line) for line in text.splitlines())
 
 
 def _split(note: str) -> tuple[str, str]:
@@ -207,33 +174,6 @@ def _how(needing: Sequence[Finding], checkout: Path) -> list[str]:
             "as the skill named there says."
         )
     return [*lines, ""]
-
-
-def _offered(end: Ended) -> list[str]:
-    """The quizzes to answer, each with a box, and those that only the reader can let go of,
-    each with the box that drops it."""
-    lines: list[str] = []
-    for e in (end.report or {}).get("quizzes", ()):
-        if e["quiz_id"] is None or e["outcome"] not in _LISTED:
-            continue
-        # The title stands outside the link, whose text a bracket in it would end.
-        link = f"[notebook]({_NOTEBOOK_URL.value(e['notebooklm_id'])})"
-        quiz = f"{_text(e['title'])} ({link})"
-        if e["outcome"] == Outcome.UNREAD:
-            told = f"{quiz}, whose answers could not be read"
-        elif e["outcome"] == Outcome.NOT_MADE:
-            told = f"{quiz}, whose quiz failed"
-        elif e["outcome"] == Outcome.BROKE:
-            # The quiz itself may be sound.
-            told = f"{quiz}, whose quiz met an error"
-        else:
-            grades = ", ".join(f"{n} {_text(grade)}" for grade, n in e["grades"].items())
-            latest = f", its latest attempt {grades}" if grades else ""
-            told = f"round {e['round']} of {quiz}{latest}"
-        # A finding has the box of the others.
-        box = "[ ] " if e["outcome"] in OFFERED else ""
-        lines += [f"- {box}{_QUIZ}{told}", f"  - [ ] {DROP} `{e['quiz_id']}`"]
-    return lines
 
 
 def _listed(findings: Sequence[Finding]) -> list[str]:

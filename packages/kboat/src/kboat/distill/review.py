@@ -27,9 +27,6 @@ WRITTEN_BEFORE = "already written by an earlier pass"
 @dataclass
 class Section:
     reading: Reading
-    # Each point, and whether it came from the dialogue rather than the source; none where the
-    # reader has a quiz.
-    summary: list[tuple[str, bool]]
     created: list[str] = field(default_factory=list)
     appended: list[str] = field(default_factory=list)
     related: list[str] = field(default_factory=list)
@@ -44,7 +41,6 @@ class Section:
         return [
             f"- [ ] `{label}:` {item}"
             for label, items in (
-                ("summary", ["read the points above"] if self.summary else []),
                 ("corrected from dialogue", self.corrected),
                 ("uncreated candidate", self.candidates),
                 ("merge candidate", self.merges),
@@ -55,14 +51,12 @@ class Section:
     @property
     def text(self) -> str:
         title = as_shown(self.reading.title)
-        summary = [f"- {text}{' #dialogue' if said else ''}" for text, said in self.summary]
         return "\n".join(
             [
                 f"### {title}",
                 "",
                 _source_line(self.reading),
                 "",
-                *(["#### Summary", "", *summary, ""] if self.summary else []),
                 "#### Basic Memory Report",
                 "",
                 f"- `created:` {_items(self.created)}",

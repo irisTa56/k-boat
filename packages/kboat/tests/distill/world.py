@@ -250,10 +250,6 @@ def reconciliation(**fields: Any) -> dict[str, Any]:
         "repeated": [],
         "left": [],
         "new_tags": [],
-        "summary": [
-            {"text": "Pages map to frames.", "dialogue": False},
-            {"text": "The reader asked why four.", "dialogue": True},
-        ],
         "related": [{"title": "Page table", "phrase": "the same map"}],
         "merge_candidates": [],
     } | fields

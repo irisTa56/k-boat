@@ -61,9 +61,8 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     assert _run(vault, launch) is None
     assert launch.phases == ORDER
     note = _note(vault)
-    # Nothing in it waits for the reader.
-    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n## Run ")
-    assert "Nothing needs a person." in note
+    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\ndone: false\n---\n\n## Run ")
+    assert "#### Needs a person" not in note
     assert "nothing picked" in note
     for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
         assert unsaid not in note
@@ -359,7 +358,6 @@ def test_the_copy_kept_with_the_logs_says_why_the_vault_refused_the_report(
     assert _run(vault, Launcher()) == ANOMALY
     [kept] = (vault.parent / "logs").glob("routine-*.md")
     note = kept.read_text(encoding="utf-8")
-    assert "Nothing needs a person." not in note
     assert why in _needs_a_person(note)
 
 
@@ -1016,7 +1014,10 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
 
 @pytest.mark.parametrize(
     ("outcome", "first"),
-    [("needs_human", "#### Needs a person"), ("retry", "Nothing needs a person.")],
+    [
+        ("needs_human", "#### Needs a person"),
+        ("retry", "#### Left as designed, or to the next run"),
+    ],
 )
 def test_what_needs_a_person_stands_first_under_the_run_s_heading(
     vault: Path, outcome: str, first: str
@@ -1033,57 +1034,55 @@ def test_what_needs_a_person_stands_first_under_the_run_s_heading(
 
 
 def _quizzes(note: str) -> str:
-    _, _, after = note.partition("#### Quizzes\n\n")
-    return after.partition("\n\n")[0]
+    _, _, after = note.partition("## Quizzes\n\n")
+    return after.partition("\n## ")[0]
 
 
-def test_each_quiz_that_waits_for_the_reader_has_a_box_and_one_that_drops_it(vault: Path) -> None:
+def test_the_quizzes_that_wait_for_the_reader_stand_above_the_run(vault: Path) -> None:
     entries = [
         quizzed("due"),
-        quizzed("made", quiz_id="quiz-8", round=1, grades={}, title="New [one]"),
-        quizzed("unread", quiz_id="quiz-7", round=None, grades={}),
+        quizzed("made", quiz_id="quiz-8", round=1, title="New [one]"),
+        quizzed("unread", quiz_id="quiz-7", round=None),
         *(quizzed(o) for o in ("waiting", "finished", "dropped", "retry")),
         quizzed("not_made", quiz_id=None),
     ]
     _run(vault, Launcher(ended("studio", quizzes=entries)))
-    url = "https://notebooklm.google.com/notebook/nb-9"
+    url = "https://notebooklm.google.com/notebook/nb-9?artifactId=quiz-"
     drop = "drop this quiz and its remaining rounds"
-    assert _quizzes(_note(vault)) == (
-        f"- [ ] quiz: round 2 of Quizzed ([notebook]({url})), its latest attempt 5 correct, 1 incorrect\n"
-        f"  - [ ] {drop} `quiz-9`\n"
-        f"- [ ] quiz: round 1 of New \\[one] ([notebook]({url}))\n"
-        f"  - [ ] {drop} `quiz-8`\n"
-        f"- quiz: Quizzed ([notebook]({url})), whose answers could not be read\n"
-        f"  - [ ] {drop} `quiz-7`"
+    _, _, body = _note(vault).partition("\n---\n\n")
+    assert body.partition("## Run ")[0] == (
+        "## Quizzes\n\n"
+        f"### Round 2: [Quizzed]({url}9)\n\n- [ ] {drop} `quiz-9`\n\n"
+        f"### Round 1: [New \\[one\\]]({url}8)\n\n- [ ] {drop} `quiz-8`\n\n"
+        f"### [Quizzed]({url}7)\n\n- its answers could not be read\n- [ ] {drop} `quiz-7`\n\n"
     )
 
 
 def test_a_quiz_that_failed_and_was_not_made_again_can_be_dropped(vault: Path) -> None:
-    failed_again = quizzed("not_made", round=None, grades={}, title="Failed")
-    unmade = quizzed("not_made", quiz_id=None, round=None, grades={}, title="Unmade")
+    failed_again = quizzed("not_made", round=None, title="Failed")
+    unmade = quizzed("not_made", quiz_id=None, round=None, title="Unmade")
     _run(vault, Launcher(ended("studio", quizzes=[failed_again, unmade])))
     part = _quizzes(_note(vault))
     assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
-    assert "\n- quiz: Failed" in f"\n{part}"
+    assert "### [Failed](" in part
     assert "Unmade" not in part
 
 
 def test_a_quiz_met_by_an_unforeseen_error_can_be_dropped(vault: Path) -> None:
     # Dropping it may be the only way to let its notebook go, though the quiz may be sound.
-    met = quizzed("broke", round=None, grades={}, title="Broken")
-    unmade = quizzed("broke", quiz_id=None, round=None, grades={}, title="Unmade")
+    met = quizzed("broke", round=None, title="Broken")
+    unmade = quizzed("broke", quiz_id=None, round=None, title="Unmade")
     _run(vault, Launcher(ended("studio", quizzes=[met, unmade])))
     part = _quizzes(_note(vault))
     assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
-    own = [line for line in part.splitlines() if "Broken" in line]
-    assert [line.startswith("- quiz: Broken") for line in own] == [True]
-    assert "failed" not in own[0]
+    assert "### [Broken](" in part
+    assert "failed" not in part
     assert "Unmade" not in part
 
 
 def test_a_day_with_no_quiz_to_answer_says_nothing_of_them(vault: Path) -> None:
     _run(vault, Launcher(ended("studio", quizzes=[quizzed("waiting")])))
-    assert "#### Quizzes" not in _note(vault)
+    assert "## Quizzes" not in _note(vault)
 
 
 def test_a_notebook_discarded_once_its_quiz_was_done_is_told_under_the_phase(vault: Path) -> None:
@@ -1099,5 +1098,5 @@ def test_a_box_ticked_in_the_report_drops_the_quiz(vault: Path) -> None:
     path = vault / "Reviews" / f"{TODAY}.md"
     text = path.read_text(encoding="utf-8")
     assert dropped(vault)[0] == frozenset()
-    path.write_text(text.replace("  - [ ] drop", "  - [x] drop"), encoding="utf-8")
+    path.write_text(text.replace("- [ ] drop", "- [x] drop"), encoding="utf-8")
     assert dropped(vault)[0] == {"quiz-9"}

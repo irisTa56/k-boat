@@ -86,7 +86,6 @@ def quizzed(outcome: str, **more: Any) -> dict[str, Any]:
         "outcome": outcome,
         "reason": None if outcome in ("made", "due") else f"why {outcome}",
         "round": 2,
-        "grades": {"correct": 5, "incorrect": 1},
         "warnings": [],
         "notebook": None,
         **more,

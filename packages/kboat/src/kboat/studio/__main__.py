@@ -7,8 +7,8 @@ done with (`kboat-notes`, "Studio outputs"). It calls no model of its own. Its r
 - `stopped`, why NotebookLM was not opened, or null;
 - `quizzes`, one for each source with a quiz or to get one, with its `slug`, `title`,
   `notebooklm_id`, `quiz_id`, `outcome` (one of `kboat.studio.phase.Outcome`), `reason`,
-  `round`, `grades`, `warnings` and `notebook` (`{state, reason}`, or null where the quiz
-  still holds it);
+  `round`, `warnings` and `notebook` (`{state, reason}`, or null where the quiz still holds
+  it);
 - `anomalies`, what of the vault could not be read;
 - `log`, the file holding the same report (`kboat.run_report`).
 

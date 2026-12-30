@@ -45,7 +45,7 @@ nothing of it. An empty list is a good answer.
 )
 
 # What each step's part holds that is checked, as a warning names it.
-_CHECKED = {"drawn": "the claims were", "placed": "the openings and the summary were"}
+_CHECKED = {"drawn": "the claims were", "placed": "the openings were"}
 _SCHEMA = answer_schema(
     doubts={"type": "array", "items": answer_schema(id=STRING, words=STRING, why=STRING)}
 )
@@ -69,7 +69,7 @@ statement from `dialogue` to it. The article says none of it, so it supports no 
 class Statement:
     """One thing written, as the check is shown it."""
 
-    # `claim`, `opening` or `summary`.
+    # `claim` or `opening`.
     kind: str
     # The concept or the note it is of.
     about: str

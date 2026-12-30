@@ -13,7 +13,7 @@ import contextlib
 import functools
 from collections.abc import Callable, Generator, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -38,7 +38,6 @@ from kboat.schema import (
     SOURCE,
     NoteSchema,
 )
-from kboat.studio.quiz import answerable
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
@@ -331,7 +330,7 @@ def _read(
     except (UnreadableError, FormatError, *NOTE_READ_ERRORS) as exc:
         raise _StoppedError(str(exc)) from exc
     report["warnings"] += material.unread
-    return replace(material, quizzed=answerable(vault, nblm, source))
+    return material
 
 
 def _guide(vault: Path, source: Source) -> Guide:
@@ -472,7 +471,6 @@ def _section(
     ]
     return Section(
         material.reading,
-        plan.summary,
         created=[c.title for c in written.created],
         appended=[_grown(a) for a in written.added],
         related=plan.related,
@@ -526,6 +524,8 @@ def _told_if_it_breaks[**P](
     return told
 
 
+# What a note says of its quiz, once that is done with.
+NO_QUIZ: dict[str, Any] = {"quiz_id": None, "quiz_completed_dates": None}
 # Why the notebook of a source marked `keep` stays.
 _KEPT = "the source is marked `keep`"
 
@@ -576,7 +576,7 @@ def discard_reviewed(
     retained = _retained(vault, source, quizzed=True)
     if retained == _KEPT:
         with vault_lock(vault):
-            stamp(vault, SOURCE, source.slug, {"quiz_id": None}, today)
+            stamp(vault, SOURCE, source.slug, NO_QUIZ, today)
     if retained is not None:
         return {"state": "retained", "reason": retained}
     return _discard(vault, nblm, source, today)
@@ -614,7 +614,7 @@ def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[
     try:
         with vault_lock(vault):
             # A quiz's id names nothing without its notebook.
-            stamp(vault, SOURCE, source.slug, {"notebooklm_id": None, "quiz_id": None}, today)
+            stamp(vault, SOURCE, source.slug, {"notebooklm_id": None} | NO_QUIZ, today)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         return {"state": "discarded", "reason": f"the note still names it: {exc}"}
     return {"state": "discarded", "reason": None}
