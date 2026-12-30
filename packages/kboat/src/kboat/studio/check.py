@@ -137,9 +137,10 @@ class Checking:
             asks = one_line(questions[n - 1].get("question"))
             faults.append({"question": n, "asks": asks, "what": what})
         if astray:
-            why = calls.refused(astray)
+            calls.refused(astray)
             if not faults:
-                raise _NotCheckedError(why)
+                # The review shows why unfolded, and what a fault says gives an answer away.
+                raise _NotCheckedError("the faults the model gave tell of no question")
         return faults
 
     def _wait(self, notebook_id: str, quiz_id: str) -> None:

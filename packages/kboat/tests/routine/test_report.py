@@ -1136,14 +1136,14 @@ def test_each_question_at_fault_has_a_box_and_why_folded_right_below_it(vault: P
 
 def test_a_quiz_not_checked_says_why_and_one_found_sound_says_nothing(vault: Path) -> None:
     entries = [
-        quizzed("due", check=_check("not_checked", reason="overloaded")),
+        quizzed("due", check=_check("not_checked", reason="'![x](u)'\nhas no text")),
         quizzed("due", quiz_id="quiz-8", check=_check("sound")),
         quizzed("due", quiz_id="quiz-7"),
     ]
     _run(vault, Launcher(ended("studio", quizzes=entries)))
     drop = "- [ ] drop this quiz and its remaining rounds"
     part = _quizzes(_note(vault))
-    assert f"{drop} `quiz-9`\n- not checked for errors yet: overloaded\n\n" in part
+    assert f"{drop} `quiz-9`\n- not checked for errors yet: '!\\[x](u)' has no text\n\n" in part
     assert f"{drop} `quiz-8`\n\n" in part
     assert "Question" not in part
 

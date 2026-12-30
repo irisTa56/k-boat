@@ -841,6 +841,7 @@ def test_a_model_that_gave_no_answer_leaves_the_quiz_unchecked(
     entry = only(phase(world, studio, FakeRunner("overloaded")))
 
     assert (entry["check"]["state"], entry["check"]["reason"]) == ("not_checked", "overloaded")
+    assert [(c["purpose"], c["error"]) for c in entry["calls"]] == [("check_quiz", "overloaded")]
 
 
 @pytest.mark.parametrize("fault", [(0, "x"), (3, "x"), (1, " ")])
@@ -859,6 +860,20 @@ def test_a_check_whose_every_fault_tells_of_no_question_found_nothing_out(
     entry = only(phase(world, studio, FakeRunner(faults((7, "x")))))
 
     assert entry["check"]["state"] == "not_checked"
+
+
+def test_the_reason_a_check_found_nothing_out_gives_none_of_the_models_words(
+    world: World, studio: Studio
+) -> None:
+    # The review prints the reason before the quiz is taken, and a fault tells an answer.
+    what = "It holds mappings, not pages."
+
+    entry = only(phase(world, studio, FakeRunner(faults((7, what)))))
+
+    assert entry["check"]["reason"]
+    assert what not in entry["check"]["reason"]
+    [call] = entry["calls"]
+    assert any(what in problem for problem in call["refused"])
 
 
 def test_an_error_nobody_foresaw_in_a_check_costs_the_quiz_nothing(
