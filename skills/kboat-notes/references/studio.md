@@ -68,14 +68,14 @@ Of these, one whose attempts could not be read and one that met such an error no
 
 A source with a `quiz_id` keeps its notebook past its distillation.
 The `studio` phase discards it once `distilled_date` is on the note and either round 3 is complete or the quiz was dropped, unless the source is `keep`.
-`quiz_id` and `quiz_completed_dates` are cleared then, for a `keep` source too, whose quiz is looked into no more.
+`quiz_id` and `quiz_completed_dates` are cleared with the notebook, so a `keep` source has them for as long as its notebook, and once `keep` is taken off the next run discards it.
 
 ## What a run asks of a person
 
 The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.studio.__main__`), and `kboat.routine.verdict` decides which endings notify.
 
 - **`unread`** — open the notebook at the note's `notebooklm_url`.
-  - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, and one not distilled yet whose notebook is gone is told of when it is to be.
+  - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, unless it is `keep`, and one not distilled yet whose notebook is gone is told of when it is to be.
   - Where the quiz is there and shows its answers, NotebookLM changed how it keeps them, and `kboat.studio.record` has to follow. Until it does, dropping the quiz is the one way to let the notebook go.
 - **`not_made` with a `quiz_id`** — the quiz failed, and `reason` says why there is no other. The next run asks for it again; where the reason stays the same, clear it or drop the quiz.
 - **`awaiting_quiz`, of the distillation** — the source is ripe and has no quiz, for the `reason` this phase gives.

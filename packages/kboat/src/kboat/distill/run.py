@@ -526,10 +526,8 @@ def _told_if_it_breaks[**P](
     return told
 
 
-# What a note says of its quiz, once that is done with.
+# What clears a quiz off a note.
 NO_QUIZ: dict[str, Any] = {"quiz_id": None, "quiz_completed_dates": None}
-# Why the notebook of a source marked `keep` stays.
-_KEPT = "the source is marked `keep`"
 
 
 @_told_if_it_breaks
@@ -559,7 +557,7 @@ def _retained(vault: Path, source: Source, *, quizzed: bool = False) -> str | No
         # Cleared since the run began, to have the source distilled again.
         return "the note says no more that it is distilled"
     if held.get("keep") is True:
-        return _KEPT
+        return "the source is marked `keep`"
     if (
         held.get("distill") is not True
         or held.get("dismiss") is True
@@ -574,14 +572,8 @@ def discard_reviewed(
     vault: Path, nblm: NotebookLM, source: Source, today: str
 ) -> dict[str, str | None]:
     """Discard the notebook of a distilled source whose quiz is done with, unless its note
-    says to keep it, and say what became of it as `discard_dismissed` does.
-
-    A note that keeps its notebook lets go of the quiz, so that no run looks into it again.
-    """
+    says to keep it, and say what became of it as `discard_dismissed` does."""
     retained = _retained(vault, source, quizzed=True)
-    if retained == _KEPT:
-        with vault_lock(vault):
-            stamp(vault, SOURCE, source.slug, NO_QUIZ, today)
     if retained is not None:
         return {"state": "retained", "reason": retained}
     return _discard(vault, nblm, source, today)

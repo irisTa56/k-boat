@@ -408,7 +408,7 @@ def test_a_note_that_says_keep_and_then_not_keeps_its_notebook(
     assert studio.deleted == []
 
 
-def test_a_kept_source_whose_quiz_is_complete_is_looked_into_no_more(
+def test_a_kept_source_whose_quiz_is_complete_lets_its_notebook_go_once_keep_is_taken_off(
     world: World, studio: Studio
 ) -> None:
     studio.answered(*THREE_ROUNDS)
@@ -416,10 +416,12 @@ def test_a_kept_source_whose_quiz_is_complete_is_looked_into_no_more(
     entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09", keep="true"))
 
     assert (entry["outcome"], studio.deleted) == ("finished", [])
-    assert held(world)["notebooklm_id"] == "nb"
-    assert not held(world).get("quiz_completed_dates")
-    report, _ = phase(world, studio)
-    assert report["quizzes"] == []
+    assert (held(world)["notebooklm_id"], held(world)["quiz_id"]) == ("nb", "quiz-1")
+    assert len(held(world)["quiz_completed_dates"]) == 3
+    text = world.note.read_text(encoding="utf-8")
+    world.note.write_text(text.replace("keep: true", "keep: false"), encoding="utf-8")
+    phase(world, studio)
+    assert (studio.deleted, held(world).get("quiz_id")) == (["nb"], None)
 
 
 @pytest.mark.parametrize("kept", [record(attemptHistory="another shape"), "no such quiz"])

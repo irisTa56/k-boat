@@ -27,7 +27,7 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type sour
 | `act_early` | `yes` or `no`, absent until the daily pick first reads the source's body, and written beside `body_chars` by the same call: whether the body's value is perishable, so that reading it sooner is worth more than reading it later, the Tier 0 test of [Daily pick](daily-pick.md#daily-pick). It records how the body's value decays rather than what the reader wants, so it stays true while interests move, and a `no` keeps the source out of Tier 0 on every later run instead of sending a summary that oversells it to the body read again. Never hand-edited. |
 | `notebooklm_id` | NotebookLM notebook id for this source's 1:1 notebook. Cleared once the notebook is discarded. |
 | `notebooklm_url` | NotebookLM view of the notebook. |
-| `quiz_id` | Id of the quiz the routine made in the notebook, absent until then and cleared once the quiz is done with, or with `notebooklm_id`. Never hand-edited. See [Studio outputs](studio.md). |
+| `quiz_id` | Id of the quiz the routine made in the notebook, absent until then and cleared with `notebooklm_id`. Never hand-edited. See [Studio outputs](studio.md). |
 | `quiz_completed_dates` | List of the days the quiz's rounds were completed on, in order, absent until the first one was and cleared with `quiz_id`. Never hand-edited. See [The three rounds](studio.md#the-three-rounds). |
 | `tags` | Empty for now. |
 
@@ -104,7 +104,7 @@ The cooldown gates only the destructive actions (`distill`, `dismiss`); during i
 States are readable from the disposition flags plus the dates:
 
 - `distilled_date` set → distilled.
-  - Where `quiz_id` is still present, its quiz is not done with.
+  - Where `quiz_id` is still present, its quiz is not done with, or the source is `keep`.
 - `keep` set with `notebooklm_id` present → a retained "read later" source.
 - `dismiss` set with `notebooklm_id` empty → an abandoned tombstone.
 - `distill` or `dismiss` set with `distilled_date` empty and `notebooklm_id` present → in flight.
