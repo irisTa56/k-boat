@@ -1,9 +1,9 @@
-"""The run's report, at the top of the day's review note.
+"""The run's report, above the readings in the day's review note.
 
 The layout is the `kboat-notes` skill's, "Review note". What a phase reports holds text of
 pages and of a model, so each piece is put on one line with its Markdown escaped: no line of
-the report may pass for one of the distillation's sections, whose heading is a `### ` and
-whose `Source:` line is how `kboat.distill.review` knows a reading the note holds already.
+the report may pass for the `Source:` line by which `kboat.distill.review` knows a reading the
+note holds already.
 """
 
 import os
@@ -15,10 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kboat.distill.review import as_shown, opened, undone
+from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
+from kboat.studio.quiz import DROP
+from kboat.studio.review import section
 
 from .order import locked
 from .phase import Ended
@@ -30,8 +32,9 @@ _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
-# A box that waits for the reader.
-_UNTICKED = re.compile(r"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] ")
+# A box that waits for the reader. The one that drops a quiz does not: a quiz they go on with
+# leaves it unticked.
+_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{DROP})")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 
@@ -54,17 +57,16 @@ def compose(
     checkout: Path,
     ticks: Ticks = Ticks(),
 ) -> str:
-    """The report as Markdown, what a person has to act on first.
+    """The report as Markdown, what a person has to act on first, below the quizzes to answer.
 
     A notebook that `ticks` holds is not listed among those no note references.
     """
     needing = [f for f in findings if f.needs_a_person]
     quiet = [f for f in findings if not f.needs_a_person]
-    lines = [f"## Run {at}", ""]
+    studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
+    lines = [*section(studio["quizzes"] if studio else ()), f"## Run {at}", ""]
     if needing:
         lines += ["#### Needs a person", "", *_how(needing, checkout), *_listed(needing)]
-    else:
-        lines += ["Nothing needs a person.", ""]
     if not_run:
         lines += [f"Not run: {', '.join(not_run)}", ""]
     if quiet:
@@ -91,20 +93,8 @@ def read_ticks(vault: Path) -> Ticks:
     A review that cannot be read costs its own ticks alone, so that a notebook is listed once
     too often rather than not at all.
     """
-    ids: set[str] = set()
-    unread: list[str] = []
-    try:
-        reviews = list_note_dir(vault / REVIEWS_DIR, required=True)
-    except OSError as exc:
-        return Ticks(unread=(f"{REVIEWS_DIR}: {exc}",))
-    for path in reviews:
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeDecodeError) as exc:
-            unread.append(f"{REVIEWS_DIR}/{path.name}: {exc}")
-        else:
-            ids.update(found[1] for line in lines if (found := _TICKED.match(line)))
-    return Ticks(frozenset(ids), tuple(unread))
+    ids, unread = ticked(vault, _TICKED)
+    return Ticks(ids, tuple(f"{u['path']}: {u['error']}" for u in unread))
 
 
 def _folded(title: str, lines: Sequence[str]) -> list[str]:
@@ -128,13 +118,16 @@ def put(vault: Path, today: str, report: str) -> None:
     atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
 
 
-def settle(vault: Path) -> None:
-    """Set `done` on each review with no box left that waits for its reader.
+def settle(vault: Path, today: str) -> None:
+    """Set `done` on each review of another day than `today` with no box left that waits for
+    its reader. The day's own stays on the list, whatever it holds.
 
     One that cannot be read or written is told on stderr and costs no other its flag. The
     caller holds the vault lock.
     """
     for path in list_note_dir(vault / REVIEWS_DIR, required=True):
+        if path.stem == today:
+            continue
         try:
             note = path.read_text(encoding="utf-8")
             if parse_frontmatter(note).get("done") is False and not _waits(note):
@@ -249,6 +242,18 @@ def _refresh(report: dict[str, Any]) -> list[str]:
     return [told, *renamed]
 
 
+def _studio(report: dict[str, Any]) -> list[str]:
+    quizzes = report["quizzes"]
+    return [
+        *_counted("quizzes", quizzes),
+        *(
+            f"notebook {_text(n['state'])}: {_note('source', e['slug'], e['title'])}"
+            for e in quizzes
+            if (n := e["notebook"]) is not None
+        ),
+    ]
+
+
 def _distill(report: dict[str, Any]) -> list[str]:
     counts = report["lifecycle"]["counts"]
     dated = [
@@ -306,6 +311,7 @@ def _validate(report: dict[str, Any]) -> list[str]:
 _DETAILS = {
     "ingest": _ingest,
     "refresh": _refresh,
+    "studio": _studio,
     "distill": _distill,
     "pick": _pick,
     "notebooks": _notebooks,

@@ -1,6 +1,6 @@
 ---
 name: kboat-notes
-description: Conventions for creating and updating K-Boat notes. Use when creating or updating a source, Kindle, or GitHub repo note, discarding a source's notebook, or when you need the frontmatter schema, naming rules, lifecycle state, the cross-field validation rules, the backlog-health counts `kboat-validate --stats` reports, the Sources, Kindle, Repos, or Reviews Base, where distilled concept notes live, or how a concept note's `## Observations` divides into reading groups. This is the source of truth for K-Boat's note types and their lifecycle; the shared vault mechanics are the kboat-vault-conventions skill, which this defers to.
+description: Conventions for creating and updating K-Boat notes. Use when creating or updating a source, Kindle, or GitHub repo note, discarding a source's notebook, answering why a source has no quiz or what holds its notebook, dropping a quiz, or when you need the frontmatter schema, naming rules, lifecycle state, the cross-field validation rules, the backlog-health counts `kboat-validate --stats` reports, the Sources, Kindle, Repos, or Reviews Base, where distilled concept notes live, or how a concept note's `## Observations` divides into reading groups. This is the source of truth for K-Boat's note types and their lifecycle; the shared vault mechanics are the kboat-vault-conventions skill, which this defers to.
 ---
 
 # K-Boat note conventions
@@ -58,7 +58,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - Whatever writes `PDFs/<slug>.pdf` — ingest's download, rescue's save, a copy the human supplies that the agent puts there — first asks what holds that name, in the order `kboat-vault-conventions` gives ("A name is asked about through `kboat.io_utils`"): a file, then anything else at the name.
     - Anything else at the name — a directory, a symlink leading nowhere — is no run's to free, so write nothing there either and report it for a human.
     - What a caller does instead is its procedure's to say.
-- `Reviews/` — one `YYYY-MM-DD.md` per date: the report of the day's `kboat-routine` run, and below it a section for each source or Kindle book distilled that day, a partial pass included, read for memory consolidation (per-source/Kindle consolidation plus decision log).
+- `Reviews/` — one `YYYY-MM-DD.md` per date, for the reader to look through; what it holds is [Review note](references/review-note.md#review-note-reviewsmd)'s to say.
   - So a day's note is no sign that anything was distilled; a section under its `## Distillation` heading is.
   - A distillation run by hand that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
   - Covers both source and Kindle distillation.
@@ -96,7 +96,8 @@ A writer reads the reference owning a field before writing that field.
 | [Source note](references/source-note.md) | The `Sources/*.md` schema, the 1:1 notebook rule and how a notebook's original is identified, the dispositions and their cooldown, and the DLQ. |
 | [Kindle note](references/kindle-note.md) | The `Kindles/*.md` schema and its notebook-free lifecycle. |
 | [Repo note](references/repo-note.md) | The `Repos/*.md` schema, the `gh`-resolved naming and de-dup, the `role`/`domain` vocabulary, and what a refresh preserves. |
-| [Review note](references/review-note.md) | The frontmatter block a review report carries, and why it is mandatory. |
+| [Review note](references/review-note.md) | The frontmatter block a review report carries and why it is mandatory, what a checkbox in one means, and the run's report. |
+| [Studio outputs](references/studio.md) | The quiz a source marked `distill` is reviewed by: when it is made, its three rounds and what completes one, how it is dropped, and how long it holds the notebook. |
 | [Concept notes](references/concept-notes.md) | What a distilled note's `## Observations` looks like once several readings have fed it, how provenance and grounding are tagged, what a claim recorded from an `ask-kboat` answer carries, and the math-notation rule. |
 | [Schema authority and validation](references/validation.md) | Which side of a schema table is authoritative and what a field change owes the other; then what `kboat-validate` reports — the cross-field rules, and the backlog-health counts `--stats` adds. |
 | [Daily pick](references/daily-pick.md) | How the routine chooses which web sources to surface for today, and how many. |

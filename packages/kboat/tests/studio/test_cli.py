@@ -1,0 +1,73 @@
+"""Behavior tests for the command (`kboat.studio.__main__`)."""
+
+import contextlib
+import json
+from collections.abc import Generator
+from pathlib import Path
+
+import pytest
+
+from kboat.nblm import NotebookLM, NotebookLMUnavailableError
+from kboat.studio import __main__ as cli
+
+from ..distill.world import SLUG, TODAY, World
+from .test_phase import Studio
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    return World(tmp_path)
+
+
+def main(world: World) -> int:
+    return cli.main(["--vault", str(world.vault), "run", "--today", TODAY])
+
+
+def test_a_run_prints_its_report_and_logs_the_same(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
+
+    assert main(world) == 0
+
+    shown = json.loads(capsys.readouterr().out)
+    assert [(e["slug"], e["outcome"]) for e in shown["quizzes"]] == [(SLUG, "made")]
+    logged = json.loads(Path(shown.pop("log")).read_text(encoding="utf-8"))
+    assert logged == shown
+
+
+def test_a_run_that_could_not_open_notebooklm_exits_1_with_its_report(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    @contextlib.contextmanager
+    def closed() -> Generator[NotebookLM]:
+        raise NotebookLMUnavailableError("no session")
+        yield
+
+    monkeypatch.setattr(cli, "open_notebooklm", closed)
+
+    assert main(world) == 1
+    assert "no session" in json.loads(capsys.readouterr().out)["stopped"]
+
+
+def test_a_run_that_could_not_read_the_reviews_folder_exits_1_with_its_report(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
+    (world.vault / "Reviews").rmdir()
+
+    assert main(world) == 1
+    anomalies = json.loads(capsys.readouterr().out)["anomalies"]
+    assert [a["path"] for a in anomalies] == ["Reviews"]
+
+
+def test_a_run_that_could_not_read_one_review_exits_0_and_names_it(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
+    (world.vault / "Reviews" / "2026-06-05.md").write_bytes(b"\xff")
+
+    assert main(world) == 0
+    anomalies = json.loads(capsys.readouterr().out)["anomalies"]
+    assert [a["path"] for a in anomalies] == ["Reviews/2026-06-05.md"]

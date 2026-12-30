@@ -36,7 +36,9 @@ OTHER_URL = "https://example.com/other"
 
 @pytest.fixture
 def world(tmp_path: Path) -> World:
-    return World(tmp_path)
+    world = World(tmp_path)
+    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
+    return world
 
 
 @pytest.fixture
@@ -50,7 +52,12 @@ def another(world: World, account: Account, slug: str = LATER_FILED, **fields: s
     account.holding[f"nb-{slug}"] = [page]
     account.texts[page.id] = account.texts["page"]
     path = world.vault / "Sources" / f"{slug}.md"
-    held = {"title": "Another page", "url": OTHER_URL, "filed_date": "2026-06-04"}
+    held = {
+        "title": "Another page",
+        "url": OTHER_URL,
+        "filed_date": "2026-06-04",
+        "quiz_id": "quiz-2",
+    }
     path.write_text(source(**held | {"notebooklm_id": f"nb-{slug}"} | fields), encoding="utf-8")
     return path
 
@@ -118,7 +125,25 @@ def test_ripe_sources_go_oldest_filed_first_and_then_the_books(
     assert outcomes(report["books"]) == [(ASIN, "distilled")]
     assert (report["today"], report["stopped"]) == (TODAY, None)
     assert [fields(p)["distilled_date"] for p in (world.note, other, world.book)] == [TODAY] * 3
-    assert account.deleted == ["nb", f"nb-{LATER_FILED}"]
+    # Each quiz holds its notebook.
+    assert account.deleted == []
+
+
+def test_a_source_with_no_quiz_yet_is_left_and_the_others_are_distilled(
+    world: World, account: Account
+) -> None:
+    world.note.write_text(source(), encoding="utf-8")
+    another(world, account)
+    judged = (nothing_drawn(), nothing_placed())
+    report, unread = phase(world, account, *judged)
+    assert not unread
+    assert outcomes(report["sources"]) == [(SLUG, "awaiting_quiz"), (LATER_FILED, "distilled")]
+
+
+def test_a_source_with_no_notebook_waits_for_no_quiz(world: World, account: Account) -> None:
+    world.note.write_text(source(notebooklm_id=""), encoding="utf-8")
+    report, _ = phase(world, account)
+    assert outcomes(report["sources"]) == [(SLUG, "not_distilled")]
 
 
 def test_the_order_is_by_filed_date_and_not_by_slug(world: World, account: Account) -> None:
@@ -167,7 +192,13 @@ def test_a_source_whose_note_is_gone_by_its_turn_is_reported(
     world: World, account: Account
 ) -> None:
     other = another(world, account)
-    account.while_deleting = other.unlink
+    chat = account.history
+
+    def reading(notebook_id: str) -> tuple[tuple[str, str], ...]:
+        other.unlink()
+        return chat(notebook_id)
+
+    account.history = reading
     report, _ = phase(world, account, extraction(), reconciliation())
     assert outcomes(report["sources"]) == [(SLUG, "distilled"), (LATER_FILED, "not_distilled")]
     assert LATER_FILED in report["sources"][1]["reason"]

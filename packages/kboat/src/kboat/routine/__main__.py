@@ -1,11 +1,11 @@
 """CLI entry point: `kboat-routine`.
 
 The whole daily run, for a scheduler to start: the vault's preconditions, one refresh of the
-NotebookLM login, the ingest queue, the repository refresh, the distillation, the daily
-pick, the notebooks' health, and the validation with its backlog counts. Each is the console
-script a person runs, as a process of its own under a time limit, and one that fails leaves
-the later ones to run, but where none of them could work: a precondition that does not hold,
-a login that is no longer good, or a vault lock that cannot be operated.
+NotebookLM login, the ingest queue, the repository refresh, the quizzes, the distillation, the
+daily pick, the notebooks' health, and the validation with its backlog counts. Each is the
+console script a person runs, as a process of its own under a time limit, and one that fails
+leaves the later ones to run, but where none of them could work: a precondition that does not
+hold, a login that is no longer good, or a vault lock that cannot be operated.
 
 Its report goes to the top of the day's `Reviews/` note, on every day; where the
 vault does not take it, to the logs' folder. The log (`kboat.run_report`), whose path is on

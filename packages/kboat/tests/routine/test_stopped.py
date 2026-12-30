@@ -170,7 +170,9 @@ def test_a_run_stopped_part_way_leaves_a_log(
     kept = json.loads(log.read_text(encoding="utf-8"))
     phases = {e["phase"]: e for e in kept["phases"]}
     assert list(phases) == ["doctor", "auth", "ingest"]
-    assert kept["not_run"] == ["refresh", "distill", "pick", "notebooks", "validate"]
+    assert kept["not_run"] == [
+        *("refresh", "studio", "distill", "pick", "notebooks", "validate"),
+    ]
     for phase in ("doctor", "auth"):
         assert phases[phase]["report"]["mark"] == f"ended-{phase}"
     assert "stopped" in phases["ingest"]["broke"]

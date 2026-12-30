@@ -155,6 +155,8 @@ def commanded(world: World, judge: FakeJudge, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Account()))
     monkeypatch.setattr(cli, "call_runner", runner)
     monkeypatch.setenv("KBOAT_LOG_DIR", str(world.vault.parent / "logs"))
+    # The whole phase leaves a source that has no quiz.
+    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
     return world
 
 

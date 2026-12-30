@@ -105,6 +105,8 @@ under the concept it was mentioned for, where it bears on that one, and name it 
 - Draw what the article teaches, with the mechanism, the reason, the condition or the figure \
 that makes it useful, and leave out announcements, asides and what any reader knows. The claims \
 of one concept together let someone who never read the article understand its point.
+- Let what the reader asked, doubted or found surprising in the dialogues weigh in which claims \
+you draw: it marks what mattered to them, which the article alone does not show.
 - Put a claim under one concept only, the one it says most about.
 
 {_CLAIMS}
@@ -184,23 +186,9 @@ existing note. `phrase` names it.
 Two languages are in use. `title`, `heading`, `earlier_heading` and `opening` go into the \
 knowledge base and are in the language of the claims and notes given, whatever the rest is in. \
 The reader's review is in the language of `<note_summary>`: write \
-`phrase`, `added`, `summary` and `merge_candidates` in the language of `<note_summary>`, \
+`phrase`, `added` and `merge_candidates` in the language of `<note_summary>`, \
 keeping the names of notes and established technical terms as they are, and following that \
 language's own writing conventions.
-
-`summary` is what the reader will read to fix the reading in memory, one point to an entry:
-
-- the key points of the article, each understandable on its own: say plainly what the article \
-says in words that need its context;
-- what the reader was after, from the questions they asked and the points they doubted. Where \
-the article itself answers one, give it no entry of its own: say that the reader asked in the \
-entry that gives the article's point, with `dialogue` false;
-- what the dialogues added, with `dialogue` true. It is true for every point the article does \
-not itself state.
-- Be selective: do not cover the article, give the few points most worth remembering, and join \
-those that make one point into one entry, though never what the article states with what only a \
-dialogue added.
-- Do not repeat `<note_summary>`, which the reader has.
 
 `related` names the notes given here that this reading connects to in a way worth noticing, \
 each with a `phrase` saying how. `merge_candidates` names pairs of the notes given here that \
@@ -266,7 +254,6 @@ _PLACED = answer_schema(
     repeated=_list(answer_schema(claim=STRING, line=STRING, phrase=STRING)),
     left=_list(answer_schema(claims=_list(STRING), phrase=STRING)),
     new_tags=_list(answer_schema(tag=STRING, family=STRING, reason=STRING)),
-    summary=_list(answer_schema(text=STRING, dialogue={"type": "boolean"})),
     related=_list(answer_schema(title=STRING, phrase=STRING)),
     merge_candidates=_list(STRING),
 )
@@ -332,7 +319,6 @@ class Plan:
     additions: list[Addition]
     skipped: list[str]
     left: list[str]
-    summary: list[tuple[str, bool]]
     related: list[str]
     merges: list[str]
     warnings: list[str] = field(default_factory=list)
@@ -582,20 +568,16 @@ def _to_show(base: Base, reading: Reading, extraction: Extraction) -> list[str]:
 
 def _prose_stated(got: dict[str, Any], plan: Plan, claims: dict[str, Drawn]) -> list[Statement]:
     """The openings that `plan` writes, each resting on what the `claims` its note takes rest
-    on, and the summary."""
+    on."""
     written = {c.title for c in plan.creations} | {a.title for a in plan.additions if a.revised}
 
     def rests_on(note: dict[str, Any]) -> str:
         return "article" if any(claims[c].claim.grounded for c in note["claims"]) else "dialogue"
 
-    openings = [
+    return [
         Statement("opening", note["title"], rests_on(note), opening)
         for note in got["notes"]
         if note["title"] in written and (opening := note["opening"].strip())
-    ]
-    return openings + [
-        Statement("summary", "", "dialogue" if point["dialogue"] else "article", point["text"])
-        for point in got["summary"]
     ]
 
 
@@ -696,19 +678,14 @@ class _Reconciled:
         ]
         # What is left repeats claims in a note the answer writes nothing to.
         additions += [self._provenance(title, groups) for title, groups in repeats.items()]
-        phrase, phrases = self.problems.phrase, self.problems.phrases
-        summary = [(phrase(s["text"], "summary"), s["dialogue"]) for s in self.got["summary"]]
-        if not any(text for text, _ in summary):
-            self.problems.add("`summary` says nothing")
         plan = Plan(
             creations=[c for c in creations if c is not None],
             # A replay repeats what it placed before, which leaves the note as it is.
             additions=[a for a in additions if a is not None and a.compose(a.read) != a.read],
             skipped=self._skipped(),
             left=[self.problems.told(entry["phrase"], "left") for entry in self.got["left"]],
-            summary=[(text, said) for text, said in summary if text],
             related=self._related(),
-            merges=phrases(self.got["merge_candidates"], "merge_candidates"),
+            merges=self.problems.phrases(self.got["merge_candidates"], "merge_candidates"),
             warnings=self.warnings,
         )
         self.problems.settle()

@@ -141,11 +141,6 @@ done: false
 
 Source: {URL}
 
-#### Summary
-
-- Pages map to frames.
-- The reader asked why four. #dialogue
-
 #### Basic Memory Report
 
 - `created:` Huge page
@@ -156,13 +151,22 @@ Source: {URL}
 
 #### To check
 
-- [ ] `summary:` read the points above
 - [ ] `uncreated candidate:` memory in general
 """  # noqa: RUF001
     )
     assert fields(world)["distilled_date"] == TODAY
     assert not fields(world).get("notebooklm_id")
     assert account.deleted == ["nb"]
+
+
+def test_a_source_with_a_quiz_keeps_its_notebook_past_its_distillation(
+    world: World, account: Account
+) -> None:
+    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
+    report = run(world, account)
+    assert (report["outcome"], report["notebook"]["state"]) == ("distilled", "retained")
+    assert "quiz" in report["notebook"]["reason"]
+    assert (fields(world)["quiz_id"], account.deleted) == ("quiz-1", [])
 
 
 def left_alone(world: World, account: Account, before: dict[str, str]) -> bool:
@@ -359,9 +363,8 @@ APPEND = placed("Page table", "append", ["c1"])
         ({"notes": [APPEND, HUGE, placed("Page table", "append", [])]}, "listed twice"),
         ({"notes": [APPEND, HUGE | {"claims": ["c1", "c2", "c3"]}]}, "more than once: ['c1']"),
         ({"notes": [APPEND, HUGE | {"claims": ["c2", "c3", "c9"]}]}, "no such claim: ['c9']"),
-        ({"summary": []}, "says nothing"),
-        ({"summary": [{"text": "a %% b", "dialogue": False}]}, "`;` or `%%`"),
-        ({"summary": [{"text": "a ![x](https://e.example/p)", "dialogue": False}]}, "as code"),
+        ({"merge_candidates": ["a %% b"]}, "`;` or `%%`"),
+        ({"merge_candidates": ["a ![x](https://e.example/p)"]}, "as code"),
         ({"merge_candidates": ["Vec<T>"]}, "not shown as written"),
         ({"related": [{"title": "Nowhere", "phrase": "x"}]}, "`related`"),
         ({"new_tags": [{"tag": "mem", "family": "Memory", "reason": "r"}]}, "already names"),
@@ -559,7 +562,6 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
     )
     run(world, account, extraction(), told)
     assert to_check(world) == [
-        "`summary:` read the points above",
         "`uncreated candidate:` mapping in general",
         "`uncreated candidate:` memory in general",
         "`merge candidate:` Page table and Huge page",
@@ -800,6 +802,19 @@ def review_items(world: World, label: str) -> list[str]:
     head = f"- `{label}:` "
     lines = world.review.read_text(encoding="utf-8").splitlines()
     return [line for line in lines if line.startswith(head)][-1].removeprefix(head).split("; ")
+
+
+def test_a_section_with_nothing_to_check_has_no_part_for_it_and_keeps_the_review_done(
+    world: World, account: Account
+) -> None:
+    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n"
+    world.review.write_text(held, encoding="utf-8")
+    run(world, account, extraction(set_aside=[]), reconciliation())
+    text = world.review.read_text(encoding="utf-8")
+    assert "### How paging works" in text
+    assert "To check" not in text
+    assert text.startswith(held)
 
 
 def above_observations(world: World, title: str) -> str:
@@ -1252,7 +1267,7 @@ def test_claims_placed_before_the_notes_were_given_are_placed_nowhere(
 
 
 NOTHING_DRAWN: dict[str, Any] = {"concepts": [], "related": [], "set_aside": []}
-NOTHING_PLACED = reconciliation(notes=[], summary=[], related=[])
+NOTHING_PLACED = reconciliation(notes=[], related=[])
 
 
 def refusals(report: dict[str, Any], purpose: str) -> list[list[str]]:

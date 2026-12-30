@@ -16,13 +16,13 @@ Never check or restore a notebook by assembling `notebooklm` calls, and do no mo
 
 **The sweep's own set** is every source the reader has opened that nothing else watches: `reading` ticked and a notebook on the note, excluding `blocked`, `dismiss`, and any source awaiting distillation (`distill` checked, `distilled_date` empty).
 `reading` is ticked once and never reset (kboat-notes [Source note](../kboat-notes/references/source-note.md#source-note-sourcesmd)), so a filed source stays in for as long as it is ticked.
-The exclusions each have something else watching: `kboat-rescue` owns the DLQ, a `dismiss`ed notebook is discarded at the end of its cooldown, and distillation resolves a ripe source's notebook.
+The exclusions each have something else watching: `kboat-rescue` owns the DLQ, a `dismiss`ed notebook is discarded at the end of its cooldown, and distillation resolves a ripe source's notebook, or says that it has no quiz, which a lost original keeps from being made.
 One sliver escapes all three — an ambiguous source (`dismiss` beside `keep` or `distill`) never goes ripe and is never discarded, so nothing watches its notebook while the ambiguity stands, which the routine reports every run.
 
 **Three phases also report**, each because its own errand already looks into a notebook:
 
 - **The summary backfill** — the `lost` and `ambiguous` entries of `kboat-ingest queue`'s `backfill`.
-- **Distillation** — the `sources` of `kboat-distill run` whose `notebook.state` is `lost`, `ambiguous` or `gone`, the only route in for a ripe source, which the third exclusion holds back.
+- **Distillation** — the `sources` of `kboat-distill run` whose `notebook.state` is `lost`, `ambiguous` or `gone`, the only route in for a ripe source, which the third exclusion holds back. One left as `awaiting_quiz` was not looked into and is not named: a person runs `kboat-notebooks check` on it (kboat-notes [What a run asks of a person](../kboat-notes/references/studio.md#what-a-run-asks-of-a-person)).
 - **The daily pick** (`kboat-recall` "Daily pick mode") — read-only against NotebookLM, so it reports and this skill acts.
 
 A source never marked `reading` that no phase reports enters no set.

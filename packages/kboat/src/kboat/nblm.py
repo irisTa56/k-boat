@@ -26,9 +26,15 @@ from urllib.parse import urlsplit
 import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from notebooklm import (
+    AuthError,
     ChatGoal,
+    NetworkError,
     NotebookLMClient,
     NotebookLMError,
+    QuizQuantity,
+    RateLimitError,
+    RPCError,
+    ServerError,
     SourceNotFoundError,
     SourceProcessingError,
     SourceStatus,
@@ -45,15 +51,19 @@ __all__ = [
     "NotebookLM",
     "NotebookLMError",
     "NotebookLMUnavailableError",
+    "Output",
     "RefusedUrlError",
     "WaitStatus",
     "Waited",
     "open_notebooklm",
+    "passes",
     "refuse_internal",
 ]
 
 # How many messages of a chat to ask for, far more than a reading's holds.
 _CHAT_MESSAGES = 1000
+#: How many questions a quiz is asked for.
+_QUIZ_SIZE = QuizQuantity.FEWER
 
 # How long a source is waited for unless the caller says.
 _WAIT_SECONDS = 90
@@ -67,7 +77,8 @@ Prioritize factual accuracy and logical consistency. To support my reading, hold
 3. Leave a way forward: when my premise is mistaken, don't merely negate it — supply the correct information. When no firm answer is reachable, say what is established, what remains open, and what would settle it.
 4. Multiple perspectives: for questions without a single answer, present the several sides neutrally, with the information and a recommended direction.
 5. Cite sources: for claims that need verification, investigate reliable information (e.g. via web search) and make the basis explicit with source links.
-6. Don't stop at the edge of the sources: if the sources don't answer the question, say so, then answer from your broader knowledge (and, where available, a web search) rather than stopping — this is not license to speculate (principle 2): clearly mark which parts rest on the provided sources and which come from outside them. Keep "the sources don't say this" apart from "I didn't find it in the sources", and claim the former only when you are sure."""
+6. Don't stop at the edge of the sources: if the sources don't answer the question, say so, then answer from your broader knowledge (and, where available, a web search) rather than stopping — this is not license to speculate (principle 2): clearly mark which parts rest on the provided sources and which come from outside them. Keep "the sources don't say this" apart from "I didn't find it in the sources", and claim the former only when you are sure.
+7. Answer in my language: write in the language of the question I ask. Where a request in English quotes a quiz question, answer in the language of the quoted question, not in English."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +111,17 @@ class Notebook:
     owned: bool
 
 
+@dataclass(frozen=True)
+class Output:
+    """One thing the notebook's Studio made or is making."""
+
+    id: str
+    # `completed`, `failed`, or another of the library's names of a state.
+    status: str
+    # What its own app keeps of the reader's use of it, as NotebookLM gives it, or None.
+    record: object = None
+
+
 class WaitStatus(StrEnum):
     """How a wait for a source ended. What each is owed: `kboat-notes`' "Procedure: verify a
     source in its notebook"."""
@@ -128,6 +150,23 @@ class RefusedUrlError(ValueError):
 
 class NotebookLMUnavailableError(Exception):
     """NotebookLM could not be opened: no usable login, or no way through to it."""
+
+
+# What the server reports of a trouble of its own: the gRPC codes for a deadline exceeded, a
+# resource exhausted, an abort, an internal error and an unavailable service, and the HTTP ones.
+_PASSING_CODES = frozenset({4, 8, 10, 13, 14, 429, 500, 502, 503, 504})
+
+
+def passes(error: NotebookLMError) -> bool:
+    """Whether what failed may well go through on the next run, unlike what a notebook that is
+    gone or an answer in a new shape does."""
+    if type(error) is RPCError:
+        # The library raises it for what the server reports inside an answer, whether a trouble
+        # of its own or a request it will not take, and for an answer with nothing to read in it.
+        # Raised for the status of a response, it is a login that was not accepted.
+        rejected = isinstance(error.__cause__, httpx.HTTPStatusError)
+        return rejected or error.rpc_code in _PASSING_CODES
+    return isinstance(error, (AuthError, NetworkError, RateLimitError, ServerError))
 
 
 def refuse_internal(url: str) -> None:
@@ -277,6 +316,30 @@ class NotebookLM:
     def summary(self, notebook_id: str) -> str:
         """NotebookLM's own summary of the whole notebook."""
         return display_text(self._portal.call(self._client.notebooks.get_summary, notebook_id))
+
+    def outputs(self, notebook_id: str) -> tuple[Output, ...]:
+        """What the notebook's Studio holds, whatever state each is in."""
+        return tuple(
+            Output(
+                a.id,
+                a.status_str,
+                # The library reads no quiz's record, and hands on what it does not read. One
+                # it came to read would be of a shape no caller here knows.
+                getattr(a.user_state, "raw", a.user_state),
+            )
+            for a in self._portal.call(self._client.artifacts.list, notebook_id)
+        )
+
+    def make_quiz(self, notebook_id: str) -> str:
+        """Have a short quiz made of all the notebook holds, in the language the account's
+        output is in, and return its id, not waiting for it to be ready."""
+        language = self._portal.call(self._client.settings.get_output_language)
+        made = self._portal.call(
+            lambda: self._client.artifacts.generate_quiz(
+                notebook_id, quantity=_QUIZ_SIZE, language=language
+            )
+        )
+        return made.task_id
 
 
 @contextmanager

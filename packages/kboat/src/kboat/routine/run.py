@@ -71,9 +71,7 @@ def run(
             ticks=ticks,
         )
 
-    # A vault whose preconditions do not hold takes the report and no other write.
-    holds = not stops(ends["doctor"])
-    if (why := _write(vault, today, told(found), wait_s, holds=holds)) is not None:
+    if (why := _write(vault, today, told(found), wait_s, list(ends.values()))) is not None:
         found = [*found, refused(why)]
         sys.stderr.write(f"{found[-1].text}\n")
         _keep(told(found), at)
@@ -150,16 +148,19 @@ def _misshapen(end: Ended) -> str | None:
     return None
 
 
-def _write(vault: Path, today: str, report: str, wait_s: float, *, holds: bool) -> str | None:
+def _write(
+    vault: Path, today: str, report: str, wait_s: float, ends: Sequence[Ended]
+) -> str | None:
     """Put the report in the vault, and say why it is not there where it is not.
 
-    Where the vault `holds`, the reviews with nothing left to tick are marked too.
+    The reviews with nothing left to tick are marked too, but in a vault whose preconditions
+    do not hold, which takes the report and no other write.
     """
     try:
         with vault_lock(vault, wait_s=wait_s):
             put(vault, today, report)
-            if holds:
-                settle(vault)
+            if not any(end.phase == "doctor" and stops(end) for end in ends):
+                settle(vault, today)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:
         return str(exc)
     return None

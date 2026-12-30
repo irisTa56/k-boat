@@ -20,8 +20,21 @@ from kboat.notebooks.health import Checked
 from kboat.pick.run import _Read
 from kboat.repos.catalogue import Catalogued
 from kboat.routine.run import run
+from kboat.studio.phase import new_entry
 
-from .world import CALL, QUIET, Launcher, capture, checked, distilled, ended, failed, filled, repo
+from .world import (
+    CALL,
+    QUIET,
+    Launcher,
+    capture,
+    checked,
+    distilled,
+    ended,
+    failed,
+    filled,
+    quizzed,
+    repo,
+)
 
 TODAY = "2026-12-25"
 
@@ -53,6 +66,14 @@ _FULL: dict[str, dict[str, Any]] = {
             {"path": "p", "was": "o/x", "now": "o/y", "conflict": "c", "reason": "taken"}
         ],
         "failed": [failed("payload")],
+        "anomalies": [_UNREAD],
+    },
+    "studio": {
+        "stopped": "why it stopped",
+        "quizzes": [
+            quizzed("due", warnings=["w"], notebook={"state": "discard_failed", "reason": "r"}),
+            quizzed("unread", quiz_id="quiz-8"),
+        ],
         "anomalies": [_UNREAD],
     },
     "distill": {
@@ -120,6 +141,7 @@ _LEFT_TO_THE_LOG = {
         *("captures.evidence.article.is_article", "captures.evidence.article.quote"),
     },
     "refresh": {"updated", "adopted.from", "rename_collisions.was"},
+    "studio": set(),
     "distill": {
         *("today", "sources.url", "sources.dry_run", "sources.not_made.action"),
         "sources.review.path",
@@ -209,3 +231,4 @@ def test_the_reports_above_hold_every_field_the_phases_give_an_entry() -> None:
     assert set(ingest["backfill"][0]) == named(Backfill, "calls")
     assert set(distill["sources"][0]) == set(new_report("s"))
     assert set(_FULL["notebooks"]["sources"][0]) == named(Checked)
+    assert set(_FULL["studio"]["quizzes"][0]) == set(new_entry("s", None, None, None))

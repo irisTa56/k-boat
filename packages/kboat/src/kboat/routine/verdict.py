@@ -21,7 +21,8 @@ from dataclasses import dataclass, replace
 from math import inf
 from typing import Any
 
-from kboat.distill.run import BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW
+from kboat.distill.phase import AWAITING_QUIZ
+from kboat.distill.run import BUSY, NOT_WRITTEN, STILL_NAMED, STOPPED_AFTER_REVIEW
 from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome as Captured
 from kboat.lock import HELD
@@ -30,6 +31,7 @@ from kboat.notebooks.restore import Outcome as Checked
 from kboat.repos.catalogue import CATALOGUED
 from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.repos.refresh import Reason
+from kboat.studio.phase import Outcome as Quizzed
 
 from .order import LOST, locked
 from .phase import Ended
@@ -70,8 +72,24 @@ _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault
 _READING = frozenset({"distilled"})
 _READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
+# A quiz that is to be answered is the report's to offer, and notifies no one.
+_QUIZ = frozenset(
+    {
+        Quizzed.MADE,
+        Quizzed.NOT_MADE,
+        Quizzed.DUE,
+        Quizzed.WAITING,
+        Quizzed.FINISHED,
+        Quizzed.DROPPED,
+        Quizzed.RETRY,
+    }
+)
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.
-_DONE = CATALOGUED | {Captured.INGESTED, Filled.FILLED, "distilled", Checked.HEALTHY}
+_DONE = (
+    CATALOGUED
+    | {Captured.INGESTED, Filled.FILLED, "distilled", Checked.HEALTHY}
+    | {Quizzed.MADE, Quizzed.DUE, Quizzed.WAITING, Quizzed.FINISHED, Quizzed.DROPPED}
+)
 # The refresh failures that no later run clears, and that one cause can give many notes.
 _LASTING: tuple[Reason, ...] = ("payload", "note", "no_such_repo")
 
@@ -81,6 +99,7 @@ _SEE = {
     "auth": '`kboat-notes`, "Environment"',
     "ingest": "`kboat-ingest`",
     "refresh": '`kboat-repos`, "Step 2: relay the report"',
+    "studio": '`kboat-notes`, "Studio outputs"',
     "distill": '`kboat-distill`, "Step 2: report"',
     "pick": '`kboat-recall`, "Daily pick mode"',
     "notebooks": "`kboat-notebook-health`",
@@ -359,6 +378,28 @@ def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
             yield Finding("refresh", f"{many} notes failed alike: {reason}", True, again)
 
 
+def _studio(report: dict[str, Any], again: str) -> Iterable[Finding]:
+    if report["stopped"] is not None:
+        yield Finding("studio", f"no quiz was looked into: {report['stopped']}", True, again)
+    for entry in report["quizzes"]:
+        # One that failed holds the notebook, which only the reader's dropping it ends where it
+        # cannot be made again.
+        failed = entry["outcome"] == Quizzed.NOT_MADE and entry["quiz_id"] is not None
+        for found in _ended("studio", entry, _QUIZ, again):
+            yield replace(found, waits=failed)
+        notebook = entry["notebook"]
+        if notebook is None or notebook["reason"] is None or notebook["state"] == "retained":
+            continue
+        state, why = notebook["state"], notebook["reason"]
+        if state == "discard_failed" or why.startswith(f"{STILL_NAMED}: {HELD}"):
+            # The next run takes it again, and finds nothing wrong in a notebook deleted before.
+            text = f"the notebook of {_named(entry)}: {state}: {why}"
+            yield Finding("studio", text, notify=False, command=again)
+        else:
+            yield _notebook("studio", entry, state, why)
+    yield from _anomalies("studio", report["anomalies"], again)
+
+
 def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
     if report["stopped"] is not None:
         text = f"nothing was distilled or discarded: {report['stopped']}"
@@ -372,7 +413,11 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
     for kind, one in (("sources", "source"), ("books", "book")):
         for entry in report[kind]:
             notebook = entry["notebook"]
-            this = shlex.join(["kboat-distill", one, entry["slug"]])
+            # Taken by itself, a source with no quiz is distilled without one.
+            awaits = entry["outcome"] == AWAITING_QUIZ
+            this = (
+                "kboat-studio run" if awaits else shlex.join(["kboat-distill", one, entry["slug"]])
+            )
             held = (entry["reason"] or "").startswith(_HELD)
             missed = [n for n in entry["not_made"] if n["action"] != "provenance"]
             why = "".join(f"; {n['title']}: {n['why']}" for n in missed)
@@ -495,6 +540,7 @@ _JUDGES: dict[str, Callable[[dict[str, Any], str], Iterable[Finding]]] = {
     "auth": lambda _, again: (),
     "ingest": _ingest,
     "refresh": _refresh,
+    "studio": _studio,
     "distill": _distill,
     "pick": _pick,
     "notebooks": _notebooks,

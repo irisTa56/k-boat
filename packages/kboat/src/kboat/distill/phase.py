@@ -26,6 +26,9 @@ from .base import Base, BaseUnreadError, read_base
 from .guides import GuideUnreadError, read_guides
 from .run import UnknownSourceError, discard_dismissed, distil_book, distil_source, new_report
 
+# The `outcome` of a source left for its quiz to be made.
+AWAITING_QUIZ = "awaiting_quiz"
+
 
 def run_phase(
     *,
@@ -39,6 +42,9 @@ def run_phase(
     guides: Sequence[Path] = (),
 ) -> tuple[dict[str, Any], bool]:
     """The phase's report, and whether something it needs could not be read.
+
+    A source with a notebook and no quiz yet is left, whatever kept the quiz from being made:
+    its notebook would go with it, and no quiz could be made after that.
 
     One source or book that fails leaves the others to be dealt with. Raises
     `VaultLockedError` or `VaultLockUnavailableError` where the vault could not be locked for
@@ -77,6 +83,14 @@ def run_phase(
     books: dict[str, list[dict[str, Any]]] = lifecycle["kindles"]  # ty: ignore[invalid-assignment]
     report["discards"] = _discards(due["dismiss_discard"], vault, today, open_nblm)
     for source in sorted(due["ripe"], key=lambda s: s["filed_date"]):
+        if source["notebooklm_id"] and not source["quiz_id"]:
+            told = {
+                "title": source["title"],
+                "outcome": AWAITING_QUIZ,
+                "reason": "it has no quiz yet",
+            }
+            report["sources"].append(new_report(source["slug"]) | told)
+            continue
         report["sources"].append(
             _one(
                 source,

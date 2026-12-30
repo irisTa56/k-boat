@@ -27,9 +27,11 @@ A directory standing in for it through `KBOAT_LOCK_DIR` has to be as local and a
 A refusal's `holder.path` names the file, which is how a person whose write was refused finds it.
 The lock is vault-wide rather than per-note so no writer has to know which folders another touches; one scoped to the folders each writer uses today would have to be re-derived every time a note type moved.
 Each tool holds it across its own read as well as its own writes, because a plan computed before another run's writes would act on notes that no longer call for it.
-`kboat-ingest` is one exception: it takes the lock once for each write, since building the notebook between two of them takes minutes, and reads the note again under each hold in place of the one long one.
-`kboat-distill` is the other: a model judges for minutes before anything is written, so for each source or book it takes the lock once for all it writes after that, and again to clear the notebook off the note.
+Where minutes pass between the read and the write, a tool takes it for less:
+`kboat-ingest` takes the lock once for each write, since building the notebook between two of them takes minutes, and reads the note again under each hold in place of the one long one.
+`kboat-distill` waits minutes for a model to judge before anything is written, so for each source or book it takes the lock once for all it writes after that, and again to clear the notebook off the note.
 Two distillations at once would make one concept twice, so it also holds a second lock while it is at each, of this same mechanism but named by the knowledge root's path.
+`kboat-studio` asks NotebookLM about each source in turn, so it takes the lock once for each write and does not read the note again: two of them at once can make two quizzes for one source, of which the note keeps the later.
 
 ## No stale lock
 
@@ -67,6 +69,8 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - `kboat-distill` does as well once a source or book is under way, for either lock and for one that cannot be taken: that one's `outcome` is `not_distilled`, and `reason` says which lock and who holds it.
     - `run` first keeps the cooldown clock, and a refusal there ends it with the `locked` record as it does `kboat-lifecycle`.
     - Its second hold of the vault lock comes after the source is distilled and the notebook deleted, so what stops that one is told in `notebook`'s `reason` and leaves `outcome` as `distilled`; the note then still names the deleted notebook.
+  - `kboat-studio run` prints its own report too, with a refusal as the outcome `not_made`, since the quiz has been asked for by then, or as `retry` where the completed rounds were being written, and a lock that cannot be taken as `broke`.
+    - What stops the hold after it deleted a notebook is told in `notebook`'s `reason`, and the note still names the notebook.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
   - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; `kboat-note write` folds it into its `write failed: …`, and feed-filter into its `error: …`.

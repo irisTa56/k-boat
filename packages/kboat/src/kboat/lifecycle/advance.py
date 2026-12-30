@@ -23,6 +23,7 @@ def _source_json(s: Source) -> dict[str, object]:
         "filed_date": s.filed_date,
         "distilled_date": s.distilled_date,
         "notebooklm_id": s.notebooklm_id,
+        "quiz_id": s.quiz_id,
     }
 
 

@@ -6,7 +6,7 @@ description: Advance filed sources through the K-Boat lifecycle and distill ripe
 # K-Boat distillation
 
 The post-reading pass.
-It moves source notes through their lifecycle and distills the ripe ones — those marked `distill` at least a week ago — into concept notes that accrete across sources, then discards the throwaway NotebookLM notebook, unless the source is also `keep`.
+It moves source notes through their lifecycle and distills the ripe ones — those marked `distill` at least a week ago — into concept notes that accrete across sources, then discards the throwaway NotebookLM notebook, unless the source is also `keep` or its quiz is not done with yet (kboat-notes [Studio outputs](../kboat-notes/references/studio.md)).
 It distills ripe **Kindle books** — those marked `distill` — from the highlights in their note body; these have no notebook and no cooldown.
 The daily `kboat-routine` runs the command unattended; this skill is for a run by hand.
 
@@ -25,6 +25,7 @@ kboat-notes has the source-note schema, the lifecycle state machine, and the con
 3. **It discards the notebook of each source dismissed** past its cooldown.
    - The note and any PDF stay as a de-dup tombstone, excluded from recall.
 4. **It distils each ripe source**, the oldest `filed_date` first, one at a time so that a later one is held against what an earlier one wrote.
+   - One with a notebook and no quiz yet is left as `awaiting_quiz`, whatever kept the quiz from being made, since no quiz can be made once the notebook is gone (kboat-notes [Making the quiz](../kboat-notes/references/studio.md#making-the-quiz)).
 5. **It distils each ripe Kindle book** in the same way, from the body of its note.
    - Passages copied from the book are `#grounded`, and the reader's own comments among them are treated as a dialogue is.
    - A body with no text, empty or holding only images, is not distilled, and the book waits for its highlights.
@@ -42,6 +43,7 @@ For each source it takes these steps in order, and the order is what makes a run
    - Where anything it set out to write is not written, there is no date, so the source stays ripe and keeps its notebook.
      - Relations and headings are part of the note they are in; a provenance line alone, on a note that held every claim already, holds nothing back.
 4. The notebook is discarded, last and only for a source carrying the date, unless `keep` is set by then.
+   - One whose source has a `quiz_id` is left to the routine's `studio` phase.
 
 ## Writing guides
 
@@ -86,6 +88,8 @@ Name apart what each of these leaves to someone:
 
 - **`outcome: left_ripe` or `not_distilled`** — give the `reason`, and the title of each note in `not_made`.
   - The next run takes the source or book again, so what it asks of a human is to clear what stopped it, where the `reason` names something no run clears by itself.
+- **`outcome: awaiting_quiz`** — run `kboat-studio run`, whose report says what keeps the quiz from being made, and then this command again (kboat-notes [What a run asks of a person](../kboat-notes/references/studio.md#what-a-run-asks-of-a-person)).
+  - Never run `kboat-distill source <slug>` in its place unasked: it distils the source with no quiz and discards the notebook unless the source is `keep`, and either way no quiz is made of it after that.
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.
   - Name the slugs for the notebook-health step, whichever of the three it is: this report is its only route to a ripe source.
   - `failed` is a look that did not get through, and no loss: do not name it there.

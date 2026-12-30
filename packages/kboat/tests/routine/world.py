@@ -77,6 +77,21 @@ def checked(outcome: str, **more: Any) -> dict[str, Any]:
     }
 
 
+def quizzed(outcome: str, **more: Any) -> dict[str, Any]:
+    return {
+        "slug": "999999999999",
+        "title": "Quizzed",
+        "notebooklm_id": "nb-9",
+        "quiz_id": "quiz-9",
+        "outcome": outcome,
+        "reason": None if outcome in ("made", "due") else f"why {outcome}",
+        "round": 2,
+        "warnings": [],
+        "notebook": None,
+        **more,
+    }
+
+
 def failed(reason: str) -> dict[str, str]:
     return {"path": "Repos/x.md", "owner_repo": "o/r", "reason": reason, "error": "it broke"}
 
@@ -94,6 +109,7 @@ QUIET: dict[str, dict[str, Any]] = {
         "failed": [],
         "anomalies": [],
     },
+    "studio": {"stopped": None, "quizzes": [], "anomalies": [], "log": "/l/s.json"},
     "distill": {
         "today": "2026-12-25",
         "stopped": None,
@@ -143,6 +159,7 @@ COMMANDS = {
     "auth": "notebooklm auth refresh --verify --quiet",
     "ingest": "kboat-ingest queue",
     "refresh": "kboat-repos refresh",
+    "studio": "kboat-studio run",
     "distill": "kboat-distill run",
     "pick": "kboat-pick run",
     "notebooks": "kboat-notebooks health",

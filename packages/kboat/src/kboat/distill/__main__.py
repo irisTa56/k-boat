@@ -1,12 +1,12 @@
 """CLI entry points: `kboat-distill run`, `kboat-distill source <slug>` and
 `kboat-distill book <asin>`.
 
-`source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads
-the source's notebook, has a model draw the claims and place them, writes the concept
-notes, the day's review and `distilled_date`, and discards the notebook unless the source
-is marked `keep`. `book` does the same for one ripe Kindle book, from the body of its note.
-With `--dry-run` either writes and discards nothing, and takes one that is not ripe yet.
-The report:
+`source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads the
+source's notebook, has a model draw the claims and place them, writes the concept notes, the
+day's review and `distilled_date`, and discards the notebook unless the source is marked
+`keep` or has a quiz, which holds it until `kboat-studio` lets it go. `book` does the same
+for one ripe Kindle book, from the body of its note. With `--dry-run` either writes and
+discards nothing, and takes one that is not ripe yet. The report:
 
 - `slug`, `title`, `url` (null for a book, whose slug is its ASIN) and `dry_run`;
 - `outcome`: `distilled`; `left_ripe`, where some of what it set out to write is not
@@ -43,7 +43,8 @@ notebooks of dismissed sources, and distils every ripe source and book. Its repo
   `ambiguous`, by `slug` and `title`;
 - `discards`, each dismissed source by `slug` and `title`, with the `state` and `reason` that
   `notebook` has above;
-- `sources` and `books`, each with the keys above but `log`;
+- `sources` and `books`, each with the keys above but `log`; a source has the `outcome`
+  `awaiting_quiz` too, where it was left since `kboat-studio` made no quiz of it yet;
 - `unindexed`, each concept note that had no `permalink` when the run began, which Basic
   Memory gives every note it indexes;
 - `log`, as above.

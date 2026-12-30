@@ -1,5 +1,6 @@
 """Which reviews a run takes off the reader's list, and what puts one back."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from kboat.lock import vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, repo, stats
+from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, quizzed, repo, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -41,6 +42,12 @@ def _after(vault: Path, held: str) -> str:
     return _review(vault, EARLIER).read_text(encoding="utf-8")
 
 
+def _day_after(vault: Path) -> str:
+    """What the day's review holds after the next day's run."""
+    run(vault, "2026-12-26", Launcher(), wait_s=0.01, retry_s=0)
+    return _review(vault, TODAY).read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -71,6 +78,40 @@ def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -
     assert _after(vault, held) == held
 
 
+def test_the_day_s_own_review_stays_on_the_list_whatever_it_holds(vault: Path) -> None:
+    _run(vault, Launcher())
+    assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: true\n" in _day_after(vault)
+
+
+def test_a_quiz_to_answer_keeps_no_review_on_the_list_past_its_day(vault: Path) -> None:
+    """Each run offers it anew."""
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due")])))
+    assert "## Quizzes" in _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: true\n" in _day_after(vault)
+
+
+def test_a_quiz_that_failed_and_was_not_made_again_waits_for_a_person(vault: Path) -> None:
+    why = "NotebookLM refused another"
+    again = quizzed("not_made", round=None, reason=why)
+    assert _run(vault, Launcher(ended("studio", quizzes=[again]))) is None
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: false\n" in note
+    _, _, needs = note.partition("#### Needs a person\n")
+    needs = needs.partition("\n#### ")[0].partition("\n> [!")[0]
+    # Each box with the lines indented under it.
+    items = re.findall(r"^- \[ \] .*(?:\n(?:  .*)?)*", needs, flags=re.MULTILINE)
+    assert [item for item in items if "Quizzed" in item and why in item]
+
+
+def test_a_quiz_that_was_never_made_waits_for_no_one(vault: Path) -> None:
+    unmade = quizzed("not_made", quiz_id=None, round=None)
+    assert _run(vault, Launcher(ended("studio", quizzes=[unmade]))) is None
+    note = _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "#### Needs a person" not in note
+    assert "\ndone: true\n" in _day_after(vault)
+
+
 def test_a_review_the_reader_took_off_the_list_stays_off(vault: Path) -> None:
     held = _held("- [ ] ingest: a\n", "done: true\n")
     assert _after(vault, held) == held
@@ -92,7 +133,6 @@ def test_a_review_with_no_done_to_set_is_left_as_it_is(vault: Path, held: str) -
 def test_a_review_that_cannot_be_read_costs_no_other_its_flag(vault: Path) -> None:
     _review(vault, "2026-12-19").write_bytes(b"\xff\n")
     assert "\ndone: true\n" in _after(vault, _held("a\n"))
-    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
 
 
 def test_a_review_that_cannot_be_written_costs_no_other_its_flag(
@@ -114,8 +154,8 @@ def test_a_review_that_cannot_be_written_costs_no_other_its_flag(
 
 
 def test_a_second_run_with_something_to_check_puts_the_day_back_on_the_list(vault: Path) -> None:
-    _run(vault, Launcher())
-    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n"
+    _review(vault, TODAY).write_text(held, encoding="utf-8")
     _run(vault, Launcher(ended("ingest", captures=[capture("needs_human")])))
     assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")
 
@@ -213,17 +253,17 @@ def test_dispositions_that_contradict_have_one_box_between_two_phases(vault: Pat
 
 def test_a_capture_of_what_is_there_to_read_keeps_no_review_on_the_list(vault: Path) -> None:
     _run(vault, Launcher(ended("ingest", captures=[capture("already_ingested")])))
-    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: true\n" in _day_after(vault)
 
 
 def test_what_is_left_to_the_next_run_keeps_no_review_on_the_list(vault: Path) -> None:
     kept = ended("ingest", captures=[capture("retry", capture="kept")])
     _run(vault, Launcher(kept, ended("validate", stats=stats(queued_count=1))))
     note = _review(vault, TODAY).read_text(encoding="utf-8")
-    assert "Nothing needs a person." in note
+    assert "#### Needs a person" not in note
     assert "\n- ingest: retry" in note
     assert "\n- validate: backlog: `queued_count` 1\n" in note
-    assert "\ndone: true\n" in note
+    assert "\ndone: true\n" in _day_after(vault)
 
 
 def test_a_review_already_done_is_not_written_again(vault: Path) -> None:

@@ -9,6 +9,7 @@ from kboat.ingest.run import Outcome as Captured
 from kboat.lock import UNAVAILABLE
 from kboat.notebooks.original import State
 from kboat.repos.catalogue import Outcome as Catalogued
+from kboat.studio.phase import Outcome as Quizzed
 from kboat.write import WriteStatus
 
 from .phase import MODULE, Ended
@@ -22,6 +23,7 @@ SECONDS = {
     "auth": 300,
     "ingest": 3600,
     "refresh": 1800,
+    "studio": 1800,
     "distill": 4 * 3600,
     "pick": 3600,
     "notebooks": 3600,
@@ -50,6 +52,8 @@ def argv(phase: str, today: str, ends: dict[str, Ended]) -> list[str]:
             return module("ingest", "queue", *dated)
         case "refresh":
             return module("repos", "refresh", *dated)
+        case "studio":
+            return module("studio", "run", *dated)
         case "distill":
             return module("distill", "run", *dated)
         case "pick":
@@ -98,8 +102,8 @@ def stops(end: Ended) -> bool:
     if UNAVAILABLE in ((end.report.get("written") or {}).get("error") or ""):
         return True
     # The reason of any other outcome may be a page's own words.
-    failed = (Captured.NEEDS_HUMAN, Catalogued.NEEDS_HUMAN)
-    entries = [*end.report.get("captures", ()), *end.report.get("repos", ())]
+    failed = (Captured.NEEDS_HUMAN, Catalogued.NEEDS_HUMAN, Quizzed.BROKE)
+    entries = [e for key in ("captures", "repos", "quizzes") for e in end.report.get(key, ())]
     return any(
         e.get("outcome") in failed and UNAVAILABLE in (e.get("reason") or "") for e in entries
     )
