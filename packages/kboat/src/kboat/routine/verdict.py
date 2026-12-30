@@ -69,7 +69,7 @@ _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
 # refreshes by the backlog.
 _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
-_READING = frozenset({"distilled", AWAITING_QUIZ})
+_READING = frozenset({"distilled"})
 _READ = frozenset({"not_read", "no_body"})
 _NOTEBOOK = frozenset({Checked.HEALTHY, Checked.RETRY})
 # A quiz that is to be answered is the report's to offer, and notifies no one.
@@ -403,7 +403,11 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
     for kind, one in (("sources", "source"), ("books", "book")):
         for entry in report[kind]:
             notebook = entry["notebook"]
-            this = shlex.join(["kboat-distill", one, entry["slug"]])
+            # Taken by itself, a source with no quiz is distilled without one.
+            awaits = entry["outcome"] == AWAITING_QUIZ
+            this = (
+                "kboat-studio run" if awaits else shlex.join(["kboat-distill", one, entry["slug"]])
+            )
             held = (entry["reason"] or "").startswith(_HELD)
             missed = [n for n in entry["not_made"] if n["action"] != "provenance"]
             why = "".join(f"; {n['title']}: {n['why']}" for n in missed)

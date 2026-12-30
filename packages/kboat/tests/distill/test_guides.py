@@ -155,12 +155,12 @@ def commanded(world: World, judge: FakeJudge, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Account()))
     monkeypatch.setattr(cli, "call_runner", runner)
     monkeypatch.setenv("KBOAT_LOG_DIR", str(world.vault.parent / "logs"))
+    # The whole phase leaves a source that has no quiz.
+    world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
     return world
 
 
-@pytest.mark.parametrize(
-    "command", [["run", "--without-quiz", SLUG], ["source", SLUG], ["book", ASIN]]
-)
+@pytest.mark.parametrize("command", [["run"], ["source", SLUG], ["book", ASIN]])
 def test_every_command_takes_the_guides_the_setting_names(
     commanded: World,
     judge: FakeJudge,

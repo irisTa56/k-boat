@@ -7,7 +7,7 @@ Then the notebooks of dismissed sources are discarded, and the ripe sources and 
 distilled one at a time: two at once would make one concept twice.
 """
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from datetime import date
 from pathlib import Path
@@ -40,12 +40,11 @@ def run_phase(
     checking: Runner,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
     guides: Sequence[Path] = (),
-    without_quiz: Collection[str] = (),
 ) -> tuple[dict[str, Any], bool]:
     """The phase's report, and whether something it needs could not be read.
 
-    A source whose quiz is still to be made is left to a later run, as its notebook would go
-    with it, unless its slug is among `without_quiz`, those that are to get none.
+    A source with a notebook and no quiz yet is left, whatever kept the quiz from being made:
+    its notebook would go with it, and no quiz could be made after that.
 
     One source or book that fails leaves the others to be dealt with. Raises
     `VaultLockedError` or `VaultLockUnavailableError` where the vault could not be locked for
@@ -84,7 +83,7 @@ def run_phase(
     books: dict[str, list[dict[str, Any]]] = lifecycle["kindles"]  # ty: ignore[invalid-assignment]
     report["discards"] = _discards(due["dismiss_discard"], vault, today, open_nblm)
     for source in sorted(due["ripe"], key=lambda s: s["filed_date"]):
-        if source["notebooklm_id"] and not source["quiz_id"] and source["slug"] not in without_quiz:
+        if source["notebooklm_id"] and not source["quiz_id"]:
             told = {
                 "title": source["title"],
                 "outcome": AWAITING_QUIZ,

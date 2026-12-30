@@ -15,12 +15,11 @@ from notebooklm import exceptions
 from kboat.distill import phase as distill_phase
 from kboat.frontmatter import parse_frontmatter
 from kboat.nblm import Held, NotebookLM
-from kboat.routine import order
+from kboat.routine.verdict import Finding, findings
 from kboat.studio import phase as studio_phase
 
 from ..distill.world import (
     ARTICLE,
-    SLUG,
     TODAY,
     FakeJudge,
     World,
@@ -30,7 +29,6 @@ from ..distill.world import (
 from ..fake_runner import FakeRunner
 from ..routine.world import ended
 from .test_phase import (
-    LASTING_RPC_ERRORS,
     Studio,
     notified_by_the_daily_run,
     phase,
@@ -59,9 +57,10 @@ def make_quizzes(world: World, account: Studio, today: str) -> None:
     studio_phase.run_phase(vault=world.vault, today=today, open_nblm=lambda: opened(account))
 
 
-def distil(world: World, account: Studio, today: str) -> None:
+def distil(world: World, account: Studio, today: str) -> list[Finding]:
+    """Distil, and say what the daily run would notify of it."""
     judge = FakeJudge(extraction(), reconciliation())
-    distill_phase.run_phase(
+    report, _ = distill_phase.run_phase(
         vault=world.vault,
         knowledge=world.base,
         today=today,
@@ -70,6 +69,9 @@ def distil(world: World, account: Studio, today: str) -> None:
         checking=FakeRunner(ARTICLE),
         open_nblm=lambda: opened(account),
     )
+    # The world's concept notes are not indexed, which is told of on every run.
+    report["unindexed"] = []
+    return [f for f in findings({"distill": ended("distill", **report)}) if f.notify]
 
 
 def held(world: World) -> dict[str, Any]:
@@ -83,11 +85,46 @@ def assert_left_undistilled(world: World, account: Studio) -> None:
     assert note["notebooklm_id"] == "nb"
 
 
-def test_a_source_whose_quiz_request_failed_in_passing_is_not_distilled(
+@pytest.mark.parametrize(
+    "error",
+    [
+        exceptions.RateLimitError("slow down"),
+        exceptions.DecodingError("another format"),
+        OSError("the disk fell over"),
+    ],
+)
+def test_a_source_whose_quiz_was_not_made_is_not_distilled_whatever_stopped_it_and_is_notified(
+    world: World, account: Studio, error: Exception
+) -> None:
+    quiz_raising(account, error)
+
+    make_quizzes(world, account, TODAY)
+    [found] = distil(world, account, TODAY)
+
+    assert_left_undistilled(world, account)
+    assert "How paging works" in found.text
+    # The command that takes one source again would distil it with no quiz.
+    assert found.command == "kboat-studio run"
+
+
+def test_a_source_whose_notebook_lost_its_original_is_told_of_once_it_is_ripe(
     world: World, account: Studio
 ) -> None:
-    account.failing.add("quiz")
+    account.holding["nb"] = []
 
+    make_quizzes(world, account, TODAY)
+
+    assert distil(world, account, TODAY) != []
+    assert_left_undistilled(world, account)
+
+
+def test_a_quiz_whose_id_the_note_did_not_take_leaves_its_source_undistilled(
+    world: World, account: Studio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object) -> None:
+        raise OSError("the disk fell over")
+
+    monkeypatch.setattr(studio_phase, "stamp", refuse)
     make_quizzes(world, account, TODAY)
     distil(world, account, TODAY)
 
@@ -140,51 +177,6 @@ def sources_raising(account: Studio, error: Exception) -> None:
     account.sources = refuse
 
 
-def distilled_without_quiz(done: tuple[dict[str, Any], bool]) -> list[str]:
-    """The sources the daily run's distillation is told not to hold back for a quiz."""
-    report, _ = done
-    command = order.argv("distill", TODAY, {"studio": ended("studio", **report)})
-    if "--without-quiz" not in command:
-        return []
-    return command[command.index("--without-quiz") + 1].split(",")
-
-
-LASTING_LISTING_ERRORS = [
-    exceptions.DecodingError("another format"),
-    exceptions.ClientError("a request it will not take"),
-    *LASTING_RPC_ERRORS,
-]
-
-
-@pytest.mark.parametrize("error", LASTING_LISTING_ERRORS)
-def test_a_notebook_no_later_run_would_list_the_sources_of_is_notified(
-    world: World, account: Studio, error: Exception
-) -> None:
-    sources_raising(account, error)
-
-    assert notified_by_the_daily_run(phase(world, account)) != []
-
-
-@pytest.mark.parametrize("error", LASTING_LISTING_ERRORS)
-def test_a_notebook_no_later_run_would_list_the_sources_of_holds_no_distillation_back(
-    world: World, account: Studio, error: Exception
-) -> None:
-    sources_raising(account, error)
-
-    assert distilled_without_quiz(phase(world, account)) == [SLUG]
-
-
-def test_a_notebook_whose_sources_could_not_be_listed_this_once_is_left_to_the_next_run(
-    world: World, account: Studio
-) -> None:
-    sources_raising(account, exceptions.RateLimitError("slow down"))
-
-    done = phase(world, account)
-
-    assert notified_by_the_daily_run(done) == []
-    assert distilled_without_quiz(done) == []
-
-
 def http_status_error(status: int) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "https://notebooklm.google.com/")
     response = httpx.Response(status, request=request)
@@ -208,30 +200,12 @@ LOGIN_REJECTIONS = [
 
 
 @pytest.mark.parametrize("error", LOGIN_REJECTIONS)
-def test_a_quiz_request_whose_login_was_rejected_holds_the_distillation_back(
-    world: World, account: Studio, error: Exception
-) -> None:
-    quiz_raising(account, error)
-
-    assert distilled_without_quiz(phase(world, account)) == []
-
-
-@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
 def test_a_quiz_request_whose_login_was_rejected_is_not_notified(
     world: World, account: Studio, error: Exception
 ) -> None:
     quiz_raising(account, error)
 
     assert notified_by_the_daily_run(phase(world, account)) == []
-
-
-@pytest.mark.parametrize("error", LOGIN_REJECTIONS)
-def test_a_source_listing_whose_login_was_rejected_holds_the_distillation_back(
-    world: World, account: Studio, error: Exception
-) -> None:
-    sources_raising(account, error)
-
-    assert distilled_without_quiz(phase(world, account)) == []
 
 
 @pytest.mark.parametrize("error", LOGIN_REJECTIONS)

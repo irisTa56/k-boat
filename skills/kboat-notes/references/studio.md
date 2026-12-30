@@ -17,11 +17,12 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 - It is of the smaller size NotebookLM offers, with every type of question.
 - `quiz_id` is written as soon as NotebookLM accepts the request, since the id is the finished quiz's own.
   - Where the request fails, the field stays empty and the next run asks again.
-    - A source ripe by then is not distilled before a run has made its quiz, since its notebook would go with nothing to review it by (kboat-distill [What the command does](../../kboat-distill/SKILL.md#what-the-command-does)). The same holds where the phase did not run its course.
-    - One that failed in a way no later run clears, such as an answer in a new shape, notifies, and holds no distillation.
+    - One that failed in a way no later run clears, such as an answer in a new shape, notifies.
+  - A source is not distilled by the routine before it has its quiz, whatever kept the quiz from being made, and each run notifies of one that is ripe and has none.
+    - Why the request failed decides nothing here, since a failure cannot be told for sure to last and a discarded notebook cannot be had back.
   - A quiz that a later run finds to have failed is asked for again there and then, whether or not the source is distilled by then, and the report warns of it each time.
     - Where that request fails too, it is among what needs a person, since dropping it is what lets the notebook go.
-  - The notebook of a source distilled with no `quiz_id` goes as if there were no quizzes, so a quiz that can never be made holds none.
+  - The notebook of a source distilled with no `quiz_id`, which only a person has done, goes as if there were no quizzes.
 - The notebook's chat persona is set again first ([Procedure: set the notebook chat persona](procedures.md#procedure-set-the-notebook-chat-persona)), so that an older notebook answers a question about the quiz in the quiz's language too.
 
 ## The three rounds
@@ -77,6 +78,10 @@ The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.st
   - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, and one not distilled yet whose notebook is gone is told of when it is to be.
   - Where the quiz is there and shows its answers, NotebookLM changed how it keeps them, and `kboat.studio.record` has to follow. Until it does, dropping the quiz is the one way to let the notebook go.
 - **`not_made` with a `quiz_id`** — the quiz failed, and `reason` says why there is no other. The next run asks for it again; where the reason stays the same, clear it or drop the quiz.
+- **`awaiting_quiz`, of the distillation** — the source is ripe and has no quiz, for the `reason` this phase gives.
+  - Where that is `retry` or `not_made` for something passing, the next run asks for the quiz again.
+  - Where the notebook does not show the original, `kboat-notebooks check <slug>` puts it back or says why it cannot ([Procedure: restore a source's original into its notebook](procedures.md#procedure-restore-a-sources-original-into-its-notebook)).
+  - Where no quiz can be made of it at all, `kboat-distill source <slug>` distils it without one, for good: it discards the notebook unless the source is `keep`.
 - **`broke`** — clear what `reason` names before anything runs again: a quiz may have been made whose id the note did not take, and each further run leaves one more in the notebook.
   - Where the reason cannot be cleared, drop the quiz the report lists, if it lists one.
   - A quiz left over that way holds nothing, and can be deleted in the notebook.

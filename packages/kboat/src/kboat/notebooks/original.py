@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from kboat.canonical import canonical_url
-from kboat.nblm import Held, NotebookLM, NotebookLMError, passes
+from kboat.nblm import Held, NotebookLM, NotebookLMError
 
 # How NotebookLM types a dialogue the reader saved into the notebook, which is the one
 # thing there that can never be the original.
@@ -47,8 +47,6 @@ class Look:
     original: Held | None
     # Why the original was not found; None where it was.
     reason: str | None
-    # Of a look that could not be made, whether a later one may well be.
-    passes: bool = False
 
 
 def is_original(held: Held, source: Identity) -> bool:
@@ -73,7 +71,7 @@ def look(nblm: NotebookLM, notebook_id: str, source: Identity, stored: Collectio
         held = nblm.sources(notebook_id)
     except NotebookLMError as exc:
         state, reason = _unlisted(nblm, notebook_id, stored, exc)
-        return Look(state, None, reason, passes(exc))
+        return Look(state, None, reason)
     matches = [h for h in held if is_original(h, source)]
     if len(matches) == 1 and not matches[0].failed:
         return Look(State.FOUND, matches[0], None)

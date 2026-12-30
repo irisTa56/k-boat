@@ -44,8 +44,7 @@ notebooks of dismissed sources, and distils every ripe source and book. Its repo
 - `discards`, each dismissed source by `slug` and `title`, with the `state` and `reason` that
   `notebook` has above;
 - `sources` and `books`, each with the keys above but `log`; a source has the `outcome`
-  `awaiting_quiz` too, where it was left for `kboat-studio` to make its quiz first, unless
-  `--without-quiz` names it as one that gets none;
+  `awaiting_quiz` too, where it was left since `kboat-studio` made no quiz of it yet;
 - `unindexed`, each concept note that had no `permalink` when the run began, which Basic
   Memory gives every note it indexes;
 - `log`, as above.
@@ -128,12 +127,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     phase = sub.add_parser("run", help="Keep the cooldown clock and distil all that is ripe.")
-    phase.add_argument(
-        "--without-quiz",
-        default="",
-        metavar="SLUG[,SLUG...]",
-        help="Sources to distil though they have no quiz.",
-    )
     source = sub.add_parser("source", help="Distil one ripe source.")
     source.add_argument("slug", help="The source note's filename, without `.md`.")
     book = sub.add_parser("book", help="Distil one ripe Kindle book.")
@@ -173,7 +166,6 @@ def main(argv: list[str] | None = None) -> int:
                 checking=call_runner("distill"),
                 open_nblm=open_notebooklm,
                 guides=guides,
-                without_quiz=args.without_quiz.split(","),
             )
         except VaultLockedError as exc:
             return emit_locked(exc)
