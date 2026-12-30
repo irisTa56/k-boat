@@ -62,6 +62,8 @@ __all__ = [
 
 # How many messages of a chat to ask for, far more than a reading's holds.
 _CHAT_MESSAGES = 1000
+#: How many questions a quiz is asked for.
+_QUIZ_SIZE = QuizQuantity.FEWER
 
 # How long a source is waited for unless the caller says.
 _WAIT_SECONDS = 90
@@ -332,7 +334,7 @@ class NotebookLM:
         language = self._portal.call(self._client.settings.get_output_language)
         made = self._portal.call(
             lambda: self._client.artifacts.generate_quiz(
-                notebook_id, quantity=QuizQuantity.FEWER, language=language
+                notebook_id, quantity=_QUIZ_SIZE, language=language
             )
         )
         return made.task_id

@@ -375,8 +375,10 @@ def test_the_notebook_stays_where_it_is_still_to_be_read_or_to_be_kept(
 def test_a_note_that_says_keep_and_then_not_keeps_its_notebook(
     world: World, studio: Studio
 ) -> None:
-    studio.answered(*THREE_ROUNDS)
-    text = source(quiz_id="quiz-1", distilled_date="2026-06-09", keep="true")
+    # With every round on the note, no other write comes before the discard to be refused.
+    complete = dates("2026-04-01", "2026-04-10", "2026-05-10")
+    fields = {"quiz_id": "quiz-1", "quiz_completed_dates": complete}
+    text = source(distilled_date="2026-06-09", keep="true", **fields)
     world.note.write_text(text.replace("keep: true", "keep: true\nkeep: false"), encoding="utf-8")
 
     phase(world, studio)

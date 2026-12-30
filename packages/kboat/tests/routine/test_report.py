@@ -1052,8 +1052,8 @@ def test_the_quizzes_that_wait_for_the_reader_stand_above_the_run(vault: Path) -
     _, _, body = _note(vault).partition("\n---\n\n")
     assert body.partition("## Run ")[0] == (
         "## Quizzes\n\n"
-        f"### Round 2: [Quizzed]({url}9)\n\n- [ ] {drop} `quiz-9`\n\n"
-        f"### Round 1: [New \\[one\\]]({url}8)\n\n- [ ] {drop} `quiz-8`\n\n"
+        f"### [Quizzed]({url}9) — Round 2\n\n- [ ] {drop} `quiz-9`\n\n"
+        f"### [New \\[one\\]]({url}8) — Round 1\n\n- [ ] {drop} `quiz-8`\n\n"
         f"### [Quizzed]({url}7)\n\n- its answers could not be read\n- [ ] {drop} `quiz-7`\n\n"
     )
 

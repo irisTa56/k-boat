@@ -41,7 +41,7 @@ A quiz to answer has none, since its grades alone say that it was.
 
 A `## Quizzes` part (`kboat.studio.review`) stands above the run's report on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
 
-- Each has a level-three heading with its round and its title, linked so that it opens the quiz itself, since a notebook can hold several of one name.
+- Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
 - Under it stands the box that drops it.
 - One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
 

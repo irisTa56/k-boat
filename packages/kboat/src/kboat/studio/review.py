@@ -38,7 +38,7 @@ def section(quizzes: Sequence[dict[str, Any]]) -> list[str]:
             continue
         due = quiz["outcome"] in OFFERED
         lines += [
-            f"### {f'Round {quiz["round"]}: ' if due else ''}{_link(quiz)}",
+            f"### {_link(quiz)}{f' — Round {quiz["round"]}' if due else ''}",
             "",
             *([] if due else [f"- {_NOT_OFFERED[quiz['outcome']]}"]),
             f"- [ ] {DROP} `{quiz['quiz_id']}`",

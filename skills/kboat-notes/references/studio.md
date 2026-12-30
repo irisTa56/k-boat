@@ -53,6 +53,7 @@ The distillation reads that chat, so what is asked in round 1 usually reaches th
 ## Offering a quiz
 
 Every run lists in the day's review each quiz whose round is due, whose attempts it could not read, that failed and could not be made again, or that met an error no later run clears ([The quizzes](review-note.md#the-quizzes)), until the round is complete or the reader drops the quiz.
+One that NotebookLM did not answer for this once is left out that day, and listed again by the next run.
 Of these, one whose attempts could not be read and one that met such an error notify ([What a run asks of a person](#what-a-run-asks-of-a-person)).
 
 - A source whose disposition changed to one without `distill` has its quiz offered no more.
