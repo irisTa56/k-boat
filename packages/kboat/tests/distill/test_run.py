@@ -1445,3 +1445,11 @@ def test_a_note_not_made_is_never_listed_with_what_obsidian_hides(
 
     review = world.review.read_text(encoding="utf-8") if world.review.exists() else ""
     assert phrase not in review, report
+
+
+def test_a_day_nothing_was_distilled_on_stops_no_later_distillation(
+    world: World, account: Account
+) -> None:
+    before = world.vault / "Reviews" / "2026-06-01.md"
+    before.write_text("---\ntype: review\n---\n\n## Run\n\nNothing needs a person.\n", "utf-8")
+    assert run(world, account)["outcome"] == "distilled"

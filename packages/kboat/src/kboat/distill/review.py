@@ -11,6 +11,7 @@ import errno
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
 from kboat.concept.note import Reading, as_text
@@ -178,7 +179,7 @@ def take_out(found: Listed, reading: Reading) -> None:
 def _sections(lines: list[str], reading: Reading) -> list[range]:
     """Where each section of `reading` stands."""
     starts = [i for i, line in enumerate(lines) if line.startswith("### ")]
-    ranges = [range(a, b) for a, b in zip(starts, [*starts[1:], len(lines)], strict=True)]
+    ranges = [range(a, b) for a, b in pairwise([*starts, len(lines)])]
     return [r for r in ranges if _source_line(reading) in lines[r.start : r.stop]]
 
 
