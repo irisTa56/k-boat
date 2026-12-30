@@ -7,7 +7,6 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -15,10 +14,9 @@ from pathlib import Path
 import pytest
 
 from kboat.routine.order import argv
-from kboat.routine.phase import _KILLED_SECONDS, Ended, launch
+from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
-from .limit import LIMIT, pass_limit_once_written
 from .world import QUIET, Launcher, distilled, ended, filled
 
 TODAY = "2026-12-25"
@@ -242,7 +240,9 @@ def test_a_second_signal_still_ends_a_phase_that_ignores_them(
     routine = start(_DEAF, grace=0.5)
     routine.process.send_signal(signum)
     # On a busy machine the phase may be killed before it notes the first signal.
+    end = time.monotonic() + 30
     while not routine.asked.exists() and routine.process.poll() is None:
+        assert time.monotonic() < end, "the phase was never asked to end"
         time.sleep(0.02)
     routine.process.send_signal(signum)
     assert routine.exit() != 0
@@ -336,37 +336,3 @@ def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(
     assert not ran.exists()
     assert end.command == "kboat-doctor"
     assert end.report is not None
-
-
-def test_a_phase_is_cut_off_though_a_process_that_left_its_session_holds_its_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # What the run is held for in production, since the test's own wait is shorter.
-    assert _KILLED_SECONDS < 10
-    named = tmp_path / "pid"
-    pass_limit_once_written(monkeypatch, named)
-    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
-    monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.3)
-    phase = (
-        "import subprocess, sys, time; "
-        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], "
-        "start_new_session=True); "
-        "open(sys.argv[1], 'w').write(str(p.pid)); time.sleep(60)"
-    )
-    command = [sys.executable, "-c", phase, str(named)]
-    ends: list[Ended] = []
-    # In a thread, so that a wait without limit can be given up on.
-    launching = threading.Thread(
-        target=lambda: ends.append(launch("distill", command, seconds=LIMIT)), daemon=True
-    )
-    launching.start()
-    try:
-        launching.join(timeout=40)
-        assert ends, "`launch` did not return"
-        assert "cut off" in (ends[0].broke or "")
-    finally:
-        # What holds the output, so that a `launch` still waiting returns too.
-        if named.exists():
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(int(named.read_text()), signal.SIGKILL)
-        launching.join(timeout=10)

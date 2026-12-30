@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from kboat.routine.order import argv
-from kboat.routine.phase import launch
+from kboat.routine.phase import _KILLED_SECONDS, launch
 
 from .limit import LIMIT, pass_limit_once_written, written
 
@@ -185,6 +185,8 @@ def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
+    # What the run is held for in production, since the test's own wait is shorter.
+    assert _KILLED_SECONDS < 10
     monkeypatch.setattr("kboat.routine.phase._KILLED_SECONDS", 0.3)
     named = tmp_path / "pid"
     pass_limit_once_written(monkeypatch, named)
@@ -192,6 +194,8 @@ def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     end = launch("distill", [*_python(code), str(named)], seconds=LIMIT)
     os.kill(int(named.read_text()), signal.SIGKILL)
     assert _since_written(named) < 10
+    assert end.broke is not None
+    assert "cut off" in end.broke
     assert end.printed == "said \u00e9\n"
 
 
