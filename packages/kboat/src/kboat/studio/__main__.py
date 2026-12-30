@@ -36,11 +36,11 @@ from .phase import run_phase
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-studio",
-        description="Make the quizzes that review what was read, and see where each stands.",
+        description="Make a quiz and an infographic of what is read, and see where each quiz stands.",
     )
     add_vault_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
-    p_run = sub.add_parser("run", help="Make the quizzes that are missing, and tell which are due.")
+    p_run = sub.add_parser("run", help="Make what is missing, and tell which quizzes are due.")
     add_today_argument(p_run)
     p_run.add_argument(
         "--check",

@@ -98,7 +98,7 @@ A writer reads the reference owning a field before writing that field.
 | [Kindle note](references/kindle-note.md) | The `Kindles/*.md` schema and its notebook-free lifecycle. |
 | [Repo note](references/repo-note.md) | The `Repos/*.md` schema, the `gh`-resolved naming and de-dup, the `role`/`domain` vocabulary, and what a refresh preserves. |
 | [Review note](references/review-note.md) | The frontmatter block a review report carries and why it is mandatory, what a checkbox in one means, and the run's report. |
-| [Studio outputs](references/studio.md) | The quiz a source marked `distill` is reviewed by: when it is made, its three rounds and what completes one, how it is dropped, and how long it holds the notebook. |
+| [Studio outputs](references/studio.md) | The quiz a source marked `distill` is reviewed by: when it is made, its three rounds and what completes one, how it is dropped, and how long it holds the notebook; and the infographic the vault keeps of the source. |
 | [Concept notes](references/concept-notes.md) | What a distilled note's `## Observations` looks like once several readings have fed it, how provenance and grounding are tagged, what a claim recorded from an `ask-kboat` answer carries, and the math-notation rule. |
 | [Schema authority and validation](references/validation.md) | Which side of a schema table is authoritative and what a field change owes the other; then what `kboat-validate` reports — the cross-field rules, and the backlog-health counts `--stats` adds. |
 | [Daily pick](references/daily-pick.md) | How the routine chooses which web sources to surface for today, and how many. |

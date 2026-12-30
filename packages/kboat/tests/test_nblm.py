@@ -19,6 +19,7 @@ import pytest
 from notebooklm import (
     Artifact,
     ArtifactNotReadyError,
+    ArtifactType,
     AuthTokens,
     ChatGoal,
     GenerationState,
@@ -120,14 +121,26 @@ def test_the_installed_library_takes_the_call_without_a_deprecation(
     assert refused, "the call never reached the service"
 
 
-@pytest.mark.parametrize("name", ["make_quiz", "make_infographic"])
-def test_the_installed_library_takes_the_call_after_the_language(
-    name: str, refused: list[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("name", "api", "first", "answer"),
+    [
+        ("make_quiz", "settings", "get_output_language", "ja"),
+        ("make_infographic", "settings", "get_output_language", "ja"),
+        ("infographic", "artifacts", "list", [Artifact("i", "Picture", 7, 3)]),
+    ],
+)
+def test_the_installed_library_takes_the_second_call_too(
+    name: str,
+    api: str,
+    first: str,
+    answer: object,
+    refused: list[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The refusal of the language, which is asked for first, would hide this one.
+    # The refusal of the first would hide it.
     def from_storage() -> NotebookLMClient:
         client = _signed_in()
-        monkeypatch.setattr(client.settings, "get_output_language", AsyncMock(return_value="ja"))
+        monkeypatch.setattr(getattr(client, api), first, AsyncMock(return_value=answer))
         return client
 
     monkeypatch.setattr(NotebookLMClient, "from_storage", from_storage)
@@ -489,6 +502,7 @@ def test_the_infographic_comes_as_its_image(service: MagicMock) -> None:
         Path(path).write_bytes(b"image")
         return path
 
+    service.artifacts.list.return_value = [Artifact("i", "Picture", 7, 3)]
     service.artifacts.download_infographic.side_effect = download
 
     with open_notebooklm() as nblm:
@@ -496,8 +510,11 @@ def test_the_infographic_comes_as_its_image(service: MagicMock) -> None:
 
 
 def test_a_notebook_that_holds_no_infographic_gives_none(service: MagicMock) -> None:
-    service.artifacts.list.return_value = []
-    service.artifacts.download_infographic.side_effect = ArtifactNotReadyError("infographic")
+    async def listed(_: str, kind: ArtifactType | None = None) -> list[Artifact]:
+        return [] if kind is ArtifactType.INFOGRAPHIC else [Artifact("q", "Quiz", 4, 3, _variant=2)]
+
+    service.artifacts.list.side_effect = listed
+
     with open_notebooklm() as nblm:
         assert nblm.infographic(NB) is None
 

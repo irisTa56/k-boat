@@ -29,7 +29,6 @@ from urllib.parse import urlsplit
 import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from notebooklm import (
-    ArtifactNotReadyError,
     ArtifactType,
     AuthError,
     ChatGoal,
@@ -376,17 +375,12 @@ class NotebookLM:
         """The image of the notebook's newest finished infographic, or None where it holds none.
 
         Raises where the ones it holds are unfinished or failed."""
+        artifacts = self._client.artifacts
+        if not self._portal.call(artifacts.list, notebook_id, ArtifactType.INFOGRAPHIC):
+            return None
         with TemporaryDirectory() as made:
             path = Path(made) / "infographic.png"
-            try:
-                self._portal.call(
-                    self._client.artifacts.download_infographic, notebook_id, str(path)
-                )
-            except ArtifactNotReadyError as exc:
-                kind = ArtifactType.INFOGRAPHIC
-                if self._portal.call(self._client.artifacts.list, notebook_id, kind):
-                    raise NotebookLMError("the notebook holds one unfinished or failed") from exc
-                return None
+            self._portal.call(artifacts.download_infographic, notebook_id, str(path))
             return path.read_bytes()
 
 

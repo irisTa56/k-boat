@@ -1,5 +1,5 @@
-"""The Studio phase: a quiz made for each source marked `distill`, and where each quiz made
-before stands.
+"""The Studio phase: a quiz and an infographic made for each source marked `distill`, and
+where each quiz made before stands.
 
 The policy is the `kboat-notes` skill's, "Studio outputs". The phase runs before the
 distillation, so that the first round comes in the days a reading waits for it.
