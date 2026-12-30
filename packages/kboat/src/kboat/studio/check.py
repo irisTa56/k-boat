@@ -116,15 +116,12 @@ class Checking:
         if self.clock() - self.started >= START_WITHIN_SECONDS:
             raise _NotCheckedError("the run had no time left for it")
         hidden = read(self._ready(notebook_id, quiz_id).record).hidden
-        # By the number each has in the whole quiz, but for those its reader took out of it.
-        questions = {
-            n: question
-            for n, question in enumerate(self.nblm.questions(notebook_id, quiz_id), 1)
-            if n - 1 not in hidden
-        }
+        # As the quiz numbers them, which leaves out those its reader hid.
+        whole = self.nblm.questions(notebook_id, quiz_id)
+        questions = [question for i, question in enumerate(whole) if i not in hidden]
         shown = "\n".join(
             json.dumps({"question": n, **_named(q)}, ensure_ascii=False)
-            for n, q in questions.items()
+            for n, q in enumerate(questions, 1)
         )
         got = calls.ask(
             "check_quiz",
@@ -138,10 +135,10 @@ class Checking:
         astray: list[str] = []
         for fault in got["faults"]:
             n, what = fault["question"], one_line(fault["what"])
-            if n not in questions or not what:
+            if not 1 <= n <= len(questions) or not what:
                 astray.append(f"a fault that tells of no question: {n}: {what!r}")
                 continue
-            asks = one_line(questions[n].get("question"))
+            asks = one_line(questions[n - 1].get("question"))
             faults.append({"question": n, "asks": asks, "what": what})
         if astray:
             calls.refused(astray)

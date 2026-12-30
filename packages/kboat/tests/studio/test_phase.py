@@ -701,14 +701,16 @@ class FaultsEveryQuestionShown(FakeRunner):
 
 
 def test_no_fault_is_told_on_a_question_the_reader_hid(world: World, studio: Studio) -> None:
-    kept = record(attemptHistory=[], hiddenQuestionIndices=[0])
+    after = {"type": "short_answer", "question": "When is the cache flushed?"}
+    studio.quiz = (*QUESTIONS, after)
+    kept = record(attemptHistory=[], hiddenQuestionIndices=[1])
     studio.held = [Output("quiz-1", "completed", kept)]
 
     entry = only(phase(world, studio, FaultsEveryQuestionShown(), quiz_id="quiz-1"))
 
-    # The other keeps the number it has in the whole quiz.
+    # The app numbers what is left anew, without the hidden one.
     told = [(f["question"], f["asks"]) for f in entry["check"]["faults"]]
-    assert told == [(2, QUESTIONS[1]["question"])]
+    assert told == [(1, QUESTIONS[0]["question"]), (2, after["question"])]
 
 
 def test_a_quiz_made_anew_is_checked_anew(world: World, studio: Studio) -> None:

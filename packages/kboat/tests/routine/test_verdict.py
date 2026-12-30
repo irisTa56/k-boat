@@ -345,6 +345,15 @@ def test_each_phase_whose_calls_all_failed_is_told_with_its_own_command() -> Non
         assert error in finding.text
 
 
+def test_studio_s_calls_all_failed_are_told_with_no_command() -> None:
+    # Run by hand, `kboat-studio run` calls no model, so it would succeed with nothing checked.
+    studio = ended("studio", quizzes=[quizzed("due", calls=[FAILED_CALL])])
+    [found] = calls_failed([studio])
+    assert (found.notify, found.command) == (True, None)
+    assert "studio" in found.text
+    assert "overloaded" in found.text
+
+
 def test_a_note_s_name_in_a_command_is_one_word_to_the_shell() -> None:
     slug = "it's a copy; 2"
     [found] = judge(ended("distill", sources=[distilled("not_distilled", slug=slug)]))
