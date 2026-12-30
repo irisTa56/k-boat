@@ -2,18 +2,18 @@
 
 `run` has a quiz made for each source marked `distill`, says where the
 quizzes made before stand, and discards the notebook of a distilled source whose quiz is
-done with (`kboat-notes`, "Studio outputs"). A model looks for errors in each quiz it offers,
-once for each. Its report:
+done with (`kboat-notes`, "Studio outputs"). With `--check`, a model looks for errors in each
+quiz it offers, once for each. Its report:
 
 - `stopped`, why NotebookLM was not opened, or null;
 - `quizzes`, one for each source with a quiz or to get one, with its `slug`, `title`,
   `notebooklm_id`, `quiz_id`, `outcome` (one of `kboat.studio.phase.Outcome`), `reason`,
   `round`, `warnings`, `notebook` (`{state, reason}`, or null where the quiz still holds
   it), `check` and `calls`, each model call's `purpose`, `session_id`, `model` and `error`;
-  - `check` is null where this run made none, since the quiz is not offered or was checked
-    before, and else has its `state` (one of `kboat.studio.check.State`), the `reason` it was
-    not made and the `faults` found, each by `question` number with what it `asks` and `what`
-    is wrong;
+  - `check` is null where this run made none, since it was not asked to, or the quiz is not
+    offered or was checked before, and else has its `state` (one of
+    `kboat.studio.check.State`), the `reason` it was not made and the `faults` found, each by
+    `question` number with what it `asks` and `what` is wrong;
 - `anomalies`, what of the vault could not be read;
 - `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
@@ -42,6 +42,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run", help="Make the quizzes that are missing, and tell which are due.")
     add_today_argument(p_run)
+    p_run.add_argument(
+        "--check",
+        action="store_true",
+        help="Look for errors in each quiz, for the review `kboat-routine` writes. What is "
+        "found gives answers away.",
+    )
     args = parser.parse_args(argv)
     report, failed = run_phase(
         vault=vault_path(parser, args),
@@ -49,7 +55,9 @@ def main(argv: list[str] | None = None) -> int:
         open_nblm=open_notebooklm,
         runner=call_runner(
             "studio", model=CHECKING_MODEL, timeout=CALL_SECONDS, effort=CHECKING_EFFORT
-        ),
+        )
+        if args.check
+        else None,
     )
     emit("studio", report, {**report, "quizzes": [short(q) for q in report["quizzes"]]})
     return 1 if failed else 0

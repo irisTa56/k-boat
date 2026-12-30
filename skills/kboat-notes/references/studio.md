@@ -28,14 +28,14 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 ## Checking the quiz for errors
 
 NotebookLM can take a wrong answer for right, or say something false in explaining one, and a reader who is there to learn is the last to notice.
-So the `studio` phase has a model look for that in each quiz it offers, once for each quiz, against the texts the notebook holds and what is known beside them.
+So the daily run has a model look for that in each quiz it offers, once for each quiz, against the texts the notebook holds and what is known beside them.
 
 - It waits some minutes for a quiz it has just asked for, so that the first offer comes with what was found.
   - One that failed by then is not offered, and the next run asks for another ([Making the quiz](#making-the-quiz)).
   - One that is not ready by then, or could not be checked, as where the notebook no longer holds the original, is offered with the reason, and the next run that offers it checks it.
 - What was found stands in the review of the day of the check, and no later one repeats it ([The quizzes](review-note.md#the-quizzes)).
 - `kboat-routine` writes the day of the check to the note's `quiz_checked_date` once that review is written, so that a quiz counts as checked only where the reader is told what was found.
-  - So a check made by `kboat-studio run` alone is made again by the next daily run that offers the quiz.
+  - `kboat-studio run` by hand checks none (`--check` is the daily run's), since no review would tell of it and what it prints would give answers away.
   - A quiz made anew is checked anew, and one the reader changed after its check is not.
 - What the check says is a model's word too, so it changes nothing in the quiz or in how a round is completed.
   - A question whose accepted answer is wrong keeps the round from being completed by the right one: hide it in the quiz, and it no longer counts.
@@ -88,8 +88,6 @@ The `studio` phase discards it once `distilled_date` is on the note and either r
 ## What a run asks of a person
 
 The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.studio.__main__`), and `kboat.routine.verdict` decides which endings notify.
-By hand, run it as a background Bash command, since it waits for each new quiz and checks it, which takes minutes.
-What its `check.faults` says is not to be shown to the reader, nor told unasked, since it gives answers away: name the questions alone.
 
 - **`unread`** — open the notebook at the note's `notebooklm_url`.
   - Where the quiz or the notebook is gone, drop the quiz: a distilled source's ids are then cleared off its note, unless it is `keep`, and one not distilled yet whose notebook is gone is told of when it is to be.

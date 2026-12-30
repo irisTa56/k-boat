@@ -68,7 +68,7 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
         ("auth", [beside, "auth", "refresh", "--verify", "--quiet"]),
         ("ingest", [*python, "kboat.ingest", "queue", *dated]),
         ("refresh", [*python, "kboat.repos", "refresh", *dated]),
-        ("studio", [*python, "kboat.studio", "run", *dated]),
+        ("studio", [*python, "kboat.studio", "run", "--check", *dated]),
         ("distill", [*python, "kboat.distill", "run", *dated]),
         ("pick", [*python, "kboat.pick", "run", *dated]),
         ("notebooks", [*python, "kboat.notebooks", "health"]),

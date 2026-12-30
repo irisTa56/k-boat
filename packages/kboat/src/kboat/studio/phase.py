@@ -69,11 +69,12 @@ def run_phase(
     vault: Path,
     today: str,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
-    runner: Runner,
+    runner: Runner | None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[dict[str, Any], bool]:
-    """The phase's report, and whether something it needs could not be read.
+    """The phase's report, and whether something it needs could not be read. The quizzes are
+    checked through `runner`, where one is given.
 
     One source that fails leaves the others to be dealt with. The vault lock is taken around
     each write, and a caller must not hold it.
@@ -90,12 +91,12 @@ def run_phase(
     unread = unread or any(a["path"] == REVIEWS_DIR for a in unread_reviews)
     try:
         with open_nblm() as nblm:
-            checking = Checking(nblm, runner, clock, sleep, started=clock())
+            checking = Checking(nblm, runner, clock, sleep, started=clock()) if runner else None
             for source in reviewed:
                 entries.append(_one(vault, nblm, source, today, unwanted, stored))
             # Once all are asked for, since NotebookLM makes them while the first is checked.
             for source, entry in zip(reviewed, entries, strict=True):
-                if _to_check(source, entry):
+                if checking and _to_check(source, entry):
                     try:
                         checking.check(source, entry)
                     except QuizFailedError as exc:

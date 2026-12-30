@@ -20,6 +20,8 @@ from typing import Any
 # What starts a module as its console script would. `-P`, since `-m` alone imports from the
 # working directory first, whatever lies there.
 MODULE = [sys.executable, "-P", "-m"]
+# Asks the studio phase for the checks of its quizzes, which only the day's review tells of.
+CHECK = "--check"
 
 # How long what is cut off has to clean up before it is killed. Taking back a source it had
 # added to a notebook is several requests.
@@ -169,8 +171,10 @@ def _tail(text: str) -> str:
 def by_hand(argv: list[str]) -> str:
     """`argv` as a person types it: a console script by its name, a module by its script's.
 
-    The run's day is left out, since the command may be run on a later one.
+    The run's day is left out, since the command may be run on a later one, and so are the
+    checks of quizzes, which would print answers to whoever is to take them.
     """
+    argv = [a for a in argv if a != CHECK]
     if "--today" in argv:
         at = argv.index("--today")
         argv = argv[:at] + argv[at + 2 :]

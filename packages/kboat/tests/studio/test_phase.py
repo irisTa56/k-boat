@@ -43,6 +43,9 @@ class Studio(Account):
         # How the quiz just asked for stands at each look, the last from then on.
         self.making = ["completed"]
         self.quiz: tuple[dict[str, Any], ...] = QUESTIONS
+        self.clock = Clock()
+        # How long it takes to answer a request for a quiz.
+        self.asking = 0.0
 
     def set_persona(self, notebook_id: str) -> None:
         self._try("persona")
@@ -52,6 +55,7 @@ class Studio(Account):
         if "quiz" in self.failing:
             # As over the account's limit.
             raise exceptions.RateLimitError("quiz refused")
+        self.clock.sleep(self.asking)
         self.asked.append("quiz")
         self.held.append(Output("new-quiz", "pending"))
         return "new-quiz"
@@ -111,7 +115,7 @@ def phase(
         studio._try("open")
         yield studio
 
-    clock = Clock()
+    clock = studio.clock
     return run_phase(
         vault=world.vault,
         today=TODAY,
@@ -948,15 +952,16 @@ def test_an_error_nobody_foresaw_in_a_check_costs_the_quiz_nothing(
     assert any("check" in w for w in entry["warnings"])
 
 
+@pytest.mark.parametrize(("early", "state", "made"), [(0, "not_checked", 0), (1, "sound", 1)])
 def test_no_check_is_begun_late_in_the_phase(
-    world: World, studio: Studio, monkeypatch: pytest.MonkeyPatch
+    world: World, studio: Studio, early: int, state: str, made: int
 ) -> None:
-    monkeypatch.setattr(check, "START_WITHIN_SECONDS", 0)
-    runner = FakeRunner()
+    studio.asking = check.START_WITHIN_SECONDS - early
+    runner = FakeRunner(faults())
 
     entry = only(phase(world, studio, runner))
 
-    assert (entry["check"]["state"], runner.calls) == ("not_checked", [])
+    assert (entry["check"]["state"], len(runner.calls)) == (state, made)
 
 
 def test_the_last_check_begun_ends_within_the_phases_limit() -> None:

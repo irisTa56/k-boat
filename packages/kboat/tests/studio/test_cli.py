@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import shlex
 from collections.abc import Generator
 from pathlib import Path
 
@@ -9,6 +10,8 @@ import pytest
 
 from kboat import judgement
 from kboat.nblm import NotebookLM, NotebookLMUnavailableError
+from kboat.routine import order
+from kboat.routine.phase import MODULE, by_hand
 from kboat.studio import __main__ as cli
 
 from ..distill.world import SLUG, TODAY, World
@@ -24,7 +27,46 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
 
 
 def main(world: World) -> int:
-    return cli.main(["--vault", str(world.vault), "run", "--today", TODAY])
+    return cli.main(["--vault", str(world.vault), "run", "--check", "--today", TODAY])
+
+
+# What the model says is wrong, which gives an answer away.
+WHAT = "The right answer is the second choice."
+
+
+def daily_args() -> list[str]:
+    """What the daily run gives the command, after the module's name."""
+    return order.argv("studio", TODAY, {})[len(MODULE) + 1 :]
+
+
+def typed_args() -> list[str]:
+    """What a person gives the command as the review shows it, after the script's name."""
+    return shlex.split(by_hand(order.argv("studio", TODAY, {})))[1:]
+
+
+def run_finding_a_fault(world: World, args: list[str], monkeypatch: pytest.MonkeyPatch) -> int:
+    monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeRunner(faults((1, WHAT))))
+    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
+    return cli.main(["--vault", str(world.vault), *args])
+
+
+def test_the_command_as_a_person_types_it_prints_no_words_on_a_fault(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_finding_a_fault(world, typed_args(), monkeypatch) == 0
+
+    printed = capsys.readouterr()
+    assert [e["slug"] for e in json.loads(printed.out)["quizzes"]] == [SLUG]
+    assert WHAT not in printed.out + printed.err
+
+
+def test_the_command_the_daily_run_starts_prints_what_is_wrong(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_finding_a_fault(world, daily_args(), monkeypatch) == 0
+
+    [entry] = json.loads(capsys.readouterr().out)["quizzes"]
+    assert [f["what"] for f in entry["check"]["faults"]] == [WHAT]
 
 
 def test_a_run_prints_its_report_and_logs_the_same(
