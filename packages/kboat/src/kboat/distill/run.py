@@ -153,8 +153,8 @@ def distil_source(
         with _opened(open_nblm) as nblm:
             material = _read(nblm, checks, vault, source, stored, report)
             note = _Note(SOURCE, source.slug, source.path)
-            image = _picture(nblm, source, report)
-            if _distil(vault, today, note, deciding, material, base, told, report, image):
+            picture = functools.partial(_picture, nblm, source, report)
+            if _distil(vault, today, note, deciding, material, base, told, report, picture):
                 report["notebook"] = _retire(vault, nblm, source, today)
     return report
 
@@ -220,10 +220,10 @@ def _distil(
     base: Base,
     guides: Guides,
     report: dict[str, Any],
-    image: bytes | None = None,
+    picture: Callable[[], bytes | None] = lambda: None,
 ) -> bool:
-    """Judge what was read and write it, with `image`, the infographic of it, and say whether
-    `note` is stamped for it."""
+    """Judge what was read and write it, with the infographic `picture` gives, and say
+    whether `note` is stamped for it."""
     try:
         # Before the model is asked, and before a note is written that no review would tell of.
         opened(vault, today)
@@ -234,6 +234,8 @@ def _distil(
     if report["dry_run"]:
         _plan_report(report, material, extraction, plan)
         return False
+    # Only now, since one asked for in this same run is still being made as the judging starts.
+    image = picture()
     return _carry_out(vault, today, note, material, base, extraction, plan, report, image)
 
 

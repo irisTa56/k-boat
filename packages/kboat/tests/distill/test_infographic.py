@@ -9,8 +9,8 @@ import pytest
 
 from kboat.distill import picture
 
-from .test_run import run
-from .world import SLUG, URL, Account, World
+from .test_run import Judge, run
+from .world import SLUG, URL, Account, World, extraction, reconciliation
 
 EMBED = f"Source: {URL}\n\n> [!info]- Infographic\n> ![[{SLUG}.jpg]]\n\n#### Basic Memory Report\n"
 
@@ -89,6 +89,10 @@ def _refused(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
     account.failing.add("infographic")
 
 
+def _login_not_renewed(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
+    account.failing.add("infographic login")
+
+
 def _no_folder(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
     saved(world).parent.rmdir()
 
@@ -102,7 +106,9 @@ def _no_tool(world: World, account: Account, patch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("reduced")
-@pytest.mark.parametrize("change", [_refused, _no_folder, _tool_fails, _no_tool])
+@pytest.mark.parametrize(
+    "change", [_refused, _login_not_renewed, _no_folder, _tool_fails, _no_tool]
+)
 def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     world: World,
     account: Account,
@@ -119,6 +125,26 @@ def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     assert "Infographic" not in world.review.read_text(encoding="utf-8")
     # Nor is a folder the vault lacks made for it.
     assert not saved(world).exists()
+
+
+@pytest.mark.usefixtures("reduced")
+def test_an_infographic_finished_while_the_model_judges_is_saved(
+    world: World, account: Account
+) -> None:
+    # Still being made when the distillation starts.
+    account.failing.add("infographic")
+    judge = Judge(
+        extraction(),
+        reconciliation(),
+        meanwhile=lambda: account.failing.discard("infographic"),
+    )
+
+    report = run(world, account, judge=judge)
+
+    assert report["outcome"] == "distilled", report
+    assert saved(world).exists(), report["warnings"]
+    assert saved(world).read_bytes() == b"reduced"
+    assert EMBED in world.review.read_text(encoding="utf-8")
 
 
 @pytest.mark.usefixtures("reduced")

@@ -372,14 +372,18 @@ class NotebookLM:
         )
 
     def infographic(self, notebook_id: str) -> bytes | None:
-        """The image of the notebook's newest finished infographic, or None where it has none."""
+        """The image of the notebook's newest finished infographic, or None where it holds none.
+
+        Raises where the ones it holds are unfinished or failed."""
         with TemporaryDirectory() as made:
             path = Path(made) / "infographic.png"
             try:
                 self._portal.call(
                     self._client.artifacts.download_infographic, notebook_id, str(path)
                 )
-            except ArtifactNotReadyError:
+            except ArtifactNotReadyError as exc:
+                if self._portal.call(self._client.artifacts.list_infographics, notebook_id):
+                    raise NotebookLMError("the notebook holds one unfinished or failed") from exc
                 return None
             return path.read_bytes()
 

@@ -31,7 +31,10 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 - One is asked for right after a source's first quiz, in the same language, and never again: a source without one lacks nothing the review needs.
   - So a source whose first quiz was made before infographics were has none.
 - The distillation saves the newest finished one as `Infographics/<slug>.jpg`, reduced in size, and shows it folded in the source's review section, since it can give away an answer of a round still to come.
-- Whatever goes wrong with it holds nothing back, and is a warning of the run; a notebook with no finished one is not even that.
+- It is fetched once the model has judged the reading, which gives one asked for in the same run the time to be finished.
+- Whatever goes wrong with it holds nothing back, and is a warning of the run.
+  - One still unfinished by then, or failed, is such a warning, and the vault gets none; the reader can still save it from the notebook while that stands.
+  - A notebook that holds none at all is no warning.
 
 ## Checking the quiz for errors
 

@@ -478,7 +478,21 @@ def test_the_infographic_comes_as_its_image(service: MagicMock) -> None:
         assert nblm.infographic(NB) == b"image"
 
 
-def test_a_notebook_with_no_finished_infographic_gives_none(service: MagicMock) -> None:
+def test_a_notebook_that_holds_no_infographic_gives_none(service: MagicMock) -> None:
+    service.artifacts.list_infographics.return_value = []
     service.artifacts.download_infographic.side_effect = ArtifactNotReadyError("infographic")
     with open_notebooklm() as nblm:
         assert nblm.infographic(NB) is None
+
+
+@pytest.mark.parametrize("status", [1, 2, 4], ids=["pending", "processing", "failed"])
+def test_an_infographic_not_finished_is_told_apart_from_none(
+    service: MagicMock, status: int
+) -> None:
+    listed = [Artifact("i", "Picture", 7, status)]
+    service.artifacts.list.return_value = listed
+    service.artifacts.list_infographics = AsyncMock(return_value=listed)
+    service.artifacts.download_infographic.side_effect = ArtifactNotReadyError("infographic")
+
+    with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
+        nblm.infographic(NB)

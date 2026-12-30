@@ -7,6 +7,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from kboat.concept.note import Claim, Reading, new_note
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError, Output
@@ -168,6 +170,8 @@ class Account(NotebookLM):
         return tuple(self.quizzes)
 
     def infographic(self, notebook_id: str) -> bytes | None:
+        if "infographic login" in self.failing:
+            raise httpx.ConnectError("login not renewed")
         self._try("infographic")
         return self.picture
 
