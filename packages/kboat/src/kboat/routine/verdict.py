@@ -56,6 +56,9 @@ _WAITING = frozenset(
     {
         Captured.BLOCKED,
         Captured.ALREADY_BLOCKED,
+        # Its capture is gone, and only a person can have the page read again.
+        Captured.ALREADY_DISMISSED,
+        Captured.ALREADY_DISTILLED,
         Catalogued.NOT_A_REPOSITORY,
     }
 )
@@ -388,8 +391,8 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
     for title in report["unindexed"]:
         yield Finding("distill", f"Basic Memory has not indexed {title}", True, again)
     for entry in report["lifecycle"]["ambiguous"]:
-        text = f"its dispositions contradict: {_named(entry)}"
-        yield Finding("distill", text, notify=False, waits=True)
+        # The validation has a box for it.
+        yield Finding("distill", f"its dispositions contradict: {_named(entry)}", notify=False)
     yield from _anomalies("distill", report["lifecycle"]["anomalies"], again)
 
 

@@ -174,10 +174,8 @@ _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
     [
         (ended("ingest", captures=[capture("blocked")]), "ingest: blocked"),
         (ended("ingest", captures=[capture("already_blocked")]), "ingest: already_blocked"),
-        (
-            ended("distill", lifecycle=QUIET["distill"]["lifecycle"] | {"ambiguous": [_BOTH]}),
-            "distill: its dispositions contradict",
-        ),
+        (ended("ingest", captures=[capture("already_dismissed")]), "ingest: already_dismissed"),
+        (ended("ingest", captures=[capture("already_distilled")]), "ingest: already_distilled"),
         (
             ended("distill", sources=[distilled("distilled", not_made=[_PROVENANCE])]),
             "distill: Some concept does not say",
@@ -201,6 +199,21 @@ def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(
     [at] = [i for i, line in enumerate(lines) if line.startswith(f"- [ ] {told}")]
     assert lines[at + 1].startswith("  - see `kboat-")
     assert "\ndone: false\n" in note
+
+
+def test_dispositions_that_contradict_have_one_box_between_two_phases(vault: Path) -> None:
+    lifecycle = QUIET["distill"]["lifecycle"] | {"ambiguous": [_BOTH]}
+    violation = {"path": "Sources/f.md", "field": "_dispositions", "code": "ambiguous"}
+    ends = [ended("distill", lifecycle=lifecycle), ended("validate", violations=[violation])]
+    _run(vault, Launcher(*ends))
+    lines = _review(vault, TODAY).read_text(encoding="utf-8").splitlines()
+    [box] = [line for line in lines if line.startswith("- [ ] ")]
+    assert box.startswith("- [ ] validate: Sources/f.md")
+
+
+def test_a_capture_of_what_is_there_to_read_keeps_no_review_on_the_list(vault: Path) -> None:
+    _run(vault, Launcher(ended("ingest", captures=[capture("already_ingested")])))
+    assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
 
 
 def test_what_is_left_to_the_next_run_keeps_no_review_on_the_list(vault: Path) -> None:
