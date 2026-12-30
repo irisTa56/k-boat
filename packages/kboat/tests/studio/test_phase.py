@@ -60,6 +60,12 @@ class Studio(Account):
         self.held.append(Output("new-quiz", "pending"))
         return "new-quiz"
 
+    def make_infographic(self, notebook_id: str) -> None:
+        if "infographic login" in self.failing:
+            raise httpx.ConnectError("login not renewed")
+        self._try("infographic")
+        self.asked.append("infographic")
+
     def outputs(self, notebook_id: str) -> tuple[Output, ...]:
         self._try("outputs")
         if self.held and self.held[-1].id == "new-quiz":
@@ -137,11 +143,13 @@ def held(world: World) -> dict[str, Any]:
     return parse_frontmatter(world.note.read_text(encoding="utf-8"))
 
 
-def test_a_source_marked_distill_gets_a_quiz_the_same_day(world: World, studio: Studio) -> None:
+def test_a_source_marked_distill_gets_a_quiz_and_an_infographic_the_same_day(
+    world: World, studio: Studio
+) -> None:
     entry = only(phase(world, studio, filed_date=""))
 
     assert (entry["slug"], entry["outcome"], entry["round"]) == (SLUG, "made", 1)
-    assert studio.asked == ["persona", "quiz"]
+    assert studio.asked == ["persona", "quiz", "infographic"]
     assert held(world)["quiz_id"] == entry["quiz_id"] == "new-quiz"
     assert entry["warnings"] == []
 
@@ -984,3 +992,30 @@ def test_no_check_is_begun_late_in_the_phase(
 def test_the_last_check_begun_ends_within_the_phases_limit() -> None:
     last = check.START_WITHIN_SECONDS + check.READY_WITHIN_SECONDS + check.CALL_SECONDS
     assert last <= SECONDS["studio"] * 0.95
+
+
+@pytest.mark.parametrize("failing", ["infographic", "infographic login"])
+def test_an_infographic_that_is_refused_costs_the_quiz_nothing(
+    world: World, studio: Studio, failing: str
+) -> None:
+    studio.failing.add(failing)
+    entry = only(phase(world, studio))
+    assert (entry["outcome"], entry["quiz_id"]) == ("made", "new-quiz")
+    [warning] = entry["warnings"]
+    assert "infographic" in warning
+
+
+def test_a_quiz_made_for_one_that_failed_brings_no_second_infographic(
+    world: World, studio: Studio
+) -> None:
+    studio.held = [Output("quiz-1", "failed")]
+    entry = only(phase(world, studio, quiz_id="quiz-1"))
+    assert (entry["outcome"], studio.asked) == ("made", ["persona", "quiz"])
+
+
+def test_no_infographic_is_asked_for_where_the_quiz_is_refused(
+    world: World, studio: Studio
+) -> None:
+    studio.failing.add("quiz")
+    phase(world, studio)
+    assert studio.asked == ["persona"]

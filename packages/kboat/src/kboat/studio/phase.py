@@ -185,7 +185,7 @@ def _make(
     stored: AbstractSet[str],
     entry: dict[str, Any],
 ) -> None:
-    """Have the quiz made, and its id put on the note."""
+    """Have the quiz made, and its id put on the note, and an infographic with the first."""
     notebook_id = source.notebooklm_id or ""
     if source.repeated_keys:
         # The note would not take the quiz's id, and the next run would make another.
@@ -210,9 +210,15 @@ def _make(
         passing = isinstance(exc, VaultLockedError) or passes(exc)
         entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}
         return
+    entry |= {"outcome": Outcome.MADE, "quiz_id": quiz_id, "round": 1}
     if source.quiz_id is not None:
         entry["warnings"].append("the quiz made before had failed, and this is another")
-    entry |= {"outcome": Outcome.MADE, "quiz_id": quiz_id, "round": 1}
+    else:
+        try:
+            nblm.make_infographic(notebook_id)
+        except (NotebookLMError, httpx.HTTPError) as exc:
+            # `httpx`'s own is a login the library could not renew.
+            entry["warnings"].append(f"no infographic was asked for: {exc}")
 
 
 def _failed(

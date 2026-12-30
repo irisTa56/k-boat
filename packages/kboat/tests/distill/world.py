@@ -101,7 +101,7 @@ def page_note(title: str, *claims: Claim) -> str:
 class World:
     def __init__(self, root: Path) -> None:
         self.vault, self.base = root / "vault", root / "base"
-        for folder in ("Sources", "Reviews", "Kindles"):
+        for folder in ("Sources", "Reviews", "Kindles", "Infographics"):
             (self.vault / folder).mkdir(parents=True)
         (self.base / "concepts").mkdir(parents=True)
         (self.base / "meta").mkdir()
@@ -142,6 +142,8 @@ class Account(NotebookLM):
         self.holding = {"nb": [page, chat]}
         self.texts = {"page": TEXT, "chat": "Huge pages cut cache misses."}
         self.quizzes = [Output("quiz-1", "completed")]
+        # The image of the notebook's infographic, where it has one.
+        self.picture: bytes | None = None
         self.failing: set[str] = set()
         self.deleted: list[str] = []
         # What else happens while a notebook is being deleted.
@@ -164,6 +166,10 @@ class Account(NotebookLM):
     def outputs(self, notebook_id: str) -> tuple[Output, ...]:
         self._try("outputs")
         return tuple(self.quizzes)
+
+    def infographic(self, notebook_id: str) -> bytes | None:
+        self._try("infographic")
+        return self.picture
 
     def fulltext(self, notebook_id: str, source_id: str) -> str:
         self._try(f"fulltext {source_id}")

@@ -1,6 +1,6 @@
 """CLI entry point: `kboat-studio`.
 
-`run` has a quiz made for each source marked `distill`, says where the
+`run` has a quiz and an infographic made for each source marked `distill`, says where the
 quizzes made before stand, and discards the notebook of a distilled source whose quiz is
 done with (`kboat-notes`, "Studio outputs"). With `--check`, a model looks for errors in each
 quiz it offers, once for each. Its report:

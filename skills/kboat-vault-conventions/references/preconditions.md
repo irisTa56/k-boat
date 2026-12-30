@@ -24,7 +24,7 @@ What the check is for, and the rule a command reading the same set holds itself 
   - A single folder made read-only under a writable root therefore passes here and fails mid-run; the check is aimed at a vault that is absent or not mounted, which is the failure that takes the root with it.
 - **The required folders exist**, and separately that **no required name is taken by a non-directory** (a file, or a dangling symlink).
   - Two checks, because the first wants `mkdir` and the second wants the name freed first — `mkdir` on a taken name fails.
-  - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, and `PDFs/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
+  - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, `PDFs/`, and `Infographics/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
   - The writer would create a missing one on first write, but the check does not defer to that: an absent folder is indistinguishable from a vault that has not synced, and auto-creating it is how a run comes to write into a half-synced vault.
 - **The questions file exists** — the daily pick's backlog, at `KBOAT_QUESTIONS_FILE` relative to the vault, or `Boards/Questions.md` when that is unset.
   - Its folder gets no check of its own: the backlog is all the pick needs from there.
@@ -37,13 +37,13 @@ What the check is for, and the rule a command reading the same set holds itself 
   - The pair splits by what a refusal actually costs rather than by which directory it is in, because a doctor failure stops the whole routine.
     - A note directory **fails** however it is unreadable: its listing is a phase's input.
     - An asset directory that is unlistable but still **traversable** only warns.
-      - No phase lists `PDFs/` — ingest writes one path and the slug migration probes one by name — so nothing is affected, and a failure would stop the routine over it.
+      - No phase lists `PDFs/` or `Infographics/` — ingest and the distillation each write one path, and the slug migration probes one PDF by name — so nothing is affected, and a failure would stop the routine over it.
     - The **asset directory itself** failing to be traversable is the exception, because there every access by name fails: ingest cannot write a source's PDF, and the slug migration cannot tell where one is, so it moves no source at all.
     - A directory *below* it warns whatever its mode: the probes name `PDFs/<slug>.pdf` at the top level, so nothing there is affected, and failing would stop the whole routine over a folder no phase reads.
   - The scan is recursive and the failure deliberately wider than a phase's input: a subfolder under a note directory is one nothing lists, and it fails all the same, because what the check establishes is that the vault can be read rather than that today's phases happened to reach everything in it.
   - A directory that goes away mid-scan is not a refusal and only **warns**: the walk listed a parent and the child was gone by the time it descended, which clears itself before anyone can act.
     - The refusals name their `strerror` in `detail`, so the two are told apart without parsing a name out of `paths`.
-- **No file has been evicted** in the scanned set — the note directories and `PDFs/`, each recursively — reported as `evicted_files`, a **warning** that never fails.
+- **No file has been evicted** in the scanned set — the note directories, `PDFs/` and `Infographics/`, each recursively — reported as `evicted_files`, a **warning** that never fails.
   - iCloud evicts a file in place: the name stays and only the content leaves, marked by the `SF_DATALESS` flag, and the first read downloads it again.
     - So an evicted file is listed, probed, and read like any other, and a run that meets one pays a download rather than missing an input; failing over it would stop a run that would have succeeded.
     - What a read does when it cannot download — fail, or wait — has not been measured; the routine needs the network for NotebookLM in any case.

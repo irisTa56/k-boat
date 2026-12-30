@@ -274,6 +274,7 @@ DIR_BY_TYPE: dict[str, str] = {
 QUEUE_DIR = "Queue"  # the ingest inbox, one capture note per URL
 REVIEWS_DIR = "Reviews"  # one note a day: the daily run's report and the distillations'
 PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
+INFOGRAPHICS_DIR = "Infographics"  # the image for each distilled source that has one
 # The human's own notes, where `named_notes_dirs` names no other folder. The daily pick takes
 # the recently modified ones as its ambient interest signal and ranks without them, so unlike
 # the paths above neither this folder nor a named one is a `kboat-doctor` precondition.

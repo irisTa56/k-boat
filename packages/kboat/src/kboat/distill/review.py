@@ -35,6 +35,8 @@ class Section:
     skipped: list[str] = field(default_factory=list)
     candidates: list[str] = field(default_factory=list)
     merges: list[str] = field(default_factory=list)
+    # The name of the infographic's file, where the vault holds one.
+    infographic: str | None = None
 
     @property
     def to_check(self) -> list[str]:
@@ -57,6 +59,12 @@ class Section:
                 "",
                 _source_line(self.reading),
                 "",
+                # Folded, since it can give away an answer of a quiz still to be taken.
+                *(
+                    ["> [!info]- Infographic", f"> ![[{self.infographic}]]", ""]
+                    if self.infographic
+                    else []
+                ),
                 "#### Basic Memory Report",
                 "",
                 f"- `created:` {_items(self.created)}",

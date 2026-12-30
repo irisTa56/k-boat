@@ -58,6 +58,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - Whatever writes `PDFs/<slug>.pdf` — ingest's download, rescue's save, a copy the human supplies that the agent puts there — first asks what holds that name, in the order `kboat-vault-conventions` gives ("A name is asked about through `kboat.io_utils`"): a file, then anything else at the name.
     - Anything else at the name — a directory, a symlink leading nowhere — is no run's to free, so write nothing there either and report it for a human.
     - What a caller does instead is its procedure's to say.
+- `Infographics/` — the infographic of each distilled source that has one, named `<slug>.jpg` ([The infographic](references/studio.md#the-infographic)).
 - `Reviews/` — one `YYYY-MM-DD.md` per date, for the reader to look through; what it holds is [Review note](references/review-note.md#review-note-reviewsmd)'s to say.
   - So a day's note is no sign that anything was distilled; a section under its `## Distillation` heading is.
   - A distillation run by hand that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".

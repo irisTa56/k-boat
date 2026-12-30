@@ -19,7 +19,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from kboat.io_utils import NOT_TRAVERSABLE
-from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR, REVIEWS_DIR, questions_file
+from kboat.schema import (
+    DIR_BY_TYPE,
+    INFOGRAPHICS_DIR,
+    PDFS_DIR,
+    QUEUE_DIR,
+    REVIEWS_DIR,
+    questions_file,
+)
 
 # The directories a run cannot be walked past: every schema-backed type's own
 # directory (so declaring a type requires its folder) plus the two that hold
@@ -31,7 +38,7 @@ NOTE_DIRS: tuple[str, ...] = (*sorted(set(DIR_BY_TYPE.values())), QUEUE_DIR, REV
 # Directories whose listing only warns rather than failing the whole routine
 # while they can still be walked through. Rationale in `kboat-vault-conventions`
 # ("Vault preconditions").
-ASSET_DIRS: tuple[str, ...] = (PDFS_DIR,)
+ASSET_DIRS: tuple[str, ...] = (PDFS_DIR, INFOGRAPHICS_DIR)
 
 REQUIRED_DIRS: tuple[str, ...] = (*NOTE_DIRS, *ASSET_DIRS)
 
@@ -487,9 +494,10 @@ def _check_scanned(vault: Path) -> list[Check]:
             ),
             unreadable or gone,
         ),
-        # A warning: no phase lists `PDFs/` — ingest writes one
-        # path and `migrate` probes one by name — so an unlistable-but-traversable
-        # one costs the run nothing it does not already handle per source, where a
+        # A warning: no phase lists `PDFs/` or `Infographics/` — ingest and the distillation
+        # each write one path, and `migrate` probes one PDF by name — so an
+        # unlistable-but-traversable one costs the run nothing it does not already handle
+        # per source, where a
         # download that cannot be written fails that source and keeps its queue file.
         Check(
             "readable_assets",

@@ -20,7 +20,7 @@ The one write made without that is `kboat-routine`'s own report, which says that
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.
-Only the questions file and the K-Boat-owned `Queue/`, `Reviews/`, and `PDFs/` narrow the set to the K-Boat routine, which is why the set as it stands is that routine's precondition and a second member wanting one needs its own.
+Only the questions file and the K-Boat-owned `Queue/`, `Reviews/`, `PDFs/`, and `Infographics/` narrow the set to the K-Boat routine, which is why the set as it stands is that routine's precondition and a second member wanting one needs its own.
 The `environment` check is the one about the checkout rather than the vault, and it is narrowed to that routine as well: it asks only about the environments the routine runs.
 
 The check runs once, before the phases, and a permission change can land on a vault it passed.

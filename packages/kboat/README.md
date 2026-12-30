@@ -32,12 +32,12 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
 - `kboat-distill` — distils what was read into the knowledge base.
   - `run` is the whole phase: it keeps the cooldown clock, discards the notebooks of dismissed sources, and takes every ripe source and Kindle book in turn, but for a source whose quiz is still to be made.
-  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep` or a quiz still holds it.
+  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, saves its infographic, writes the concept notes and the day's review section, stamps `distilled_date`, and only then discards the notebook, unless the source is `keep` or a quiz still holds it.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
-- `kboat-studio` — the quizzes a distilled source is reviewed by.
-  - `run` has NotebookLM make a quiz for each source marked `distill`, and says of each quiz made before which round is due, noting on the source the day each was completed, as the grades NotebookLM gives say.
+- `kboat-studio` — the quizzes a distilled source is reviewed by, and its infographic.
+  - `run` has NotebookLM make a quiz and an infographic for each source marked `distill`, and says of each quiz made before which round is due, noting on the source the day each was completed, as the grades NotebookLM gives say.
   - It discards the notebook of a distilled source once the quiz's rounds are complete or the reader dropped it in a review.
   - With `--check`, which the daily run gives, a model called without tools looks for errors in each quiz it offers, once for each.
     - What it finds is in the report, which `kboat-routine` puts in the day's review before it notes on the source that the quiz was checked.

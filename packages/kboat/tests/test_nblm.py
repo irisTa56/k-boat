@@ -18,6 +18,7 @@ import httpx
 import pytest
 from notebooklm import (
     Artifact,
+    ArtifactNotReadyError,
     AuthTokens,
     ChatGoal,
     GenerationState,
@@ -76,6 +77,8 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "outputs": lambda n: n.outputs(NB),
     "make_quiz": lambda n: n.make_quiz(NB),
     "questions": lambda n: n.questions(NB, "q"),
+    "make_infographic": lambda n: n.make_infographic(NB),
+    "infographic": lambda n: n.infographic(NB),
 }
 
 
@@ -126,7 +129,13 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         client.notebooks: ("create", "delete", "list", "get_summary"),
         client.chat: ("configure", "get_history"),
         client.settings: ("get_output_language",),
-        client.artifacts: ("list", "generate_quiz", "download_quiz"),
+        client.artifacts: (
+            "list",
+            "generate_quiz",
+            "download_quiz",
+            "generate_infographic",
+            "download_infographic",
+        ),
         client.sources: (
             "add_url",
             "add_file",
@@ -446,3 +455,30 @@ def test_a_quiz_in_no_shape_known_is_an_error(service: MagicMock, kept: str) -> 
 
     with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
         nblm.questions(NB, "q")
+
+
+def test_an_infographic_is_asked_for_in_the_account_s_language(service: MagicMock) -> None:
+    service.settings.get_output_language.return_value = "ja"
+
+    with open_notebooklm() as nblm:
+        nblm.make_infographic(NB)
+
+    generate = service.artifacts.generate_infographic
+    assert (generate.await_args.args, generate.await_args.kwargs) == ((NB,), {"language": "ja"})
+
+
+def test_the_infographic_comes_as_its_image(service: MagicMock) -> None:
+    async def download(notebook_id: str, path: str) -> str:
+        Path(path).write_bytes(b"image")
+        return path
+
+    service.artifacts.download_infographic.side_effect = download
+
+    with open_notebooklm() as nblm:
+        assert nblm.infographic(NB) == b"image"
+
+
+def test_a_notebook_with_no_finished_infographic_gives_none(service: MagicMock) -> None:
+    service.artifacts.download_infographic.side_effect = ArtifactNotReadyError("infographic")
+    with open_notebooklm() as nblm:
+        assert nblm.infographic(NB) is None
