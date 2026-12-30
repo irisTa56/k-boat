@@ -29,7 +29,7 @@ _NOTEBOOK_URL = next(
 # is among what the run says needs a person.
 _NOT_OFFERED = {
     Outcome.UNREAD: "its answers could not be read",
-    Outcome.NOT_MADE: "it failed, and no other was made",
+    Outcome.NOT_MADE: "it failed, and the next run tries for another",
     # The quiz itself may be sound.
     Outcome.BROKE: "it met an error",
 }

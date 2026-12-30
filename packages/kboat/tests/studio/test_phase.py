@@ -826,6 +826,21 @@ def test_a_replacement_quiz_that_failed_while_the_run_waited_is_left_to_the_read
     assert held(world)["quiz_id"] == "new-quiz"
 
 
+def test_a_replacement_quiz_that_failed_while_the_run_waited_is_not_said_to_be_the_only_one(
+    world: World, studio: Studio
+) -> None:
+    studio.answered(status="failed")
+    studio.making = ["failed"]
+
+    done = phase(world, studio, quiz_id="quiz-1")
+
+    assert studio.asked.count("quiz") == 1
+    _, review = asked_of_the_reader(done)
+    said = " ".join(line for line in review if line.startswith("- ") and DROP not in line)
+    assert "failed" in said
+    assert "no other was made" not in said
+
+
 @pytest.mark.parametrize("failing", ["questions", "fulltext page", "fulltext chat"])
 def test_a_check_that_could_not_be_made_leaves_the_quiz_offered(
     world: World, studio: Studio, failing: str
