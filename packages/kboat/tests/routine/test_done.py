@@ -61,6 +61,8 @@ def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> N
         "- [ ] ingest: b",
         "  - [ ] nested",
         "* [ ] mine",
+        "-  [ ] two spaces",
+        "-\t[ ] a tab",
         "+ [ ] mine",
         "1. [ ] mine",
         "> - [ ] quoted",

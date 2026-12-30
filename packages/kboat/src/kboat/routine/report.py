@@ -31,7 +31,7 @@ _SHOWN_CHARS = 400
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
 # A box that waits for the reader. That notebook's does not: left unticked, it is an answer.
-_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)]) \[ \] (?!{_STRAY})")
+_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{_STRAY})")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 

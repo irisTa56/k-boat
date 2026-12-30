@@ -33,6 +33,7 @@ A `- [ ]` marks each line that waits for the reader, and nothing else carries on
   - `done` cleared by hand is set again by the next run where no box is unticked.
   - A review that cannot be read or written, or has no `done`, is left as it is.
 - What adds an unticked box to a review already `done`, a later run or distillation of the same day, sets it back to `false`.
+  - A box the reader adds or unticks there does not, so they clear `done` themselves.
 
 ## The run's report
 
