@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from kboat.concept.note import Claim
-from kboat.distill.judging import CREATE_CAP
 from kboat.distill.run import distil_book, distil_source
 
 from ..fake_runner import FakeRunner
@@ -374,16 +373,6 @@ def test_a_check_with_nothing_put_right_is_told_of_no_correction(world: World) -
 def openings_checked(judge: FakeJudge) -> list[str]:
     """The notes whose opening the check of the placed claims was shown."""
     return [s["about"] for s in stated(judge.checks[1]) if s["kind"] == "opening"]
-
-
-def test_the_opening_of_a_new_note_past_the_cap_is_not_checked(world: World) -> None:
-    names = [f"Kind {n}" for n in range(CREATE_CAP + 1)]
-    concepts = [{"name": n, "claims": [drawn(f"{n} is a page.")]} for n in names]
-    notes = [placed(n, "create", [f"c{i}"], added=n) for i, n in enumerate(names, 1)]
-    judge = FakeJudge(extraction(concepts=concepts), reconciliation(notes=notes))
-
-    assert distil(world, judge)["outcome"] == "deferred"
-    assert openings_checked(judge) == names[:CREATE_CAP]
 
 
 REVISING = placed("Page table", "append", ["c1"], opening="A rewritten account of the table.")

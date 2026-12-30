@@ -4,7 +4,7 @@ The review is the durable, **user-facing** record of what each distillation taug
 `kboat-distill` writes it (`kboat.distill.review`), and a day on which no source or book was distilled gets no section; what is operational stays out of it, in the [run summary](../SKILL.md#step-2-report) or the [daily run's report](../../kboat-notes/references/review-note.md#the-runs-report) above the sections.
 
 The day's file opens with the frontmatter block of kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd), written once, so that a `read: true` its reader has since ticked is never lost.
-Each pass over a source or book adds a section of its own at the end, carrying what that pass did, and leaves the earlier ones as they stand; the one thing ever taken out again is [the list of notes put off](#the-list-of-notes-put-off).
+Each pass over a source or book adds a section of its own at the end, carrying what that pass did, and leaves the earlier ones as they stand.
 Where the day's file already holds a section of the same reading, the new one is added all the same and the run's `warnings` say so.
 
 ```markdown
@@ -43,16 +43,3 @@ The marks are fixed literals, as the keys are:
   - `opening revised` where the prose above its claims was rewritten;
 - after an item of `skipped (dup of):`, `already written by an earlier pass` for a claim an earlier pass over this same reading wrote;
 - after an item of `uncreated candidates:`, `create not made` or `append not made` for a write that did not land, which keeps the source ripe.
-
-## The list of notes put off
-
-A reading that yields more new notes than the create cap allows has the rest listed for the next run, which settles the source by a list the reader edits.
-
-- **The run that reaches the cap** puts a `#### Deferred notes` subsection first in the section, between `Source:` and the Summary, and suffixes `created:` with `(create cap reached, the rest deferred)`.
-  - The list has one concept to a line, its title then a `（…）` note of what it is; the reader deletes the lines they do not want, and any line left counts as wanted, whatever became of its bullet.
-  - A concept whose create did not land in that run joins the list, beside its `create not made` mark, since the next run makes nothing the list does not name.
-- **The next run**, whatever its day, creates exactly the concepts still listed, whatever the cap, and no other, so the source settles.
-  - The list is the one in the newest section of the source that has the subsection or the suffix; where the lines or the whole subsection are gone, the suffix says that the reader wants none of them.
-  - A claim of any other concept goes into an existing note where one is about it, and otherwise under `uncreated candidates:`.
-  - Its own section holds the Basic Memory Report alone, under a `Continues: [[Reviews/<YYYY-MM-DD>|<YYYY-MM-DD>]]` line below `Source:` that names the review the list was in, by its folder since a daily note can share the name, and leaves out of `skipped (dup of):` the claims the earlier run wrote.
-  - Once the source is stamped, it takes the subsection and the suffix out of the earlier section, so that they bind no later distillation of the source; a run that did not finish leaves both.

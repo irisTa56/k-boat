@@ -11,8 +11,16 @@ from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 
-from .test_deferred import kinds, made
-from .world import ASIN, TODAY, FakeJudge, World, book, drawn, extraction, reconciliation
+from .world import (
+    ASIN,
+    TODAY,
+    FakeJudge,
+    World,
+    book,
+    drawn,
+    extraction,
+    reconciliation,
+)
 
 
 @pytest.fixture
@@ -100,13 +108,6 @@ def test_a_books_folder_that_cannot_be_read_is_not_an_absent_book(world: World) 
     report = run(world, FakeJudge())
     assert report["outcome"] == "not_distilled"
     assert "Kindles could not be read" in report["reason"]
-
-
-def test_a_book_past_the_cap_is_put_off_and_keeps_no_date(world: World) -> None:
-    report = run(world, FakeJudge(kinds(6), reconciliation(notes=made(*range(6)), related=[])))
-    assert report["outcome"] == "deferred", report
-    held = parse_frontmatter(world.book.read_text(encoding="utf-8"))
-    assert held["distilled_date"] is None
 
 
 @pytest.mark.parametrize(

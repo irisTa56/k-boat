@@ -287,3 +287,15 @@ class FakeJudge(FakeTalker):
             part = "drawn" if "concepts" in got else "placed" if "notes" in got else None
             self.answers[0] = {part: got} if part else got
         return super().run(**kw)
+
+
+def kinds(count: int) -> dict[str, Any]:
+    """An answer drawing one claim of each of `count` concepts."""
+    concepts = [
+        {"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(count)
+    ]
+    return extraction(concepts=concepts, set_aside=[])
+
+
+def made(*numbers: int) -> list[dict[str, Any]]:
+    return [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in numbers]

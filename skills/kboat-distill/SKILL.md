@@ -41,7 +41,6 @@ For each source it takes these steps in order, and the order is what makes a run
 3. The concept notes are written, then the day's review section, then `distilled_date`.
    - Where anything it set out to write is not written, there is no date, so the source stays ripe and keeps its notebook.
      - Relations and headings are part of the note they are in; a provenance line alone, on a note that held every claim already, holds nothing back.
-   - A note past the number one reading may create is put off to the next run by the list in the review ([The list of notes put off](references/review-report.md#the-list-of-notes-put-off)).
 4. The notebook is discarded, last and only for a source carrying the date, unless `keep` is set by then.
 
 ## Writing guides
@@ -85,9 +84,6 @@ End with a run summary:
 
 Name apart what each of these leaves to someone:
 
-- **`outcome: deferred`** — every write landed and the create cap put off the notes in `deferred`.
-  - Give their titles and the review they are listed in: the reader deletes the ones they do not want there, and the next run makes the rest.
-  - Nothing else is asked of anyone.
 - **`outcome: left_ripe` or `not_distilled`** — give the `reason`, and the title of each note in `not_made`.
   - The next run takes the source or book again, so what it asks of a human is to clear what stopped it, where the `reason` names something no run clears by itself.
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.

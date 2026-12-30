@@ -11,10 +11,9 @@ A distillation is unattended, so nobody approves a note before it is written: ev
   - A vague or broad concept gets none, and is logged as an "uncreated candidate" for the human to promote.
   - Nor does one the reading only touches on, in a sentence or two: it is logged the same way, and what the reading says of it goes under the concept it was mentioned for, where it bears on that one.
     - Placing the claims never splits off a note for something they only mention: such a claim goes in the note of the concept it was drawn for, or in another it fits better.
-    - This holds back only what nobody asked for: a note the reader approved from the list of notes put off is made all the same, and `kboat-record-dialogue`, whose user confirms each note, proposes one however short.
+    - This holds back only what nobody asked for: `kboat-record-dialogue`, whose user confirms each note, proposes one however short.
   - Title it with none of the characters kboat-notes [Concept notes](../../kboat-notes/references/concept-notes.md#concept-notes-kboat_knowledge_path) forbids in a title, and open its content under no `# <title>` heading, as that section also says.
-- **Cap creates per reading.** One source or book creates at most `CREATE_CAP` notes (`kboat.distill.judging`) in the run that first distils it, the most valuable first, whatever the other readings of that run created.
-  - The rest wait on a list in the review for the reader to cut, and the next run makes what is left of it ([The list of notes put off](review-report.md#the-list-of-notes-put-off)).
+- **Make every note the reading earns.** There is no limit on how many one source or book creates: a concept that meets the bar above gets its note in the run that distils it, and the reader deletes one they do not want.
 - **Ground every claim.** The **original**'s own text is the authority.
   - Tag each observation by grounding: `#grounded` where the original supports it, `#dialogue` where only the conversation brought it in, from a dialogue saved into the notebook or an answer left in its chat.
     - The tag covers the whole claim, so a `#grounded` one holds only what the original states: leave out a cause, a contrast, a purpose, a consequence or a wider scope that the writer would add, and keep the original's own qualifiers.

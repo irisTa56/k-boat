@@ -29,6 +29,8 @@ from .world import (
     World,
     drawn,
     extraction,
+    kinds,
+    made,
     page_note,
     placed,
     reconciliation,
@@ -460,28 +462,28 @@ def test_a_second_pass_over_what_the_first_wrote_changes_no_concept_note(
     assert report["warnings"] == ["the day's review already held a section of this reading"]
 
 
-def test_past_the_cap_a_note_is_put_off_and_the_source_stays_ripe(
-    world: World, account: Account
+def test_every_concept_drawn_gets_its_note_however_many(world: World, account: Account) -> None:
+    notes = made(*range(9))
+    notes[0]["relations"] = [{"kind": "uses", "target": "Kind 8"}]
+    report = run(world, account, kinds(9), reconciliation(notes=notes, related=[]))
+    assert report["outcome"] == "distilled", report
+    assert [c["title"] for c in report["created"]] == [f"Kind {n}" for n in range(9)]
+    assert "[[Kind 8]]" in world.concept("Kind 0").read_text(encoding="utf-8")
+    assert fields(world)["distilled_date"]
+
+
+@pytest.mark.parametrize("held", ["no folder", "no text"])
+def test_a_review_that_cannot_be_added_to_stops_the_reading_before_it_is_judged(
+    world: World, account: Account, held: str
 ) -> None:
-    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
-    many = extraction(concepts=kinds)
-    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
-    notes[0]["relations"] = [{"kind": "uses", "target": "Kind 5"}]
-    untold = [*notes[:5], notes[5] | {"added": ""}]
-    judge = FakeJudge(many, reconciliation(notes=untold), reconciliation(notes=notes))
+    if held == "no folder":
+        world.review.parent.rmdir()
+    else:
+        world.review.write_bytes(b"\xff\xfe\xff")
+    judge = FakeJudge(extraction(), reconciliation())
     report = run(world, account, judge=judge)
-    assert "phrase is missing" in judge.calls[2]["prompt"].split("<problems>")[1]
-    assert report["outcome"] == "deferred"
-    assert report["deferred"] == [{"title": "Kind 5", "about": "kind 5"}]
-    assert world.concept("Kind 4").exists()
-    assert not world.concept("Kind 5").exists()
-    assert "[[" not in world.concept("Kind 0").read_text(encoding="utf-8")
-    review = world.review.read_text(encoding="utf-8")
-    first = "#### Deferred notes\n\n- Kind 5（kind 5）\n\n#### Summary"  # noqa: RUF001
-    assert f"Source: {URL}\n\n{first}" in review
-    assert "Kind 4 (create cap reached, the rest deferred)\n" in review
-    assert not fields(world).get("distilled_date")
-    assert not account.deleted
+    assert (report["outcome"], judge.calls) == ("not_distilled", [])
+    assert "review" in report["reason"].lower()
 
 
 def test_a_note_changed_while_the_model_judged_is_left_and_the_source_stays_ripe(
@@ -915,22 +917,6 @@ def test_an_appends_tag_is_told_by_what_the_note_holds_in_any_form(
         assert any(tag in reason for reason in record.get("refused", [])), record
     else:
         assert "refused" not in record
-
-
-def test_a_new_tag_of_a_note_put_off_by_the_cap_is_not_marked_refused(
-    world: World, account: Account
-) -> None:
-    kinds = [{"name": f"Kind {n}", "claims": [drawn(f"Kind {n} is a page.")]} for n in range(6)]
-    notes = [placed(f"Kind {n}", "create", [f"c{n + 1}"], added=f"kind {n}") for n in range(6)]
-    notes[5]["tags"] = ["tlb"]
-    answer = reconciliation(notes=notes, new_tags=[TLB])
-
-    report = run(world, account, extraction(concepts=kinds), answer)
-
-    assert report["outcome"] == "deferred", report
-    assert [d["title"] for d in report["deferred"]] == ["Kind 5"]
-    (record,) = [c for c in report["calls"] if c["purpose"] == "reconcile"]
-    assert "refused" not in record
 
 
 def test_the_review_says_which_note_had_its_opening_revised(world: World, account: Account) -> None:
@@ -1445,11 +1431,3 @@ def test_a_note_not_made_is_never_listed_with_what_obsidian_hides(
 
     review = world.review.read_text(encoding="utf-8") if world.review.exists() else ""
     assert phrase not in review, report
-
-
-def test_a_day_nothing_was_distilled_on_stops_no_later_distillation(
-    world: World, account: Account
-) -> None:
-    before = world.vault / "Reviews" / "2026-06-01.md"
-    before.write_text("---\ntype: review\n---\n\n## Run\n\nNothing needs a person.\n", "utf-8")
-    assert run(world, account)["outcome"] == "distilled"

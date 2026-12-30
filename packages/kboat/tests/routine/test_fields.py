@@ -70,7 +70,6 @@ _FULL: dict[str, dict[str, Any]] = {
                 created=[{"title": "Made", "why": "new"}],
                 appended=[{"title": "Grown", "why": "near"}],
                 not_made=[{"title": "Not made", "action": "create", "why": "taken"}],
-                deferred=[{"title": "Later", "about": "it"}],
                 review={"path": "Reviews/a.md"},
                 notebook={"state": "lost", "reason": "empty"},
                 guides=[{"path": "g.md", "sha256": "0"}],
@@ -123,7 +122,7 @@ _LEFT_TO_THE_LOG = {
     "refresh": {"updated", "adopted.from", "rename_collisions.was"},
     "distill": {
         *("today", "sources.url", "sources.dry_run", "sources.not_made.action"),
-        *("sources.deferred.title", "sources.deferred.about", "sources.review.path"),
+        "sources.review.path",
         *("sources.guides.path", "sources.guides.sha256"),
     },
     "pick": {

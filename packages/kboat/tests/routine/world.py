@@ -54,7 +54,6 @@ def distilled(outcome: str, **more: Any) -> dict[str, Any]:
         "created": [],
         "appended": [],
         "not_made": [],
-        "deferred": [],
         "review": None,
         "notebook": {"state": "discarded", "reason": None},
         "calls": [CALL],
