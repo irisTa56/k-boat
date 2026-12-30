@@ -11,6 +11,7 @@ import pytest
 
 import kboat
 from kboat import lock
+from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
@@ -18,6 +19,7 @@ from kboat.routine.run import run
 from kboat.routine.verdict import ANOMALY, LOGIN
 from kboat.studio.quiz import dropped
 
+from ..distill.world import SLUG, source
 from .world import (
     CALL,
     LOCKED,
@@ -1100,3 +1102,93 @@ def test_a_box_ticked_in_the_report_drops_the_quiz(vault: Path) -> None:
     assert dropped(vault)[0] == frozenset()
     path.write_text(text.replace("- [ ] drop", "- [x] drop"), encoding="utf-8")
     assert dropped(vault)[0] == {"quiz-9"}
+
+
+def _check(state: str, *faults: tuple[int, str, str], reason: str | None = None) -> dict[str, Any]:
+    found = [{"question": n, "asks": asks, "what": what} for n, asks, what in faults]
+    return {"state": state, "reason": reason, "faults": found}
+
+
+def test_each_question_at_fault_has_a_box_and_why_folded_right_below_it(vault: Path) -> None:
+    check = _check(
+        "faulty",
+        (4, "What does ![it](u) hold?", "Mappings, ![not](u) pages."),
+        (7, "Why four?", "Because of history."),
+        (4, "What does ![it](u) hold?", "Two are right, not one."),
+    )
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("made", round=1, check=check)])))
+    way_out = (
+        "> Where the answer the quiz accepts is the wrong one, hide the question in the quiz, "
+        "and it no longer counts.\n"
+    )
+    _, _, after = _quizzes(_note(vault)).partition("remaining rounds `quiz-9`\n\n")
+    assert after.rstrip("\n") + "\n" == (
+        "#### Question 4\n\n- [ ] may be wrong: What does !\\[it](u) hold?\n\n"
+        "> [!warning]- Why (gives the answer away)\n"
+        "> - Mappings, !\\[not](u) pages.\n> - Two are right, not one.\n>\n"
+        f"{way_out}\n"
+        "#### Question 7\n\n- [ ] may be wrong: Why four?\n\n"
+        "> [!warning]- Why (gives the answer away)\n> - Because of history.\n>\n"
+        f"{way_out}"
+    )
+
+
+def test_a_quiz_not_checked_says_why_and_one_found_sound_says_nothing(vault: Path) -> None:
+    entries = [
+        quizzed("due", check=_check("not_checked", reason="overloaded")),
+        quizzed("due", quiz_id="quiz-8", check=_check("sound")),
+        quizzed("due", quiz_id="quiz-7"),
+    ]
+    _run(vault, Launcher(ended("studio", quizzes=entries)))
+    drop = "- [ ] drop this quiz and its remaining rounds"
+    part = _quizzes(_note(vault))
+    assert f"{drop} `quiz-9`\n- not checked for errors yet: overloaded\n\n" in part
+    assert f"{drop} `quiz-8`\n\n" in part
+    assert "Question" not in part
+
+
+def _checked_date(vault: Path) -> object:
+    note = vault / "Sources" / f"{SLUG}.md"
+    return parse_frontmatter(note.read_text(encoding="utf-8")).get("quiz_checked_date")
+
+
+@pytest.fixture
+def quizzed_source(vault: Path) -> Path:
+    note = vault / "Sources" / f"{SLUG}.md"
+    note.parent.mkdir()
+    note.write_text(source(quiz_id="quiz-9"), encoding="utf-8")
+    return note
+
+
+@pytest.mark.usefixtures("quizzed_source")
+@pytest.mark.parametrize(
+    ("check", "day"),
+    [
+        (_check("sound"), TODAY),
+        (_check("faulty", (1, "Why?", "Because.")), TODAY),
+        (_check("not_checked", reason="overloaded"), None),
+        (None, None),
+    ],
+)
+def test_a_check_is_noted_on_the_source_once_the_review_tells_of_it(
+    vault: Path, check: dict[str, Any] | None, day: str | None
+) -> None:
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due", slug=SLUG, check=check)])))
+    assert _checked_date(vault) == day
+
+
+@pytest.mark.usefixtures("quizzed_source")
+def test_a_check_no_review_tells_of_is_not_noted(vault: Path) -> None:
+    entry = quizzed("due", slug=SLUG, check=_check("faulty", (1, "Why?", "Because.")))
+    with vault_lock(vault):
+        _run(vault, Launcher(ended("studio", quizzes=[entry])))
+    assert _checked_date(vault) is None
+
+
+def test_a_check_the_note_would_not_take_costs_the_report_nothing(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entry = quizzed("due", check=_check("sound"))
+    assert _run(vault, Launcher(ended("studio", quizzes=[entry]))) is None
+    assert "## Quizzes" in _note(vault)
+    assert "999999999999: `quiz_checked_date` not set" in capsys.readouterr().err

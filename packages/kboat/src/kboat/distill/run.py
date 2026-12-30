@@ -527,7 +527,11 @@ def _told_if_it_breaks[**P](
 
 
 # What clears a quiz off a note.
-NO_QUIZ: dict[str, Any] = {"quiz_id": None, "quiz_completed_dates": None}
+NO_QUIZ: dict[str, Any] = {
+    "quiz_id": None,
+    "quiz_completed_dates": None,
+    "quiz_checked_date": None,
+}
 
 
 @_told_if_it_breaks

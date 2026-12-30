@@ -30,6 +30,7 @@ from ..fake_runner import FakeRunner
 from ..routine.world import ended
 from .test_phase import (
     Studio,
+    faults,
     notified_by_the_daily_run,
     phase,
     quiz_raising,
@@ -54,7 +55,12 @@ def opened(account: Studio) -> Generator[NotebookLM]:
 
 
 def make_quizzes(world: World, account: Studio, today: str) -> None:
-    studio_phase.run_phase(vault=world.vault, today=today, open_nblm=lambda: opened(account))
+    studio_phase.run_phase(
+        vault=world.vault,
+        today=today,
+        open_nblm=lambda: opened(account),
+        runner=FakeRunner(faults()),
+    )
 
 
 def distil(world: World, account: Studio, today: str) -> list[Finding]:
@@ -164,7 +170,9 @@ def test_a_source_with_no_quiz_is_not_distilled_where_the_studio_phase_raised(
         raise RuntimeError("a surprise")
 
     with pytest.raises(RuntimeError, match="a surprise"):
-        studio_phase.run_phase(vault=world.vault, today=TODAY, open_nblm=broken)
+        studio_phase.run_phase(
+            vault=world.vault, today=TODAY, open_nblm=broken, runner=FakeRunner()
+        )
     distil(world, account, TODAY)
 
     assert_left_undistilled(world, account)

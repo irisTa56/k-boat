@@ -14,6 +14,7 @@ from kboat.doctor.core import checkout
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.run_report import log_dir, write_log
+from kboat.studio.review import note_checks
 
 from .order import SECONDS, argv, reported, stops
 from .phase import Ended, by_hand
@@ -159,6 +160,8 @@ def _write(
     try:
         with vault_lock(vault, wait_s=wait_s):
             put(vault, today, report)
+            studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
+            note_checks(vault, studio["quizzes"] if studio else (), today)
             if not any(end.phase == "doctor" and stops(end) for end in ends):
                 settle(vault, today)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:

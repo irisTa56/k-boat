@@ -5,6 +5,7 @@ The policy is the `kboat-notes` skill's, "Studio outputs". The phase runs before
 distillation, so that the first round comes in the days a reading waits for it.
 """
 
+import time
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from contextlib import AbstractContextManager
@@ -19,11 +20,13 @@ from kboat.distill.run import NO_QUIZ, discard_reviewed, stamp
 from kboat.lifecycle.core import Source
 from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError, vault_lock
+from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMError, NotebookLMUnavailableError, passes
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
 from kboat.schema import REVIEWS_DIR, SOURCE
 
+from .check import Checking, QuizFailedError
 from .quiz import dropped
 from .record import UnreadRecordError, read
 from .rounds import standing
@@ -65,6 +68,9 @@ def run_phase(
     vault: Path,
     today: str,
     open_nblm: Callable[[], AbstractContextManager[NotebookLM]],
+    runner: Runner,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[dict[str, Any], bool]:
     """The phase's report, and whether something it needs could not be read.
 
@@ -83,8 +89,17 @@ def run_phase(
     unread = unread or any(a["path"] == REVIEWS_DIR for a in unread_reviews)
     try:
         with open_nblm() as nblm:
+            checking = Checking(nblm, runner, clock, sleep, started=clock())
             for source in reviewed:
                 entries.append(_one(vault, nblm, source, today, unwanted, stored))
+            # Once all are asked for, since NotebookLM makes them while the first is checked.
+            for source, entry in zip(reviewed, entries, strict=True):
+                if _to_check(source, entry):
+                    try:
+                        checking.check(source, entry)
+                    except QuizFailedError as exc:
+                        # Its id stays, by which the next run has it made again.
+                        entry |= {"outcome": Outcome.NOT_MADE, "reason": str(exc), "round": None}
     except NotebookLMUnavailableError as exc:
         report["stopped"] = f"NotebookLM could not be opened: {exc}"
         return report, True
@@ -107,7 +122,17 @@ def new_entry(
         "warnings": [],
         # What became of the notebook, where the quiz no longer holds it.
         "notebook": None,
+        # What this run's look for errors came to, if it made one, and the model calls it took.
+        "check": None,
+        "calls": [],
     }
+
+
+def _to_check(source: Source, entry: dict[str, Any]) -> bool:
+    """Whether the quiz is offered and no review says yet what a check of it found."""
+    outcome = entry["outcome"]
+    # The day on the note is that of the quiz before this one, where another was just made.
+    return outcome == Outcome.MADE or (outcome in OFFERED and source.quiz_checked_date is None)
 
 
 def _is_reviewed(source: Source) -> bool:

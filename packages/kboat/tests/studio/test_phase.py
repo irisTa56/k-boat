@@ -10,13 +10,21 @@ from notebooklm import exceptions
 
 from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
-from kboat.nblm import NotebookLM, NotebookLMUnavailableError, Output
+from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError, Output
+from kboat.routine.order import SECONDS
 from kboat.routine.verdict import Finding, judge
+from kboat.studio import check
 from kboat.studio.phase import run_phase
 
-from ..distill.world import SLUG, TODAY, Account, World, source
+from ..distill.world import SLUG, TODAY, URL, Account, World, source
+from ..fake_runner import FakeRunner
 from ..routine.world import ended
 from .test_record import finished, record
+
+QUESTIONS = (
+    {"type": "multiple_choice", "question": "How large is a page?"},
+    {"type": "short_answer", "question": "What does the translation cache hold, and why?"},
+)
 
 
 class Studio(Account):
@@ -27,6 +35,9 @@ class Studio(Account):
         self.held: list[Output] = []
         self.asked: list[str] = []
         self.opened = 0
+        # How the quiz just asked for stands at each look, the last from then on.
+        self.making = ["completed"]
+        self.quiz: tuple[dict[str, Any], ...] = QUESTIONS
 
     def set_persona(self, notebook_id: str) -> None:
         self._try("persona")
@@ -37,11 +48,19 @@ class Studio(Account):
             # As over the account's limit.
             raise exceptions.RateLimitError("quiz refused")
         self.asked.append("quiz")
+        self.held.append(Output("new-quiz", "pending"))
         return "new-quiz"
 
     def outputs(self, notebook_id: str) -> tuple[Output, ...]:
         self._try("outputs")
+        if self.held and self.held[-1].id == "new-quiz":
+            status = self.making.pop(0) if len(self.making) > 1 else self.making[0]
+            self.held[-1] = Output("new-quiz", status)
         return tuple(self.held)
+
+    def questions(self, notebook_id: str, quiz_id: str) -> tuple[dict[str, Any], ...]:
+        self._try("questions")
+        return self.quiz
 
     def answered(self, *attempts: dict[str, Any], status: str = "completed") -> None:
         kept = record(attemptHistory=list(attempts)) if attempts else None
@@ -58,7 +77,26 @@ def studio() -> Studio:
     return Studio()
 
 
-def phase(world: World, studio: Studio, **fields: str) -> tuple[dict[str, Any], bool]:
+class Clock:
+    """Time that passes only while the phase sleeps."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def faults(*found: tuple[int, str]) -> dict[str, Any]:
+    return {"faults": [{"question": n, "what": what} for n, what in found]}
+
+
+def phase(
+    world: World, studio: Studio, runner: FakeRunner | None = None, /, **fields: str
+) -> tuple[dict[str, Any], bool]:
     if fields:
         world.note.write_text(source(**fields), encoding="utf-8")
 
@@ -68,7 +106,15 @@ def phase(world: World, studio: Studio, **fields: str) -> tuple[dict[str, Any], 
         studio._try("open")
         yield studio
 
-    return run_phase(vault=world.vault, today=TODAY, open_nblm=opened)
+    clock = Clock()
+    return run_phase(
+        vault=world.vault,
+        today=TODAY,
+        open_nblm=opened,
+        runner=runner or FakeRunner(*[faults()] * 5),
+        clock=clock,
+        sleep=clock.sleep,
+    )
 
 
 def only(done: tuple[dict[str, Any], bool]) -> dict[str, Any]:
@@ -579,3 +625,245 @@ def test_a_question_the_reader_hid_is_not_waited_for(world: World, studio: Studi
     studio.held = [Output("quiz-1", "completed", kept)]
     entry = only(phase(world, studio, quiz_id="quiz-1"))
     assert entry["round"] == 2
+
+
+def test_a_quiz_just_made_is_checked_against_what_the_notebook_holds(
+    world: World, studio: Studio
+) -> None:
+    studio.making = ["pending", "in_progress", "completed"]
+    runner = FakeRunner(faults((2, "It holds mappings, not pages.")))
+
+    entry = only(phase(world, studio, runner))
+
+    assert entry["outcome"] == "made"
+    assert entry["check"] == {
+        "state": "faulty",
+        "reason": None,
+        "faults": [
+            {
+                "question": 2,
+                "asks": "What does the translation cache hold, and why?",
+                "what": "It holds mappings, not pages.",
+            }
+        ],
+    }
+    [call] = runner.calls
+    prompt = call["prompt"]
+    assert f"<article>\n{studio.texts['page']}\n</article>" in prompt
+    assert f"<dialogue>\n{studio.texts['chat']}\n</dialogue>" in prompt
+    assert '"question": 1, "type": "multiple_choice", "asks": "How large is a page?"' in prompt
+    assert [c["purpose"] for c in entry["calls"]] == ["check_quiz"]
+
+
+def test_a_quiz_with_no_error_is_said_to_have_none(world: World, studio: Studio) -> None:
+    entry = only(phase(world, studio))
+
+    assert (entry["check"]["state"], entry["check"]["faults"]) == ("sound", [])
+
+
+def test_a_quiz_checked_before_is_not_checked_again(world: World, studio: Studio) -> None:
+    studio.answered()
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner, quiz_id="quiz-1", quiz_checked_date="2026-06-05"))
+
+    assert (entry["outcome"], entry["check"], runner.calls) == ("due", None, [])
+
+
+def test_a_quiz_due_that_the_note_gives_no_check_of_is_checked_and_left_to_the_review_to_note(
+    world: World, studio: Studio
+) -> None:
+    studio.answered()
+
+    entry = only(phase(world, studio, quiz_id="quiz-1"))
+
+    assert entry["check"]["state"] == "sound"
+    assert "quiz_checked_date" not in held(world)
+
+
+def test_a_quiz_made_anew_is_checked_anew(world: World, studio: Studio) -> None:
+    studio.answered(status="failed")
+    runner = FakeRunner(faults())
+
+    entry = only(phase(world, studio, runner, quiz_id="quiz-1", quiz_checked_date="2026-06-05"))
+
+    assert (entry["outcome"], entry["check"]["state"]) == ("made", "sound")
+    assert not held(world).get("quiz_checked_date")
+
+
+def test_the_day_of_the_check_goes_with_the_notebook(world: World, studio: Studio) -> None:
+    fields = {"quiz_id": "quiz-1", "distilled_date": "2026-06-09"}
+    studio.answered(*THREE_ROUNDS)
+
+    phase(world, studio, quiz_checked_date="2026-06-05", **fields)
+
+    assert (studio.deleted, held(world).get("quiz_checked_date")) == (["nb"], None)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param([], id="gone"),
+        pytest.param(
+            [Held("page", "web_page", URL, "How paging works", failed=True)],
+            id="failed to process",
+        ),
+    ],
+)
+def test_a_quiz_made_before_is_not_checked_without_its_original(
+    world: World, studio: Studio, page: list[Held]
+) -> None:
+    dialogues = [h for h in studio.holding["nb"] if h.kind == "gemini_chat"]
+    studio.holding["nb"] = [*page, *dialogues]
+    studio.answered()
+    runner = FakeRunner(faults())
+
+    entry = only(phase(world, studio, runner, quiz_id="quiz-1"))
+
+    assert runner.calls == []
+    assert entry["check"]["state"] == "not_checked"
+    assert entry["check"]["reason"]
+
+
+def test_a_quiz_the_reader_is_not_offered_is_not_checked(world: World, studio: Studio) -> None:
+    studio.answered(finished("2026-06-11", "correct"))
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner, quiz_id="quiz-1"))
+
+    assert (entry["outcome"], entry["check"], runner.calls) == ("waiting", None, [])
+
+
+def test_a_quiz_not_ready_in_time_is_offered_unchecked(world: World, studio: Studio) -> None:
+    studio.making = ["in_progress"]
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner))
+
+    assert (entry["outcome"], entry["check"]["state"]) == ("made", "not_checked")
+    assert "not ready" in entry["check"]["reason"]
+    assert (runner.calls, held(world)["quiz_id"]) == ([], "new-quiz")
+
+
+def test_a_quiz_that_failed_while_the_run_waited_for_it_is_not_said_to_be_made(
+    world: World, studio: Studio
+) -> None:
+    studio.making = ["failed"]
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner))
+
+    assert entry["outcome"] == "not_made"
+    assert entry["reason"]
+    assert entry["quiz_id"] == held(world)["quiz_id"] == "new-quiz"
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("failing", ["questions", "fulltext page", "fulltext chat"])
+def test_a_check_that_could_not_be_made_leaves_the_quiz_offered(
+    world: World, studio: Studio, failing: str
+) -> None:
+    studio.failing.add(failing)
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner))
+
+    assert (entry["outcome"], entry["check"]["state"]) == ("made", "not_checked")
+    assert "refused" in entry["check"]["reason"]
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize("source_id", ["page", "chat"])
+def test_a_text_that_came_back_empty_is_not_checked_against(
+    world: World, studio: Studio, source_id: str
+) -> None:
+    studio.texts[source_id] = " \n"
+
+    entry = only(phase(world, studio))
+
+    assert entry["check"]["state"] == "not_checked"
+
+
+@pytest.mark.parametrize("unreadable", ["no text", "text refused"])
+def test_a_source_notebooklm_could_not_process_is_left_out_of_the_check(
+    world: World, studio: Studio, unreadable: str
+) -> None:
+    url = "https://example.com/other"
+    studio.holding["nb"].append(Held("broken", "web_page", url, "Another page", failed=True))
+    if unreadable == "no text":
+        studio.texts["broken"] = " \n"
+    else:
+        studio.failing.add("fulltext broken")
+    asked: list[str] = []
+    fulltext = studio.fulltext
+
+    def recording(notebook_id: str, source_id: str) -> str:
+        asked.append(source_id)
+        return fulltext(notebook_id, source_id)
+
+    studio.fulltext = recording
+    runner = FakeRunner(faults())
+
+    entry = only(phase(world, studio, runner))
+
+    assert (entry["check"]["state"], entry["check"]["reason"]) == ("sound", None)
+    assert asked == ["page", "chat"]
+    [call] = runner.calls
+    prompt = call["prompt"]
+    assert f"<article>\n{studio.texts['page']}\n</article>" in prompt
+    assert f"<dialogue>\n{studio.texts['chat']}\n</dialogue>" in prompt
+    assert (prompt.count("<article>"), prompt.count("<dialogue>")) == (1, 1)
+
+
+def test_a_model_that_gave_no_answer_leaves_the_quiz_unchecked(
+    world: World, studio: Studio
+) -> None:
+    entry = only(phase(world, studio, FakeRunner("overloaded")))
+
+    assert (entry["check"]["state"], entry["check"]["reason"]) == ("not_checked", "overloaded")
+
+
+@pytest.mark.parametrize("fault", [(0, "x"), (3, "x"), (1, " ")])
+def test_a_fault_that_tells_of_no_question_is_left_out_and_on_record(
+    world: World, studio: Studio, fault: tuple[int, str]
+) -> None:
+    entry = only(phase(world, studio, FakeRunner(faults(fault, (1, "Four, not two.")))))
+
+    assert [f["what"] for f in entry["check"]["faults"]] == ["Four, not two."]
+    assert entry["calls"][0]["refused"]
+
+
+def test_a_check_whose_every_fault_tells_of_no_question_found_nothing_out(
+    world: World, studio: Studio
+) -> None:
+    entry = only(phase(world, studio, FakeRunner(faults((7, "x")))))
+
+    assert entry["check"]["state"] == "not_checked"
+
+
+def test_an_error_nobody_foresaw_in_a_check_costs_the_quiz_nothing(
+    world: World, studio: Studio
+) -> None:
+    studio.quiz = ({"type": "new"},)
+    studio.quiz[0]["question"] = {"odd"}
+
+    entry = only(phase(world, studio))
+
+    assert (entry["outcome"], entry["check"]["state"]) == ("made", "not_checked")
+    assert any("check" in w for w in entry["warnings"])
+
+
+def test_no_check_is_begun_late_in_the_phase(
+    world: World, studio: Studio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(check, "START_WITHIN_SECONDS", 0)
+    runner = FakeRunner()
+
+    entry = only(phase(world, studio, runner))
+
+    assert (entry["check"]["state"], runner.calls) == ("not_checked", [])
+
+
+def test_the_last_check_begun_ends_within_the_phases_limit() -> None:
+    last = check.START_WITHIN_SECONDS + check.READY_WITHIN_SECONDS + check.CALL_SECONDS
+    assert last <= SECONDS["studio"] * 0.95

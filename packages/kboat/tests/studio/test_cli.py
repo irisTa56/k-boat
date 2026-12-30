@@ -11,12 +11,14 @@ from kboat.nblm import NotebookLM, NotebookLMUnavailableError
 from kboat.studio import __main__ as cli
 
 from ..distill.world import SLUG, TODAY, World
-from .test_phase import Studio
+from ..fake_runner import FakeRunner
+from .test_phase import Studio, faults
 
 
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setattr(cli, "call_runner", lambda *_, **__: FakeRunner(faults()))
     return World(tmp_path)
 
 
@@ -34,6 +36,10 @@ def test_a_run_prints_its_report_and_logs_the_same(
     shown = json.loads(capsys.readouterr().out)
     assert [(e["slug"], e["outcome"]) for e in shown["quizzes"]] == [(SLUG, "made")]
     logged = json.loads(Path(shown.pop("log")).read_text(encoding="utf-8"))
+    [call] = logged["quizzes"][0].pop("calls")
+    assert call["answer"] == faults()
+    [cut] = shown["quizzes"][0].pop("calls")
+    assert (cut["purpose"], "answer" in cut) == ("check_quiz", False)
     assert logged == shown
 
 

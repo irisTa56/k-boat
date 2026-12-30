@@ -15,12 +15,15 @@ The client opens under the login the NotebookLM CLI stored.
 """
 
 import ipaddress
+import json
 import socket
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -329,6 +332,24 @@ class NotebookLM:
             )
             for a in self._portal.call(self._client.artifacts.list, notebook_id)
         )
+
+    def questions(self, notebook_id: str, quiz_id: str) -> tuple[dict[str, Any], ...]:
+        """A finished quiz's questions, each with its type, its answers and what explains them."""
+        with TemporaryDirectory() as made:
+            path = Path(made) / "quiz.json"
+            self._portal.call(
+                lambda: self._client.artifacts.download_quiz(
+                    notebook_id, str(path), artifact_id=quiz_id, output_format="json"
+                )
+            )
+            kept = path.read_text(encoding="utf-8")
+        try:
+            asked = json.loads(kept)["questions"]
+        except (ValueError, LookupError, TypeError) as exc:
+            raise NotebookLMError(f"the quiz is in no shape known: {exc}") from exc
+        if not asked or not all(isinstance(q, dict) for q in asked):
+            raise NotebookLMError("the quiz is in no shape known: it holds no questions")
+        return tuple(json.loads(display_text(json.dumps(asked, ensure_ascii=False))))
 
     def make_quiz(self, notebook_id: str) -> str:
         """Have a short quiz made of all the notebook holds, in the language the account's

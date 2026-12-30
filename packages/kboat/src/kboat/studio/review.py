@@ -4,13 +4,19 @@ The layout is the `kboat-notes` skill's, "Review note". The daily run puts it ab
 report (`kboat.routine.report`), and the box it offers is read back by `kboat.studio.quiz`.
 """
 
+import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from kboat.distill.review import as_shown
+from kboat.distill.run import stamp
+from kboat.frontmatter import NOTE_READ_ERRORS
 from kboat.schema import SOURCE
+from kboat.write import BadInputError
 
+from .check import State
 from .phase import OFFERED, Outcome
 from .quiz import DROP
 
@@ -27,6 +33,10 @@ _NOT_OFFERED = {
     # The quiz itself may be sound.
     Outcome.BROKE: "it met an error",
 }
+_WAY_OUT = (
+    "Where the answer the quiz accepts is the wrong one, hide the question in the quiz, and it "
+    "no longer counts."
+)
 
 
 def section(quizzes: Sequence[dict[str, Any]]) -> list[str]:
@@ -42,9 +52,54 @@ def section(quizzes: Sequence[dict[str, Any]]) -> list[str]:
             "",
             *([] if due else [f"- {_NOT_OFFERED[quiz['outcome']]}"]),
             f"- [ ] {DROP} `{quiz['quiz_id']}`",
+            *_unchecked(quiz["check"]),
             "",
+            *_faults(quiz["check"]),
         ]
     return [_HEADING, "", *lines] if lines else []
+
+
+def note_checks(vault: Path, quizzes: Sequence[dict[str, Any]], today: str) -> None:
+    """Put the day of the check on the note of each source whose quiz was checked, now that
+    the review of `today` says what was found.
+
+    One that would not take it is told on stderr, and its quiz checked again. The caller holds
+    the vault lock.
+    """
+    for quiz in quizzes:
+        if quiz["check"] is None or quiz["check"]["state"] == State.NOT_CHECKED:
+            continue
+        try:
+            stamp(vault, SOURCE, quiz["slug"], {"quiz_checked_date": today}, today)
+        except (BadInputError, *NOTE_READ_ERRORS) as exc:
+            sys.stderr.write(f"{quiz['slug']}: `quiz_checked_date` not set: {exc}\n")
+
+
+def _unchecked(check: dict[str, Any] | None) -> list[str]:
+    if check is None or check["state"] != State.NOT_CHECKED:
+        return []
+    return [f"- not checked for errors yet: {as_shown(check['reason'])}"]
+
+
+def _faults(check: dict[str, Any] | None) -> list[str]:
+    """Each question at fault, what is wrong folded below it, since that gives answers away."""
+    by_question: dict[int, list[dict[str, Any]]] = {}
+    for fault in check["faults"] if check else ():
+        by_question.setdefault(fault["question"], []).append(fault)
+    lines: list[str] = []
+    for number, faults in by_question.items():
+        lines += [
+            f"#### Question {number}",
+            "",
+            f"- [ ] may be wrong: {as_shown(faults[0]['asks'])}",
+            "",
+            "> [!warning]- Why (gives the answer away)",
+            *(f"> - {as_shown(fault['what'])}" for fault in faults),
+            ">",
+            f"> {_WAY_OUT}",
+            "",
+        ]
+    return lines
 
 
 def _link(quiz: dict[str, Any]) -> str:
