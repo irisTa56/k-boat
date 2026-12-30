@@ -88,6 +88,7 @@ The `studio` phase discards it once `distilled_date` is on the note and either r
 ## What a run asks of a person
 
 The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.studio.__main__`), and `kboat.routine.verdict` decides which endings notify.
+By hand, run it as a background Bash command, since it waits for each new quiz and checks it, which takes minutes.
 What its `check.faults` says is not to be shown to the reader, nor told unasked, since it gives answers away: name the questions alone.
 
 - **`unread`** — open the notebook at the note's `notebooklm_url`.

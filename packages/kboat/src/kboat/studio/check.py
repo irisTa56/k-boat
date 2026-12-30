@@ -16,9 +16,11 @@ import httpx
 from kboat.judgement import STRING, UNTRUSTED, Calls, answer_schema, one_line
 from kboat.lifecycle.core import Source
 from kboat.model_call import Runner
-from kboat.nblm import NotebookLM, NotebookLMError
+from kboat.nblm import NotebookLM, NotebookLMError, Output
 from kboat.notebooks.original import Identity, is_original
 from kboat.notebooks.restore import broke
+
+from .record import UnreadRecordError, read
 
 CHECKING_MODEL = "sonnet"
 CHECKING_EFFORT = "high"
@@ -99,7 +101,7 @@ class Checking:
             faults = self._faults(calls, source, entry["quiz_id"])
         except QuizFailedError:
             raise
-        except (NotebookLMError, httpx.HTTPError, _NotCheckedError) as exc:
+        except (NotebookLMError, httpx.HTTPError, UnreadRecordError, _NotCheckedError) as exc:
             # `httpx`'s own is a login the library could not renew.
             entry["check"] = _result(State.NOT_CHECKED, reason=str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -113,11 +115,16 @@ class Checking:
         notebook_id = source.notebooklm_id or ""
         if self.clock() - self.started >= START_WITHIN_SECONDS:
             raise _NotCheckedError("the run had no time left for it")
-        self._wait(notebook_id, quiz_id)
-        questions = self.nblm.questions(notebook_id, quiz_id)
+        hidden = read(self._ready(notebook_id, quiz_id).record).hidden
+        # By the number each has in the whole quiz, but for those its reader took out of it.
+        questions = {
+            n: question
+            for n, question in enumerate(self.nblm.questions(notebook_id, quiz_id), 1)
+            if n - 1 not in hidden
+        }
         shown = "\n".join(
             json.dumps({"question": n, **_named(q)}, ensure_ascii=False)
-            for n, q in enumerate(questions, 1)
+            for n, q in questions.items()
         )
         got = calls.ask(
             "check_quiz",
@@ -131,10 +138,10 @@ class Checking:
         astray: list[str] = []
         for fault in got["faults"]:
             n, what = fault["question"], one_line(fault["what"])
-            if not 1 <= n <= len(questions) or not what:
+            if n not in questions or not what:
                 astray.append(f"a fault that tells of no question: {n}: {what!r}")
                 continue
-            asks = one_line(questions[n - 1].get("question"))
+            asks = one_line(questions[n].get("question"))
             faults.append({"question": n, "asks": asks, "what": what})
         if astray:
             calls.refused(astray)
@@ -143,14 +150,15 @@ class Checking:
                 raise _NotCheckedError("the faults the model gave tell of no question")
         return faults
 
-    def _wait(self, notebook_id: str, quiz_id: str) -> None:
+    def _ready(self, notebook_id: str, quiz_id: str) -> Output:
+        """The quiz, once it is made."""
         until = self.clock() + READY_WITHIN_SECONDS
         while True:
             held = self.nblm.outputs(notebook_id)
-            status = next((o.status for o in held if o.id == quiz_id), None)
-            if status == "completed":
-                return
-            if status == "failed":
+            quiz = next((o for o in held if o.id == quiz_id), None)
+            if quiz is not None and quiz.status == "completed":
+                return quiz
+            if quiz is not None and quiz.status == "failed":
                 raise QuizFailedError("NotebookLM could not make it")
             if self.clock() >= until:
                 raise _NotCheckedError("it was not ready in time")

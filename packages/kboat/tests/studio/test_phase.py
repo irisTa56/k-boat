@@ -1,6 +1,7 @@
 """Behavior tests for the whole phase (`kboat.studio.phase`)."""
 
 import contextlib
+import json
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from notebooklm import exceptions
 
 from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
+from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError, Output
 from kboat.routine.order import SECONDS
 from kboat.routine.verdict import Finding, judge
@@ -682,6 +684,27 @@ def test_a_quiz_due_that_the_note_gives_no_check_of_is_checked_and_left_to_the_r
 
     assert entry["check"]["state"] == "sound"
     assert "quiz_checked_date" not in held(world)
+
+
+class FaultsEveryQuestionShown(FakeRunner):
+    """A model that finds each question it is shown at fault, by the number it is shown under."""
+
+    def run(self, **kw: Any) -> RunOutput:
+        quiz = kw["prompt"].split("<quiz>\n")[-1].split("\n</quiz>")[0]
+        shown = [json.loads(line)["question"] for line in quiz.splitlines()]
+        self.answers.append(faults(*((n, "It is wrong.") for n in shown)))
+        return super().run(**kw)
+
+
+def test_no_fault_is_told_on_a_question_the_reader_hid(world: World, studio: Studio) -> None:
+    kept = record(attemptHistory=[], hiddenQuestionIndices=[0])
+    studio.held = [Output("quiz-1", "completed", kept)]
+
+    entry = only(phase(world, studio, FaultsEveryQuestionShown(), quiz_id="quiz-1"))
+
+    # The other keeps the number it has in the whole quiz.
+    told = [(f["question"], f["asks"]) for f in entry["check"]["faults"]]
+    assert told == [(2, QUESTIONS[1]["question"])]
 
 
 def test_a_quiz_made_anew_is_checked_anew(world: World, studio: Studio) -> None:
