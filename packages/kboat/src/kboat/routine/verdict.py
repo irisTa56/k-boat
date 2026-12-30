@@ -52,7 +52,13 @@ _CAPTURE = frozenset(
     }
 )
 # Of the quiet endings, those that only a person ends.
-_WAITING = frozenset({Captured.BLOCKED, Captured.ALREADY_BLOCKED})
+_WAITING = frozenset(
+    {
+        Captured.BLOCKED,
+        Captured.ALREADY_BLOCKED,
+        Catalogued.NOT_A_REPOSITORY,
+    }
+)
 _REPO = CATALOGUED | {Catalogued.NOT_A_REPOSITORY, Catalogued.RETRY}
 _BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
@@ -292,7 +298,8 @@ def _ended(
     text = f"{outcome}: {_named(entry)}"
     if entry.get("reason"):
         text = f"{text}: {entry['reason']}"
-    return [Finding(phase, text, notify=outcome not in quiet, command=command)]
+    waits = outcome in _WAITING
+    return [Finding(phase, text, notify=outcome not in quiet, command=command, waits=waits)]
 
 
 def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -302,7 +309,7 @@ def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
             if check["paths"]:
                 text = f"{text}: {', '.join(check['paths'])}"
             warned = check["status"] == "warning"
-            yield Finding("doctor", text, not warned, again)
+            yield Finding("doctor", text, not warned, again, waits=warned)
 
 
 def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -310,8 +317,7 @@ def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
         # The others' captures are gone. The queue takes a kept one with its link text.
         kept = entry["outcome"] in (Captured.RETRY, Captured.NEEDS_HUMAN)
         for found in _ended("ingest", entry, _CAPTURE, again if kept else None):
-            waits = entry["outcome"] in _WAITING
-            yield replace(found, see=_AN_INGEST, waits=waits)
+            yield replace(found, see=_AN_INGEST)
     for entry in report["repos"]:
         # Whatever its outcome is, one without a note keeps its capture.
         for found in _ended("ingest", entry, _REPO, again):
@@ -330,7 +336,9 @@ def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
     failed = report["failed"]
     for entry in failed:
         text = f"{entry['reason']}: {entry['owner_repo']} ({entry['path']}): {entry['error']}"
-        yield Finding("refresh", text, entry["reason"] not in _REFRESH, again)
+        # The validation has a box for a note whose shape is wrong.
+        waits = entry["reason"] == "no_such_repo"
+        yield Finding("refresh", text, entry["reason"] not in _REFRESH, again, waits=waits)
     moved = {a["from"] for a in report["adopted"] if a["from"] != a["to"]}
     for entry in report["rename_collisions"]:
         text = (

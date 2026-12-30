@@ -8,7 +8,7 @@ from kboat.lock import vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, capture, distilled, ended, stats
+from .world import QUIET, Launcher, capture, distilled, ended, failed, repo, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -144,6 +144,7 @@ def test_whatever_waits_for_a_person_has_a_box(vault: Path) -> None:
 
 
 _PROVENANCE = {"title": "Some concept", "action": "provenance", "why": "refused"}
+_EVICTED = {"name": "evicted_files", "status": "warning", "detail": "1 file", "paths": ["/v/a.md"]}
 _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
 
 
@@ -164,6 +165,9 @@ _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
             ended("validate", stats=stats(summary_unrecoverable=3)),
             "backlog: summary_unrecoverable is 3",
         ),
+        (ended("doctor", checks=[_EVICTED]), "doctor: evicted_files"),
+        (ended("refresh", failed=[failed("no_such_repo")]), "refresh: no_such_repo"),
+        (ended("ingest", repos=[repo("not_a_repository")]), "ingest: not_a_repository"),
     ],
 )
 def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(

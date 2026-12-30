@@ -40,7 +40,7 @@ A `- [ ]` marks each line that waits for the reader, and nothing else carries on
 A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.
-  - Some of the first is not notified, being no failure of the run, though a later run seldom ends it either: a source that is or was already blocked, dispositions that contradict, a provenance line that was not written, and a `summary_unrecoverable` that is not zero.
+  - Some of the first is not notified, being no failure of the run, though a later run seldom ends it either, such as a blocked source, dispositions that contradict, or a repository GitHub no longer shows.
   - A command beside one only takes the same thing again, so the reason has to be cleared first.
   - There is none where nothing is left to take again, or where a second run would hide what the first one found.
 - The phases follow, each with how it ended, what it did, why a model judged so of what it wrote, restored or picked, and its log, then the warnings and every model call by its session id.
