@@ -12,7 +12,7 @@ import pytest
 from kboat.routine.order import argv
 from kboat.routine.phase import launch
 
-from .limit import pass_limit_once_written, written
+from .limit import LIMIT, pass_limit_once_written, written
 
 
 def _python(code: str) -> list[str]:
@@ -85,6 +85,10 @@ def _gone(pid: int) -> bool:
     return True
 
 
+def _since_written(path: Path) -> float:
+    return time.time() - path.stat().st_mtime
+
+
 def _parent(before: str = "", *, own_session: bool = False) -> str:
     """The code of a phase that starts a child holding the same stdout. The child runs
     `before`, and then names itself in a file."""
@@ -99,7 +103,11 @@ def _parent(before: str = "", *, own_session: bool = False) -> str:
     )
 
 
-def test_a_phase_is_cut_off_once_its_seconds_have_passed() -> None:
+def test_a_phase_is_cut_off_once_its_seconds_have_passed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An interpreter still starting can swallow the SIGINT, and is then killed.
+    monkeypatch.setattr("kboat.routine.phase._GRACE_SECONDS", 0.3)
     end = launch("distill", _python("import time; time.sleep(60)"), seconds=0.2)
     assert end.broke is not None
     assert "cut off" in end.broke
@@ -111,7 +119,7 @@ def test_a_phase_past_its_time_is_cut_off_with_what_it_started(
 ) -> None:
     named = tmp_path / "pid"
     pass_limit_once_written(monkeypatch, named)
-    end = launch("distill", [*_python(_parent()), str(named)], seconds=30)
+    end = launch("distill", [*_python(_parent()), str(named)], seconds=LIMIT)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert _gone(int(named.read_text()))
@@ -150,9 +158,8 @@ def test_what_will_not_end_when_asked_is_killed(
     code = _parent(_DEAF)
     if deaf_phase:
         code = _DEAF + code
-    started = time.monotonic()
-    end = launch("distill", [*_python(code), str(named)], seconds=30)
-    assert time.monotonic() - started < 30
+    end = launch("distill", [*_python(code), str(named)], seconds=LIMIT)
+    assert _since_written(named) < 10
     assert end.broke is not None
     assert _gone(int(named.read_text()))
 
@@ -167,7 +174,7 @@ def test_what_a_phase_cut_off_had_printed_is_kept(
         "print('where', file=sys.stderr, flush=True); "
         "open(sys.argv[1], 'w').write('said'); time.sleep(60)"
     )
-    end = launch("distill", [*_python(code), str(said)], seconds=30)
+    end = launch("distill", [*_python(code), str(said)], seconds=LIMIT)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert end.printed == "said\n"
@@ -182,10 +189,9 @@ def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     named = tmp_path / "pid"
     pass_limit_once_written(monkeypatch, named)
     code = "print('said \u00e9', flush=True); " + _parent(own_session=True)
-    started = time.monotonic()
-    end = launch("distill", [*_python(code), str(named)], seconds=30)
+    end = launch("distill", [*_python(code), str(named)], seconds=LIMIT)
     os.kill(int(named.read_text()), signal.SIGKILL)
-    assert time.monotonic() - started < 30
+    assert _since_written(named) < 10
     assert end.printed == "said \u00e9\n"
 
 
@@ -209,7 +215,7 @@ def test_a_phase_past_its_time_gets_to_clean_up(
 ) -> None:
     at_work, cleaned = tmp_path / "at-work", tmp_path / "cleaned"
     pass_limit_once_written(monkeypatch, at_work)
-    end = launch("distill", [*_python(_TIDY), str(at_work), str(cleaned)], seconds=30)
+    end = launch("distill", [*_python(_TIDY), str(at_work), str(cleaned)], seconds=LIMIT)
     assert end.broke is not None
     assert "cut off" in end.broke
     assert at_work.exists()
@@ -225,7 +231,7 @@ def test_a_phase_that_says_much_as_it_cleans_up_gets_to_the_end_of_it(
     # More than a pipe holds unread.
     says_much = _TIDY.replace("time.sleep(0.2)", "print('x' * 1_000_000, flush=True)")
     assert says_much != _TIDY
-    launch("distill", [*_python(says_much), str(at_work), str(cleaned)], seconds=30)
+    launch("distill", [*_python(says_much), str(at_work), str(cleaned)], seconds=LIMIT)
     assert cleaned.exists()
 
 

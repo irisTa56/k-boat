@@ -6,17 +6,21 @@ from pathlib import Path
 
 import pytest
 
+# What a test that calls `pass_limit_once_written` gives `launch`.
+LIMIT = 30.0
+
 
 def written(path: Path) -> bool:
     return path.exists() and path.stat().st_size > 0
 
 
 def pass_limit_once_written(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
-    """Have the limit `launch` is given pass as soon as the phase has written `path`.
+    """Have `LIMIT` pass as soon as the phase has written `path`.
 
     A limit by the clock would have to outlast the start of an interpreter on a busy machine,
     and be waited out on every other. Only the first wait of each process is cut short, so
-    the grace and the wait after the kill are `launch`'s own.
+    the grace and the wait after the kill are `launch`'s own. The first has to be for `LIMIT`,
+    or a wrong limit would be cut short like the right one.
     """
 
     class Limited(subprocess.Popen[str]):
@@ -25,9 +29,10 @@ def pass_limit_once_written(monkeypatch: pytest.MonkeyPatch, path: Path) -> None
         def communicate(
             self, input: str | None = None, timeout: float | None = None
         ) -> tuple[str, str]:
-            if timeout is not None and not self.limited:
+            if not self.limited:
                 self.limited = True
-                until = time.monotonic() + timeout
+                assert timeout == LIMIT
+                until = time.monotonic() + LIMIT
                 while not written(path) and time.monotonic() < until:
                     time.sleep(0.01)
                 timeout = 0.05

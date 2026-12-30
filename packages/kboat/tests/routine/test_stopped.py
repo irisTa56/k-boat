@@ -18,7 +18,7 @@ from kboat.routine.order import argv
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
 
-from .limit import pass_limit_once_written
+from .limit import LIMIT, pass_limit_once_written
 from .world import QUIET, Launcher, distilled, ended, filled
 
 TODAY = "2026-12-25"
@@ -355,7 +355,7 @@ def test_a_phase_is_cut_off_though_a_process_that_left_its_session_holds_its_out
     ends: list[Ended] = []
     # In a thread, so that a wait without limit can be given up on.
     launching = threading.Thread(
-        target=lambda: ends.append(launch("distill", command, seconds=30)), daemon=True
+        target=lambda: ends.append(launch("distill", command, seconds=LIMIT)), daemon=True
     )
     launching.start()
     try:
