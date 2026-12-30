@@ -9,14 +9,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from notebooklm import exceptions
 
 from kboat.distill import phase as distill_phase
 from kboat.frontmatter import parse_frontmatter
-from kboat.nblm import NotebookLM
+from kboat.nblm import Held, NotebookLM
+from kboat.routine import order
 from kboat.studio import phase as studio_phase
 
 from ..distill.world import (
     ARTICLE,
+    SLUG,
     TODAY,
     FakeJudge,
     World,
@@ -24,7 +27,8 @@ from ..distill.world import (
     reconciliation,
 )
 from ..fake_runner import FakeRunner
-from .test_phase import Studio
+from ..routine.world import ended
+from .test_phase import LASTING_RPC_ERRORS, Studio, notified_by_the_daily_run, phase
 
 NEXT_DAY = "2026-06-13"
 
@@ -120,3 +124,55 @@ def test_a_source_with_no_quiz_is_not_distilled_where_the_studio_phase_raised(
     distil(world, account, TODAY)
 
     assert_left_undistilled(world, account)
+
+
+def sources_raising(account: Studio, error: Exception) -> None:
+    def refuse(notebook_id: str) -> tuple[Held, ...]:
+        raise error
+
+    account.sources = refuse
+
+
+def distilled_without_quiz(done: tuple[dict[str, Any], bool]) -> list[str]:
+    """The sources the daily run's distillation is told not to hold back for a quiz."""
+    report, _ = done
+    command = order.argv("distill", TODAY, {"studio": ended("studio", **report)})
+    if "--without-quiz" not in command:
+        return []
+    return command[command.index("--without-quiz") + 1].split(",")
+
+
+LASTING_LISTING_ERRORS = [
+    exceptions.DecodingError("another format"),
+    exceptions.ClientError("a request it will not take"),
+    *LASTING_RPC_ERRORS,
+]
+
+
+@pytest.mark.parametrize("error", LASTING_LISTING_ERRORS)
+def test_a_notebook_no_later_run_would_list_the_sources_of_is_notified(
+    world: World, account: Studio, error: Exception
+) -> None:
+    sources_raising(account, error)
+
+    assert notified_by_the_daily_run(phase(world, account)) != []
+
+
+@pytest.mark.parametrize("error", LASTING_LISTING_ERRORS)
+def test_a_notebook_no_later_run_would_list_the_sources_of_holds_no_distillation_back(
+    world: World, account: Studio, error: Exception
+) -> None:
+    sources_raising(account, error)
+
+    assert distilled_without_quiz(phase(world, account)) == [SLUG]
+
+
+def test_a_notebook_whose_sources_could_not_be_listed_this_once_is_left_to_the_next_run(
+    world: World, account: Studio
+) -> None:
+    sources_raising(account, exceptions.RateLimitError("slow down"))
+
+    done = phase(world, account)
+
+    assert notified_by_the_daily_run(done) == []
+    assert distilled_without_quiz(done) == []

@@ -22,7 +22,7 @@ from math import inf
 from typing import Any
 
 from kboat.distill.phase import AWAITING_QUIZ
-from kboat.distill.run import BUSY, NOT_WRITTEN, STOPPED_AFTER_REVIEW
+from kboat.distill.run import BUSY, NOT_WRITTEN, STILL_NAMED, STOPPED_AFTER_REVIEW
 from kboat.ingest.backfill import Filled
 from kboat.ingest.run import Outcome as Captured
 from kboat.lock import HELD
@@ -380,12 +380,13 @@ def _studio(report: dict[str, Any], again: str) -> Iterable[Finding]:
         notebook = entry["notebook"]
         if notebook is None or notebook["reason"] is None or notebook["state"] == "retained":
             continue
-        if notebook["state"] == "discard_failed":
-            # The next run takes it again.
-            text = f"the notebook of {_named(entry)}: discard_failed: {notebook['reason']}"
+        state, why = notebook["state"], notebook["reason"]
+        if state == "discard_failed" or why.startswith(f"{STILL_NAMED}: {HELD}"):
+            # The next run takes it again, and finds nothing wrong in a notebook deleted before.
+            text = f"the notebook of {_named(entry)}: {state}: {why}"
             yield Finding("studio", text, notify=False, command=again)
         else:
-            yield _notebook("studio", entry, notebook["state"], notebook["reason"])
+            yield _notebook("studio", entry, state, why)
     yield from _anomalies("studio", report["anomalies"], again)
 
 

@@ -165,9 +165,11 @@ def _make(
     # A notebook that lost its original would be asked about whatever else it holds.
     identity = Identity(source.title or "", source.source_type, source.url)
     found = look(nblm, notebook_id, identity, stored)
+    if found.state is State.FAILED:
+        entry |= {"outcome": passed if found.passes else Outcome.BROKE, "reason": found.reason}
+        return
     if found.state is not State.FOUND:
-        outcome = passed if found.state is State.FAILED else Outcome.NOT_MADE
-        entry |= {"outcome": outcome, "reason": found.reason}
+        entry |= {"outcome": Outcome.NOT_MADE, "reason": found.reason}
         return
     try:
         nblm.set_persona(notebook_id)

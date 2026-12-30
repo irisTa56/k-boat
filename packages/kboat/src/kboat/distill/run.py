@@ -59,6 +59,8 @@ from .review import (
 BUSY = "another distillation is running"
 NOT_WRITTEN = "the vault was not written"
 STOPPED_AFTER_REVIEW = "stopped after the review was written"
+# How it begins where a deleted notebook was not cleared off the note.
+STILL_NAMED = "the note still names it"
 
 
 class UnknownSourceError(Exception):
@@ -616,5 +618,5 @@ def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[
             # A quiz's id names nothing without its notebook.
             stamp(vault, SOURCE, source.slug, {"notebooklm_id": None} | NO_QUIZ, today)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
-        return {"state": "discarded", "reason": f"the note still names it: {exc}"}
+        return {"state": "discarded", "reason": f"{STILL_NAMED}: {exc}"}
     return {"state": "discarded", "reason": None}

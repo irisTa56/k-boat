@@ -69,7 +69,8 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - `kboat-distill` does as well once a source or book is under way, for either lock and for one that cannot be taken: that one's `outcome` is `not_distilled`, and `reason` says which lock and who holds it.
     - `run` first keeps the cooldown clock, and a refusal there ends it with the `locked` record as it does `kboat-lifecycle`.
     - Its second hold of the vault lock comes after the source is distilled and the notebook deleted, so what stops that one is told in `notebook`'s `reason` and leaves `outcome` as `distilled`; the note then still names the deleted notebook.
-  - `kboat-studio run` prints its own report too, with a refusal as the outcome `not_made` and a lock that cannot be taken as `broke`, since the quiz has been asked for by then.
+  - `kboat-studio run` prints its own report too, with a refusal as the outcome `retry`, or `not_made` where the quiz made before had failed, and a lock that cannot be taken as `broke`, since the quiz has been asked for by then.
+    - What stops the hold after it deleted a notebook is told in `notebook`'s `reason`, and the note still names the notebook.
 - **A lock that cannot be taken at all is not a refusal.**
   - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
   - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; `kboat-note write` folds it into its `write failed: …`, and feed-filter into its `error: …`.
