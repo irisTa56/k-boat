@@ -38,7 +38,6 @@ _READING = f"""{_READING_HEADING}
 ![[Kindles.base]]
 """
 _RUN = re.compile(r"^## Run ", re.MULTILINE)
-_ANY_HEADING = re.compile(r"#{1,6} ")
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
@@ -165,14 +164,14 @@ def _split(note: str) -> tuple[str, str]:
 
 
 def _reading(body: str) -> tuple[str, str]:
-    """The part of `body` with the lists to read from, up to the next heading of any level
-    and as its reader left it, or a new one where there is none, and the rest."""
+    """The part of `body` with the lists to read from, its heading and the embeds right under
+    it as they stand, or a new one where there is none, and the rest."""
     lines = body.split("\n")
     if _READING_HEADING not in lines:
         return _READING, body
     start = lines.index(_READING_HEADING)
     below = range(start + 1, len(lines))
-    end = next((n for n in below if _ANY_HEADING.match(lines[n])), len(lines))
+    end = next((n for n in below if lines[n] and not lines[n].startswith("![[")), len(lines))
     part = "\n".join(lines[start:end]).rstrip("\n") + "\n"
     return part, "\n".join(lines[:start] + lines[end:])
 

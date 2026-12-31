@@ -60,9 +60,9 @@ def test_a_second_run_moves_the_lists_above_its_own_part(vault: Path) -> None:
     assert note.count(READING) == 1
 
 
-def test_a_second_run_keeps_what_the_reader_made_of_the_lists(vault: Path) -> None:
+def test_a_second_run_keeps_the_view_the_reader_gave_a_list(vault: Path) -> None:
     first = _after(vault, Launcher())
-    mine = READING.replace("Sources.base", "Sources.base#Shelf") + "\nmy own words\n"
+    mine = READING.replace("Sources.base", "Sources.base#Shelf")
     _review(vault).write_text(first.replace(READING, mine), encoding="utf-8")
     note = _after(vault, Launcher())
     assert note.startswith(f"{FRONT}\n{mine}\n## Run ")
@@ -101,3 +101,13 @@ def test_a_section_after_the_lists_is_not_carried_above_the_run(vault: Path, sec
     assert note.count(READING) == 1
     assert note.count(section) == 1
     assert note.index(READING) < note.index("\n## Run ") < note.index(section)
+
+
+def test_a_second_run_keeps_a_code_block_below_the_lists_whole(vault: Path) -> None:
+    block = "```sh\n# mine, not a heading\nls\n```\n"
+    first = _after(vault, Launcher())
+    _review(vault).write_text(first.replace(READING, f"{READING}\n{block}"), encoding="utf-8")
+    note = _after(vault, Launcher())
+    assert note.count(block) == 1
+    assert note.count(READING) == 1
+    assert note.index(READING) < note.index("\n## Run ")

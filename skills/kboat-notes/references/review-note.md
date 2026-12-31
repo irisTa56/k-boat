@@ -47,7 +47,7 @@ A quiz to answer has none, since its grades alone say that it was.
 
 ## The quizzes
 
-A `## Quizzes` part (`kboat.studio.review`) stands above the reading lists on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
+A `## Quizzes` part (`kboat.studio.review`) stands above the reading lists where the run has a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
 
 - Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
 - Under it stands the box that drops it.
@@ -73,7 +73,8 @@ A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindl
 
 - It stands right above the newest run, below that run's quizzes, since the readings below the run are long enough to bury it.
 - No view is named, so each shows the first view of its Base, whichever the reader has put there.
-- A note holds one: a later run of the day moves it up above its own part, with whatever the reader wrote there before the next heading, and puts one where there is none.
+- A note holds one: a later run of the day moves its heading and the embeds right under it up above its own part, a view the reader named in one kept, and puts one where there is none.
+  - What else the reader wrote there stays where it was, as the rest of the note does.
 - Every daily run that writes its report puts it, one stopped by its preconditions included, and a distillation alone does not.
   - So a review that a distillation made has none until a daily run writes to it.
   - The copy of a report kept beside the logs has none, since nothing there shows a Base.
