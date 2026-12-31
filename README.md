@@ -58,7 +58,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
 Every folder above but `Bases/`, `Infographics/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
-Create them once, when you set the vault up, and `Infographics/` with them: nothing checks for it or makes it, and without it a distillation warns and leaves the image out.
+Create them once, when you set the vault up; `Infographics/` is made with the first image saved.
 Your own notes and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
 
 The vault lock, which keeps two runs from overwriting each other, is not in the vault: it is a file under `~/.k-boat/locks/` (or `$KBOAT_LOCK_DIR`), created on the first run that writes.

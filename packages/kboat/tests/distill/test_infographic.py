@@ -51,11 +51,11 @@ def _cookies_missing(world: World, account: Account) -> None:
     account.failing.add("infographic cookies")
 
 
-def _no_folder(world: World, account: Account) -> None:
-    saved(world).parent.rmdir()
+def _folder_name_taken(world: World, account: Account) -> None:
+    saved(world).parent.write_text("", encoding="utf-8")
 
 
-@pytest.mark.parametrize("change", [_refused, _cookies_missing, _no_folder])
+@pytest.mark.parametrize("change", [_refused, _cookies_missing, _folder_name_taken])
 def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     world: World,
     account: Account,
@@ -69,7 +69,6 @@ def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     [warning] = report["warnings"]
     assert "infographic" in warning
     assert "Infographic" not in world.review.read_text(encoding="utf-8")
-    # Nor is a folder the vault lacks made for it.
     assert not saved(world).exists()
 
 

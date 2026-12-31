@@ -101,7 +101,7 @@ def page_note(title: str, *claims: Claim) -> str:
 class World:
     def __init__(self, root: Path) -> None:
         self.vault, self.base = root / "vault", root / "base"
-        for folder in ("Sources", "Reviews", "Kindles", "Infographics"):
+        for folder in ("Sources", "Reviews", "Kindles"):
             (self.vault / folder).mkdir(parents=True)
         (self.base / "concepts").mkdir(parents=True)
         (self.base / "meta").mkdir()

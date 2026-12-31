@@ -579,7 +579,7 @@ def test_a_vault_another_run_holds_has_nothing_written_anywhere(
     assert report["outcome"] == "not_distilled", report
     assert "vault" in report["reason"]
     assert left_alone(world, account, before)
-    assert not list((world.vault / "Infographics").iterdir())
+    assert not (world.vault / "Infographics").exists()
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

@@ -439,7 +439,6 @@ def _keep(vault: Path, slug: str, image: bytes, report: dict[str, Any]) -> str |
     """Save the infographic and return its file's name, or tell why it was not saved."""
     path = vault / INFOGRAPHICS_DIR / f"{slug}.png"
     try:
-        path.parent.stat()  # The atomic writer would make a folder the vault lacks.
         atomic_write_bytes(path, image)
     except OSError as exc:
         report["warnings"].append(f"the infographic was not saved: {exc}")

@@ -278,8 +278,8 @@ PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
 # the recently modified ones as its ambient interest signal and ranks without them, so unlike
 # the paths above neither this folder nor a named one is a `kboat-doctor` precondition.
 NOTES_DIR = "Notes"
-# The image for each distilled source that has one. No precondition either: a distillation
-# that finds the folder missing warns, and goes on without the image.
+# The image for each distilled source that has one. No precondition either: the first image
+# saved makes the folder.
 INFOGRAPHICS_DIR = "Infographics"
 
 
