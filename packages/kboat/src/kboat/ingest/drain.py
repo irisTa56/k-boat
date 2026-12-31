@@ -21,7 +21,7 @@ import httpx
 
 from kboat.ingest.run import UNSETTLED, Ingest, Outcome, ingest_page
 from kboat.judgement import Calls
-from kboat.lock import VaultLockedError
+from kboat.lock import HELD, VaultLockedError
 from kboat.model_call import Runner
 from kboat.naming import note_slug
 from kboat.nblm import NotebookLM
@@ -113,7 +113,7 @@ def drain(
             done = catalogue(record, vault=vault, today=today, calls=calls)
         except Exception as exc:  # noqa: BLE001
             done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, broke(exc))
-        kept = settle(path, done.warnings, stands=done.outcome in CATALOGUED)
+        kept = settle(path, done, stands=done.outcome in CATALOGUED)
         repos[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls.records}
 
     def ingest(capture: _Capture) -> None:
@@ -138,27 +138,26 @@ def drain(
         ended(capture.path, done, calls.records)
 
     def ended(path: str, done: Ingest, calls: list[dict[str, Any]]) -> None:
-        if done.reason == _OUT_OF_TIME:
-            kept: object = "kept"
-        else:
-            kept = settle(path, done.warnings, stands=done.outcome not in UNSETTLED)
+        kept = settle(path, done, stands=done.outcome not in UNSETTLED)
         captures[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls}
 
-    def settle(path: str, warnings: list[str], *, stands: bool) -> object:
+    def settle(path: str, done: Ingest | Catalogued, *, stands: bool) -> object:
         """Take a tried capture out of the queue, and say what became of it: it is removed
         where a note stands for it, and put aside where none does."""
+        if not stands and _is_put_off(done):
+            return "kept"
+        warnings = done.warnings
         try:
             if stands:
                 return remove_capture(vault, path)["status"]
-            put_aside(vault, path)
+            return "failed" if put_aside(vault, path) else "absent"
         except VaultLockedError as exc:
             warnings.append(f"the capture is still in the queue: {exc}")
             return "kept"
         except OSError as exc:
-            done = "removed" if stands else "put aside"
-            warnings.append(f"the capture could not be {done}: {exc}")
+            what = "removed" if stands else "put aside"
+            warnings.append(f"the capture could not be {what}: {exc}")
             return "stuck"
-        return "failed"
 
     with ThreadPoolExecutor(_WORKERS) as pool:
         by_slug: dict[str, list[_Capture]] = {}
@@ -179,6 +178,14 @@ def drain(
         "repos": [repos[f["path"]] for f in files if f["path"] in repos],
         "anomalies": listing["anomalies"],
     }, unread
+
+
+def _is_put_off(done: Ingest | Catalogued) -> bool:
+    """Whether what stopped it says nothing of the capture itself, which the next run then
+    takes: the time limit, or another run that held the vault."""
+    reason = done.reason or ""
+    # Every other reason of a retry begins with what failed, and never with a page's words.
+    return reason == _OUT_OF_TIME or (done.outcome == "retry" and reason.startswith(HELD))
 
 
 def _unstarted(url: str, outcome: Outcome, reason: str) -> Ingest:

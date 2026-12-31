@@ -130,6 +130,7 @@ When a field changes, update the owning spec's table and `kboat.schema` together
 - any cross-field rules the schema defines
 - `parse_error`
 - `repeated_key` (below)
+- `not_a_capture`, against a file directly in `Queue/` that the capture bookmarklet did not name, which no run takes
 - `unreadable_dir`, against a note directory the OS refused to list
 
 That last is a violation like any other, so it enters `violations`, `counts.total` and `counts.by_code`; what it leaves alone is `checked` and the stats, which keep their own meanings — `checked` counts the notes the pass could list and the stats the ones it could read, a note that would not parse being in the first and not the second.

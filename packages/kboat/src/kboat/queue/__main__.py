@@ -7,8 +7,9 @@
   `http(s)` link, `error: "unsafe_url"` for one whose link holds a character a
   shell acts on inside quotes. What never became a capture is in `anomalies`: a
   `.md` file whose name is not the bookmarklet's `kboat-queue-<digits>.md`, left
-  unread, and a queue folder that is absent, not a directory, or refused, which
-  also exits 1, the folder being in the vault's required set.
+  unread, one the OS refused to read, and a queue folder that is absent, not a
+  directory, or refused, which also exits 1, the folder being in the vault's required
+  set.
 - `remove <path>` — delete one capture `list` printed, once ingest has reached
   its commit point, under the vault lock. It prints `{path, status}`: `status`
   is `removed`, or `absent` when the capture was already gone.

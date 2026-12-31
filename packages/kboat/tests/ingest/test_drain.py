@@ -1,7 +1,10 @@
 """Behavior tests for draining the whole queue (`kboat.ingest.drain`)."""
 
+import json
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +15,7 @@ from kboat.ingest.drain import drain
 from kboat.ingest.page import build_client
 from kboat.lock import vault_lock
 from kboat.naming import note_slug
-from kboat.nblm import Held, Waited, WaitStatus
+from kboat.nblm import Held, NotebookLMError, Waited, WaitStatus
 from kboat.repos.gather import Verdict
 
 from .world import SLUG, URL, WALL, World
@@ -168,6 +171,39 @@ def test_a_failed_capture_that_could_not_be_put_aside_says_so(queue: World) -> N
     assert (done["outcome"], done["capture"]) == ("retry", "stuck")
     assert any("put aside" in w for w in done["warnings"])
     assert path.exists()
+
+
+def test_a_capture_deleted_while_a_failing_ingest_was_under_way_is_absent(queue: World) -> None:
+    path = _capture(queue, 1, URL)
+
+    def create_notebook(title: str) -> str:
+        path.unlink()
+        raise NotebookLMError("create_notebook refused")
+
+    queue.nblm.create_notebook = create_notebook
+
+    (done,) = _drain(queue)["captures"]
+
+    assert done["capture"] == "absent"
+    assert not any("put aside" in w for w in done["warnings"])
+
+
+def test_a_capture_file_that_cannot_be_read_stays_queued_and_is_told(queue: World) -> None:
+    path = _capture(queue, 1, URL)
+    path.chmod(0o000)
+    try:
+        report = _drain(queue)
+    finally:
+        for held in (path, queue.vault / "Queue" / "Failed" / path.name):
+            if held.exists():
+                held.chmod(0o644)
+
+    assert queue.requests == []
+    assert path.exists()
+    # Whichever part of the report names it, it says why.
+    told = [e for part in ("captures", "repos", "anomalies") for e in report[part]]
+    (entry,) = [e for e in told if e["path"] == f"Queue/{path.name}"]
+    assert "Permission denied" in json.dumps(entry)
 
 
 def test_one_capture_that_breaks_costs_only_itself(queue: World) -> None:
@@ -338,6 +374,34 @@ def test_no_repository_is_catalogued_past_the_time_limit(queue: World) -> None:
 
     assert _outcomes(report) == [("retry", "kept")]
     assert report["repos"] == []
+    assert path.exists()
+
+
+@contextmanager
+def _held_elsewhere(vault: Path) -> Generator[None]:
+    """A writer's `vault_lock` while another holds the vault, which lets go once refused."""
+    with vault_lock(vault), vault_lock(vault, wait_s=0):
+        yield
+
+
+@pytest.mark.parametrize(
+    ("url", "part", "writer"),
+    [
+        pytest.param(URL, "captures", "kboat.ingest.run", id="web page"),
+        pytest.param(REPO, "repos", "kboat.repos.catalogue", id="repository"),
+    ],
+)
+def test_a_capture_whose_note_a_held_vault_refused_stays_queued(
+    queue: World, monkeypatch: pytest.MonkeyPatch, url: str, part: str, writer: str
+) -> None:
+    path = _capture(queue, 1, url)
+    # The note's write alone is refused: the vault is free again for the capture file.
+    monkeypatch.setattr(f"{writer}.vault_lock", _held_elsewhere)
+
+    (done,) = _drain(queue, gathered=GATHERED if url == REPO else None)[part]
+
+    assert "lock" in json.dumps(done)
+    assert done["capture"] == "kept"
     assert path.exists()
 
 

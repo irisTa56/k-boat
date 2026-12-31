@@ -407,3 +407,17 @@ def test_a_queue_that_cannot_be_listed_is_a_violation_rather_than_an_empty_queue
     assert exit_code == 1
     unreadable = [v for v in out["violations"] if v["code"] == "unreadable_dir"]
     assert [v["path"] for v in unreadable] == ["Queue"]
+
+
+def test_a_file_in_the_queue_that_is_no_capture_is_a_violation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Ingest leaves such a file where it is, so it waits there until a person is told.
+    vault = _vault(tmp_path)
+    _capture(vault, 2026, 6, 15, 8)
+    (vault / "Queue" / "a note.md").write_text("[A page](https://example.com/a)\n")
+
+    assert main(["--vault", str(vault)]) == 0
+    out = json.loads(capsys.readouterr().out)
+
+    assert [v["path"] for v in out["violations"]] == ["Queue/a note.md"]

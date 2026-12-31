@@ -253,7 +253,7 @@ Sources arrive **with** one wherever a check condemned text the notebook already
 A **PDF whose extraction was empty or garbled** (the `unreadable` ending of [ingest a source](#procedure-ingest-a-source), or rescue's ending of the same name) is kept so a human can weigh that verdict against the text it was made on.
 A ripe source whose distill-time re-check condemns its original is kept as [verify a source in its notebook](#procedure-verify-a-source-in-its-notebook) says, the article check for a web page and the extraction check for a PDF both being re-run by `kboat-distill`.
 Step 2 discards that notebook before rebuilding, keying on the note carrying a `notebooklm_id` rather than on how the source came by one, so nothing else here turns on which it is.
-No other ingest or rescue ending arrives here, each having a better way back of its own: a DLQ entry rests there for `kboat-rescue` whatever its `source_type`, and a transient failure keeps its capture for the next run.
+No other ingest or rescue ending arrives here, each having a better way back of its own: a DLQ entry rests there for `kboat-rescue` whatever its `source_type`, and a transient failure leaves its capture in `Queue/Failed/`, to be put back into `Queue/`.
 A notebook that survives but has **lost its original source** does not arrive here at all, and it is worth saying where it goes instead, because its note reads exactly like a healthy one: the notebook is still there under its own id and title, and only a `source list` shows it holding zero sources (both observed losses), or nothing carrying a content type.
 Nobody deleted it — NotebookLM has been seen dropping a web source weeks after a fully verified ingest.
 Reactivation is the wrong instrument for it, and destructively so: the notebook is not what failed, and step 2 would discard it along with whatever dialogue it still holds.
@@ -316,7 +316,7 @@ Step 1 cleared `filed_date`, so the routine re-stamps it and the cooldown counts
 
 The DLQ is for sources whose ingest could not obtain what their path requires — the article inside the notebook for a web page, the file at `PDFs/<slug>.pdf` for a PDF — and could not for a durable reason — durability being the whole test, whether or not a real browser can go on to supply it.
 Four cases reach it, and no others.
-A merely transient failure is never one of them — it keeps its capture and retries (the `retry` ending of [ingest a source](#procedure-ingest-a-source)).
+A merely transient failure is never one of them — its capture is left to be tried again (the `retry` ending of [ingest a source](#procedure-ingest-a-source)).
 
 - A **bot-blocked PDF**: the fetch got a bot challenge where a PDF was asked for (an HTML body for a `.pdf` URL, or a Cloudflare-style challenge for a `/pdf/` endpoint like ACM). Recorded as `pdf`.
 - A **walled web page**: NotebookLM fetched a login / paywall page instead of the article, so the notebook has no content. Recorded as `web_page`.
@@ -402,7 +402,7 @@ Then wait for the upload to process, and branch on `.status`, as [verify a sourc
 
 - `ready` → run the extraction check there, and capture `summary`/`topics` (see [Procedure: capture summary and topics](#procedure-capture-summary-and-topics)).
 - `not_found` or `timeout` → neither says the upload failed.
-  - An ingest leaves the add to the next unattended run, but rescue has no next run and its upload came from a human-assisted capture, so **re-run the same `source wait` once** rather than throw that work away — in a *fresh* Bash call, since two 90s waits in one block exceed the 120s budget and are killed, losing the status the retry exists to get.
+  - An ingest ends as `retry` there and its capture can be put back, but rescue has no capture and its upload came from a human-assisted capture, so **re-run the same `source wait` once** rather than throw that work away — in a *fresh* Bash call, since two 90s waits in one block exceed the 120s budget and are killed, losing the status the retry exists to get.
   - If the retry is still not `ready`, take the notebook-not-built ending in step 4, where it stays the non-verdict it is.
 - `error` → NotebookLM took the upload and could not process it, durably.
   - The notebook-not-built ending in step 4, as the one status reaching it that *is* a verdict.

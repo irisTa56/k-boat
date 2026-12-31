@@ -1,6 +1,7 @@
 """Behavior tests for the unattended queue run: when it starts, and what it notifies."""
 
 import json
+import os
 import signal
 import sys
 from collections.abc import Iterator
@@ -174,16 +175,40 @@ def test_a_repository_is_notified_unless_its_note_was_written(
     [
         # The next run takes it.
         pytest.param(_report(captures=[_entry("retry", capture="kept")]), False, id="kept"),
-        # The next run takes it too, but nothing it does will take it out of the queue.
-        pytest.param(_report(captures=[_entry("ingested", capture="stuck")]), True, id="stuck"),
+        # A settled one is not taken up as new again, so this is its one telling.
+        pytest.param(
+            _report(captures=[_entry("unreadable", capture="kept")]),
+            True,
+            id="kept, unreadable",
+        ),
+        pytest.param(
+            _report(
+                captures=[
+                    _entry("ingested", capture="kept", evidence={"note": {"notebooklm_id": "nb"}})
+                ]
+            ),
+            True,
+            id="kept, no description",
+        ),
+        # Gone from the queue with nothing settled: whoever deleted it gave it up.
+        pytest.param(
+            _report(captures=[_entry("retry", capture="absent")]), False, id="absent source"
+        ),
+        pytest.param(
+            _report(repos=[_entry("retry", capture="absent")]), False, id="absent repository"
+        ),
         pytest.param(
             _report(captures=[_entry("ingested", evidence={"note": {"notebooklm_id": "nb"}})]),
             True,
             id="no description",
         ),
+        # `kboat-validate` tells of it.
         pytest.param(
-            _report(anomalies=[{"path": "Queue/x.md", "error": "not a capture name"}]),
-            True,
+            _report(
+                captures=[_entry("ingested")],
+                anomalies=[{"path": "Queue/x.md", "error": "not a capture name"}],
+            ),
+            False,
             id="a file that is no capture",
         ),
     ],
@@ -193,6 +218,44 @@ def test_what_is_notified_besides_the_outcomes(
 ) -> None:
     _, line, _ = _run(monkeypatch, capsys, waiting, _ended("ingest", 0, report))
     assert line == (f"{LINE}\n" if told else "")
+
+
+STUCK = [
+    pytest.param("captures", "ingested", id="source"),
+    pytest.param("captures", "retry", id="source not ingested"),
+    pytest.param("repos", "created", id="repository"),
+    pytest.param("repos", "retry", id="repository not catalogued"),
+]
+
+
+def _stuck(outcome: str) -> dict[str, Any]:
+    return _entry(outcome, capture="stuck", path="Queue/kboat-queue-1.md")
+
+
+@pytest.mark.parametrize(("part", "outcome"), STUCK)
+def test_a_stuck_capture_fails_the_run_rather_than_notify_at_every_start(
+    monkeypatch, capsys, waiting: Path, part: str, outcome: str
+) -> None:
+    report = _report(**{part: [_stuck(outcome)]})
+    monkeypatch.setattr(scheduled, "launch", _Launcher(_ended("ingest", 0, report)))
+
+    code = main(["run-scheduled", "--vault", str(waiting)])
+
+    captured = capsys.readouterr()
+    assert (code, captured.out) == (1, "")
+    assert "Queue/kboat-queue-1.md" in captured.err
+
+
+@pytest.mark.parametrize(("part", "outcome"), STUCK)
+def test_a_stuck_capture_does_not_silence_another_that_is_not_ready(
+    monkeypatch, capsys, waiting: Path, part: str, outcome: str
+) -> None:
+    report = _report(**{part: [_stuck(outcome)]})
+    report["captures"] = [*report["captures"], _entry("blocked", path="Queue/kboat-queue-2.md")]
+
+    code, line, _ = _run(monkeypatch, capsys, waiting, _ended("ingest", 0, report))
+
+    assert (code, line) == (0, f"{LINE}\n")
 
 
 def test_a_page_s_words_reach_the_log_alone(monkeypatch, capsys, waiting: Path) -> None:
@@ -205,3 +268,34 @@ def test_a_page_s_words_reach_the_log_alone(monkeypatch, capsys, waiting: Path) 
     assert captured.out == f"{LINE}\n"
     assert "/l/i.json" in captured.err
     assert json.dumps(entry) not in captured.err
+
+
+def test_the_queue_run_takes_the_vault_the_command_was_given(
+    monkeypatch, capsys, waiting: Path
+) -> None:
+    seen: list[str | None] = []
+    launcher = _Launcher()
+
+    def launch(phase: str, argv: list[str], *, seconds: float) -> Ended:
+        seen.append(os.environ.get("OBSIDIAN_VAULT_PATH"))
+        return launcher(phase, argv, seconds=seconds)
+
+    monkeypatch.setattr(scheduled, "launch", launch)
+    assert main(["run-scheduled", "--vault", str(waiting)]) == 0
+    assert seen == [str(waiting)] * 2
+
+
+def test_a_run_asked_to_stop_ends_the_process_it_started(monkeypatch, capsys, vault: Path) -> None:
+    for stop in _STOPS:
+        signal.signal(stop, signal.SIG_DFL)
+    _run(monkeypatch, capsys, vault)
+    # What the handler does is `kboat.routine.phase`'s, and tested with it.
+    assert all(callable(signal.getsignal(stop)) for stop in _STOPS)
+
+
+def test_a_repository_left_to_the_next_run_is_not_notified(
+    monkeypatch, capsys, waiting: Path
+) -> None:
+    kept = _report(repos=[_entry("retry", capture="kept")])
+    code, line, _ = _run(monkeypatch, capsys, waiting, _ended("ingest", 0, kept))
+    assert (code, line) == (0, "")

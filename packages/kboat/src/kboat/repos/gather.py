@@ -239,7 +239,7 @@ def resolved_identity(meta: dict) -> tuple[str | None, str | None]:
 # `kboat.repos.catalogue`'s. What belongs here is why there are these.
 #
 # `defect-payload` is deliberately not spelled `error-*`. The other verdict earns
-# a "keep the queue file and retry" reflex, and a name in the same family would
+# a "try the same capture again" reflex, and a name in the same family would
 # extend that reflex to the one failure no retry ever clears.
 #
 # The two `skip-*` verdicts are two because the code already decides them apart —
@@ -254,8 +254,8 @@ def resolved_identity(meta: dict) -> tuple[str | None, str | None]:
 # `skip-no-such-repo` that status is what would tell a readable page from a
 # repository that is gone. Only a two-segment URL reaches the probe, so the pages
 # it could sort are few; the source path GETs the page itself either way; and a
-# capture that path cannot finish is either parked in the DLQ or kept in the
-# queue, and the backlog stats age both.
+# capture that path cannot finish is either parked in the DLQ or put aside, and
+# notified either way.
 #
 # The boundaries below are several narrow ones rather than one wrapper around the
 # body, because the two classes interleave: `gh_repo_view` can fail either way,
@@ -354,8 +354,8 @@ def gather(url: str, *, today: date) -> dict:
         # `gh` exited non-zero, which says only that no repo view came back. Ask
         # GitHub the narrower question before settling on a verdict: a URL it has
         # no repository for is not a repository, however repository-shaped the
-        # path looked, and `error-meta` would hand it a retry that never succeeds
-        # and never escalates — its capture repeating in `Queue/` for good. This
+        # path looked, and `error-meta` would hand it a failure that reads as
+        # passing, so that a person puts its capture back again and again. This
         # is also what catches the owners `parse_repo`'s denylist does not know.
         try:
             exists = gh_repo_exists(owner, repo)

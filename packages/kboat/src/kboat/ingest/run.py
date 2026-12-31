@@ -38,7 +38,7 @@ from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 
 class Outcome(StrEnum):
-    """How one capture ended. The capture itself is kept after the last two alone."""
+    """How one capture ended. No note settles it after the last two alone."""
 
     INGESTED = auto()
     # A note already at the slug settled it, and nothing was fetched or written.
@@ -58,7 +58,7 @@ class Outcome(StrEnum):
     NEEDS_HUMAN = auto()
 
 
-# The outcomes after which no note stands for the capture yet, so it is to be kept.
+# The outcomes after which no note stands for the capture yet, so it is not to be removed.
 UNSETTLED = frozenset({Outcome.RETRY, Outcome.NEEDS_HUMAN})
 
 
