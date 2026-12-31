@@ -29,7 +29,7 @@ def src(slug: str, **over: Value) -> Source:
         "topics": ["t"],
         "added_date": RECENT_ADDED,
         "filed_date": None,
-        "distilled_date": None,
+        "distilled_in": None,
         "notebooklm_id": "nb-" + slug,
     }
     fm.update(over)
@@ -146,7 +146,7 @@ class TestRipeUndistilledKindles:
         assert out["ripe_undistilled"] == 0
 
     def test_an_already_distilled_book_does_not_count(self) -> None:
-        out = stats(kindles=[kdl("B001", distill=True, distilled_date="2026-06-14")])
+        out = stats(kindles=[kdl("B001", distill=True, distilled_in="[[Reviews/2026-06-14]]")])
         assert out["ripe_undistilled_kindles"] == 0
 
     def test_a_book_without_distill_does_not_count(self) -> None:
@@ -242,7 +242,7 @@ class TestRipeUndistilled:
 
     def test_already_distilled_does_not_count(self) -> None:
         out = stats(
-            src("a", distill=True, filed_date=RIPE_FILED, distilled_date="2026-06-14"),
+            src("a", distill=True, filed_date=RIPE_FILED, distilled_in="[[Reviews/2026-06-14]]"),
         )
         assert out["ripe_undistilled"] == 0
 

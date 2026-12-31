@@ -92,7 +92,7 @@ That restatement drifts, so `packages/kboat/tests/test_doc_schema_sync.py` (run 
 The per-field prose (defaults, kinds, enums) is woven into the `Meaning` cells and is *not* machine-checked, so keep it accurate by hand.
 When a field changes, update the owning spec's table and `kboat.schema` together.
 
-`kboat-validate` checks every vault note against its schema and prints the violations as JSON: per-field (`missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `not_list` / `not_int` / `not_str`), plus any cross-field rules the schema defines, `parse_error`, `repeated_key` (below), and `unreadable_dir` against a note directory the OS refused to list.
+`kboat-validate` checks every vault note against its schema and prints the violations as JSON: per-field (`missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `bad_review_link` / `not_list` / `not_int` / `not_str`), plus any cross-field rules the schema defines, `parse_error`, `repeated_key` (below), and `unreadable_dir` against a note directory the OS refused to list.
 That last is a violation like any other, so it enters `violations`, `counts.total` and `counts.by_code`; what it leaves alone is `checked` and the stats, which keep their own meanings — `checked` counts the notes the pass could list and the stats the ones it could read, a note that would not parse being in the first and not the second.
 What it adds is that a vault read in part stops reporting as a clean one, which is the reading a short backlog otherwise invites.
 
@@ -156,11 +156,11 @@ Each rule below is stated with its reasons and its edge cases in [references/dur
 A [Base](https://help.obsidian.md/bases) is a saved view over the vault's notes; how its filters are written decides whether it stays complete.
 
 - **Filter only on always-present values.**
-  - Every filter must be a plain boolean, or an `==` / `!=` over an always-present property — never a `!=` over a property that might be missing, and never a date-emptiness test.
+  - Every filter must be a plain boolean, or an `==` / `!=` over an always-present property — never a `!=` over a property that might be missing, and never a test of whether a date or a link is empty.
 - **Why.** Obsidian Bases excludes a note missing the property from a `!=` filter, so a `!=` over a sometimes-missing property silently drops those notes.
   - A view stays complete only because the filter booleans are written on every note at creation (the write contract's always-present defaults) — the create-time invariant, not booleanness alone, is what guarantees it.
-- **Signal a date state with a column, not a filter.**
-  - To tell a date-set state from a date-empty one (e.g. "distilled" vs "still ripe"), carry the date as a column the human reads rather than filtering on its emptiness.
+- **Signal a state that a date or a link marks with a column, not a filter.**
+  - To tell a state where it is set from one where it is empty (e.g. "distilled" vs "still ripe"), carry it as a column the human reads rather than filtering on its emptiness.
 - **Show the title through a formula for hash- or ASIN-named notes.**
   - The filename is an opaque hash or ASIN, so render the readable title with a formula (`title_link`, or whatever the view's lead column is called) rather than the filename.
   - A date-named note needs no formula: `file.name` is already legible.

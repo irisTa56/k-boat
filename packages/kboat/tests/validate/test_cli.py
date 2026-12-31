@@ -25,7 +25,7 @@ topics:
   - x
 added_date: 2026-06-01
 filed_date:
-distilled_date:
+distilled_in:
 blocked: false
 picked: false
 notebooklm_id: id
@@ -258,7 +258,7 @@ publisher:
 reading: false
 finished: true
 distill: true
-distilled_date:
+distilled_in:
 added_date: 2026-06-01
 tags: []
 ---
@@ -315,7 +315,7 @@ def test_a_misfiled_note_in_kindles_is_a_violation_but_not_a_stat(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # The same guard on the other distillable kind.
-    stray = "---\ntype: source\ntitle: Stray\ndistill: true\ndistilled_date:\n---\n"
+    stray = "---\ntype: source\ntitle: Stray\ndistill: true\ndistilled_in:\n---\n"
     vault = _vault(tmp_path)
     (vault / "Kindles" / "B00X.md").write_text(stray, encoding="utf-8")
     main(["--vault", str(vault), "--stats", "--today", "2026-06-15"])

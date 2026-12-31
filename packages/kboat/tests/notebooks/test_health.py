@@ -183,7 +183,7 @@ def test_a_source_something_else_watches_is_left_to_it(vault: Path) -> None:
     _note(vault, "parked", "nb-1", blocked="true")
     _note(vault, "dropped", "nb-2", dismiss="true")
     _note(vault, "discarded", None)
-    _note(vault, "distilled", "nb-3", distill="true", distilled_date="2026-10-01")
+    _note(vault, "distilled", "nb-3", distill="true", distilled_in='"[[Reviews/2026-10-01]]"')
     account = Account(nb_1=[PAGE], nb_2=[PAGE], nb_3=[PAGE])
 
     assert [s["slug"] for s in _health(vault, account)["sources"]] == ["distilled"]

@@ -10,7 +10,7 @@ A Kindle book has no notebook, so it has neither.
 
 ## Making the quiz
 
-The routine's `studio` phase (`kboat-studio run`), which runs before the distillation, makes one for each source that is `distill && !dismiss && !blocked`, holds a notebook, and has neither a `distilled_date` nor a `quiz_id`.
+The routine's `studio` phase (`kboat-studio run`), which runs before the distillation, makes one for each source that is `distill && !dismiss && !blocked`, holds a notebook, and has neither a `distilled_in` nor a `quiz_id`.
 So the first quiz is offered on the morning `filed_date` is stamped, not after the cooldown.
 
 - It draws on everything the notebook holds, saved dialogues included, and is in the account's output language, which the note's `summary` is in too.
@@ -93,7 +93,7 @@ Of these, one whose attempts could not be read and one that met such an error no
 ## When the notebook goes
 
 A source with a `quiz_id` keeps its notebook past its distillation.
-The `studio` phase discards it once `distilled_date` is on the note and either round 3 is complete or the quiz was dropped, unless the source is `keep`.
+The `studio` phase discards it once `distilled_in` is on the note and either round 3 is complete or the quiz was dropped, unless the source is `keep`.
 `quiz_id`, `quiz_completed_dates` and `quiz_checked_date` are cleared with the notebook, so a `keep` source has them for as long as its notebook, and once `keep` is taken off the next run discards it.
 
 ## What a run asks of a person

@@ -16,6 +16,7 @@ from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError, Output
 from kboat.routine.order import SECONDS
 from kboat.routine.verdict import Finding, judge
+from kboat.schema import review_link
 from kboat.studio import check
 from kboat.studio.phase import run_phase
 from kboat.studio.quiz import DROP
@@ -163,7 +164,7 @@ def test_a_source_marked_distill_gets_a_quiz_and_an_infographic_the_same_day(
         {"dismiss": "true"},
         {"blocked": "true"},
         {"notebooklm_id": ""},
-        {"distilled_date": TODAY},
+        {"distilled_in": f'"{review_link(TODAY)}"'},
         {"dismiss": "true", "quiz_id": "quiz-1"},
         {"distill": "false", "quiz_id": "quiz-1"},
     ],
@@ -305,14 +306,14 @@ def test_a_quiz_made_again_for_one_that_failed_is_told(world: World, studio: Stu
     assert entry["warnings"]
 
 
-@pytest.mark.parametrize("distilled_date", ["", "2026-06-09"])
+@pytest.mark.parametrize("distilled_in", ["", '"[[Reviews/2026-06-09]]"'])
 def test_a_quiz_that_failed_and_is_refused_again_is_asked_for_on_a_later_run(
-    world: World, studio: Studio, distilled_date: str
+    world: World, studio: Studio, distilled_in: str
 ) -> None:
     studio.answered(status="failed")
     studio.failing.add("quiz")
 
-    first = only(phase(world, studio, quiz_id="quiz-1", distilled_date=distilled_date))
+    first = only(phase(world, studio, quiz_id="quiz-1", distilled_in=distilled_in))
     assert (first["outcome"], studio.deleted) == ("not_made", [])
     studio.failing.clear()
     later = only(phase(world, studio))
@@ -380,7 +381,7 @@ def test_completed_dates_that_are_none_are_told_and_keep_the_notebook(
     studio.answered(*THREE_ROUNDS)
     fields = {"quiz_id": "quiz-1", "quiz_completed_dates": dates("soon")}
 
-    entry = only(phase(world, studio, distilled_date="2026-06-09", **fields))
+    entry = only(phase(world, studio, distilled_in='"[[Reviews/2026-06-09]]"', **fields))
 
     assert (entry["outcome"], studio.deleted) == ("broke", [])
     assert "quiz_completed_dates" in entry["reason"]
@@ -400,7 +401,9 @@ def test_a_round_the_vault_did_not_take_is_left_to_the_next_run(
     world: World, studio: Studio
 ) -> None:
     studio.answered(*THREE_ROUNDS)
-    world.note.write_text(source(quiz_id="quiz-1", distilled_date="2026-06-09"), encoding="utf-8")
+    world.note.write_text(
+        source(quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'), encoding="utf-8"
+    )
     with vault_lock(world.vault):
         entry = only(phase(world, studio))
     assert (entry["outcome"], studio.deleted) == ("retry", [])
@@ -415,7 +418,7 @@ def test_the_notebook_goes_once_the_source_is_distilled_and_the_rounds_are_compl
 ) -> None:
     studio.answered(*THREE_ROUNDS)
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
 
     assert entry["outcome"] == "finished"
     assert entry["notebook"] == {"state": "discarded", "reason": None}
@@ -425,12 +428,12 @@ def test_the_notebook_goes_once_the_source_is_distilled_and_the_rounds_are_compl
     assert not held(world).get("notebooklm_id")
 
 
-@pytest.mark.parametrize("fields", [{"distilled_date": ""}, {"keep": "true"}])
+@pytest.mark.parametrize("fields", [{"distilled_in": ""}, {"keep": "true"}])
 def test_the_notebook_stays_where_it_is_still_to_be_read_or_to_be_kept(
     world: World, studio: Studio, fields: dict[str, str]
 ) -> None:
     studio.answered(*THREE_ROUNDS)
-    held_so_far = {"quiz_id": "quiz-1", "distilled_date": "2026-06-09"} | fields
+    held_so_far = {"quiz_id": "quiz-1", "distilled_in": '"[[Reviews/2026-06-09]]"'} | fields
 
     entry = only(phase(world, studio, **held_so_far))
 
@@ -438,7 +441,7 @@ def test_the_notebook_stays_where_it_is_still_to_be_read_or_to_be_kept(
 
 
 @pytest.mark.parametrize("dropped_in_a_review", [False, True], ids=["finished", "dropped"])
-def test_a_distilled_date_cleared_while_the_phase_runs_keeps_the_notebook(
+def test_a_distilled_in_cleared_while_the_phase_runs_keeps_the_notebook(
     world: World, studio: Studio, dropped_in_a_review: bool
 ) -> None:
     studio.answered(*THREE_ROUNDS)
@@ -446,15 +449,15 @@ def test_a_distilled_date_cleared_while_the_phase_runs_keeps_the_notebook(
         ticked(world, "  - [x] drop this quiz and its remaining rounds `quiz-1`")
 
     # NotebookLM is opened once the notes are listed, and before any notebook is discarded.
-    def clear_distilled_date(call: str) -> None:
+    def clear_distilled_in(call: str) -> None:
         if call == "open":
             text = world.note.read_text(encoding="utf-8")
-            cleared = text.replace("distilled_date: 2026-06-09", "distilled_date:")
+            cleared = text.replace('distilled_in: "[[Reviews/2026-06-09]]"', "distilled_in:")
             world.note.write_text(cleared, encoding="utf-8")
 
-    studio._try = clear_distilled_date
+    studio._try = clear_distilled_in
 
-    phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09")
+    phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"')
 
     assert (studio.deleted, held(world).get("notebooklm_id")) == ([], "nb")
 
@@ -465,7 +468,7 @@ def test_a_note_that_says_keep_and_then_not_keeps_its_notebook(
     # With every round on the note, no other write comes before the discard to be refused.
     complete = dates("2026-04-01", "2026-04-10", "2026-05-10")
     fields = {"quiz_id": "quiz-1", "quiz_completed_dates": complete}
-    text = source(distilled_date="2026-06-09", keep="true", **fields)
+    text = source(distilled_in='"[[Reviews/2026-06-09]]"', keep="true", **fields)
     world.note.write_text(text.replace("keep: true", "keep: true\nkeep: false"), encoding="utf-8")
 
     phase(world, studio)
@@ -478,7 +481,9 @@ def test_a_kept_source_whose_quiz_is_complete_lets_its_notebook_go_once_keep_is_
 ) -> None:
     studio.answered(*THREE_ROUNDS)
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09", keep="true"))
+    entry = only(
+        phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"', keep="true")
+    )
 
     assert (entry["outcome"], studio.deleted) == ("finished", [])
     assert (held(world)["notebooklm_id"], held(world)["quiz_id"]) == ("nb", "quiz-1")
@@ -496,7 +501,7 @@ def test_a_quiz_whose_answers_cannot_be_read_keeps_the_notebook_and_is_told(
     quiz_id = "another" if kept == "no such quiz" else "quiz-1"
     studio.held = [Output(quiz_id, "completed", kept)]
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
 
     assert (entry["outcome"], studio.deleted) == ("unread", [])
     assert entry["reason"]
@@ -527,7 +532,7 @@ def test_a_quiz_that_could_not_be_asked_after_is_left_to_the_next_run(
     world: World, studio: Studio, error: Exception
 ) -> None:
     outputs_raising(studio, error)
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
     assert (entry["outcome"], studio.deleted) == ("retry", [])
 
 
@@ -543,7 +548,7 @@ def test_a_listing_no_later_run_would_get_is_told(
     world: World, studio: Studio, error: Exception
 ) -> None:
     outputs_raising(studio, error)
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
     assert (entry["outcome"], studio.deleted) == ("unread", [])
 
 
@@ -552,7 +557,7 @@ def test_a_quiz_that_failed_after_all_is_made_again_for_a_distilled_source(
 ) -> None:
     studio.answered(status="failed")
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
 
     assert (entry["outcome"], held(world)["quiz_id"], studio.deleted) == ("made", "new-quiz", [])
 
@@ -595,7 +600,7 @@ def test_a_quiz_ticked_as_dropped_in_any_review_is_offered_no_more_and_holds_no_
     # Whatever its answers say, or whether they can be read at all.
     studio.held = []
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_date="2026-06-09"))
+    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
 
     assert (entry["outcome"], studio.deleted) == ("dropped", ["nb"])
 
@@ -734,7 +739,7 @@ def test_a_quiz_made_anew_is_checked_anew(world: World, studio: Studio) -> None:
 
 
 def test_the_day_of_the_check_goes_with_the_notebook(world: World, studio: Studio) -> None:
-    fields = {"quiz_id": "quiz-1", "distilled_date": "2026-06-09"}
+    fields = {"quiz_id": "quiz-1", "distilled_in": '"[[Reviews/2026-06-09]]"'}
     studio.answered(*THREE_ROUNDS)
 
     phase(world, studio, quiz_checked_date="2026-06-05", **fields)

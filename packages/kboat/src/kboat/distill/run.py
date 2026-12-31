@@ -2,7 +2,7 @@
 
 The order is what makes a run cut short safe. Everything is judged and composed before the
 first write; the infographic and the concept notes are written, then the day's review, then
-`distilled_date`, and only a source carrying that date loses its notebook. What is left
+`distilled_in`, and only a source carrying that link loses its notebook. What is left
 without it is ripe again on the next run, whose claims are held against what this one wrote.
 
 The policy is the `kboat-distill` skill's, and the note's fields are the `kboat-notes`
@@ -38,6 +38,7 @@ from kboat.schema import (
     REVIEWS_DIR,
     SOURCE,
     NoteSchema,
+    review_link,
 )
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
@@ -74,7 +75,7 @@ class _StoppedError(Exception):
 
 @dataclass(frozen=True)
 class _Note:
-    """The vault's note of what was read, whose date says that it is distilled."""
+    """The vault's note of what was read, whose `distilled_in` says that it is distilled."""
 
     schema: NoteSchema
     slug: str
@@ -416,7 +417,7 @@ def _carry_out(
             if unfinished:
                 report["reason"] = f"not every claim was written: {unfinished}"
                 return False
-            stamp(vault, note.schema, note.slug, {"distilled_date": today}, today)
+            stamp(vault, note.schema, note.slug, {"distilled_in": review_link(today)}, today)
             report["outcome"] = "distilled"
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         told = STOPPED_AFTER_REVIEW if report["review"] else NOT_WRITTEN
@@ -587,7 +588,7 @@ def _retained(vault: Path, source: Source, *, quizzed: bool = False) -> str | No
     held = parse_frontmatter(text)
     if held.get("quiz_id") and not quizzed:
         return "its quiz is not done with"
-    if not held.get("distilled_date"):
+    if not held.get("distilled_in"):
         # Cleared since the run began, to have the source distilled again.
         return "the note says no more that it is distilled"
     if held.get("keep") is True:

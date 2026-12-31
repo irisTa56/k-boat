@@ -20,7 +20,7 @@ The All inbox adds no type filter, so it is exhaustive over that set: every read
 The Web and PDF inboxes (`source_type ==`) are focused subsets, since web pages and PDFs are read differently — a URL versus Obsidian's PDF++.
 Do not replace All with a `source_type !=` catch-all: Obsidian Bases excludes a missing property from a `!=` filter, so a source lacking `source_type` would vanish.
 The Holding view (`(distill || keep || dismiss)` and `blocked != true`) is where every filed source lives: the read-later shelf (`keep`), the cooldown window for `distill`/`dismiss` (change the disposition here before the routine processes it), and the processed/terminal states.
-It leads with the three disposition checkboxes plus `reading`, and carries `summary` for browsing along with `filed_date`/`distilled_date`/`notebooklm_id`, so each lifecycle state is legible from its columns.
+It leads with the three disposition checkboxes plus `reading`, and carries `summary` for browsing along with `filed_date`/`distilled_in`/`notebooklm_id`, so each lifecycle state is legible from its columns.
 It is one view for every resting state, since the disposition booleans in the columns distinguish them.
 The Shelf view (`keep && dismiss != true && blocked != true`) is where you find a source to come back to.
 Holding also keeps every processed source, a set that only grows, so kept sources get lost there; a kept source appears in both views, and Shelf leaves out the contradictory `keep` + `dismiss` ones, as the Feeds Base's Shelf leaves out a dismissed card.
@@ -148,7 +148,7 @@ views:
       - source_type
       - added_date
       - filed_date
-      - distilled_date
+      - distilled_in
       - notebooklm_id
     sort:
       - property: added_date
@@ -195,7 +195,7 @@ A standalone Base in `Bases/`, `Kindles.base`, over `type == "kindle"`, with thr
 It leads with **Reading list**, the books not yet finished (`finished != true`) — the active to-read / now-reading shelf, so checking `finished` drops a book off it while leaving it in the All catalogue, and the list shrinks as books are read.
 Reading list is listed first deliberately: a Base shows [its first view on open](https://help.obsidian.md/bases/views), so the first view is the default, and the day-to-day working view should be the default.
 The other two are the **All** catalogue and a **To distill** view (`distill == true`).
-The To-distill view carries a `distilled_date` column so a distilled book (date set) can be told from a still-ripe one (date empty) — the filter cannot test date-emptiness, so the column carries that signal, as the source Holding view does; the All catalogue omits it.
+The To-distill view carries a `distilled_in` column so a distilled book (link set) can be told from a still-ripe one (link empty) — a filter does not test emptiness, so the column carries that signal, as the source Holding view does; the All catalogue omits it.
 Titles show through a `title_link` formula (`file.asLink(note.title)`) because the file is named by ASIN.
 
 ```yaml
@@ -245,7 +245,7 @@ views:
       - distill
       - formula.title_link
       - author
-      - distilled_date
+      - distilled_in
       - added_date
     sort:
       - property: added_date
@@ -256,7 +256,7 @@ views:
 
 A standalone Base in `Bases/`, `Repos.base`, over `type == "repo"`, with an **All** catalogue plus focused **By role** / **By domain** style views.
 Titles show through a `title_link` formula because the file is hash-named, and a `url_link` formula makes the GitHub URL clickable.
-Every filter is a plain boolean or an `==` over an always-present property (`role`, `status`, `archived`) — never a date-emptiness test, the same rule the Sources Base follows.
+Every filter is a plain boolean or an `==` over an always-present property (`role`, `status`, `archived`), per the [Base-authoring discipline](../../kboat-vault-conventions/SKILL.md#base-authoring-discipline).
 
 ```yaml
 filters:

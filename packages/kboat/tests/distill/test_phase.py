@@ -14,6 +14,7 @@ from kboat.frontmatter import parse_frontmatter
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
+from kboat.schema import review_link
 
 from ..fake_runner import FakeRunner
 from .world import (
@@ -124,7 +125,9 @@ def test_ripe_sources_go_oldest_filed_first_and_then_the_books(
     assert outcomes(report["sources"]) == [(SLUG, "distilled"), (LATER_FILED, "distilled")]
     assert outcomes(report["books"]) == [(ASIN, "distilled")]
     assert (report["today"], report["stopped"]) == (TODAY, None)
-    assert [fields(p)["distilled_date"] for p in (world.note, other, world.book)] == [TODAY] * 3
+    assert [fields(p)["distilled_in"] for p in (world.note, other, world.book)] == [
+        review_link(TODAY)
+    ] * 3
     # Each quiz holds its notebook.
     assert account.deleted == []
 
@@ -399,7 +402,7 @@ def test_an_unforeseen_error_in_a_discard_leaves_the_rest_of_the_phase_to_go_on(
     ]
     assert "broken pipe" in report["discards"][0]["reason"]
     assert outcomes(report["sources"]) == [(ripe.stem, "distilled")]
-    assert fields(ripe)["distilled_date"] == TODAY
+    assert fields(ripe)["distilled_in"] == review_link(TODAY)
 
 
 def test_an_unforeseen_error_on_closing_after_the_discards_keeps_what_was_done(
@@ -420,4 +423,4 @@ def test_an_unforeseen_error_on_closing_after_the_discards_keeps_what_was_done(
 
     assert [(d["slug"], d["state"]) for d in report["discards"]] == [(SLUG, "discarded")]
     assert outcomes(report["sources"]) == [(ripe.stem, "distilled")]
-    assert fields(ripe)["distilled_date"] == TODAY
+    assert fields(ripe)["distilled_in"] == review_link(TODAY)

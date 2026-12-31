@@ -14,7 +14,7 @@ from kboat.nblm import Notebook
 
 # The id alone answers `resolve`; `in_sweep_set` turns on the rest as well.
 ID_FIELDS = ("notebooklm_id",)
-MEMBERSHIP_FIELDS = (*ID_FIELDS, "reading", "distill", "dismiss", "blocked", "distilled_date")
+MEMBERSHIP_FIELDS = (*ID_FIELDS, "reading", "distill", "dismiss", "blocked", "distilled_in")
 
 
 class NotAListingError(ValueError):
@@ -64,7 +64,7 @@ def in_sweep_set(fm: dict[str, Value]) -> bool:
         return False
     if fm.get("blocked") is True or fm.get("dismiss") is True:
         return False
-    return not (fm.get("distill") is True and not fm.get("distilled_date"))
+    return not (fm.get("distill") is True and not fm.get("distilled_in"))
 
 
 def counts(sources: Sequence[Source], notebooks: Sequence[Notebook]) -> dict[str, int]:

@@ -21,7 +21,7 @@ def _source_json(s: Source) -> dict[str, object]:
         "keep": s.keep,
         "dismiss": s.dismiss,
         "filed_date": s.filed_date,
-        "distilled_date": s.distilled_date,
+        "distilled_in": s.distilled_in,
         "notebooklm_id": s.notebooklm_id,
         "quiz_id": s.quiz_id,
     }
@@ -32,7 +32,7 @@ def _kindle_json(k: Kindle) -> dict[str, object]:
         "slug": k.slug,  # the bare ASIN — kboat-distill writes it as the ASIN:<asin> provenance value
         "path": k.path,
         "title": k.title,
-        "distilled_date": k.distilled_date,
+        "distilled_in": k.distilled_in,
     }
 
 
@@ -110,7 +110,7 @@ def advance(vault: Path, today: date, *, dry_run: bool) -> tuple[dict[str, objec
     counts["filed_cleared"] = len(cleared)
     counts["kindles_total"] = len(kindles)
     counts["kindles_ripe"] = len(ripe_kindles)
-    counts["kindles_already_distilled"] = sum(1 for k in kindles if k.distilled_date is not None)
+    counts["kindles_already_distilled"] = sum(1 for k in kindles if k.distilled_in is not None)
 
     return {
         "today": plan.today,

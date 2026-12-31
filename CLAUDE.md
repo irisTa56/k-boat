@@ -92,7 +92,7 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 - The NotebookLM source id is never stored, only resolved on demand.
 - The DLQ is exactly the durably un-ingestable set, and both its exits are human-initiated.
 - Reading state is one informational checkbox plus three dispositions, acted on after a cooldown from `filed_date`.
-- A ripe source's notebook is discarded last, and only where `distilled_date` is on the note, so nothing that leaves the stamp off — a crash, a partial pass, a write the vault refused — loses an undistilled reading.
+- A ripe source's notebook is discarded last, and only where `distilled_in` is on the note, so nothing that leaves the stamp off — a crash, a partial pass, a write the vault refused — loses an undistilled reading.
 - A source marked `distill` is reviewed by a quiz in its notebook, which holds the notebook past the distillation until its rounds are complete or the reader drops it.
 - `summary` and `topics`, captured at ingest, are what stays searchable once the notebook is gone.
 - The daily pick is a routine step rather than a disposition, and reads its signals read-only.
@@ -101,7 +101,7 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 - The first provenance line below a claim is its own reading's, so only distillation and a dialogue record add claims.
 - Concept facet tags come from a controlled vocabulary, enforced at write time and swept on demand.
 - Kindle books and GitHub repos are parallel simpler kinds, with no notebook.
-- A Base filters only over always-present values, never `!=` over one that may be missing and never a date-emptiness test (`kboat-vault-conventions`).
+- A Base filters only over always-present values, never `!=` over one that may be missing and never a test of whether a date or a link is empty (`kboat-vault-conventions`).
 - Every vault write is atomic and every mutating run holds the vault lock (`kboat-vault-conventions`).
 - On this vault "nothing there" is several different situations — absent, refused, or held by something that is not a file — and a run must tell them apart (`kboat-vault-conventions`).
 

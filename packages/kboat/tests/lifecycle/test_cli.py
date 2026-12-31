@@ -24,7 +24,7 @@ url: https://example.com/{slug}
 summary: {summary}
 {topics_field}
 filed_date:{filed_suffix}
-distilled_date:
+distilled_in:
 blocked: {blocked}
 notebooklm_id:{notebook_suffix}
 ---
@@ -74,7 +74,7 @@ author:
   - Someone
 store_link: https://www.amazon.co.jp/dp/{slug}
 distill: {distill}
-distilled_date:{distilled_suffix}
+distilled_in:{distilled_suffix}
 added_date: 2026-06-01
 ---
 
@@ -82,13 +82,13 @@ added_date: 2026-06-01
 """
 
 
-def write_kindle(kindles: Path, slug: str, *, distill=False, distilled_date=None, body="highlight"):
+def write_kindle(kindles: Path, slug: str, *, distill=False, distilled_in=None, body="highlight"):
     (kindles / f"{slug}.md").write_text(
         KINDLE_TEMPLATE.format(
             title=slug,
             slug=slug,
             distill=str(distill).lower(),
-            distilled_suffix=f" {distilled_date}" if distilled_date else "",
+            distilled_suffix=f" {distilled_in}" if distilled_in else "",
             body=body,
         ),
         encoding="utf-8",
@@ -392,13 +392,13 @@ def test_kindle_ripe_selection(vault: Path, capsys):
     kindles = vault / "Kindles"
     write_kindle(kindles, "B001RIPE", distill=True)
     write_kindle(kindles, "B002IDLE")  # distill unchecked
-    write_kindle(kindles, "B003DONE", distill=True, distilled_date="2026-06-10")
+    write_kindle(kindles, "B003DONE", distill=True, distilled_in='"[[Reviews/2026-06-10]]"')
     out = run(vault, capsys)
 
     assert [k["slug"] for k in out["kindles"]["ripe"]] == ["B001RIPE"]
     # Pin the entry's key set: the JSON shape is the contract kboat.distill.phase
     # consumes, so drift (e.g. resurrecting the dropped isbn/asin) must fail here.
-    assert set(out["kindles"]["ripe"][0]) == {"slug", "path", "title", "distilled_date"}
+    assert set(out["kindles"]["ripe"][0]) == {"slug", "path", "title", "distilled_in"}
     assert out["counts"]["kindles_total"] == 3
     assert out["counts"]["kindles_ripe"] == 1
     assert out["counts"]["kindles_already_distilled"] == 1
