@@ -121,8 +121,11 @@ def test_a_name_set_partway_through_a_day_makes_it_no_second_note(
     assert _text(reviews).count("## Run ") == 2
 
 
-def test_a_dated_note_of_the_day_that_does_not_say_so_keeps_its_name(reviews: Path) -> None:
-    _put(reviews, TODAY, _held(None))
+@pytest.mark.parametrize("held", [_held(None), "mine\n"], ids=["no date", "no frontmatter"])
+def test_a_dated_note_of_the_day_that_does_not_say_so_keeps_its_name(
+    reviews: Path, held: str
+) -> None:
+    _put(reviews, TODAY, held)
     assert _run(reviews) is None
     assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
@@ -149,11 +152,13 @@ def test_an_empty_note_made_from_a_link_to_the_day_does_not_take_the_day_over(
     assert _text(reviews).count("## Run ") == 2
 
 
-@pytest.mark.parametrize("held", ["not utf-8", "a dangling link", "a folder"])
+@pytest.mark.parametrize("held", ["not utf-8", "nothing", "a dangling link", "a folder"])
 def test_a_fixed_name_that_holds_no_note_to_read_is_left_and_told(reviews: Path, held: str) -> None:
     path = reviews / "Reviews.md"
     if held == "not utf-8":
         path.write_bytes(b"\xff\n")
+    elif held == "nothing":
+        path.touch()
     elif held == "a dangling link":
         path.symlink_to(reviews / "nowhere.md")
     else:
