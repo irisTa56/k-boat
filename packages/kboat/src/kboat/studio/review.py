@@ -7,7 +7,6 @@ report (`kboat.routine.report`), and the box it offers is read back by `kboat.st
 import re
 import sys
 from collections.abc import Sequence
-from collections.abc import Set as AbstractSet
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -20,11 +19,11 @@ from kboat.write import BadInputError
 
 from .check import State
 from .phase import OFFERED, Outcome
-from .quiz import DROP
+from .quiz import DROP, drop_box
 
-_HEADING = "## Quizzes"
-_BOX = re.compile(rf"\s*[-*+] \[.\] {DROP} `([^`]+)`")
-_AT_FAULT = re.compile(r"\s*[-*+] \[.\] may be wrong: (.*)")
+HEADING = "## Quizzes"
+_BOX = drop_box(".")
+_ROUND = re.compile(r"^ — Round \d+")
 _UNCHECKED = "- not checked for errors yet: "
 # How a notebook's address follows from its id, as the source note has it.
 _NOTEBOOK_URL = next(
@@ -38,7 +37,8 @@ _NOT_OFFERED = {
     # The quiz itself may be sound.
     Outcome.BROKE: "it met an error",
 }
-_STATES = frozenset(f"- {told}" for told in _NOT_OFFERED.values())
+_REPLACED = "it failed, and another was made in its place"
+_STATES = frozenset(f"- {told}" for told in (*_NOT_OFFERED.values(), _REPLACED))
 _WAY_OUT = (
     "Where the answer the quiz accepts is the wrong one, hide the question in the quiz, and it "
     "no longer counts."
@@ -49,49 +49,38 @@ def section(quizzes: Sequence[dict[str, Any]]) -> list[str]:
     """The lines of the part, for the `quizzes` a run of the phase reports; none where none of
     them is the reader's to answer or to let go of."""
     lines = [line for quiz in _listed(quizzes) for line in _entry(quiz)]
-    return [_HEADING, "", *lines] if lines else []
+    return [HEADING, "", *lines] if lines else []
 
 
 def merged(top: str, quizzes: Sequence[dict[str, Any]]) -> str:
     """`top`, what stands above the runs in the day's review note, with the `quizzes` a later
     run of the day reports in its one part for them.
 
-    Of a quiz `top` holds, only the lines a run wrote of its state are written anew. All else
-    under it stays, such as what an earlier run found in it, and so does a quiz that is not
-    among those to list.
+    Of a quiz `top` holds, only the round and the lines a run wrote of its state are written
+    anew, and what another check found is added. All else there stays, and so does a quiz that
+    is not among those to list.
     """
     lines = top.split("\n")
     new: list[str] = []
     for quiz in _listed(quizzes):
-        boxes = (n for n, line in enumerate(lines) if _id_in(line) == quiz["quiz_id"])
-        if (at := next(boxes, None)) is None:
-            new += _entry(quiz)
-            continue
-        # The heading by its address, since the reader may have put another in between.
-        address = f"({_address(quiz)})"
-        headings = (n for n in range(at) if lines[n].startswith("### ") and address in lines[n])
-        start = next(headings, at)
-        below = range(at + 1, len(lines))
-        end = next((n for n in below if lines[n].startswith(("### ", "## "))), len(lines))
-        held = lines[start:end]
-        rest = [
-            line
-            for n, line in enumerate(held, start)
-            if n != at
-            and not (n == start and address in line)
-            and line not in _STATES
+        ids = [box[1] for line in lines if (box := _BOX.match(line))]
+        if quiz["quiz_id"] in ids:
+            found = _faults(quiz["check"])
+            beside = [*_unchecked(quiz["check"]), *(["", *found] if found else [])]
             # Only another check says anew whether the quiz was checked.
-            and not (quiz["check"] and line.startswith(_UNCHECKED))
-        ]
-        kept = "\n".join(rest).strip("\n")
-        mark = lines[at][lines[at].index("[") + 1]
-        told = frozenset(m[1] for line in held if (m := _AT_FAULT.match(line)))
-        lines[start:end] = [*_entry(quiz, mark, told), *([kept, ""] if kept else [])]
+            again = quiz["check"] is not None
+            lines = _restated(lines, quiz, _round(quiz), _state(quiz), beside, again=again)
+        else:
+            new += _entry(quiz)
+        # A source has one quiz at a time, so another of its notebook is one this replaced.
+        for old in (quiz | {"quiz_id": n} for n in ids if n != quiz["quiz_id"]):
+            if _heading_of(old, lines) is not None:
+                lines = _restated(lines, old, "", [f"- {_REPLACED}"], [], again=True)
     if not new:
         return "\n".join(lines)
-    if _HEADING not in lines:
-        return "\n".join([_HEADING, "", *new, *lines])
-    at = lines.index(_HEADING) + 1
+    if HEADING not in lines:
+        return "\n".join([HEADING, "", *new, *lines])
+    at = lines.index(HEADING) + 1
     after = lines[at + 1 :] if lines[at : at + 1] == [""] else lines[at:]
     return "\n".join([*lines[:at], "", *new, *after])
 
@@ -121,26 +110,70 @@ def _listed(quizzes: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     return [q for q in quizzes if q["quiz_id"] is not None and q["outcome"] in told]
 
 
-def _entry(
-    quiz: dict[str, Any], mark: str = " ", told: AbstractSet[str] = frozenset()
-) -> list[str]:
-    """What is said of one quiz, its box marked with `mark`, but for the questions `told` of."""
-    due = quiz["outcome"] in OFFERED
+def _entry(quiz: dict[str, Any]) -> list[str]:
     return [
-        f"### {_link(quiz)}{f' — Round {quiz["round"]}' if due else ''}",
+        f"### {_link(quiz)}{_round(quiz)}",
         "",
-        *([] if due else [f"- {_NOT_OFFERED[quiz['outcome']]}"]),
-        f"- [{mark}] {DROP} `{quiz['quiz_id']}`",
+        *_state(quiz),
+        f"- [ ] {DROP} `{quiz['quiz_id']}`",
         *_unchecked(quiz["check"]),
         "",
-        *_faults(quiz["check"], told),
+        *_faults(quiz["check"]),
     ]
 
 
-def _id_in(line: str) -> str | None:
-    """The id of the quiz that the box on `line` drops, if it is one."""
+def _restated(
+    lines: list[str],
+    quiz: dict[str, Any],
+    round_: str,
+    state: list[str],
+    beside: list[str],
+    *,
+    again: bool,
+) -> list[str]:
+    """`lines` with the `quiz` they hold in `round_`, `state` above its box and `beside` below
+    it. The line on its check goes too where that is told of `again`."""
+    at = next(n for n, line in enumerate(lines) if _is_box(line, quiz["quiz_id"]))
+    heading = _heading_of(quiz, lines[:at])
+    start = at if heading is None else heading
+    below = range(at + 1, len(lines))
+    end = next((n for n in below if lines[n].startswith(("### ", "## "))), len(lines))
+    if beside and not beside[-1] and lines[at + 1 : at + 2] == [""]:
+        beside = beside[:-1]
+    address = f"({_address(quiz)})"
+    made: list[str] = []
+    for n, line in enumerate(lines):
+        if n == at:
+            made += [*state, line, *beside]
+        elif n == heading:
+            title, _, rest = line.partition(address)
+            made.append(f"{title}{address}{round_}{_ROUND.sub('', rest, count=1)}")
+        elif not start < n < end or not (
+            line in _STATES or (again and line.startswith(_UNCHECKED))
+        ):
+            made.append(line)
+    return made
+
+
+def _is_box(line: str, quiz_id: str) -> bool:
     box = _BOX.match(line)
-    return box[1] if box else None
+    return box is not None and box[1] == quiz_id
+
+
+def _heading_of(quiz: dict[str, Any], lines: Sequence[str]) -> int | None:
+    """Where the quiz's heading stands, told from one the reader wrote by its address."""
+    address = f"({_address(quiz)})"
+    found = (n for n, line in enumerate(lines) if line.startswith("### ") and address in line)
+    return next(found, None)
+
+
+def _round(quiz: dict[str, Any]) -> str:
+    return f" — Round {quiz['round']}" if quiz["outcome"] in OFFERED else ""
+
+
+def _state(quiz: dict[str, Any]) -> list[str]:
+    told = _NOT_OFFERED.get(quiz["outcome"])
+    return [f"- {told}"] if told else []
 
 
 def _unchecked(check: dict[str, Any] | None) -> list[str]:
@@ -149,20 +182,17 @@ def _unchecked(check: dict[str, Any] | None) -> list[str]:
     return [f"{_UNCHECKED}{as_shown(check['reason'])}"]
 
 
-def _faults(check: dict[str, Any] | None, told: AbstractSet[str]) -> list[str]:
+def _faults(check: dict[str, Any] | None) -> list[str]:
     """Each question at fault, what is wrong folded below it, since that gives answers away."""
     by_question: dict[int, list[dict[str, Any]]] = {}
     for fault in check["faults"] if check else ():
         by_question.setdefault(fault["question"], []).append(fault)
     lines: list[str] = []
     for number, faults in by_question.items():
-        asks = as_shown(faults[0]["asks"])
-        if asks in told:
-            continue
         lines += [
             f"#### Question {number}",
             "",
-            f"- [ ] may be wrong: {asks}",
+            f"- [ ] may be wrong: {as_shown(faults[0]['asks'])}",
             "",
             "> [!warning]- Why (gives the answer away)",
             *(f"> - {as_shown(fault['what'])}" for fault in faults),

@@ -53,7 +53,8 @@ NOT_CHECKED = _check("not_checked")
 
 def test_a_quiz_first_listed_by_a_later_run_joins_the_ones_there(vault: Path) -> None:
     first = _part(vault, quizzed("due"))
-    added = _part(vault, quizzed("due"), quizzed("made", quiz_id="quiz-8", title="New", round=1))
+    new = quizzed("made", quiz_id="quiz-8", notebooklm_id="nb-8", title="New", round=1)
+    added = _part(vault, quizzed("due"), new)
     assert added.startswith("### [New](")
     assert added.endswith(first)
     assert added.count("### ") == 2
@@ -120,21 +121,97 @@ def test_a_quiz_that_joins_leaves_the_reader_s_own_blank_lines(vault: Path) -> N
     _part(vault, quizzed("due"))
     mine = "```text\na\n\n\n\nb\n```\n"
     _edit(vault, f"- [ ] {DROP}\n", f"- [ ] {DROP}\n\n{mine}")
-    assert mine in _part(vault, quizzed("due", quiz_id="quiz-8", title="New"))
+    assert mine in _part(vault, quizzed("due", quiz_id="quiz-8", notebooklm_id="nb-8", title="New"))
 
 
-def test_a_question_found_at_fault_again_is_told_of_once(vault: Path) -> None:
-    # The day of a check may fail to reach the source note, and the next run checks again.
-    first = _part(vault, quizzed("due", check=FAULTY))
-    _edit(vault, "- [ ] may be wrong: Which?", "- [x] may be wrong: Which?")
-    _edit(vault, "done: false", "done: true")
-    again = _part(vault, quizzed("due", check=FAULTY))
-    assert again == first.replace("- [ ] may be wrong", "- [x] may be wrong")
-    assert "done: true\n" in _review(vault).read_text(encoding="utf-8")
+def test_a_note_without_its_runs_still_holds_one_part(vault: Path) -> None:
+    _part(vault, quizzed("due"))
+    _edit(vault, f"- [ ] {DROP}", f"- [x] {DROP}")
+    held = _review(vault).read_text(encoding="utf-8")
+    runs = held[held.index("## Run ") :]
+    assert "## Distillation\n" in runs
+    _edit(vault, runs, "")
+    _part(vault, quizzed("due"))
+    note = _review(vault).read_text(encoding="utf-8")
+    assert note.count("## Reading\n") == 1
+    assert note.index("## Quizzes\n") < note.index("## Run ")
+    assert note.index("## Reading\n") < note.index("## Run ")
+    assert note.count(DROP) == 1
+    assert note.count(f"- [x] {DROP}") == 1
 
 
-def test_a_question_newly_found_at_fault_joins_the_one_told_of(vault: Path) -> None:
-    _part(vault, quizzed("due", check=FAULTY))
-    part = _part(vault, quizzed("due", check=_check("faulty", "Which?", "Why?")))
-    assert part.count("may be wrong: Which?") == 1
-    assert part.count("- [ ] may be wrong: Why?") == 1
+@pytest.mark.parametrize("later", [2, 3], ids=["same-round", "next-round"])
+@pytest.mark.parametrize("end_of", [f"- [ ] {DROP}", " — Round 2"], ids=["box", "heading"])
+def test_words_the_reader_adds_to_a_line_of_a_quiz_outlast_a_later_run(
+    vault: Path, end_of: str, later: int
+) -> None:
+    _part(vault, quizzed("due"))
+    _edit(vault, f"{end_of}\n", f"{end_of} my own words\n")
+    part = _part(vault, quizzed("due", round=later))
+    assert "my own words" in part
+    [heading] = [
+        line
+        for line in part.splitlines()
+        if line.startswith("### ") and "artifactId=quiz-9" in line
+    ]
+    assert f"Round {later}" in heading
+    if later != 2:
+        assert "Round 2" not in heading
+
+
+def test_a_quiz_made_in_place_of_a_failed_one_ends_the_wait_for_it(vault: Path) -> None:
+    promise = "the next run tries for another"
+    assert promise in _part(vault, quizzed("not_made", round=None))
+    _edit(vault, f"- [ ] {DROP}\n", f"- [ ] {DROP}\n\nmy own memo\n")
+    part = _part(vault, quizzed("made", quiz_id="quiz-10", round=1))
+    assert "artifactId=quiz-10" in part
+    assert "my own memo\n" in part
+    assert promise not in part
+
+
+def test_another_reason_found_against_a_question_is_told_too(vault: Path) -> None:
+    assert "why Which?" in _part(vault, quizzed("due", check=FAULTY))
+    other = FAULTY | {"faults": [FAULTY["faults"][0] | {"what": "another reason"}]}
+    part = _part(vault, quizzed("due", check=other))
+    assert "why Which?" in part
+    assert "another reason" in part
+
+
+def test_a_first_quiz_of_the_day_leaves_what_stands_above_the_runs(vault: Path) -> None:
+    run(vault, TODAY, Launcher(), wait_s=0.01, retry_s=0)
+    _edit(vault, "## Reading\n", "my own memo\n\n## Reading\n\nanother memo\n")
+    assert _part(vault, quizzed("due")).endswith("my own memo\n\n")
+    assert "## Reading\n\nanother memo\n" in _review(vault).read_text(encoding="utf-8")
+
+
+def test_a_note_without_its_runs_but_with_the_readings_holds_one_part(vault: Path) -> None:
+    _part(vault, quizzed("due"))
+    held = _review(vault).read_text(encoding="utf-8")
+    _edit(vault, held[held.index("## Run ") : held.index("## Distillation")], "")
+    _part(vault, quizzed("due"))
+    note = _review(vault).read_text(encoding="utf-8")
+    assert note.count("## Reading\n") == 1
+    assert note.index("## Reading\n") < note.index("## Run ") < note.index("## Distillation\n")
+
+
+def test_a_heading_of_the_reader_s_above_the_box_is_not_taken_for_the_quiz_s(vault: Path) -> None:
+    _part(vault, quizzed("due"))
+    _edit(vault, f"- [ ] {DROP}", f"### Mine\n\n- [ ] {DROP}")
+    part = _part(vault, quizzed("due", round=3))
+    assert part.count("artifactId=quiz-9") == 1
+    assert "— Round 3\n\n### Mine\n" in part
+
+
+def test_the_copy_kept_with_the_logs_has_the_quizzes(vault: Path) -> None:
+    (vault / "Reviews").rmdir()
+    launch = Launcher(ended("studio", quizzes=[quizzed("due")]))
+    run(vault, TODAY, launch, wait_s=0.01, retry_s=0)
+    [kept] = (vault.parent / "logs").glob("routine-*.md")
+    assert kept.read_text(encoding="utf-8").startswith("## Quizzes\n\n### [Quizzed](")
+
+
+def test_a_quiz_told_of_in_another_shape_costs_the_day_no_report(vault: Path) -> None:
+    quiz = quizzed("due")
+    del quiz["round"]
+    run(vault, TODAY, Launcher(ended("studio", quizzes=[quiz])), wait_s=0.01, retry_s=0)
+    assert "## Run " in _review(vault).read_text(encoding="utf-8")

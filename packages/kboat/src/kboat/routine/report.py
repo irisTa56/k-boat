@@ -20,7 +20,7 @@ from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
 from kboat.studio.quiz import DROP
-from kboat.studio.review import merged
+from kboat.studio.review import HEADING, merged, section
 
 from .order import locked
 from .phase import Ended
@@ -125,13 +125,14 @@ def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]])
     lock.
     """
     path, held = opened(vault, today)
-    head, body = _split(held)
-    at = below.start() if (below := _BELOW.search(body)) else 0
-    before, body = body[:at], body[at:]
-    top = merged(before, quizzes).strip("\n")
-    added = [line for line in top.splitlines() if line not in before.splitlines()]
-    if _waits("\n".join([*added, report])):
-        head = undone(head)
+    asked = "\n".join(section(quizzes))
+    head, body = _split(undone(held) if _waits(f"{asked}\n{report}") else held)
+    if below := _BELOW.search(body):
+        at = below.start()
+    else:
+        # The reader took both out, or no run has written to the note yet.
+        at = len(body) if {HEADING, _READING_HEADING} & {*body.splitlines()} else 0
+    top, body = merged(body[:at], quizzes).strip("\n"), body[at:]
     if _READING_HEADING not in top.splitlines():
         top = f"{top}\n\n{_READING}".strip("\n")
     # So that a reading distilled later, whose section goes last, is not under the run.

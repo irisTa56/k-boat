@@ -53,9 +53,10 @@ A `## Quizzes` part (`kboat.studio.review`) opens the note, above the reading li
 - One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
 - A note holds one part, and each quiz once in it, known by the id in the box that drops it. A later run of the day brings the part up to date:
-  - A quiz it lists that the part holds has its heading and what is said of its state written anew, with a question newly found at fault below them. All else under it stays, the ticks included.
+  - A quiz it lists that the part holds has its round and what is said of its state written anew, and what another check found added below the box. All else there stays, the ticks included.
   - One the part does not hold goes to its top.
-  - One it no longer lists, such as one answered since, stays as it was, so that what was found in it is still told.
+  - One that failed and had another made in its place says so.
+  - One it no longer lists for another reason, such as one answered since, stays as it was, so that what was found in it is still told.
 
 ## The reading lists
 
