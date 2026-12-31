@@ -52,6 +52,7 @@ K-Boat spans two roots.
 The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 
 - `Sources/` — one note per source. Each tracks one piece of content and its 1:1 notebook.
+  - `Sources/QuizErrors/` holds a note for each question of a source's quiz that may be wrong ([A question that may be wrong](references/studio.md#a-question-that-may-be-wrong)).
 - `PDFs/` — the downloaded file for each PDF source, named `<slug>.pdf` by the same URL-hash slug as its note.
   - Only PDF sources have one; web-page sources do not.
   - It is the reading copy (opened in Obsidian) and the file uploaded to NotebookLM.

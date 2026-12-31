@@ -31,6 +31,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 
 - `Queue/` — the ingest inbox: one `Queue/*.md` capture per URL (a `[title](url)` link), filled by the capture bookmarklet and drained by `kboat-ingest`.
 - `Sources/` — one note per source (a web page or a PDF), tracking its 1:1 notebook and reading state.
+  - `Sources/QuizErrors/` — one note per question of a quiz that may be wrong, linked from the day's review until you mark it `done`, and deleted with the quiz.
 - `Kindles/` — one note per Kindle book, named by ASIN; no notebook, with reading highlights in the body.
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
@@ -59,8 +60,8 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - `Repos.base` — over the GitHub repos: an All catalogue and an Active view.
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
-Every folder above but `Bases/`, `Infographics/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
-Create them once, when you set the vault up; `Infographics/` is made with the first image saved.
+Every folder above but `Bases/`, `Infographics/`, `Sources/QuizErrors/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
+Create them once, when you set the vault up; `Infographics/` and `Sources/QuizErrors/` are made with the first file each takes.
 Your own notes and the Bases are outside that check — the notes are optional, and a Base is Obsidian's own view, which no phase reads.
 
 The vault lock, which keeps two runs from overwriting each other, is not in the vault: it is a file under `~/.k-boat/locks/` (or `$KBOAT_LOCK_DIR`), created on the first run that writes.

@@ -66,6 +66,7 @@ class Source:
     # refuses the whole note over.
     repeated_keys: tuple[str, ...] = ()
     quiz_id: str | None = None
+    quiz_dropped: bool = False
     # As the note has them, whatever they hold.
     quiz_completed_dates: tuple[str, ...] = ()
     quiz_checked_date: str | None = None
@@ -109,6 +110,7 @@ class Source:
             ),
             repeated_keys=repeated_keys,
             quiz_id=_nonblank(fm.get("quiz_id")),
+            quiz_dropped=boolean("quiz_dropped"),
             quiz_completed_dates=tuple(
                 str(d)
                 for d in (dates if isinstance(dates, list) else [dates])

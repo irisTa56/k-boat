@@ -170,6 +170,7 @@ SOURCE = NoteSchema(
             derived=Derived("notebooklm_id", "https://notebooklm.google.com/notebook/{}"),
         ),
         Field("quiz_id", Kind.STR, empty_ok=True, present=False),
+        Field("quiz_dropped", Kind.BOOL, present=False),
         Field("quiz_completed_dates", Kind.STR_LIST, empty_ok=True, present=False),
         Field("quiz_checked_date", Kind.DATE, empty_ok=True, present=False),
         Field("tags", Kind.STR_LIST, empty_ok=True, list_style="inline"),
@@ -282,6 +283,8 @@ NOTES_DIR = "Notes"
 # The image for each distilled source that has one. No precondition either: the first image
 # saved makes the folder.
 INFOGRAPHICS_DIR = "Infographics"
+# A note for each question of a quiz that may be wrong. No precondition, as the folder above.
+QUIZ_ERRORS_DIR = f"{DIR_BY_TYPE['source']}/QuizErrors"
 
 
 def review_link(day: str) -> str:

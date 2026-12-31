@@ -54,12 +54,40 @@ How the daily run makes the check and tells of it:
 - It waits some minutes for a quiz it has just asked for, so that the first offer comes with what was found.
   - One that failed by then is not offered, and the next run asks for another ([Making the quiz](#making-the-quiz)).
   - One that is not ready by then, or could not be checked, as where the notebook no longer holds the original, is offered with the reason, and the next run that offers it checks it.
-- What was found stands in the review of the day of the check, and no later one repeats it ([The quizzes](review-note.md#the-quizzes)).
-- `kboat-routine` writes the day of the check to the note's `quiz_checked_date` once that review is written, so that a quiz counts as checked only where the reader is told what was found.
-  - `kboat-studio run` by hand checks none (`--check` is the daily run's), since no review would tell of it and what it prints would give answers away.
+- Each question at fault gets a note of its own ([A question that may be wrong](#a-question-that-may-be-wrong)).
+- Once those are written, the day of the check goes into the source note's `quiz_checked_date`, so that a quiz counts as checked only where the vault holds what was found.
+  - Where the vault takes either not, the quiz is offered as one not checked, and the next run that offers it checks it.
+  - `kboat-studio run` by hand checks none (`--check` is the daily run's), since what it prints would give answers away.
   - A quiz made anew is checked anew, and one the reader changed after its check is not.
 - What the check says is a model's word too, so it changes nothing in the quiz or in how a round is completed.
   - A question whose accepted answer is wrong keeps the round from being completed by the right one: hide it in the quiz, and it no longer counts.
+
+### A question that may be wrong
+
+`Sources/QuizErrors/<slug>-<n>.md` says what the check found in question `<n>` of the quiz of the source at `<slug>`.
+Like a review, it is a plain Markdown document outside `kboat.schema`.
+
+```markdown
+---
+done: false
+---
+
+<the source's title> ([[Sources/<slug>|source note]])
+
+Question <n>, as numbered when checked: <the question's text>
+
+> [!warning]- Why (gives the answer away)
+> - <what is wrong with it>
+
+Where the answer the quiz accepts is the wrong one, hide the question in the quiz, and it no longer counts.
+```
+
+- It gives the question's text because the quiz numbers its questions anew once one is hidden, and `<n>` does not follow.
+- What is wrong is folded, so that the reader can see which question is meant before they answer it.
+- `done` is the reader's, ticked once they have dealt with it. Until then every review that lists the quiz links to the note ([The quizzes](review-note.md#the-quizzes)).
+- The notes last as long as the quiz: whatever clears `quiz_id` deletes them with it, since they tell of nothing the reader can still open.
+- Another check of the source's quiz replaces them all.
+- The folder is made with the first of them.
 
 ## The three rounds
 
@@ -101,16 +129,16 @@ One that NotebookLM did not answer for this once is left out that day, and liste
 Of these, one whose attempts could not be read and one that met such an error notify ([What a run asks of a person](#what-a-run-asks-of-a-person)).
 
 - A source whose disposition changed to one without `distill` has its quiz offered no more.
-- **Dropping a quiz** is a tick on the box under it.
-  - It ends all the rounds left, and any review counts, whichever day's.
-  - It holds for that quiz alone, by its id, and not for one made later.
+- **Dropping a quiz** is ticking `quiz_dropped` on the source note, which a source has from when its quiz is made.
+  - It ends all the rounds left, from the next run on.
+  - It holds for that quiz alone, since it is set back to `false` with it.
   - There is no time limit: a quiz never answered is offered until it is dropped.
 
 ## When the notebook goes
 
 A source with a `quiz_id` keeps its notebook past its distillation.
 The `studio` phase discards it once `distilled_in` is on the note and either round 3 is complete or the quiz was dropped, unless the source is `keep`.
-`quiz_id`, `quiz_completed_dates` and `quiz_checked_date` are cleared with the notebook, so a `keep` source has them for as long as its notebook, and once `keep` is taken off the next run discards it.
+`quiz_id`, `quiz_completed_dates` and `quiz_checked_date` are cleared with the notebook, `quiz_dropped` is set back to `false`, and the notes in `Sources/QuizErrors/` are deleted, so a `keep` source has them for as long as its notebook, and once `keep` is taken off the next run discards it.
 
 ## What a run asks of a person
 
@@ -130,5 +158,5 @@ The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.st
   - Where the reason cannot be cleared, drop the quiz the report lists, if it lists one.
   - A quiz left over that way holds nothing, and can be deleted in the notebook.
 - **`stopped`** — NotebookLM did not open, most often for its login, which `mise run nblm:login` renews.
-- **`anomalies`** — a note or a review that could not be read. Of an unread review, a quiz dropped there is offered again.
-- **A notebook `discarded` with a `reason`** — it is gone and the note still names it. Where another run held the vault, the next run clears it off the note; otherwise clear `notebooklm_id` and the quiz's three fields as [Procedure: discard a source's notebook](procedures.md#procedure-discard-a-sources-notebook) does in its last step.
+- **`anomalies`** — a note that could not be read.
+- **A notebook `discarded` with a `reason`** — it is gone and the note still names it. Where another run held the vault, the next run clears it off the note; otherwise clear `notebooklm_id` and what is left of the quiz as [Procedure: discard a source's notebook](procedures.md#procedure-discard-a-sources-notebook) does in its last two steps.

@@ -53,7 +53,6 @@ def test_the_lists_stand_between_the_quizzes_and_the_run(vault: Path) -> None:
     "second",
     [
         pytest.param(Launcher(ended("studio", quizzes=[quizzed("due")])), id="listing the quiz"),
-        pytest.param(Launcher(), id="listing none"),
         pytest.param(Launcher(broken("auth")), id="stopped before the quizzes"),
     ],
 )

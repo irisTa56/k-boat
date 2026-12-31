@@ -40,6 +40,7 @@ from kboat.schema import (
     NoteSchema,
     review_link,
 )
+from kboat.studio.errors import clear_errors
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 from .base import Base, BaseUnreadError, read_base
@@ -560,6 +561,7 @@ def _told_if_it_breaks[**P](
 # What clears a quiz off a note.
 NO_QUIZ: dict[str, Any] = {
     "quiz_id": None,
+    "quiz_dropped": False,
     "quiz_completed_dates": None,
     "quiz_checked_date": None,
 }
@@ -645,6 +647,8 @@ def _discard(vault: Path, nblm: NotebookLM, source: Source, today: str) -> dict[
         return {"state": "discard_failed", "reason": str(exc)}
     try:
         with vault_lock(vault):
+            # The errors first, since the note still naming the quiz has the next run come back.
+            clear_errors(vault, source.slug)
             # A quiz's id names nothing without its notebook.
             stamp(vault, SOURCE, source.slug, {"notebooklm_id": None} | NO_QUIZ, today)
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:

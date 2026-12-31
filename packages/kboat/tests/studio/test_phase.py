@@ -19,7 +19,6 @@ from kboat.routine.verdict import Finding, judge
 from kboat.schema import review_link
 from kboat.studio import check
 from kboat.studio.phase import run_phase
-from kboat.studio.quiz import DROP
 from kboat.studio.review import section
 
 from ..distill.world import SLUG, TODAY, URL, Account, World, source
@@ -458,13 +457,11 @@ def test_the_notebook_stays_where_it_is_still_to_be_read_or_to_be_kept(
     assert (entry["outcome"], studio.deleted) == ("finished", [])
 
 
-@pytest.mark.parametrize("dropped_in_a_review", [False, True], ids=["finished", "dropped"])
+@pytest.mark.parametrize("dropped", ["false", "true"], ids=["finished", "dropped"])
 def test_a_distilled_in_cleared_while_the_phase_runs_keeps_the_notebook(
-    world: World, studio: Studio, dropped_in_a_review: bool
+    world: World, studio: Studio, dropped: str
 ) -> None:
     studio.answered(*THREE_ROUNDS)
-    if dropped_in_a_review:
-        ticked(world, "  - [x] drop this quiz and its remaining rounds `quiz-1`")
 
     # NotebookLM is opened once the notes are listed, and before any notebook is discarded.
     def clear_distilled_in(call: str) -> None:
@@ -475,7 +472,8 @@ def test_a_distilled_in_cleared_while_the_phase_runs_keeps_the_notebook(
 
     studio._try = clear_distilled_in
 
-    phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"')
+    fields = {"quiz_id": "quiz-1", "quiz_dropped": dropped}
+    phase(world, studio, distilled_in='"[[Reviews/2026-06-09]]"', **fields)
 
     assert (studio.deleted, held(world).get("notebooklm_id")) == ([], "nb")
 
@@ -607,46 +605,25 @@ def test_an_error_nobody_foresaw_costs_its_source_alone(world: World, studio: St
     ]
 
 
-def ticked(world: World, line: str) -> None:
-    (world.vault / "Reviews" / "2026-06-05.md").write_text(f"## Run\n\n{line}\n", encoding="utf-8")
-
-
-def test_a_quiz_ticked_as_dropped_in_any_review_is_offered_no_more_and_holds_no_notebook(
+def test_a_dropped_quiz_is_offered_no_more_and_holds_no_notebook(
     world: World, studio: Studio
 ) -> None:
-    ticked(world, "  - [x] drop this quiz and its remaining rounds `quiz-1`")
     # Whatever its answers say, or whether they can be read at all.
     studio.held = []
+    fields = {"quiz_id": "quiz-1", "quiz_dropped": "true"}
 
-    entry = only(phase(world, studio, quiz_id="quiz-1", distilled_in='"[[Reviews/2026-06-09]]"'))
+    entry = only(phase(world, studio, distilled_in='"[[Reviews/2026-06-09]]"', **fields))
 
     assert (entry["outcome"], studio.deleted) == ("dropped", ["nb"])
+    assert held(world)["quiz_dropped"] is False
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "  - [ ] drop this quiz and its remaining rounds `quiz-1`",
-        "  - [x] drop this quiz and its remaining rounds `quiz-0`",
-        "- [x] round 1 of a page: drop this quiz and its remaining rounds `quiz-1`",
-    ],
-)
-def test_no_other_line_drops_a_quiz(world: World, studio: Studio, line: str) -> None:
-    ticked(world, line)
-    studio.answered()
-    assert only(phase(world, studio, quiz_id="quiz-1"))["outcome"] == "due"
-
-
-def test_a_review_that_cannot_be_read_is_told_and_drops_nothing(
-    world: World, studio: Studio
-) -> None:
-    (world.vault / "Reviews" / "2026-06-05.md").write_bytes(b"\xff")
-    studio.answered()
-
-    report, _ = phase(world, studio, quiz_id="quiz-1")
-
-    assert [e["outcome"] for e in report["quizzes"]] == ["due"]
-    assert [a["path"] for a in report["anomalies"]] == ["Reviews/2026-06-05.md"]
+def test_a_quiz_can_be_dropped_from_when_it_is_made(world: World, studio: Studio) -> None:
+    phase(world, studio)
+    text = world.note.read_text(encoding="utf-8")
+    assert "\nquiz_dropped: false\n" in text
+    world.note.write_text(text.replace("quiz_dropped: false", "quiz_dropped: true"), "utf-8")
+    assert only(phase(world, studio))["outcome"] == "dropped"
 
 
 def test_a_vault_whose_lock_cannot_be_taken_is_no_matter_for_the_next_run(
@@ -712,7 +689,7 @@ def test_a_quiz_checked_before_is_not_checked_again(world: World, studio: Studio
     assert (entry["outcome"], entry["check"], runner.calls) == ("due", None, [])
 
 
-def test_a_quiz_due_that_the_note_gives_no_check_of_is_checked_and_left_to_the_review_to_note(
+def test_a_quiz_due_that_the_note_gives_no_check_of_is_checked_and_the_day_noted(
     world: World, studio: Studio
 ) -> None:
     studio.answered()
@@ -720,7 +697,7 @@ def test_a_quiz_due_that_the_note_gives_no_check_of_is_checked_and_left_to_the_r
     entry = only(phase(world, studio, quiz_id="quiz-1"))
 
     assert entry["check"]["state"] == "sound"
-    assert "quiz_checked_date" not in held(world)
+    assert held(world)["quiz_checked_date"] == TODAY
 
 
 class FaultsEveryQuestionShown(FakeRunner):
@@ -753,7 +730,7 @@ def test_a_quiz_made_anew_is_checked_anew(world: World, studio: Studio) -> None:
     entry = only(phase(world, studio, runner, quiz_id="quiz-1", quiz_checked_date="2026-06-05"))
 
     assert (entry["outcome"], entry["check"]["state"]) == ("made", "sound")
-    assert not held(world).get("quiz_checked_date")
+    assert held(world)["quiz_checked_date"] == TODAY
 
 
 def test_the_day_of_the_check_goes_with_the_notebook(world: World, studio: Studio) -> None:
@@ -860,7 +837,7 @@ def test_a_replacement_quiz_that_failed_while_the_run_waited_is_left_to_the_read
 
     needing, review = asked_of_the_reader(done)
     assert needing
-    assert f"- [ ] {DROP} `new-quiz`" in review
+    assert "artifactId=new-quiz" in "\n".join(review)
     assert held(world)["quiz_id"] == "new-quiz"
 
 
@@ -874,7 +851,7 @@ def test_a_replacement_quiz_that_failed_while_the_run_waited_is_not_said_to_be_t
 
     assert studio.asked.count("quiz") == 1
     _, review = asked_of_the_reader(done)
-    said = " ".join(line for line in review if line.startswith("- ") and DROP not in line)
+    said = " ".join(line for line in review if line.startswith("  - "))
     assert "failed" in said
     assert "no other was made" not in said
 

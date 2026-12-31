@@ -113,25 +113,3 @@ def test_a_run_that_could_not_open_notebooklm_exits_1_with_its_report(
 
     assert main(world) == 1
     assert "no session" in json.loads(capsys.readouterr().out)["stopped"]
-
-
-def test_a_run_that_could_not_read_the_reviews_folder_exits_1_with_its_report(
-    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
-    (world.vault / "Reviews").rmdir()
-
-    assert main(world) == 1
-    anomalies = json.loads(capsys.readouterr().out)["anomalies"]
-    assert [a["path"] for a in anomalies] == ["Reviews"]
-
-
-def test_a_run_that_could_not_read_one_review_exits_0_and_names_it(
-    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(cli, "open_notebooklm", lambda: contextlib.nullcontext(Studio()))
-    (world.vault / "Reviews" / "2026-06-05.md").write_bytes(b"\xff")
-
-    assert main(world) == 0
-    anomalies = json.loads(capsys.readouterr().out)["anomalies"]
-    assert [a["path"] for a in anomalies] == ["Reviews/2026-06-05.md"]

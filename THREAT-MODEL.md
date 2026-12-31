@@ -137,6 +137,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
     - one just stamped `distilled_in` with no quiz
     - a distilled one whose quiz is finished or dropped
     - one dismissed past its cooldown
+  - I30 Of the vault's files the same two delete only a source's notes on its quiz, `Sources/QuizErrors/<slug>-<n>.md`: with its notebook, before its quiz is made again, where another check replaces them, and where the vault refused part of what a check found. Enforced: `packages/kboat/src/kboat/studio/errors.py` `clear_errors`.
   - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
   - I29 A text a distillation's model writes for a concept note, the tag vocabulary or a review section is refused where, read on its own as CommonMark, it holds `![` outside a code span, whatever the address, since Obsidian requests an image's address as the note opens. This stops the plain notation, not text crafted so that the check reads a code span where the note does not, nor a link the reader has to click. Enforced: `packages/kboat/src/kboat/concept/note.py` `check_shown`.
 - sinks:
