@@ -133,6 +133,7 @@ Huge page is a kind of page.
     )
     assert world.review.read_text(encoding="utf-8") == (
         f"""---
+date: {TODAY}
 done: false
 ---
 

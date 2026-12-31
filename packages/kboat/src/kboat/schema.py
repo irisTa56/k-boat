@@ -290,8 +290,15 @@ QUIZ_ERRORS_DIR = f"{DIR_BY_TYPE['source']}/QuizErrors"
 def review_link(day: str) -> str:
     """The Obsidian link to the review of `day`.
 
-    It names the folder, since a daily note of the human's own can have the same name."""
+    It names the folder, since a daily note of the human's own can have the same name, and
+    the day, whatever name the note has until the day is over."""
     return f"[[{REVIEWS_DIR}/{day}]]"
+
+
+def latest_review_name() -> str | None:
+    """The name the latest review has until its day is over, without its `.md`, or None where it
+    is the date."""
+    return os.environ.get("KBOAT_LATEST_REVIEW_NAME") or None
 
 
 # Where the human's own notes are can come from the environment, unlike the other folders

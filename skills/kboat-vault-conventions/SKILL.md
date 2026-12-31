@@ -96,6 +96,7 @@ A note already in the vault under an older name is repaired by `kboat-note migra
 
 Not every note is hash-named.
 A Kindle note is named by its Amazon ASIN and a review report by its date (`YYYY-MM-DD.md`); both are stable ids like the hash, so those files are never renamed either and their readable label needs no title formula (the filename is already legible).
+The one exception is the day's own review under a fixed name, which takes its date for a name once the day is over (kboat-notes [A fixed name for the day's note](../kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
 For a note named from a human-derived string rather than a hash, ASIN, or date, replace the Obsidian-forbidden characters `/ \ : * ? " < > |` with `-`.
 
 ## Frontmatter conventions

@@ -4,7 +4,7 @@ The review is the durable, **user-facing** record of what each distillation wrot
 It holds no summary of the reading: a source is reviewed by its quiz (kboat-notes [Studio outputs](../../kboat-notes/references/studio.md)).
 `kboat-distill` writes it (`kboat.distill.review`), and a day on which no source or book was distilled gets no section; what is operational stays out of it, in the [run summary](../SKILL.md#step-2-report) or the [daily run's report](../../kboat-notes/references/review-note.md#the-runs-report) above the sections.
 
-The day's file opens with the frontmatter block of kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd), written once.
+The day's file can have [a fixed name](../../kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note) while the day lasts, and opens with the frontmatter block of kboat-notes [Review note](../../kboat-notes/references/review-note.md#review-note-reviewsmd), written once.
 A section added later sets its `done` back to `false` where the section has a box to tick.
 Each pass over a source or book adds a section of its own at the end, carrying what that pass did, and leaves the earlier ones as they stand.
 Where the day's file already holds a section of the same reading, the new one is added all the same and the run's `warnings` say so.

@@ -60,7 +60,7 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     assert _run(vault, launch) is None
     assert launch.phases == ORDER
     note = _note(vault)
-    assert note.startswith("---\ndone: false\n---\n\n## Reading\n")
+    assert note.startswith(f"---\ndate: {TODAY}\ndone: false\n---\n\n## Reading\n")
     assert "#### Needs a person" not in note
     assert "nothing picked" in note
     for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
