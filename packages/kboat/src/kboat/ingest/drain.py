@@ -187,8 +187,8 @@ def _taken_out(
             capture = "kept"
         else:
             capture = "failed" if put_aside(vault, path) else "absent"
-    except VaultLockedError as exc:
-        done.warnings.append(f"the capture is still in the queue: {exc}")
+    except VaultLockedError:
+        # No warning: `kept` says it, and a warning is for a person to look at.
         capture = "kept"
     except OSError as exc:
         what = "removed" if stands else "put aside"

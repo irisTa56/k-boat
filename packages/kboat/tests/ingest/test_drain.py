@@ -467,7 +467,6 @@ def test_a_capture_file_a_held_vault_refused_to_take_out_stays_queued(
     report = _drain(queue)
 
     assert _outcomes(report) == [(outcome, "kept")]
-    assert any("lock" in w for w in report["captures"][0]["warnings"])
     assert path.exists()
     assert not _failed(queue, path)
 
@@ -605,6 +604,21 @@ def test_a_capture_that_ended_unready_before_a_stop_is_told_of_by_the_next_run(
 # As the scheduled run reads it
 
 
+def _stand_in_launch(world: World, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Run the scheduled run's processes here, and return the queue runs' reports as they come."""
+    reports: list[dict[str, Any]] = []
+
+    def launch(phase: str, _argv: list[str], *, seconds: float) -> Ended:
+        report = None
+        if phase == "ingest":
+            report = json.loads(json.dumps(_drain(world, gathered=GATHERED))) | {"log": None}
+            reports.append(report)
+        return Ended(phase, phase, 0, report, "", None, seconds)
+
+    monkeypatch.setattr(scheduled, "launch", launch)
+    return reports
+
+
 @pytest.mark.parametrize(
     ("failing", "answers", "line"),
     [
@@ -627,12 +641,42 @@ def test_the_scheduled_run_tells_from_the_report_whether_all_is_ready(
     _capture(queue, 2, REPO)
     queue.nblm.failing |= {failing} if failing else set()
     queue.answers |= answers
+    _stand_in_launch(queue, monkeypatch)
 
-    def launch(phase: str, _argv: list[str], *, seconds: float) -> Ended:
-        report = None
-        if phase == "ingest":
-            report = json.loads(json.dumps(_drain(queue, gathered=GATHERED))) | {"log": None}
-        return Ended(phase, phase, 0, report, "", None, seconds)
-
-    monkeypatch.setattr(scheduled, "launch", launch)
     assert scheduled.run(queue.vault, "2026-12-31") == line
+
+
+@pytest.mark.parametrize(
+    ("url", "part", "failing", "line"),
+    [
+        pytest.param(URL, "captures", set(), None, id="a page ready"),
+        pytest.param(REPO, "repos", set(), None, id="a repository ready"),
+        pytest.param(URL, "captures", {"guide"}, scheduled.TO_CHECK, id="no summary"),
+    ],
+)
+def test_the_scheduled_run_tells_of_a_capture_a_held_vault_kept_only_for_its_own_warning(
+    queue: World,
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+    part: str,
+    failing: set[str],
+    line: str | None,
+) -> None:
+    path = _capture(queue, 1, url)
+    queue.nblm.failing = failing
+    reports = _stand_in_launch(queue, monkeypatch)
+
+    with monkeypatch.context() as held:
+        held.setattr("kboat.queue.captures.vault_lock", _held_elsewhere)
+        lines = [scheduled.run(queue.vault, "2026-12-31")]
+        # A warning of its own is owed only at the run that met it.
+        if line is None:
+            lines.append(scheduled.run(queue.vault, "2026-12-31"))
+
+    assert lines == [line] * len(lines)
+    assert [r[part][0]["capture"] for r in reports] == ["kept"] * len(lines)
+    assert path.exists()
+
+    if line is None:
+        assert scheduled.run(queue.vault, "2026-12-31") is None
+        assert not path.exists()
