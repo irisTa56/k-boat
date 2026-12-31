@@ -30,8 +30,8 @@ _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
 # How long a test, or its setup or teardown, may take unless marked `slow`. A commit waits for
-# the whole suite, and a few tests that wait or start processes come to most of its time. Wide
-# enough that a busy machine does not fail a test that is quick on an idle one.
+# the whole suite, and a few tests that wait or start processes come to most of its time. It
+# leaves room for a machine that several runs of the suite share.
 SLOW_SECONDS = 2.0
 
 

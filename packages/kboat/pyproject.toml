@@ -63,7 +63,7 @@ module-name = "kboat"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --cov=kboat --cov-report=term-missing --cov-report=json:coverage.json --cov-fail-under=80"
-markers = ["slow: takes longer than `tests/conftest.py` lets a test take, for a reason stated there"]
+markers = ["slow: takes longer than `tests/conftest.py` lets a test take, for a reason stated at the mark"]
 # Promote ResourceWarning to error so a leaked file handle fails loudly
 # instead of surfacing as a cryptic GC-time warning during collection.
 filterwarnings = [

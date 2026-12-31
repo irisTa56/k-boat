@@ -25,9 +25,14 @@ def test_last(holder):
 """
 
 
-# Slow, since pytest starts here with worker processes of its own.
-@pytest.mark.slow
-@pytest.mark.parametrize("workers", [0, 2])
+@pytest.mark.parametrize(
+    "workers",
+    [
+        0,
+        # Slow, since pytest starts here with worker processes of its own.
+        pytest.param(2, marks=pytest.mark.slow),
+    ],
+)
 def test_a_late_leak_fails_the_run(tmp_path: Path, workers: int) -> None:
     status, output = run_nested(tmp_path, _LEAKY, workers=workers)
 

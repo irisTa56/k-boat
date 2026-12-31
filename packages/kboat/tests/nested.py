@@ -19,7 +19,10 @@ def run_nested(folder: Path, code: str, *, workers: int) -> tuple[int, str]:
     command += ["-p", "no:cacheprovider", "-c", str(_CONFIG), "--rootdir", str(folder)]
     # Without it pytest takes the config's folder, and so lists every folder above `folder`,
     # the system's temporary one with all it holds among them.
-    command += ["--confcutdir", str(folder), str(module)]
+    command += ["--confcutdir", str(folder)]
+    # Without it the run shares the outer one's folder of numbered runs, and clears old ones away
+    # as it ends, which can take seconds.
+    command += ["--basetemp", str(folder / "basetemp"), str(module)]
     run = subprocess.run(
         command, cwd=folder, capture_output=True, text=True, timeout=60, check=False
     )
