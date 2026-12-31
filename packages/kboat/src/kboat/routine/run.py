@@ -8,13 +8,13 @@ from collections.abc import Sequence
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from kboat.doctor.core import checkout
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, vault_lock
 from kboat.run_report import log_dir, write_log
-from kboat.studio.review import checked, note_checks
+from kboat.studio.review import checked, note_checks, section
 
 from .order import SECONDS, argv, stops
 from .phase import Ended, by_hand
@@ -75,7 +75,7 @@ def run(
     if (why := _write(vault, today, told(found), wait_s, list(ends.values()))) is not None:
         found = [*found, refused(why)]
         sys.stderr.write(f"{found[-1].text}\n")
-        _keep(told(found), at)
+        _keep("\n".join([*section(_quizzes(list(ends.values()))), told(found)]), at)
     if log is not None:
         _log(today, ends, found, line(found), over=log)
     return line(found)
@@ -140,7 +140,8 @@ def _misshapen(end: Ended) -> str | None:
     try:
         stops(end)
         ends = {end.phase: end}
-        _checked([end])
+        checked(_quizzes([end]))
+        section(_quizzes([end]))
         compose([end], findings(ends), [], at="", log=None, checkout=Path())
         # JSON may spell half of a surrogate pair, which no file takes.
         json.dumps(end.report, ensure_ascii=False).encode()
@@ -149,9 +150,9 @@ def _misshapen(end: Ended) -> str | None:
     return None
 
 
-def _checked(ends: Sequence[Ended]) -> list[str]:
+def _quizzes(ends: Sequence[Ended]) -> list[dict[str, Any]]:
     studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
-    return checked(studio["quizzes"]) if studio else []
+    return studio["quizzes"] if studio else []
 
 
 def _write(
@@ -162,10 +163,11 @@ def _write(
     The reviews with nothing left to tick are marked too, but in a vault whose preconditions
     do not hold, which takes the report and no other write.
     """
+    quizzes = _quizzes(ends)
     try:
         with vault_lock(vault, wait_s=wait_s):
-            put(vault, today, report)
-            note_checks(vault, _checked(ends), today)
+            put(vault, today, report, quizzes)
+            note_checks(vault, checked(quizzes), today)
             if not any(end.phase == "doctor" and stops(end) for end in ends):
                 settle(vault, today)
     except (VaultLockedError, OSError, UnicodeDecodeError) as exc:

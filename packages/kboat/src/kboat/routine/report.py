@@ -20,7 +20,7 @@ from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
 from kboat.studio.quiz import DROP
-from kboat.studio.review import section
+from kboat.studio.review import merged
 
 from .order import locked
 from .phase import Ended
@@ -28,7 +28,8 @@ from .verdict import LOGIN, RESTORE, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
 # Each shows the first view of its Base, since it names none.
-_READING = """## Reading
+_READING_HEADING = "## Reading"
+_READING = f"""{_READING_HEADING}
 
 ![[Feeds.base]]
 
@@ -36,12 +37,9 @@ _READING = """## Reading
 
 ![[Kindles.base]]
 """
-# Each line of it, with the blank one below.
-_READING_LINE = re.compile(
-    rf"^(?:{'|'.join(map(re.escape, filter(None, _READING.splitlines())))})(?:\n{{1,2}}|\Z)",
-    re.MULTILINE,
-)
-_RUN = re.compile(r"^## Run ", re.MULTILINE)
+# What stands below the quizzes and the lists: the newest run, or the readings where the
+# reader took the runs out.
+_BELOW = re.compile(rf"^(?:## Run |{DISTILLATION_HEADING}$)", re.MULTILINE)
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
@@ -72,14 +70,13 @@ def compose(
     checkout: Path,
     ticks: Ticks = Ticks(),
 ) -> str:
-    """The report as Markdown, what a person has to act on first, below the quizzes to answer.
+    """The run's part of the report as Markdown, what a person has to act on first.
 
     A notebook that `ticks` holds is not listed among those no note references.
     """
     needing = [f for f in findings if f.needs_a_person]
     quiet = [f for f in findings if not f.needs_a_person]
-    studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
-    lines = [*section(studio["quizzes"] if studio else ()), f"## Run {at}", ""]
+    lines = [f"## Run {at}", ""]
     if needing:
         lines += ["#### Needs a person", "", *_how(needing, checkout), *_listed(needing)]
     if not_run:
@@ -120,21 +117,26 @@ def _folded(title: str, lines: Sequence[str]) -> list[str]:
     return [f"> [!info]- {title}", *(f"> {line}" for line in held), ""]
 
 
-def put(vault: Path, today: str, report: str) -> None:
-    """Put `report` above all else in the day's review note, made where there is none, with
-    the lists to read from right above its run.
+def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]]) -> None:
+    """Put `report` above the day's earlier runs in its review note, made where there is none,
+    below the `quizzes` to answer and the lists to read from, which the note holds once.
 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
     path, held = opened(vault, today)
-    head, body = _split(undone(held) if _waits(report) else held)
-    # Those an earlier run of the day put there, wherever they stand by now.
-    body = _READING_LINE.sub("", body)
-    at = ran.start() if (ran := _RUN.search(report)) else 0
+    head, body = _split(held)
+    at = below.start() if (below := _BELOW.search(body)) else 0
+    before, body = body[:at], body[at:]
+    top = merged(before, quizzes).strip("\n")
+    added = [line for line in top.splitlines() if line not in before.splitlines()]
+    if _waits("\n".join([*added, report])):
+        head = undone(head)
+    if _READING_HEADING not in top.splitlines():
+        top = f"{top}\n\n{_READING}".strip("\n")
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
-    atomic_write_text(path, f"{head}\n{report[:at]}{_READING}\n{report[at:]}\n{heading}{body}")
+    atomic_write_text(path, f"{head}\n{top}\n\n{report}\n{heading}{body}")
 
 
 def settle(vault: Path, today: str) -> None:

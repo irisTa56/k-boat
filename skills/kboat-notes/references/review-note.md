@@ -43,7 +43,7 @@ A quiz to answer has none, since its grades alone say that it was.
 
 ## The quizzes
 
-A `## Quizzes` part (`kboat.studio.review`) stands above the reading lists where the run has a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
+A `## Quizzes` part (`kboat.studio.review`) opens the note, above the reading lists, on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
 
 - Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
 - Under it stands the box that drops it.
@@ -52,6 +52,10 @@ A `## Quizzes` part (`kboat.studio.review`) stands above the reading lists where
   - What is wrong with it is folded in a callout right below, since that gives the answer away.
 - One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
+- A note holds one part, and each quiz once in it, known by the id in the box that drops it. A later run of the day brings the part up to date:
+  - A quiz it lists that the part holds has its heading and what is said of its state written anew, with a question newly found at fault below them. All else under it stays, the ticks included.
+  - One the part does not hold goes to its top.
+  - One it no longer lists, such as one answered since, stays as it was, so that what was found in it is still told.
 
 ## The reading lists
 
@@ -67,10 +71,9 @@ A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindl
 ![[Kindles.base]]
 ```
 
-- It stands right above the newest run, below that run's quizzes, since the readings below the run are long enough to bury it.
+- It stands below the quizzes and above every run, since the readings below the runs are long enough to bury it.
 - No view is named, so each shows the first view of its Base, whichever the reader has put there.
-- A note holds one: a later run of the day takes these lines out wherever they stand and puts them above its own part.
-  - A line the reader wrote or changed there stays where it was, as the rest of the note does.
+- A note holds one: a later run of the day leaves the part as it stands, whatever the reader made of it, and writes it only where its heading is gone.
 - Every daily run that writes its report puts it, one stopped by its preconditions included, and a distillation alone does not.
   - So a review that a distillation made has none until a daily run writes to it.
   - The copy of a report kept beside the logs has none, since nothing there shows a Base.
@@ -78,7 +81,7 @@ A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindl
 
 ## The run's report
 
-`kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part above what the note already held, but for the reading lists, on every day, a day with nothing distilled included.
+`kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part right below the reading lists, above the day's earlier runs, on every day, a day with nothing distilled included.
 A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.
