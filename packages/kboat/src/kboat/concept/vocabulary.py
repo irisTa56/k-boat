@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from datetime import date
 
 from kboat.concept import OBSERVATIONS_TEXT, headings
-from kboat.concept.note import TAG, FormatError, NoteShapeError, check_shown, check_tag
+from kboat.concept.note import (
+    TAG,
+    FormatError,
+    NoteShapeError,
+    check_shown,
+    check_tag,
+    read_as_observation,
+)
 from kboat.frontmatter import strip_frontmatter
 
 #: Where the note is, under the knowledge root.
@@ -134,6 +141,11 @@ def add_tag(text: str, tag: str, family: str, reason: str, on: date) -> str:
         lines[_tags_line(lines, known[family])] += f", {tag}"
     elif any(section.text == family for section in sections):
         raise FormatError(f"another heading of the vocabulary is already {family!r}")
+    elif read_as_observation(family):
+        raise FormatError(
+            "a new family that opens with `[...]` or holds a word that starts with `#`, "
+            f"which Basic Memory reads as an observation: {family!r}"
+        )
     else:
         end = [*_under(sections, CANONICAL_TEXT)][-1].end
         lines[end:end] = [f"### {family}", "", f"- {tag}", ""]
