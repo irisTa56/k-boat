@@ -34,7 +34,7 @@ def make(slug: str, **over: object) -> Source:
         "blocked": False,
         "added_date": "2026-06-01",
         "filed_date": None,
-        "distilled_date": None,
+        "distilled_in": None,
         "notebooklm_id": "nb-" + slug,
         "summary_empty": False,
         "topics_empty": False,
@@ -129,7 +129,7 @@ class TestPhaseBRipe:
 
     def test_already_distilled_not_ripe(self):
         plan = compute_plan(
-            [make("a", distill=True, filed_date=RIPE_FILED, distilled_date="2026-06-10")],
+            [make("a", distill=True, filed_date=RIPE_FILED, distilled_in="[[Reviews/2026-06-10]]")],
             TODAY,
         )
         assert plan.ripe == []
@@ -375,12 +375,12 @@ class TestEmptyNotebookIdThroughParser:
         assert plan.dismiss_discard == []
         assert plan.counts["awaiting_cooldown"] == 2
 
-    def test_blank_distilled_date_is_not_already_distilled(self):
-        # A blank `distilled_date` means not yet distilled; a ripe distill source
+    def test_blank_distilled_in_is_not_already_distilled(self):
+        # A blank `distilled_in` means not yet distilled; a ripe distill source
         # carrying it must still be ripe, not silently counted as done.
-        s = self.from_fm("a", distill=True, filed_date=RIPE_FILED, distilled_date="")
+        s = self.from_fm("a", distill=True, filed_date=RIPE_FILED, distilled_in="")
         plan = compute_plan([s], TODAY)
-        assert s.distilled_date is None
+        assert s.distilled_in is None
         assert [s.slug for s in plan.ripe] == ["a"]
         assert plan.counts["already_distilled"] == 0
 
@@ -391,7 +391,7 @@ def make_kindle(slug: str, **over: object) -> Kindle:
         "path": f"Kindles/{slug}.md",
         "title": slug,
         "distill": False,
-        "distilled_date": None,
+        "distilled_in": None,
     }
     base.update(over)
     return Kindle(**base)  # ty: ignore[invalid-argument-type]
@@ -406,22 +406,22 @@ class TestKindle:
         assert [k.slug for k in ripe] == ["a"]
 
     def test_already_distilled_not_ripe(self):
-        kindles = [make_kindle("a", distill=True, distilled_date="2026-06-10")]
+        kindles = [make_kindle("a", distill=True, distilled_in="[[Reviews/2026-06-10]]")]
         assert select_ripe_kindles(kindles) == []
 
     def test_no_cooldown_unlike_source(self):
         # A source filed today is not ripe; a Kindle marked distill is ripe at once.
         assert make_kindle("a", distill=True).is_ripe is True
 
-    def test_blank_distilled_date_through_parser_is_ripe(self):
-        # Re-distilling a Kindle book means a human clears `distilled_date`
+    def test_blank_distilled_in_through_parser_is_ripe(self):
+        # Re-distilling a Kindle book means a human clears `distilled_in`
         # (kboat-notes); cleared to a blank string it must read as not-distilled,
         # so the book is ripe again. `make_kindle` bypasses the parser, so this
         # goes through `from_frontmatter` where the normalisation lives.
         kindle = Kindle.from_frontmatter(
-            "a", "Kindles/a.md", {"type": "kindle", "distill": True, "distilled_date": ""}
+            "a", "Kindles/a.md", {"type": "kindle", "distill": True, "distilled_in": ""}
         )
-        assert kindle.distilled_date is None
+        assert kindle.distilled_in is None
         assert kindle.is_ripe is True
         assert select_ripe_kindles([kindle]) == [kindle]
 

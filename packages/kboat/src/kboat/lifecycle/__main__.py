@@ -18,7 +18,7 @@ set out for itself.
 It also scans `Kindles/*.md` and emits the ripe Kindle set under
 `kindles.ripe`. Kindle notes have no cooldown and no notebook, so the tool makes
 no on-disk writes for them — it only selects which are ripe (`distill` &&
-`distilled_date` empty).
+`distilled_in` empty).
 
 `Sources/` and `Kindles/` are both in the vault's required set, so either one
 absent, not a directory, or refused is an `anomalies` entry under the folder's own

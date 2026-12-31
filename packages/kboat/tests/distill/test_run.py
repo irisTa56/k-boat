@@ -15,6 +15,7 @@ from kboat.judgement import UNTRUSTED
 from kboat.lock import vault_lock
 from kboat.model_call import RunOutput
 from kboat.nblm import Held, NotebookLM, NotebookLMUnavailableError
+from kboat.schema import review_link
 from kboat.write import upsert
 
 from ..fake_runner import FakeRunner
@@ -154,7 +155,7 @@ Source: {URL}
 - [ ] `uncreated candidate:` memory in general
 """  # noqa: RUF001
     )
-    assert fields(world)["distilled_date"] == TODAY
+    assert fields(world)["distilled_in"] == review_link(TODAY)
     assert not fields(world).get("notebooklm_id")
     assert account.deleted == ["nb"]
 
@@ -189,7 +190,8 @@ def test_a_dry_run_writes_nothing_and_takes_a_source_that_is_not_ripe(
 
 
 @pytest.mark.parametrize(
-    "held", [{"filed_date": TODAY}, {"dismiss": "true"}, {"distilled_date": TODAY}]
+    "held",
+    [{"filed_date": TODAY}, {"dismiss": "true"}, {"distilled_in": f'"{review_link(TODAY)}"'}],
 )
 def test_a_source_that_is_not_ripe_is_not_distilled(
     world: World, account: Account, held: dict[str, str]
@@ -474,7 +476,7 @@ def test_every_concept_drawn_gets_its_note_however_many(world: World, account: A
     assert report["outcome"] == "distilled", report
     assert [c["title"] for c in report["created"]] == [f"Kind {n}" for n in range(9)]
     assert "[[Kind 8]]" in world.concept("Kind 0").read_text(encoding="utf-8")
-    assert fields(world)["distilled_date"]
+    assert fields(world)["distilled_in"]
 
 
 @pytest.mark.parametrize("held", ["no folder", "a file for a folder", "no text"])
@@ -508,7 +510,7 @@ def test_a_note_changed_while_the_model_judged_is_left_and_the_source_stays_ripe
     assert world.concept("Page table").read_text(encoding="utf-8") == changed
     assert world.concept("Huge page").exists()
     assert "Page table — append not made" in world.review.read_text(encoding="utf-8")
-    assert not fields(world).get("distilled_date")
+    assert not fields(world).get("distilled_in")
     assert not account.deleted
 
 
@@ -535,7 +537,7 @@ def test_a_review_that_cannot_be_written_holds_the_date_back(
     )
     report = run(world, account, judge=judge)
     assert report["outcome"] == "left_ripe"
-    assert not fields(world).get("distilled_date")
+    assert not fields(world).get("distilled_in")
     assert not account.deleted
     assert not (world.vault / "Reviews").exists()
 
@@ -644,7 +646,7 @@ def test_an_unforeseen_error_from_the_deletion_is_told_as_a_failed_discard(
     report = run(world, account)
 
     assert report["outcome"] == "distilled", report
-    assert fields(world)["distilled_date"] == TODAY
+    assert fields(world)["distilled_in"] == review_link(TODAY)
     assert report["notebook"] is not None, report
     assert report["notebook"]["state"] == "discard_failed"
     assert "the connection fell over" in report["notebook"]["reason"]
@@ -663,7 +665,7 @@ def test_a_note_unreadable_once_stamped_is_told_as_a_failed_discard(
     world.note.chmod(0o644)
 
     assert report["outcome"] == "distilled", report
-    assert fields(world)["distilled_date"] == TODAY
+    assert fields(world)["distilled_in"] == review_link(TODAY)
     assert not account.deleted
     assert report["notebook"] is not None, report
     assert report["notebook"]["state"] == "discard_failed"
@@ -1152,7 +1154,7 @@ def test_a_note_that_could_not_be_created_holds_the_date_back(
     assert report["outcome"] == "left_ripe", report
     assert [(n["title"], n["action"]) for n in report["not_made"]] == [("Huge page", "create")]
     assert "Huge page — create not made" in world.review.read_text(encoding="utf-8")
-    assert not fields(world).get("distilled_date")
+    assert not fields(world).get("distilled_in")
     assert not account.deleted
 
 
@@ -1171,7 +1173,7 @@ def test_an_unforeseen_error_writing_a_later_note_still_tells_of_the_note_made(
     assert [(n["title"], n["action"]) for n in report["not_made"]] == [("Page table", "append")]
     assert "the disk fell over" in report["not_made"][0]["why"]
     assert report["outcome"] == "left_ripe"
-    assert not fields(world).get("distilled_date")
+    assert not fields(world).get("distilled_in")
     assert not account.deleted
 
 

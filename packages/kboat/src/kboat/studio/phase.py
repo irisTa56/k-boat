@@ -147,7 +147,7 @@ def _is_reviewed(source: Source) -> bool:
         and not source.dismiss
         and not source.blocked
         and source.notebooklm_id is not None
-        and (source.quiz_id is not None or source.distilled_date is None)
+        and (source.quiz_id is not None or source.distilled_in is None)
     )
 
 
@@ -165,7 +165,7 @@ def _one(
             entry["outcome"] = Outcome.DROPPED
         elif source.quiz_id is None or _failed(vault, nblm, source, today, entry):
             _make(vault, nblm, source, today, stored, entry)
-        if entry["outcome"] in _DONE and source.distilled_date is not None:
+        if entry["outcome"] in _DONE and source.distilled_in is not None:
             entry["notebook"] = discard_reviewed(vault, nblm, source, today)
     except NotebookLMError as exc:
         entry |= {"outcome": Outcome.RETRY if passes(exc) else Outcome.UNREAD, "reason": str(exc)}

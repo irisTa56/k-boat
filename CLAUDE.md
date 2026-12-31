@@ -92,7 +92,7 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 - The NotebookLM source id is never stored, only resolved on demand.
 - The DLQ is exactly the durably un-ingestable set, and both its exits are human-initiated.
 - Reading state is one informational checkbox plus three dispositions, acted on after a cooldown from `filed_date`.
-- A ripe source's notebook is discarded last, and only where `distilled_date` is on the note, so nothing that leaves the stamp off — a crash, a partial pass, a write the vault refused — loses an undistilled reading.
+- A ripe source's notebook is discarded last, and only where `distilled_in` is on the note, so nothing that leaves the stamp off — a crash, a partial pass, a write the vault refused — loses an undistilled reading.
 - A source marked `distill` is reviewed by a quiz in its notebook, which holds the notebook past the distillation until its rounds are complete or the reader drops it.
 - `summary` and `topics`, captured at ingest, are what stays searchable once the notebook is gone.
 - The daily pick is a routine step rather than a disposition, and reads its signals read-only.

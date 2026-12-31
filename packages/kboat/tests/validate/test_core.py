@@ -22,7 +22,7 @@ def _source(**over: Value) -> dict[str, Value]:
         "topics": ["a"],
         "added_date": "2026-06-01",
         "filed_date": None,
-        "distilled_date": None,
+        "distilled_in": None,
         "blocked": False,
         "picked": False,
         "notebooklm_id": "id",
@@ -105,27 +105,52 @@ def test_a_canonical_date_is_accepted() -> None:
     assert "bad_date" not in _codes("source", _source(added_date="2024-02-29"))
 
 
-def test_distilled_date_requires_the_distill_flag() -> None:
-    assert "distilled_without_distill" in _codes("source", _source(distilled_date="2026-06-01"))
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-06-01",
+        "[[2026-06-01]]",
+        "[[Notes/Daily/2026-06-01]]",
+        "[[Reviews/2026-02-29]]",
+        "[[Reviews/2026-06-01|the day]]",
+        "[[Reviews/2026-06-01]] and more",
+    ],
+)
+@pytest.mark.parametrize("note_type", ["source", "kindle"])
+def test_a_distillation_is_recorded_as_a_link_to_a_days_review(note_type: str, value: str) -> None:
+    held: dict[str, Value] = {"type": note_type, "distill": True}
+    assert "bad_review_link" in _codes(note_type, {**held, "distilled_in": value})
+    linked = {**held, "distilled_in": "[[Reviews/2026-06-01]]"}
+    assert "bad_review_link" not in _codes(note_type, linked)
+
+
+def test_distilled_in_requires_the_distill_flag() -> None:
+    assert "distilled_without_distill" in _codes(
+        "source", _source(distilled_in="[[Reviews/2026-06-01]]")
+    )
     # With the flag set it is the ordinary terminal state.
     assert "distilled_without_distill" not in _codes(
-        "source", _source(distill=True, distilled_date="2026-06-01")
+        "source", _source(distill=True, distilled_in="[[Reviews/2026-06-01]]")
     )
-    # An empty date — bare, blank, or absent — says nothing was distilled.
-    assert "distilled_without_distill" not in _codes("source", _source(distilled_date=None))
-    assert "distilled_without_distill" not in _codes("source", _source(distilled_date="  "))
+    # An empty link — bare, blank, or absent — says nothing was distilled.
+    assert "distilled_without_distill" not in _codes("source", _source(distilled_in=None))
+    assert "distilled_without_distill" not in _codes("source", _source(distilled_in="  "))
     fm = _source()
-    del fm["distilled_date"]
+    del fm["distilled_in"]
     assert "distilled_without_distill" not in _codes("source", fm)
 
 
 def test_a_kindle_note_is_held_to_the_same_distilled_rule() -> None:
     # Both distillable kinds, one check: the contradiction is identical, and the
     # asymmetry would be the kind of gap nothing else reports.
-    kindle: dict[str, Value] = {"type": "kindle", "distill": False, "distilled_date": "2026-06-01"}
+    kindle: dict[str, Value] = {
+        "type": "kindle",
+        "distill": False,
+        "distilled_in": "[[Reviews/2026-06-01]]",
+    }
     assert "distilled_without_distill" in _codes("kindle", kindle)
     assert "distilled_without_distill" not in _codes("kindle", {**kindle, "distill": True})
-    assert "distilled_without_distill" not in _codes("kindle", {**kindle, "distilled_date": None})
+    assert "distilled_without_distill" not in _codes("kindle", {**kindle, "distilled_in": None})
 
 
 def test_a_disposition_without_a_filed_date_is_not_a_violation() -> None:
@@ -227,7 +252,7 @@ def test_valid_kindle_and_repo() -> None:
         "reading": True,
         "finished": False,
         "distill": False,
-        "distilled_date": None,
+        "distilled_in": None,
         "added_date": "2026-05-12",
         "tags": ["kindle"],
     }

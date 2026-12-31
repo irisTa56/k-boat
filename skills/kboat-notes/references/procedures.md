@@ -37,7 +37,7 @@ A capture is removed on every outcome but the last two.
   - That is a disposition the human set, so ingest does not clear it, and a notebook built under it would be discarded once the cooldown has run.
   - To read the source, the human unticks `dismiss` and captures the URL again.
 - `already_distilled` — the source was distilled and its notebook discarded.
-  - A notebook built here would be one nothing ever discards, `distilled_date` keeping the source out of the ripe set.
+  - A notebook built here would be one nothing ever discards, `distilled_in` keeping the source out of the ripe set.
   - The way to have one again is [Procedure: reactivate a source's notebook](#procedure-reactivate-a-sources-notebook), which settles the dispositions first.
 - `blocked` — the source went to the DLQ ([Procedure: record a blocked source](#procedure-record-a-blocked-source-dlq)).
 - `rejected` — NotebookLM took a PDF and could not process it, which is a durable verdict on those bytes.
@@ -225,7 +225,7 @@ A web page left there carries the note's `url`, so every later check reads it as
 ## Procedure: reactivate a source's notebook
 
 What decides is whether a notebook can serve, never whether one exists.
-A `keep` source keeps its notebook and a `keep` disposition alone changes nothing about it, so where that notebook still answers, reading, dialogue, and distillation need no reactivation there — adjust the disposition, and for a re-distillation clear `distilled_date` along with it, that stamp being terminal and no disposition overriding it.
+A `keep` source keeps its notebook and a `keep` disposition alone changes nothing about it, so where that notebook still answers, reading, dialogue, and distillation need no reactivation there — adjust the disposition, and for a re-distillation clear `distilled_in` along with it, that stamp being terminal and no disposition overriding it.
 Reactivation is for a source with **no usable notebook** — none at all, or one that can serve neither dialogue nor distillation, which a `keep` source is as able to hold as any other.
 Sources arrive holding **no notebook** in two ways from outside this procedure.
 One is a notebook discarded *after* it did its job: a `distill`-only source after distillation, or a `dismiss`ed one.
@@ -250,9 +250,9 @@ Do it in this order, so the source is never in a dangerous intermediate state.
 
 ### Step 1: reset the state first, before re-creating the notebook
 
-Clear `filed_date`, and clear every disposition standing on the source **except** `distill` where `distilled_date` stands.
-`distill` and `distilled_date` move together: clear both for a re-distillation (the stamp otherwise keeps the source out of the ripe set), or leave both.
-Leaving `distill` set on an already-distilled source is safe — `distilled_date` is what keeps it out of the ripe set, so nothing destructive can reach it — and clearing the flag while the stamp stands is the `distilled_without_distill` violation, reported on every run until a human puts the flag back.
+Clear `filed_date`, and clear every disposition standing on the source **except** `distill` where `distilled_in` stands.
+`distill` and `distilled_in` move together: clear both for a re-distillation (the stamp otherwise keeps the source out of the ripe set), or leave both.
+Leaving `distill` set on an already-distilled source is safe — `distilled_in` is what keeps it out of the ripe set, so nothing destructive can reach it — and clearing the flag while the stamp stands is the `distilled_without_distill` violation, reported on every run until a human puts the flag back.
 Order matters: if the notebook were re-created while a destructive disposition and an already-elapsed `filed_date` still stood, the next routine run could discard the fresh notebook before you finished.
 Clear them whatever their provenance, not just the disposition that discarded the notebook: a source that never had one usably built discarded nothing, but it rests in the inbox where a human may since have checked `distill`, and `filed_date` counts from that check — so its cooldown can have elapsed long before you get here.
 With the dispositions cleared the source is momentarily back in the inbox, which is harmless; where `distill` stayed it is not back in the inbox at all, which is equally harmless — the notebook it is about to get is what this procedure is for, not the inbox.
@@ -290,7 +290,7 @@ Two sources arrive here needing more than a re-run:
 ### Step 3: choose the new disposition
 
 `keep` to hold the notebook going forward, or `distill` (optionally `distill` + `keep`) to distil — re-distil, for a source that already was.
-Where step 1 left `distill` and `distilled_date` standing, adding `keep` beside them is the whole change; do not clear `distill`.
+Where step 1 left `distill` and `distilled_in` standing, adding `keep` beside them is the whole change; do not clear `distill`.
 Step 1 cleared `filed_date`, so the routine re-stamps it and the cooldown counts fresh.
 
 ## Procedure: record a blocked source (DLQ)
@@ -353,7 +353,7 @@ Where it carries one, run `kboat-notebooks check <slug>`, which also restores th
 A DLQ entry's dispositions are inert rather than absent and `filed_date` is not cleared while it is blocked (the lifecycle skips a blocked source in both phases), so a `dismiss` ticked before the entry was recorded, with a stamp already seven days old, puts this source in the **next run's discard set** the moment the flag clears — and the notebook goes with it.
 A `keep` or `distill` beside a `dismiss` lands as the `ambiguous` violation instead.
 This is abandon's gate 3 from the other exit and wants the same care: read the standing dispositions, settle with the human which they still want, and name **all three explicitly** in the one record, since `upsert` merges.
-Abandon's gate 2 binds here too — where `distilled_date` stands, `distill` stays checked and only `keep` and `dismiss` are the human's to settle, since unticking it beside the stamp is the `distilled_without_distill` violation and leaves the routine reading an already-distilled source as active again.
+Abandon's gate 2 binds here too — where `distilled_in` stands, `distill` stays checked and only `keep` and `dismiss` are the human's to settle, since unticking it beside the stamp is the `distilled_without_distill` violation and leaves the routine reading an already-distilled source as active again.
 For a **`pdf` source the same record carries `reading_link` = `[[<slug>.pdf]]`**, on the ground abandon states at its own two exits: where the entry was recorded over an earlier note, recording it overwrote the link with the `url`, so clearing `blocked` without it returns the source to the inbox with recall offering the bot wall as the way to read a PDF that is sitting in the vault.
 
 ### Step 2: obtain the content
@@ -427,11 +427,11 @@ Abandoning is **the human's call, never the routine's** — confirm it with them
 Read it with `kboat-note list --type source --slug <slug>` and put it through three gates.
 
 1. **`blocked: true`.** `upsert` is create-or-update, so a slug matching no note would have it *create* a phantom tombstone with empty required fields rather than refuse.
-2. **`distilled_date` and `distill` agree.** A stamp standing with the flag unticked is the `distilled_without_distill` violation ([Cross-field rules](validation.md#cross-field-rules)); repair it first, because which write applies is read off the stamp and the violation would otherwise survive it.
+2. **`distilled_in` and `distill` agree.** A stamp standing with the flag unticked is the `distilled_without_distill` violation ([Cross-field rules](validation.md#cross-field-rules)); repair it first, because which write applies is read off the stamp and the violation would otherwise survive it.
 3. **`notebooklm_id` empty, where the tombstone record is the one being written.** A DLQ entry usually has none, but one can still carry one (the `blocked_has_notebook` row).
    - The tombstone puts such a source in the dismiss branch's discard set once its cooldown elapses — on the next run where a `filed_date` already stands seven days old, a week out where none stands yet, but in neither case never — and clearing `blocked` silences the rule that was flagging it, so nothing in the meantime names what is about to go.
    - Decide before writing: discard the notebook deliberately per [Procedure: discard a source's notebook](#procedure-discard-a-sources-notebook), or leave the entry alone.
-   - The `distilled_date` record below is exempt — it leaves the source in the distill branch, where nothing is ever scheduled against the notebook, so let it keep one.
+   - The `distilled_in` record below is exempt — it leaves the source in the distill branch, where nothing is ever scheduled against the notebook, so let it keep one.
 
 The exit is not a new state — it is the **ordinary dismissed tombstone** the disposition already describes.
 One `kboat-note write --type source` record clears `blocked` and writes **all three dispositions explicitly**, whatever the note currently holds:
@@ -444,10 +444,10 @@ One `kboat-note write --type source` record clears `blocked` and writes **all th
 `upsert` merges, and a DLQ entry's dispositions are inert rather than absent — a human who wanted the entry gone may have ticked one and watched nothing happen.
 Any left to the merge lands beside `dismiss` as the `ambiguous` violation, trading ageing in `blocked_count` for a permanent finding in the daily report.
 
-**Where `distilled_date` stands, write the other record**: `blocked` and `dismiss` false, `distill` and the stamp left alone, and for a `pdf` source `reading_link` = `[[<slug>.pdf]]` besides.
+**Where `distilled_in` stands, write the other record**: `blocked` and `dismiss` false, `distill` and the stamp left alone, and for a `pdf` source `reading_link` = `[[<slug>.pdf]]` besides.
 There is nothing left to abandon — the knowledge is already in the graph — so the source rests in Holding as the distilled source it is.
 `keep` is deliberately not named: with `dismiss` false it composes with `distill` legitimately, and clearing it would take the source off the read-later shelf `kboat-recall` searches by default.
-The `reading_link` matters for the same reason — a `distilled_date` reaches the DLQ only on a note that already existed, and recording the entry over it overwrote the link with the `url`, which would then be what recall offers as the way to read it.
+The `reading_link` matters for the same reason — a `distilled_in` reaches the DLQ only on a note that already existed, and recording the entry over it overwrote the link with the `url`, which would then be what recall offers as the way to read it.
 
 **The record lands in one write**, `kboat-note write` taking one record and one `upsert` being one atomic write (see `kboat-vault-conventions`, "The write contract"), so no part of the set is ever on disk without the rest.
 That matters because neither half stands alone: `dismiss: true` is inert while `blocked` stands, and `blocked: false` lands wherever the existing ticks leave it — no cross-field rule fires on any of those landings, so a half-write produces no signal that it happened.
@@ -496,7 +496,7 @@ This is the same split as source ingest (`kboat-ingest`) and rescue (`kboat-resc
    - If it returns a note, this is the same book — update it in place (the title or metadata may have changed) rather than creating a second note, and do not re-extract if it is already complete.
    - The filename, being the ASIN, never changes.
 3. Otherwise create the note with `kboat-note write --type kindle` (it owns the file write, the same split as sources and repos): a `{slug, fields}` record where `slug` = the ASIN and `fields` carry `type: kindle`, `title`, `author` (a list), `reading_link` = the reader URL, `store_link` = `https://www.amazon.co.jp/dp/<ASIN>`, `published`, and `publisher`.
-   - The tool starts `reading`/`finished`/`distill` `false`, leaves `distilled_date` and `tags` empty, and stamps `added_date`.
+   - The tool starts `reading`/`finished`/`distill` `false`, leaves `distilled_in` and `tags` empty, and stamps `added_date`.
    - The body starts empty — it is filled later with reading highlights, added by hand, which is what distillation reads; an update that omits `body` preserves whatever highlights are there.
 
 ## Procedure: create or update a repo note

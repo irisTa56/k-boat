@@ -155,7 +155,7 @@ class _Run:
 
     def _stop_on_a_settled_note(self) -> None:
         """Stop where the note at the slug settles the capture, or cannot be read to say."""
-        held, unread = self._note("url", "blocked", "dismiss", "distilled_date", "notebooklm_id")
+        held, unread = self._note("url", "blocked", "dismiss", "distilled_in", "notebooklm_id")
         if unread:
             raise _StoppedError(Outcome.NEEDS_HUMAN, f"the note could not be read: {unread}")
         if held is None:
@@ -170,7 +170,7 @@ class _Run:
             (held.get("blocked") is True, Outcome.ALREADY_BLOCKED),
             (held.get("dismiss") is True, Outcome.ALREADY_DISMISSED),
             (
-                held.get("distilled_date") and not notebook and not self.rebuild,
+                held.get("distilled_in") and not notebook and not self.rebuild,
                 Outcome.ALREADY_DISTILLED,
             ),
             (notebook, Outcome.ALREADY_INGESTED),

@@ -16,6 +16,7 @@ from kboat.distill import phase as distill_phase
 from kboat.frontmatter import parse_frontmatter
 from kboat.nblm import Held, NotebookLM
 from kboat.routine.verdict import Finding, findings
+from kboat.schema import review_link
 from kboat.studio import phase as studio_phase
 
 from ..distill.world import (
@@ -86,7 +87,7 @@ def held(world: World) -> dict[str, Any]:
 
 def assert_left_undistilled(world: World, account: Studio) -> None:
     note = held(world)
-    assert not note.get("distilled_date")
+    assert not note.get("distilled_in")
     assert account.deleted == []
     assert note["notebooklm_id"] == "nb"
 
@@ -150,7 +151,7 @@ def test_it_is_distilled_the_day_its_quiz_is_made_and_keeps_its_notebook(
 
     note = held(world)
     assert note.get("quiz_id") == "new-quiz"
-    assert note["distilled_date"] == NEXT_DAY
+    assert note["distilled_in"] == review_link(NEXT_DAY)
     assert account.deleted == []
     assert note["notebooklm_id"] == "nb"
 

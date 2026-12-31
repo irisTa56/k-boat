@@ -3,7 +3,7 @@
 
 `source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads the
 source's notebook, has a model draw the claims and place them, writes the concept notes, the
-day's review and `distilled_date`, and discards the notebook unless the source is marked
+day's review and `distilled_in`, and discards the notebook unless the source is marked
 `keep` or has a quiz, which holds it until `kboat-studio` lets it go. `book` does the same
 for one ripe Kindle book, from the body of its note. With `--dry-run` either writes and
 discards nothing, and takes one that is not ripe yet. The report:

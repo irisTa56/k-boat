@@ -4,7 +4,7 @@ No I/O here: `compute_plan` takes parsed sources plus today's date and returns
 the plan the CLI acts on. The predicates mirror `kboat-notes` ("Source
 lifecycle and state"):
 
-- ripe         = distill && !dismiss && !blocked && cooldown elapsed && distilled_date empty
+- ripe         = distill && !dismiss && !blocked && cooldown elapsed && distilled_in empty
 - dismiss      = dismiss && !keep && !distill && !blocked && cooldown elapsed
 - ambiguous    = dismiss && (keep || distill)   (never processed; reported every run)
 - needs_summary = notebooklm_id present && !blocked && (summary or topics empty)
@@ -17,7 +17,7 @@ regardless of disposition.
 Kindle notes have a far simpler lifecycle (see `kboat-notes` "Kindle note"):
 no notebook, so nothing destructive to gate, hence no cooldown and no
 keep/dismiss/blocked. The only predicate is the ripe one — `distill &&
-distilled_date` empty — handled by `select_ripe_kindles`, with no on-disk writes.
+distilled_in` empty — handled by `select_ripe_kindles`, with no on-disk writes.
 """
 
 import dataclasses
@@ -35,7 +35,7 @@ def _nonblank(value: Value) -> str | None:
 
     A cleared field can read back as a blank string rather than a bare key — the
     project parser preserves a quoted/whitespace empty (`notebooklm_id: ""` left
-    by a discarded notebook; a `filed_date`/`distilled_date` hand-cleared to re-run
+    by a discarded notebook; a `filed_date`/`distilled_in` hand-cleared to re-run
     the lifecycle) — which a plain `is None` test would miss: wrongly keeping a
     tombstone as a live notebook (`dismiss_already_discarded`, `needs_summary`), or
     making a blank date sort before the cooldown cutoff and read as instantly ripe
@@ -58,7 +58,7 @@ class Source:
     blocked: bool
     added_date: str | None
     filed_date: str | None
-    distilled_date: str | None
+    distilled_in: str | None
     notebooklm_id: str | None
     summary_empty: bool
     topics_empty: bool
@@ -101,7 +101,7 @@ class Source:
             blocked=boolean("blocked"),
             added_date=_nonblank(fm.get("added_date")),
             filed_date=_nonblank(fm.get("filed_date")),
-            distilled_date=_nonblank(fm.get("distilled_date")),
+            distilled_in=_nonblank(fm.get("distilled_in")),
             notebooklm_id=_nonblank(fm.get("notebooklm_id")),
             summary_empty=not (isinstance(summary, str) and bool(summary.strip())),
             topics_empty=not (
@@ -272,7 +272,7 @@ def compute_plan(sources: list[Source], today: date) -> Plan:
         elif s.keep and not s.distill:
             keep_noop += 1
         elif s.distill:  # distill, optionally with keep; never with dismiss here
-            if s.distilled_date is not None:
+            if s.distilled_in is not None:
                 already_distilled += 1
             elif not elapsed:
                 awaiting_cooldown += 1
@@ -305,7 +305,7 @@ class Kindle:
     path: str
     title: str | None
     distill: bool
-    distilled_date: str | None
+    distilled_in: str | None
     repeated_keys: tuple[str, ...] = ()  # as on `Source`
 
     @classmethod
@@ -321,10 +321,10 @@ class Kindle:
             path=path,
             title=text("title"),
             distill=fm.get("distill") is True,
-            # `distilled_date` gates `is_ripe`/`kindles_already_distilled` via an
+            # `distilled_in` gates `is_ripe`/`kindles_already_distilled` via an
             # `is None` check; a human clears it to re-distill (kboat-notes), so a
-            # blank `""` must normalise to None like the source dates above.
-            distilled_date=_nonblank(fm.get("distilled_date")),
+            # blank `""` must normalise to None like the source fields above.
+            distilled_in=_nonblank(fm.get("distilled_in")),
             repeated_keys=repeated_keys,
         )
 
@@ -333,7 +333,7 @@ class Kindle:
         """Marked `distill` and not yet distilled. No cooldown — unlike a source,
         a Kindle book has no notebook to discard, so nothing destructive to gate.
         """
-        return self.distill and self.distilled_date is None
+        return self.distill and self.distilled_in is None
 
 
 def select_ripe_kindles(kindles: list[Kindle]) -> list[Kindle]:

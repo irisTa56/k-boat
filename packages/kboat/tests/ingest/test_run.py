@@ -41,10 +41,10 @@ def test_a_page_becomes_a_note_with_its_own_notebook(world: World) -> None:
     [
         ({"blocked": "true", "notebooklm_id": "nb-0"}, Outcome.ALREADY_BLOCKED),
         ({"dismiss": "true", "notebooklm_id": "nb-0"}, Outcome.ALREADY_DISMISSED),
-        ({"distilled_date": "2026-12-01"}, Outcome.ALREADY_DISTILLED),
+        ({"distilled_in": '"[[Reviews/2026-12-01]]"'}, Outcome.ALREADY_DISTILLED),
         ({"notebooklm_id": "nb-0"}, Outcome.ALREADY_INGESTED),
         (
-            {"notebooklm_id": "nb-0", "distilled_date": "2026-12-01"},
+            {"notebooklm_id": "nb-0", "distilled_in": '"[[Reviews/2026-12-01]]"'},
             Outcome.ALREADY_INGESTED,
         ),
     ],
@@ -534,7 +534,7 @@ def test_a_file_left_by_a_web_source_of_the_same_page_does_not_make_it_a_pdf(wor
 
 
 def test_a_rebuild_takes_a_distilled_source_and_asks_the_site_nothing(world: World) -> None:
-    world.put_note(distilled_date="2026-12-01", distill="true", title="My title")
+    world.put_note(distilled_in='"[[Reviews/2026-12-01]]"', distill="true", title="My title")
 
     done = world.ingest(rebuild=True)
 
@@ -543,7 +543,7 @@ def test_a_rebuild_takes_a_distilled_source_and_asks_the_site_nothing(world: Wor
     note = world.note()
     assert note is not None
     assert (note["title"], note["notebooklm_id"]) == ("My title", "nb-1")
-    assert str(note["distilled_date"]) == "2026-12-01"
+    assert str(note["distilled_in"]) == "[[Reviews/2026-12-01]]"
 
 
 def test_a_rebuilt_pdf_comes_from_its_file(world: World) -> None:

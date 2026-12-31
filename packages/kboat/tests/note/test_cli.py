@@ -213,7 +213,7 @@ def test_a_note_naming_a_key_twice_exits_nonzero_with_the_refusal_on_stdout(
     path = vault / "Sources" / f"{SLUG}.md"
     path.write_text(path.read_text().replace("keep: false", "keep: false\nkeep: true"))
     before = path.read_bytes()
-    stamp = json.dumps({"slug": SLUG, "fields": {"distilled_date": "2026-09-21"}})
+    stamp = json.dumps({"slug": SLUG, "fields": {"distilled_in": "[[Reviews/2026-09-21]]"}})
 
     assert _run(["write", "--type", "source", "--vault", str(vault)], stamp, monkeypatch) == 1
 

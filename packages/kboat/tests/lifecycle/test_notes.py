@@ -22,7 +22,7 @@ topics:
   - Statistical Heterogeneity
 added_date: 2026-06-05
 filed_date:
-distilled_date:
+distilled_in:
 blocked: false
 notebooklm_id: 794637b7-8d9d-44e5-a745-eaff627033cd
 tags: []
@@ -41,7 +41,7 @@ class TestParseFrontmatter:
     def test_empty_field_is_none(self):
         fm = parse_frontmatter(NOTE)
         assert fm["filed_date"] is None
-        assert fm["distilled_date"] is None
+        assert fm["distilled_in"] is None
 
     def test_quoted_title_with_colon_kept_whole(self):
         fm = parse_frontmatter(NOTE)
@@ -81,9 +81,9 @@ class TestSetFiledDate:
         cleared = set_filed_date(stamped, None)
         assert cleared == NOTE
 
-    def test_does_not_touch_distilled_date(self):
+    def test_does_not_touch_distilled_in(self):
         out = set_filed_date(NOTE, "2026-06-05")
-        assert "distilled_date:\n" in out
+        assert "distilled_in:\n" in out
 
     def test_missing_filed_date_line_raises(self):
         note = "---\ntype: source\n---\n"

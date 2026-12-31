@@ -24,7 +24,9 @@ def studio() -> Studio:
 def finished_and_distilled(world: World) -> None:
     """A note with every round on it, so that nothing is written before the notebook goes."""
     complete = dates("2026-04-01", "2026-04-10", "2026-05-10")
-    text = source(distilled_date="2026-06-09", quiz_id="quiz-1", quiz_completed_dates=complete)
+    text = source(
+        distilled_in='"[[Reviews/2026-06-09]]"', quiz_id="quiz-1", quiz_completed_dates=complete
+    )
     world.note.write_text(text, encoding="utf-8")
 
 

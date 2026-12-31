@@ -56,7 +56,7 @@ def test_a_ripe_book_is_distilled_from_its_own_note(world: World) -> None:
     review = world.review.read_text(encoding="utf-8")
     assert f"### A book of pages\n\nSource: ASIN:{ASIN}\n" in review
     after = world.book.read_text(encoding="utf-8")
-    assert after == before.replace("distilled_date:", f"distilled_date: {TODAY}")
+    assert after == before.replace("distilled_in:", f'distilled_in: "[[Reviews/{TODAY}]]"')
 
 
 def test_the_model_is_told_whose_words_a_books_note_holds(world: World) -> None:
@@ -78,7 +78,9 @@ def test_a_book_with_no_text_waits_for_some(world: World, body: str) -> None:
     assert world.book.read_text(encoding="utf-8") == held
 
 
-@pytest.mark.parametrize("fields", [{"distill": "false"}, {"distilled_date": "2026-06-01"}])
+@pytest.mark.parametrize(
+    "fields", [{"distill": "false"}, {"distilled_in": '"[[Reviews/2026-06-01]]"'}]
+)
 def test_a_book_that_is_not_ripe_is_taken_only_by_a_dry_run(
     world: World, fields: dict[str, str]
 ) -> None:
@@ -131,7 +133,7 @@ def test_a_book_edited_while_it_is_judged_gets_no_date(world: World, old: str, n
     report = run(world, Editing(extraction(), reconciliation()))
 
     after = world.book.read_text(encoding="utf-8")
-    assert parse_frontmatter(after)["distilled_date"] is None, report
+    assert parse_frontmatter(after)["distilled_in"] is None, report
     assert after == edited
     assert report["outcome"] != "distilled"
     assert report["reason"]

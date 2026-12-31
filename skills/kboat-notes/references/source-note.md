@@ -13,14 +13,14 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type sour
 | `reading` | Checkbox, set once by the human when reading starts and never reset — a finished source keeps it. It records that reading began (a "have read / am reading" marker), not a live "still in progress, not yet finished" state, so there is no chore of unchecking it on completion. No lifecycle transition turns on it, so a part-read source you keep stays honestly marked. Two routine steps do read it, in opposite directions: ticking it puts the source in the `kboat-notebook-health` sweep's own set, and takes it out of the daily pick's candidate pool for good (the `!reading` term — see [Daily pick](daily-pick.md#daily-pick)). An unticked source is still reached by that sweep wherever another phase meets it, and by a human naming it. |
 | `distill` | Checkbox (a disposition), set by the human. Opt-in to distil this source into the knowledge graph. Like any disposition, checking it takes the source off the active inbox at once; the distillation itself runs after the cooldown. Composes with `keep`: `distill` alone distils, then discards the notebook once its [quiz](studio.md) is done with, `distill` + `keep` distils but retains it. |
 | `keep` | Checkbox (a disposition), set by the human. Keep this source as a searchable "read later" entry and **retain its notebook**, so the reading-time dialogue survives. Checking it takes the source off the active inbox at once. Orthogonal to `distill` (they compose) but mutually exclusive with `dismiss`. Recall searches `keep` sources. |
-| `dismiss` | Checkbox (a disposition), set by the human. Abandon this source: take it off the inbox, discard its notebook after the cooldown, and exclude it from recall. The note (and any PDF) stays as a de-dup tombstone. Mutually exclusive with `keep`/`distill` — combining them is the ambiguous state the routine refuses to process. On a DLQ entry the checkbox is inert, so there it is written — or explicitly cleared, on a source that carries `distilled_date` — by [Procedure: abandon a blocked source](procedures.md#procedure-abandon-a-blocked-source), in the same record that clears `blocked`. |
+| `dismiss` | Checkbox (a disposition), set by the human. Abandon this source: take it off the inbox, discard its notebook after the cooldown, and exclude it from recall. The note (and any PDF) stays as a de-dup tombstone. Mutually exclusive with `keep`/`distill` — combining them is the ambiguous state the routine refuses to process. On a DLQ entry the checkbox is inert, so there it is written — or explicitly cleared, on a source that carries `distilled_in` — by [Procedure: abandon a blocked source](procedures.md#procedure-abandon-a-blocked-source), in the same record that clears `blocked`. |
 | `source_type` | `web_page` or `pdf`. |
 | `url` | The URL the source was queued with, stored as given — a PDF's included, and kept through a rescue. The one rewrite is a GitHub file link, stored as the rendered page or download URL `kboat-ingest queue` resolves it to. The slug hashes its canonical form, but the value itself is not canonicalized. Immutable, and never empty on either type: it is the note's identity and its only route back to the page, so a note without one can no longer be shown to be about anything, a re-capture of the same page cannot de-duplicate against it, and a distillation of it writes observations with no provenance to carry. A PDF is the half that cannot be recovered from — its file is on disk and its page is not — which is why the type does not excuse an empty one. |
 | `summary` | A concise one- or two-sentence summary in **Japanese**, captured at ingest from the NotebookLM source guide (translated if the guide returned another language). No marketing language; established acronyms (LLM, SDK, MCP) and proper nouns may stay as-is. Lets a source be recognised in recall results and browsed in the [Sources Base](bases.md#sources-base) after its notebook is gone. Same language rule as a repo note's `summary`. |
 | `topics` | A list of topic keywords from the source guide, in **English** (translated from the guide's keywords if they came back in another language). A primary lexical signal for recall — strongest for an English or technical-term query, while a Japanese query leans on `summary` instead; English keys also join across sources and sit alongside a repo note's (GitHub-derived) English `topics`. |
 | `added_date` | Date the source was ingested. |
 | `filed_date` | Date, stamped by the routine when it first observes any disposition (`distill`/`keep`/`dismiss`); cleared if every disposition is later unchecked. Empty until then. The clock that the cooldown counts from. |
-| `distilled_date` | Date, stamped by the routine when distillation completes. Empty until then. Terminal marker. |
+| `distilled_in` | Link to the review holding the report of this source's distillation (`[[Reviews/YYYY-MM-DD]]`), stamped by the routine when distillation completes. Empty until then. Terminal marker. |
 | `blocked` | Boolean, default `false`. Not a disposition, and never ticked or cleared by hand — it is written only by the procedures, through a `kboat-note write` record. A hidden flag, like `picked`: the DLQ view filters on it but no view carries it as a column, so it is not hand-toggled. Set `true` when the unattended ingest could not get the content it needed (see [Procedure: record a blocked source (DLQ)](procedures.md#procedure-record-a-blocked-source-dlq) for the cases), and cleared by one of the DLQ's two exits (see [The DLQ](#the-dlq-blocked-sources)). Always present (like `distill`) so the boolean Base filters never hit a missing property. |
 | `picked` | Boolean, default `false`, written on every source at creation like the other Base booleans — but managed by the routine's daily-pick step, not the human. Set `true` on the `web_page` sources the step surfaced for today (at most two) and reset to `false` on the rest each run, so it is a transient spotlight, not a disposition. A hidden flag: the Today view filters on it (`picked == true`) but never shows it as a column, so it is not hand-toggled. See [Daily pick](daily-pick.md#daily-pick). |
 | `body_chars` | Integer, absent until the daily pick first reads the source's body: that body's character count, not the extract's, written by the daily pick after the read and rewritten by each later one. The body does not change while the source waits, so a later run takes the length from here where it cannot fetch the body. Never hand-edited. See [Daily pick](daily-pick.md#daily-pick). |
@@ -60,13 +60,13 @@ The whole notebook — original plus any saved dialogue — is discarded last, a
 ## Source lifecycle and state
 
 `reading` is an independent checkbox (reading progress) that no lifecycle transition turns on; outside the lifecycle two routine steps read it — it selects the `kboat-notebook-health` sweep's own set and excludes the source from the daily pick's pool.
-The three **dispositions** — `distill`, `keep`, `dismiss` — are what the human sets to finish with a source; `filed_date` and `distilled_date` are dates the routine stamps.
+The three **dispositions** — `distill`, `keep`, `dismiss` — are what the human sets to finish with a source; `filed_date` and `distilled_in` are what the routine stamps.
 The dispositions share one effect — the source leaves the active inbox the moment any of them is checked (the Base filters on them, not on a date) — and otherwise mean different things: `distill` enters the knowledge graph, `keep` retains the source as a searchable archive with its notebook intact, `dismiss` abandons it.
 `keep` composes with `distill`; `dismiss` is exclusive of both.
 Because `reading` is orthogonal, a part-read source can be kept or distilled without touching `reading`.
 
 `filed_date` records when the routine first observed a disposition, not when the human checked it — a checkbox carries no timestamp — so the cooldown below counts from that first observation, and a stretch where the routine cannot run delays it.
-Unchecking every disposition clears `filed_date` and returns the source to the inbox — except on a source that carries `distilled_date`, where `distill` stays checked (unchecking it is the `distilled_without_distill` violation; see [Cross-field rules](validation.md#cross-field-rules)).
+Unchecking every disposition clears `filed_date` and returns the source to the inbox — except on a source that carries `distilled_in`, where `distill` stays checked (unchecking it is the `distilled_without_distill` violation; see [Cross-field rules](validation.md#cross-field-rules)).
 
 How many sources are sitting in each state below is reported by `kboat-validate --stats` — see [Backlog stats](validation.md#backlog-stats), which defines the counts over these same predicates, and [Cross-field rules](validation.md#cross-field-rules) for the states the validator reports as drift.
 
@@ -74,22 +74,22 @@ The routine (kboat-distill) drives the transitions:
 
 - Any disposition checked, `filed_date` empty → the routine stamps `filed_date`, starting a 7-day cooldown.
 - Every disposition unchecked, `filed_date` set → the routine clears `filed_date`, re-arming the source (back on the active list, cooldown abandoned).
-  - On an already-distilled source this is the state the validator reports, not a transition to reach on purpose: `distill` belongs checked wherever `distilled_date` stands.
+  - On an already-distilled source this is the state the validator reports, not a transition to reach on purpose: `distill` belongs checked wherever `distilled_in` stands.
 - **Ambiguous** (`dismiss` together with `keep` or `distill`) → never processed.
   - "Keep" and "discard" contradict, so the routine never guesses: it does nothing destructive and **reports it on every run, not gated by the cooldown** (ambiguity is non-destructive to detect, so there is no reason to wait).
   - The human resolves it; it shows in the Ambiguous Base view.
   - This check takes precedence over the cooldown branches below.
 - Once `filed_date` is at least 7 days old and the source is unambiguous, the routine acts, branching on the disposition:
-  - `distill` (and not `dismiss`) → the source is **ripe**: distil it, write the report, stamp `distilled_date`, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
+  - `distill` (and not `dismiss`) → the source is **ripe**: distil it, write the report, stamp `distilled_in`, then discard the notebook — **unless `keep` is also set**, in which case the notebook is retained.
     - One with a notebook and no `quiz_id` is left undistilled until a run has made its quiz ([Making the quiz](studio.md#making-the-quiz)).
     - A source with a `quiz_id` keeps its notebook until its quiz is done with ([When the notebook goes](studio.md#when-the-notebook-goes)).
     - A pass that did not finish with the source stamps nothing and discards nothing: the source stays ripe, so the notebook still grounds what never landed, and a later run distils it again (kboat-distill says which endings those are and how the replay avoids writing anything twice).
-  - `dismiss` (alone) → discard the notebook, leaving `distilled_date` empty.
+  - `dismiss` (alone) → discard the notebook, leaving `distilled_in` empty.
     - The note and any PDF stay as a de-dup tombstone, excluded from recall.
   - `keep` (alone) → nothing to do: the notebook is retained and the source rests as a searchable "read later" entry.
     - `keep` alone has no deferred action — it is a stable state from the moment it is checked.
 
-The ripe predicate is `distill && !dismiss && !blocked && filed_date <= today - 7 days && distilled_date` empty.
+The ripe predicate is `distill && !dismiss && !blocked && filed_date <= today - 7 days && distilled_in` empty.
 The dismiss predicate is `dismiss && !keep && !distill && !blocked && filed_date <= today - 7 days`.
 
 A source carries one more, disposition-independent predicate — the **needs-summary** (summary-backfill) set: `notebooklm_id` present (a live notebook) `&& !blocked && (summary empty || topics empty)`.
@@ -104,14 +104,14 @@ The cooldown gates only the destructive actions (`distill`, `dismiss`); during i
 `filed_date` is the *first*-filed time, so adding `distill` to a source kept long ago distils it on the next run (its cooldown has already elapsed) rather than waiting a fresh week.
 States are readable from the disposition flags plus the dates:
 
-- `distilled_date` set → distilled.
+- `distilled_in` set → distilled.
   - Where `quiz_id` is still present, its quiz is not done with, or the source is `keep`.
 - `keep` set with `notebooklm_id` present → a retained "read later" source.
 - `dismiss` set with `notebooklm_id` empty → an abandoned tombstone.
-- `distill` or `dismiss` set with `distilled_date` empty and `notebooklm_id` present → in flight.
+- `distill` or `dismiss` set with `distilled_in` empty and `notebooklm_id` present → in flight.
   - It is awaiting the cooldown, or, for `distill`, ripe and either waiting for its quiz to be made, where `quiz_id` is empty, or retried after a recorded error or a partial pass.
 
-For a ripe source the notebook is discarded last (when it is discarded at all — not under `keep`), after `distilled_date` is stamped and the review report is written, so nothing it holds is destroyed before it is recorded.
+For a ripe source the notebook is discarded last (when it is discarded at all — not under `keep`), after `distilled_in` is stamped and the review report is written, so nothing it holds is destroyed before it is recorded.
 The stamp is what the discard turns on, so a pass kboat-distill leaves unstamped — for a concept left unwritten, a review-report section it could not write, or a stamp the write did not make — leaves the notebook where it is.
 
 This state machine is purely mechanical — boolean and date predicates over frontmatter — so code decides it: `kboat.lifecycle`, whose pass stamps or clears `filed_date` and works out the ripe, dismiss, ambiguous and `needs_summary` sets.

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from kboat.frontmatter import Value, is_iso_date, is_yaml_int, parse_flow_list, repeated_keys
-from kboat.schema import BY_TYPE, SOURCE, Field, Kind, NoteSchema
+from kboat.schema import BY_TYPE, SOURCE, Field, Kind, NoteSchema, review_link
 
 
 class CrossFieldCode(StrEnum):
@@ -62,6 +62,13 @@ def _is_empty(value: Value) -> bool:
     return value is None or value == [] or (isinstance(value, str) and not value.strip())
 
 
+def _links_a_review(value: Value) -> bool:
+    if not isinstance(value, str):
+        return False
+    day = value[-12:-2]  # What a link to a day's review ends in, before its `]]`.
+    return is_iso_date(day) and value == review_link(day)
+
+
 def _kind_violation(f: Field, value: Value) -> str | None:
     if f.kind is Kind.BOOL:
         return None if isinstance(value, bool) else "not_bool"
@@ -69,6 +76,8 @@ def _kind_violation(f: Field, value: Value) -> str | None:
         return None if (isinstance(value, str) and value in f.enum) else "bad_enum"
     if f.kind is Kind.DATE:
         return None if is_iso_date(value) else "bad_date"
+    if f.kind is Kind.REVIEW:
+        return None if _links_a_review(value) else "bad_review_link"
     if f.kind is Kind.INT:
         # The writer's own definition of a number, so the pair cannot disagree:
         # what it writes bare is what this accepts, and what it had to quote is
@@ -109,19 +118,17 @@ def _check_fields(schema: NoteSchema, fm: dict[str, Value], path: str) -> list[V
 def _distilled_without_distill(fm: dict[str, Value], path: str) -> list[Violation]:
     """The one check for both distillable kinds, so they cannot drift apart.
 
-    `distilled_date` is the terminal marker of a distillation `distill` asked for,
-    so the date without the flag records a request the note says was never made.
+    `distilled_in` is the terminal marker of a distillation `distill` asked for,
+    so the link without the flag records a request the note says was never made.
     What follows differs by kind — a source with no disposition left reads as
     active again and has its `filed_date` cleared, returning something already in
     the knowledge graph to the inbox, while a Kindle book has no `filed_date` to
     lose — but the contradiction is the same, and so is the repair.
     """
-    if _is_empty(fm.get("distilled_date")) or fm.get("distill") is True:
+    if _is_empty(fm.get("distilled_in")) or fm.get("distill") is True:
         return []
     return [
-        Violation(
-            path, "distilled_date", CrossFieldCode.DISTILLED_WITHOUT_DISTILL, "distill not set"
-        )
+        Violation(path, "distilled_in", CrossFieldCode.DISTILLED_WITHOUT_DISTILL, "distill not set")
     ]
 
 

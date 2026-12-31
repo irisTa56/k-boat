@@ -55,7 +55,7 @@ def source(**fields: str) -> str:
         "topics": "\n  - paging",
         "added_date": "2026-06-01",
         "filed_date": "2026-06-02",
-        "distilled_date": "",
+        "distilled_in": "",
         "reading": "true",
         "distill": "true",
         "keep": "false",
@@ -80,7 +80,7 @@ def book(body: str = "> Pages are four kibibytes.\n\nWhy not larger?\n", **field
         "reading": "true",
         "finished": "true",
         "distill": "true",
-        "distilled_date": "",
+        "distilled_in": "",
         "added_date": "2026-06-01",
         "tags": "[]",
     } | fields

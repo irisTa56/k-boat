@@ -23,7 +23,7 @@ The note **write is owned by `kboat-note write`** (`kboat-note write --type kind
 | `reading` | Checkbox, set by the human when reading starts. Informational only (reading progress); drives no routine behaviour. |
 | `finished` | Checkbox, set by the human when the book is read to the end. Informational only; drives no routine behaviour. Its sole effect is in the Base: the reading-list view hides finished books (`finished != true`), so checking it takes the book off that list while leaving it in the All catalogue. |
 | `distill` | Checkbox, set by the human. Opt-in to distil this book into the knowledge graph (from the body). |
-| `distilled_date` | Date, stamped by the routine when distillation completes. Empty until then. Terminal marker. |
+| `distilled_in` | Link to the review holding the report of this book's distillation (`[[Reviews/YYYY-MM-DD]]`), stamped by the routine when distillation completes. Empty until then. Terminal marker. |
 | `added_date` | Date the note was created. |
 | `tags` | Empty for now. |
 
@@ -32,7 +32,7 @@ There is deliberately no `isbn` field: a Kindle product page shows the ASIN, not
 ## Kindle lifecycle and state
 
 Simpler than a source's, because there is no notebook to retain or discard and so nothing destructive to gate: no cooldown, and no `keep`/`dismiss`/`blocked`.
-A Kindle note is created, marked `reading` then `finished` as reading progresses, optionally marked `distill`, and once distilled carries `distilled_date`.
+A Kindle note is created, marked `reading` then `finished` as reading progresses, optionally marked `distill`, and once distilled carries `distilled_in`.
 The note is never deleted — it is a permanent catalogue and de-dup record.
 
 - `reading` — informational (reading progress), set when reading starts.
@@ -40,17 +40,17 @@ The note is never deleted — it is a permanent catalogue and de-dup record.
 - `finished` — informational, set by the human when the book is read to the end.
   - Drives no routine behaviour — the ripe predicate ignores it; its only effect is the Base reading-list view, which filters it out.
   - It is orthogonal to `distill`: a book can be distilled before or after it is marked finished.
-- `distill` checked and `distilled_date` empty → **ripe**: the routine distils the note body and stamps `distilled_date`.
+- `distill` checked and `distilled_in` empty → **ripe**: the routine distils the note body and stamps `distilled_in`.
   - Unlike a source there is no 7-day cooldown — a Kindle book is distilled on the next run after `distill` is checked.
   - A pass that leaves any of the book's concepts unwritten, or that could not write its review-report section, does not stamp, exactly as for a source, so the book stays ripe and a later run distils it again.
-- `distilled_date` set → distilled; a further run is a no-op.
-  - Re-distilling requires the human to clear `distilled_date` first, leaving `distill` checked — unchecking it while the stamp stands is the `distilled_without_distill` violation (see [Cross-field rules](validation.md#cross-field-rules)), which the validator reports on every run.
+- `distilled_in` set → distilled; a further run is a no-op.
+  - Re-distilling requires the human to clear `distilled_in` first, leaving `distill` checked — unchecking it while the stamp stands is the `distilled_without_distill` violation (see [Cross-field rules](validation.md#cross-field-rules)), which the validator reports on every run.
 
-The ripe predicate is `distill && distilled_date` empty.
+The ripe predicate is `distill && distilled_in` empty.
 `kboat.lifecycle` evaluates it alongside the source predicates; this skill is the spec, the code an implementation of it.
 A ripe book whose note names a key on more than one line is held out of that set as an anomaly, as a source is ([Source lifecycle and state](source-note.md#source-lifecycle-and-state)).
 
 Distillation reads the **note body** (the highlights/notes).
-A ripe book whose body has no extractable text — empty, or only image embeds / whitespace — cannot be distilled: the routine reports it and leaves `distilled_date` empty so it re-surfaces once the body is filled.
+A ripe book whose body has no extractable text — empty, or only image embeds / whitespace — cannot be distilled: the routine reports it and leaves `distilled_in` empty so it re-surfaces once the body is filled.
 Provenance from a concept note back to a Kindle book is an observation carrying the ASIN — `- [source] <title> — ASIN:<asin>`, where `<asin>` is the note's filename (the bare ASIN).
 The vault and knowledge roots differ, so a wikilink could not resolve; the ASIN is stable and root-independent.

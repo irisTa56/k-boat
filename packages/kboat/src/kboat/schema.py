@@ -28,6 +28,7 @@ class Kind(Enum):
     ENUM = auto()  # one of a fixed set of strings
     BOOL = auto()  # true / false
     DATE = auto()  # YYYY-MM-DD
+    REVIEW = auto()  # a link to one day's review, as `review_link` writes it
     STR = auto()  # any scalar string (URLs, ISO timestamps, loose dates)
     INT = auto()  # an integer
     STR_LIST = auto()  # a list of strings
@@ -153,7 +154,7 @@ SOURCE = NoteSchema(
         Field("topics", Kind.STR_LIST, empty_ok=True),
         Field("added_date", Kind.DATE, stamp="created"),
         Field("filed_date", Kind.DATE, empty_ok=True),
-        Field("distilled_date", Kind.DATE, empty_ok=True),
+        Field("distilled_in", Kind.REVIEW, empty_ok=True),
         _bool("blocked"),
         _bool("picked"),
         # What the daily pick's body read found, absent until the first read, so
@@ -189,7 +190,7 @@ KINDLE = NoteSchema(
         _bool("reading"),
         _bool("finished"),
         _bool("distill"),
-        Field("distilled_date", Kind.DATE, empty_ok=True),
+        Field("distilled_in", Kind.REVIEW, empty_ok=True),
         Field("added_date", Kind.DATE, stamp="created"),
         Field("tags", Kind.STR_LIST, empty_ok=True),
     ),
@@ -281,6 +282,13 @@ NOTES_DIR = "Notes"
 # The image for each distilled source that has one. No precondition either: the first image
 # saved makes the folder.
 INFOGRAPHICS_DIR = "Infographics"
+
+
+def review_link(day: str) -> str:
+    """The Obsidian link to the review of `day`.
+
+    It names the folder, since a daily note of the human's own can have the same name."""
+    return f"[[{REVIEWS_DIR}/{day}]]"
 
 
 # Where the human's own notes are can come from the environment, unlike the other folders
