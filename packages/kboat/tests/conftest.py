@@ -4,7 +4,7 @@ import fcntl
 import os
 import tempfile
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,27 @@ def _names_under(root: Path) -> frozenset[str]:
 
 
 _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
+
+
+# How long a test, or its setup or teardown, may take unless marked `slow`. A commit waits for
+# the whole suite, and a few tests that wait or start processes come to most of its time. Wide
+# enough that a busy machine does not fail a test that is quick on an idle one.
+SLOW_SECONDS = 3.0
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    if report.passed and call.duration > SLOW_SECONDS and not item.get_closest_marker("slow"):
+        report.outcome = "failed"
+        report.longrepr = (
+            f"{item.nodeid}: its {call.when} took {call.duration:.2f} s, over the "
+            f"{SLOW_SECONDS} s a test may take. Make it quicker, or where the time is what "
+            "it tests, mark it `@pytest.mark.slow` and say why there."
+        )
+    return report
 
 
 # Where each `pytest-xdist` worker leaves what failed after it had reported itself finished.
