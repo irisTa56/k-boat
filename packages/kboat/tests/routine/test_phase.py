@@ -120,6 +120,7 @@ def test_a_phase_past_its_time_is_cut_off_with_what_it_started(
     named = tmp_path / "pid"
     pass_limit_once_written(monkeypatch, named)
     end = launch("distill", [*_python(_parent()), str(named)], seconds=LIMIT)
+    assert _since_written(named) < 10
     assert end.broke is not None
     assert "cut off" in end.broke
     assert _gone(int(named.read_text()))
