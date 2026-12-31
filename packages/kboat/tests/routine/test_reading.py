@@ -62,7 +62,7 @@ def test_a_second_run_moves_the_lists_above_its_own_part(vault: Path) -> None:
 
 def test_a_second_run_keeps_what_the_reader_made_of_the_lists(vault: Path) -> None:
     first = _after(vault, Launcher())
-    mine = READING.replace("Sources.base", "Sources.base#Shelf") + "\n### Later\n\nmy own words\n"
+    mine = READING.replace("Sources.base", "Sources.base#Shelf") + "\nmy own words\n"
     _review(vault).write_text(first.replace(READING, mine), encoding="utf-8")
     note = _after(vault, Launcher())
     assert note.startswith(f"{FRONT}\n{mine}\n## Run ")
@@ -86,3 +86,18 @@ def test_the_copy_kept_with_the_logs_has_no_lists(vault: Path) -> None:
     run(vault, TODAY, Launcher(), wait_s=0.01, retry_s=0)
     [kept] = (vault.parent / "logs").glob("routine-*.md")
     assert "## Reading" not in kept.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        pytest.param("### Read\n\nSource: https://example.com/d\n", id="distilled-reading"),
+        pytest.param("# Memo\n\nmy own words\n", id="readers-own-section"),
+    ],
+)
+def test_a_section_after_the_lists_is_not_carried_above_the_run(vault: Path, section: str) -> None:
+    _review(vault).write_text(f"{FRONT}\n{READING}\n{section}", encoding="utf-8")
+    note = _after(vault, Launcher())
+    assert note.count(READING) == 1
+    assert note.count(section) == 1
+    assert note.index(READING) < note.index("\n## Run ") < note.index(section)

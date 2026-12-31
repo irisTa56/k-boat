@@ -73,7 +73,7 @@ A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindl
 
 - It stands right above the newest run, below that run's quizzes, since the readings below the run are long enough to bury it.
 - No view is named, so each shows the first view of its Base, whichever the reader has put there.
-- A note holds one: a later run of the day moves it up above its own part, with whatever the reader wrote under its heading, and puts one where there is none.
+- A note holds one: a later run of the day moves it up above its own part, with whatever the reader wrote there before the next heading, and puts one where there is none.
 - Every daily run that writes its report puts it, one stopped by its preconditions included, and a distillation alone does not.
   - So a review that a distillation made has none until a daily run writes to it.
   - The copy of a report kept beside the logs has none, since nothing there shows a Base.
