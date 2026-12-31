@@ -29,23 +29,33 @@ def _names_under(root: Path) -> frozenset[str]:
 _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
-# How long a test, or its setup or teardown, may take unless marked `slow`. A commit waits for
-# the whole suite, and a few tests that wait or start processes come to most of its time. It
+# How long a test may take, its setup and teardown included, unless marked `slow`. A commit waits
+# for the whole suite, and a few tests that wait or start processes come to most of its time. It
 # leaves room for a machine that several runs of the suite share.
 SLOW_SECONDS = 2.0
+
+_TAKEN = pytest.StashKey[float]()
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    """Fail a test over the limit, at its teardown: failed any sooner, a long setup would keep
+    the test itself from running, and an unexpected pass would not count against the run."""
     report = yield
-    if report.passed and call.duration > SLOW_SECONDS and not item.get_closest_marker("slow"):
+    taken = item.stash[_TAKEN] = item.stash.get(_TAKEN, 0.0) + call.duration
+    if (
+        call.when == "teardown"
+        and report.passed
+        and taken > SLOW_SECONDS
+        and not item.get_closest_marker("slow")
+    ):
         report.outcome = "failed"
         report.longrepr = (
-            f"{item.nodeid}: its {call.when} took {call.duration:.2f} s, over the "
-            f"{SLOW_SECONDS} s a test may take. Make it quicker, or where the time is what "
-            "it tests, mark it `@pytest.mark.slow` and say why there."
+            f"{item.nodeid} took {taken:.2f} s, over the {SLOW_SECONDS} s a test may take. "
+            "Make it quicker, or where the time is what it tests, mark it `@pytest.mark.slow` "
+            "and say why there."
         )
     return report
 
