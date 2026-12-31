@@ -1095,9 +1095,9 @@ def test_a_question_that_may_be_wrong_is_linked_and_not_told(vault: Path) -> Non
     entry = quizzed("due", check=check, open_errors=[4, 10])
     _run(vault, Launcher(ended("studio", quizzes=[entry])))
     _, _, below = _quizzes(_note(vault)).partition("|source note]])\n")
-    errors = "[[Sources/QuizErrors/999999999999-"
+    said, errors = "may be wrong, as numbered when checked", "[[Sources/QuizErrors/999999999999-"
     assert below.rstrip("\n") == (
-        f"  - may be wrong: {errors}4|Question 4]]\n  - may be wrong: {errors}10|Question 10]]"
+        f"  - {said}: {errors}4|Question 4]]\n  - {said}: {errors}10|Question 10]]"
     )
     assert "Mappings" not in _note(vault)
 

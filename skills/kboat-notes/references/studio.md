@@ -74,14 +74,16 @@ done: false
 
 [[Sources/<slug>]] <the source's title>
 
-Question <n>: <the question's text>
+Question <n>, as numbered when checked: <the question's text>
 
-- <what is wrong with it>
+> [!warning]- Why (gives the answer away)
+> - <what is wrong with it>
 
 Where the answer the quiz accepts is the wrong one, hide the question in the quiz, and it no longer counts.
 ```
 
-- It gives the question's text because the quiz numbers its questions anew once one is hidden.
+- It gives the question's text because the quiz numbers its questions anew once one is hidden, and `<n>` does not follow.
+- What is wrong is folded, so that the reader can see which question is meant before they answer it.
 - `done` is the reader's, ticked once they have dealt with it. Until then every review that lists the quiz links to the note ([The quizzes](review-note.md#the-quizzes)).
 - The notes last as long as the quiz: whatever clears `quiz_id` deletes them with it, since they tell of nothing the reader can still open.
 - Another check of the source's quiz replaces them all.

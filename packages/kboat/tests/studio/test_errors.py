@@ -51,8 +51,9 @@ def test_each_question_at_fault_gets_a_note_of_its_own(world: World, studio: Stu
     assert (_folder(world) / f"{SLUG}-1.md").read_text(encoding="utf-8") == (
         "---\ndone: false\n---\n\n"
         f"[[Sources/{SLUG}]] How !\\[it](u) works\n\n"
-        "Question 1: What does !\\[it](u) hold?\n\n"
-        "- Mappings, !\\[not](u) pages.\n- Two are right.\n\n"
+        "Question 1, as numbered when checked: What does !\\[it](u) hold?\n\n"
+        "> [!warning]- Why (gives the answer away)\n"
+        "> - Mappings, !\\[not](u) pages.\n> - Two are right.\n\n"
         "Where the answer the quiz accepts is the wrong one, hide the question in the quiz, "
         "and it no longer counts.\n"
     )

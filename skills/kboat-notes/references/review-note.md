@@ -49,12 +49,12 @@ A `## Quizzes` part (`kboat.studio.review`) opens the note, above the reading li
 To drop a quiz and its remaining rounds, tick `quiz_dropped` in its source note.
 
 - [<title>](<the quiz>) — Round 1 ([[Sources/<slug>|source note]])
-  - may be wrong: [[Sources/QuizErrors/<slug>-5|Question 5]]
+  - may be wrong, as numbered when checked: [[Sources/QuizErrors/<slug>-5|Question 5]]
 ```
 
 - The title opens the quiz itself, since a notebook can hold several of one name.
 - Under it stands each question that may be wrong and that the reader has not marked `done` ([A question that may be wrong](studio.md#a-question-that-may-be-wrong)).
-  - It is a link and not an embed, since what is wrong gives the answer away.
+  - It is a link and not an embed, to keep what gives the answer away out of the review.
 - One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round, and a line that says what became of it; why is among what the run's report says needs a person.
 - The part holds nothing of its own, neither a box nor what was found, so a later run of the day writes it anew, and takes it out where no quiz is to be listed any more.

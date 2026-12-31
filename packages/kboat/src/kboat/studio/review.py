@@ -50,8 +50,10 @@ def _entry(quiz: dict[str, Any]) -> list[str]:
     told = [] if offered else [_NOT_OFFERED[quiz["outcome"]]]
     if check is not None and check["state"] == State.NOT_CHECKED:
         told.append(f"not checked for errors yet: {as_shown(check['reason'])}")
-    # A link and no embed, since what is wrong gives the answer away.
-    told += [f"may be wrong: [[{error_path(slug, n)}|Question {n}]]" for n in quiz["open_errors"]]
+    told += [
+        f"may be wrong, as numbered when checked: [[{error_path(slug, n)}|Question {n}]]"
+        for n in quiz["open_errors"]
+    ]
     return [
         f"- {_link(quiz)}{round_} ([[{DIR_BY_TYPE['source']}/{slug}|source note]])",
         *(f"  - {line}" for line in told),
