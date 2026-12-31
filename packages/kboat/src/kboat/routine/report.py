@@ -27,6 +27,21 @@ from .phase import Ended
 from .verdict import LOGIN, RESTORE, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
+# Each shows the first view of its Base, since it names none.
+_READING = """## Reading
+
+![[Feeds.base]]
+
+![[Sources.base]]
+
+![[Kindles.base]]
+"""
+# Each line of it, with the blank one below.
+_READING_LINE = re.compile(
+    rf"^(?:{'|'.join(map(re.escape, filter(None, _READING.splitlines())))})(?:\n{{1,2}}|\Z)",
+    re.MULTILINE,
+)
+_RUN = re.compile(r"^## Run ", re.MULTILINE)
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
@@ -106,16 +121,20 @@ def _folded(title: str, lines: Sequence[str]) -> list[str]:
 
 
 def put(vault: Path, today: str, report: str) -> None:
-    """Put `report` above all else in the day's review note, made where there is none.
+    """Put `report` above all else in the day's review note, made where there is none, with
+    the lists to read from right above its run.
 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
     path, held = opened(vault, today)
     head, body = _split(undone(held) if _waits(report) else held)
+    # Those an earlier run of the day put there, wherever they stand by now.
+    body = _READING_LINE.sub("", body)
+    at = ran.start() if (ran := _RUN.search(report)) else 0
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
-    atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
+    atomic_write_text(path, f"{head}\n{report[:at]}{_READING}\n{report[at:]}\n{heading}{body}")
 
 
 def settle(vault: Path, today: str) -> None:

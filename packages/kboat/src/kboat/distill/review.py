@@ -109,7 +109,7 @@ def opened(vault: Path, today: str) -> tuple[Path, str]:
         return path, path.read_text(encoding="utf-8")
     if name_occupied(path):
         raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
-    return path, f"---\ntype: review\ndate: {today}\ndone: false\n---\n"
+    return path, "---\ndone: false\n---\n"
 
 
 def undone(note: str) -> str:

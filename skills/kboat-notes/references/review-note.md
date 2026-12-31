@@ -1,24 +1,28 @@
 # Review note (`Reviews/*.md`)
 
 A review report (`Reviews/YYYY-MM-DD.md`, written by the daily run and by kboat-distill) is a plain Markdown document, not a schema'd note: it sits outside `kboat.schema`, so `kboat-note` never writes it and `kboat-validate` never checks it.
-It holds the quizzes to answer ([The quizzes](#the-quizzes)), below them the report of the day's `kboat-routine` run ([The run's report](#the-runs-report)), and last a section for each reading distilled that day (kboat-distill "Review report").
-It carries only a small frontmatter block, written once when the first of the two creates the file, to drive the [Review Base](bases.md#review-base):
+It is the one note to open each day, and holds, from the top:
+
+- the quizzes to answer ([The quizzes](#the-quizzes));
+- the lists to read from ([The reading lists](#the-reading-lists));
+- the report of the day's `kboat-routine` run ([The run's report](#the-runs-report));
+- a section for each reading distilled that day (kboat-distill "Review report").
+
+The list of the reviews is the `Reviews/` folder itself.
+Leaving the finished ones out of it is for a file-list plugin that hides notes by a property, set to hide `done: true`; without one they stay listed.
+
+It carries only a small frontmatter block, written once when the first of the two creates the file:
 
 ```yaml
 ---
-type: review
-date: <YYYY-MM-DD>
 done: false
 ---
 ```
 
-- `type: review` — the Base filter key, parallel to `source`/`kindle`/`repo`.
-  - It is also what keeps a report *in* the Base: the Base's top filter is `type == "review"`, so a report written without this block drops out of the Base entirely (not just the `done` column) — which is why the block is mandatory, see kboat-distill "Review report".
-- `date` — the run date, the same value as the filename; the Base's sort key (the filename is already a date, so date and filename order are identical, but a typed property is the explicit, robust key).
-- `done` — whether the note is off the reader's list: no longer the day's own, and with nothing in it left to tick. The always-present boolean here.
-  - A Base cannot see the checkboxes in a note's body, so the daily run sets it from them ([Checkboxes in the body](#checkboxes-in-the-body)).
+- `done` — whether the note is off the reader's list: no longer the day's own, and with nothing in it left to tick.
+  - What hides a note by a property does not see the checkboxes in its body, so the daily run sets it from them ([Checkboxes in the body](#checkboxes-in-the-body)).
   - The reader may tick it too, for a day they want off the list with boxes left unticked, and it stays ticked until something new is added to that note.
-  - It is always present so the Base can filter `done != true`, the same always-present-boolean rule the other Bases follow.
+  - It is written with the file, since the daily run sets only a `done` that is there.
 
 ## Checkboxes in the body
 
@@ -39,7 +43,7 @@ A quiz to answer has none, since its grades alone say that it was.
 
 ## The quizzes
 
-A `## Quizzes` part (`kboat.studio.review`) stands above the run's report on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
+A `## Quizzes` part (`kboat.studio.review`) stands above the reading lists where the run has a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
 
 - Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
 - Under it stands the box that drops it.
@@ -49,9 +53,32 @@ A `## Quizzes` part (`kboat.studio.review`) stands above the run's report on a d
 - One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
 
+## The reading lists
+
+A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindle Bases, so that the day's note is where the reader starts from:
+
+```markdown
+## Reading
+
+![[Feeds.base]]
+
+![[Sources.base]]
+
+![[Kindles.base]]
+```
+
+- It stands right above the newest run, below that run's quizzes, since the readings below the run are long enough to bury it.
+- No view is named, so each shows the first view of its Base, whichever the reader has put there.
+- A note holds one: a later run of the day takes these lines out wherever they stand and puts them above its own part.
+  - A line the reader wrote or changed there stays where it was, as the rest of the note does.
+- Every daily run that writes its report puts it, one stopped by its preconditions included, and a distillation alone does not.
+  - So a review that a distillation made has none until a daily run writes to it.
+  - The copy of a report kept beside the logs has none, since nothing there shows a Base.
+- An embedded Base shows what the vault holds now and not on that day, so an older review shows the same lists, and it is left there.
+
 ## The run's report
 
-`kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part above what the note already held, on every day, a day with nothing distilled included.
+`kboat-routine` (`kboat.routine.report`) puts one `## Run HH:MM` part above what the note already held, but for the reading lists, on every day, a day with nothing distilled included.
 A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.

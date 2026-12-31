@@ -7,7 +7,6 @@ The Repo Base section's prose and its block also name different view sets, which
 - [Sources Base](#sources-base)
 - [Kindle Base](#kindle-base)
 - [Repo Base](#repo-base)
-- [Review Base](#review-base)
 
 ## Sources Base
 
@@ -21,7 +20,7 @@ A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives e
 - **DLQ** — sources ingest could not complete
 
 The **Today** view is listed first so it is the default Obsidian opens (a Base shows its first view on open, as the [Kindle Base](#kindle-base) notes).
-The Today view is the reading entry point, mobile included: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
+The Today view is where a day's reading of sources starts, mobile included, and what the [day's review](review-note.md#the-reading-lists) shows of this Base: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
 Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the two picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).
 The to-read inboxes filter `distill != true && keep != true && dismiss != true && blocked != true` — readable, undispositioned sources only (a blocked source has no content to read, so it belongs in the DLQ, not the inbox).
 The All inbox adds no type filter, so it is exhaustive over that set: every readable, undispositioned source appears whatever its `source_type`.
@@ -302,37 +301,5 @@ views:
       - last_commit
     sort:
       - property: last_commit
-        direction: DESC
-```
-
-## Review Base
-
-A standalone Base in `Bases/`, `Reviews.base`, over `type == "review"`, leading with a **To check** view (`done != true`) so the default view on open is exactly "the day's report, and those with something left for me", followed by an **All** view.
-Both sort by the `date` property descending — newest first — and carry the `done` checkbox as the first column, so that a report can be taken off the list inline with its boxes left as they are.
-The reports are named by date, so the file name itself is the readable link column (no `title_link` formula needed) and `date` is the sort key only, not a second column.
-
-```yaml
-filters:
-  and:
-    - type == "review"
-views:
-  - type: table
-    name: To check
-    filters:
-      and:
-        - done != true
-    order:
-      - done
-      - file.name
-    sort:
-      - property: date
-        direction: DESC
-  - type: table
-    name: All
-    order:
-      - done
-      - file.name
-    sort:
-      - property: date
         direction: DESC
 ```

@@ -35,9 +35,10 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
 - `Infographics/` — the infographic of each distilled source that has one, shown in its review.
-- `Reviews/` — one note per date, never two.
-  - It holds the quizzes that are due, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
+- `Reviews/` — one note per date, never two, and the one to open each day.
+  - It holds the quizzes that are due, the Feeds, Sources and Kindle Bases embedded to read from, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
   - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
+  - The folder itself is the list of them: a file-list plugin that hides notes by a property can leave out those with `done: true`, and without one the finished reviews stay listed.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
   - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.
@@ -56,7 +57,6 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
     - a DLQ view of unfetched sources.
   - `Kindles.base` — over the Kindle books: a Reading-list view (books not yet finished, shown by default), an All catalogue, and a To-distill view.
   - `Repos.base` — over the GitHub repos: an All catalogue and an Active view.
-  - `Reviews.base` — over the review reports: a To check view (shown by default) and an All view, each with its `done` checkbox.
   - `Feeds.base` — over the feed-filter items, with the triage views that member's own docs describe.
 
 Every folder above but `Bases/`, `Infographics/` and those of your own notes, and the open-questions file, must exist before a scheduled run: `kboat-doctor` checks them first and stops the run if one is absent, since a folder that has gone missing is indistinguishable from a vault that has not finished syncing.
@@ -82,7 +82,7 @@ The detailed conventions and procedures live in skills, so they are documented o
 - [`kboat-notes`](skills/kboat-notes/SKILL.md) — K-Boat's note types and their lifecycle, deferring to `kboat-vault-conventions` for the shared mechanics. It covers:
   - source-, Kindle-, and repo-note frontmatter
   - the lifecycle state machines
-  - the Sources, Kindle, Repos, and Reviews Bases
+  - the Sources, Kindle, and Repos Bases
   - where concept notes live
   - what a concept note's `## Observations` looks like once more than one reading has fed it
 - [`kboat-ingest`](skills/kboat-ingest/SKILL.md) — queue ingestion: draining the vault's `Queue/` folder (one `Queue/*.md` capture per URL, filled by the capture bookmarklet that `kboat-bookmarklet` prints) into source notes, each with its own 1:1 notebook; a GitHub repository's own URL becomes a `Repos/` note instead, as `kboat-repos add` makes one, while a link deeper into a repository (an issue, a release, a file) stays a source.
@@ -130,7 +130,7 @@ It runs `kboat-doctor` as a precondition and refreshes the NotebookLM login, the
 6. the check of the notebooks
 7. `kboat-validate --stats`
 
-Its report goes to the top of the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
+Its report goes into the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
 A login that cannot be refreshed stops the run before any phase, and so does a failed precondition: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.
 
 A source ingest cannot fetch — a PDF behind a CAPTCHA wall, or a member-only web page, say — is not lost: it lands in a **DLQ** (a `blocked` note, shown in a DLQ view of the Base) instead of silently failing.
