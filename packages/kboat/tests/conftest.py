@@ -1,8 +1,9 @@
 """Shared fixtures and helpers for the `kboat` suite."""
 
 import fcntl
-import gc
 import os
+import tempfile
+import traceback
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -28,19 +29,37 @@ def _names_under(root: Path) -> frozenset[str]:
 _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
-@pytest.fixture(autouse=True, scope="session")
-def late_leaks_surface_in_the_last_test(request: pytest.FixtureRequest) -> Iterator[None]:
-    """Have a file still open when the last test ends fail that test.
+# Where each `pytest-xdist` worker leaves what failed after it had reported itself finished.
+_LATE_FAILURES = pytest.StashKey[Path]()
 
-    Pytest looks for one once the session is over too, but a `pytest-xdist` worker loses
-    a failure that comes that late, and the run passes.
-    """
-    yield
-    # The last test holds the values of its own fixtures until its teardown is over.
-    for item in request.session.items:
-        if isinstance(item, pytest.Function) and item.funcargs:
-            item.funcargs.clear()
-    gc.collect()
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    config: pytest.Config = node.config
+    if _LATE_FAILURES not in config.stash:
+        made = tempfile.TemporaryDirectory()
+        config.add_cleanup(made.cleanup)
+        config.stash[_LATE_FAILURES] = Path(made.name)
+    node.workerinput["late_failures"] = str(config.stash[_LATE_FAILURES])
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_unconfigure(config: pytest.Config) -> Iterator[None]:
+    """Have a failure here in a worker, such as a leaked file pytest finds only now, fail
+    the run, as it does without workers: `pytest-xdist` drops one that comes this late."""
+    try:
+        yield
+    except Exception:
+        worker = getattr(config, "workerinput", None)
+        if worker is not None:
+            left = Path(worker["late_failures"]) / worker["workerid"]
+            left.write_text(traceback.format_exc(), encoding="utf-8")
+        raise
+    if _LATE_FAILURES in config.stash:
+        # The workers have ended by now: `pytest-xdist` waits for them as the session finishes.
+        late = sorted(config.stash[_LATE_FAILURES].iterdir())
+        if late:
+            raise RuntimeError("\n".join(f"{p.name}: {p.read_text('utf-8')}" for p in late))
 
 
 @pytest.fixture(autouse=True)
