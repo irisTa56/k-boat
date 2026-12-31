@@ -57,7 +57,7 @@ A run that was stopped or failed itself writes none, so its absence is no sign t
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.
   - Some of the first is not notified, being no failure of the run, though a later run seldom ends it either, such as a blocked source, a page captured again after it was dismissed or distilled, or a repository GitHub no longer shows.
   - A command beside one only takes the same thing again, so the reason has to be cleared first.
-    - Beside a notebook that lost its original, it is the command that adds the original back.
+    - Beside a notebook that lost its original, it is the command that adds the original back, with nothing to clear first.
   - There is none where nothing is left to take again.
 - The phases follow, each with how it ended, what it did, why a model judged so of what it wrote or picked, and its log, then the warnings and every model call by its session id.
   - The phases and the model calls are each folded in a callout, so that the readings below are near at hand.

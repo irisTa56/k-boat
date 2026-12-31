@@ -932,6 +932,38 @@ def test_the_login_is_not_said_to_take_the_same_thing_again(vault: Path) -> None
     assert "same thing again" not in section
 
 
+def _said_of_commands(section: str) -> str:
+    """The section's own prose: what is left without the findings and the commands."""
+    prose = re.sub(r"(?ms)^```.*?^```$", "", section)
+    return "\n".join(line for line in prose.splitlines() if not line.startswith("- [ ] "))
+
+
+def test_a_restore_is_said_to_add_the_original_back_not_to_take_the_same_thing_again(
+    vault: Path,
+) -> None:
+    section = _asks(vault, ended("notebooks", sources=[checked("lost")]))
+    assert "\n```sh\nkboat-notebooks restore eeeeeeeeeeee\n```\n" in section
+    said = _said_of_commands(section)
+    assert "same thing" not in said
+    assert "first clear" not in said
+    assert "original" in said
+
+
+def test_a_restore_beside_another_command_leaves_that_one_taking_the_same_thing_again(
+    vault: Path,
+) -> None:
+    section = _asks(
+        vault,
+        ended("ingest", captures=[capture("needs_human")]),
+        ended("notebooks", sources=[checked("lost")]),
+    )
+    assert "\n```sh\nkboat-ingest queue\n```\n" in section
+    assert "\n```sh\nkboat-notebooks restore eeeeeeeeeeee\n```\n" in section
+    said = _said_of_commands(section)
+    assert "same thing again" in said
+    assert "original" in said
+
+
 def test_the_report_waits_minutes_for_a_vault_another_run_holds(
     vault: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

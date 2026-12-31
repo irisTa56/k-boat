@@ -104,7 +104,7 @@ _FULL: dict[str, dict[str, Any]] = {
         "picks": [{"slug": "eeeeeeeeeeee", "title": "Picked", "reason": "short"}],
         "dropped": [{"slug": "d", "title": "D", "stage": "final", "reason": "long"}],
         "reads": [_READ],
-        "notebooks": [{"slug": "n", "state": "lost", "reason": "empty"}],
+        "notebooks": [{"slug": "n", "title": "T", "state": "lost", "reason": "empty"}],
         "notebooklm": "not opened",
         "calls": [CALL],
         "written": {

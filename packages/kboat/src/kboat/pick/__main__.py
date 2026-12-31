@@ -15,7 +15,7 @@ mirroring `kboat-lifecycle`. Its report:
 - `reads`, each shortlisted body read: its `outcome` (`read`, `no_body`, `not_read`),
   `why` where it was not read, and what the read found;
 - `notebooks`, each candidate whose notebook no longer holds its original, with its
-  `state` (`lost`, `ambiguous`, `gone`), for the reader to act on;
+  `title` and its `state` (`lost`, `ambiguous`, `gone`), for the reader to act on;
 - `notebooklm`, why NotebookLM could not be opened, or null;
 - `calls`, each model call's `purpose`, `session_id`, `model` and `error`, a body read's with
   its `slug`;

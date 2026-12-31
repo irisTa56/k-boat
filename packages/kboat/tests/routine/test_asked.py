@@ -69,7 +69,9 @@ def _health(outcome: str, **more: Any) -> Ended:
 
 
 def _picked(state: str) -> Ended:
-    return ended("pick", notebooks=[{"slug": "f" * 12, "state": state, "reason": "why"}])
+    return ended(
+        "pick", notebooks=[{"slug": "f" * 12, "title": "T", "state": state, "reason": "why"}]
+    )
 
 
 def _reading(outcome: str, state: str | None, why: str | None = "doubted") -> Ended:
@@ -574,7 +576,7 @@ def test_a_lost_original_is_told_in_the_same_words_by_every_phase(
 ) -> None:
     end = _health("lost") if found == "notebooks" else _lost_in(found)
     [told] = [f["text"] for f in _asked(tmp_path, end) if f["command"] != _DISTIL]
-    assert re.fullmatch(r"the notebook of .+: lost: (doubted|why.*)", told)
+    assert re.fullmatch(r"the notebook of \S+ .+: lost: (doubted|why.*)", told)
 
 
 @pytest.mark.parametrize("health", ["no entry", "broken", "retry", "needs_human"])

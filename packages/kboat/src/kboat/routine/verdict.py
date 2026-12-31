@@ -6,10 +6,10 @@ What is quiet is a state the pipeline is designed to be in, or a failure the nex
 meets again by itself. One of those states may still wait for a person, whom the report
 alone then tells.
 
-A finding's command only takes the same thing again: whether that would now go through is
-not judged, since the reason stands beside it and names the skill that says what
-to do. It has none where nothing is left to take again, or where a second run would hide
-what the first one found.
+A finding's command only takes the same thing again, except `RESTORE`, which adds a lost
+original back. Whether it would now go through is not judged, since the reason stands beside
+it and names the skill that says what to do. It has none where nothing is left to take again,
+or where a second run would hide what the first one found.
 
 Only the report and the log tell what was found: nothing here reaches the notification,
 whose line is fixed (`line`), since much of the text is a page's own.
@@ -40,6 +40,9 @@ from .phase import Ended
 # longer does.
 LOGIN = "mise run nblm:login"
 ANOMALY = "anomaly — check run summary"
+
+# The command that adds a lost original back, given the source's slug.
+RESTORE = "kboat-notebooks restore"
 
 # The states of a notebook that does not show its original.
 _LOST = tuple(s.name.lower() for s in (State.LOST, State.AMBIGUOUS, State.GONE))
@@ -518,7 +521,7 @@ def _notebook(phase: str, entry: dict[str, Any], state: str, reason: str | None)
     slug = entry["slug"]
     # Nothing can be added back to a notebook in the other states, until a person sees to it.
     lost = state == State.LOST.name.lower()
-    command = shlex.join(["kboat-notebooks", "restore", slug]) if lost else _check(slug)
+    command = f"{RESTORE} {shlex.quote(slug)}" if lost else _check(slug)
     return Finding(phase, text, True, command, see=_A_CHECK, notebook=slug)
 
 

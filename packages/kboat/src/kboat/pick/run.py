@@ -98,7 +98,12 @@ def _read_one(
         found = look(nblm, notebook_id, source, stored)
         if found.state in _NOTEBOOK_STATES:
             state = _NOTEBOOK_STATES[found.state]
-            done.notebook = {"slug": done.slug, "state": state, "reason": found.reason or ""}
+            done.notebook = {
+                "slug": done.slug,
+                "title": candidate["title"],
+                "state": state,
+                "reason": found.reason or "",
+            }
         if found.original is None:
             done.why = found.reason
             return done

@@ -19,9 +19,11 @@ from kboat.nblm import Held, Notebook, NotebookLM, NotebookLMError, NotebookLMUn
 from kboat.pick import run as run_module
 from kboat.pick.notes import parse_frontmatter
 from kboat.pick.run import run
+from kboat.routine.verdict import judge
 from kboat.schema import questions_file
 
 from ..fake_runner import FakeRunner
+from ..routine.world import ended
 
 TODAY = "2026-06-12"
 BODY = (
@@ -358,6 +360,22 @@ def test_a_notebook_that_lost_its_original_is_reported_and_judged_on_its_summary
     assert "not_read" in json.loads(_shown_shortlist(deciding))[0]["body"]
     assert picked(vault) == {"web1"}
     assert "body_chars" not in frontmatter(vault, "web1")
+
+
+def test_the_daily_run_names_the_title_of_a_source_whose_notebook_lost_its_original(
+    vault: Path, account: Account
+) -> None:
+    account.holding["nb-web1"] = [Held("talk", "gemini_chat", None, "A talk")]
+    del account.holding["nb-web2"]
+    deciding = FakeRunner(shortlist("web1", "web2"), choice(["web1"], ["web2"]))
+
+    report, _ = go(vault, deciding, Reader(), account)
+
+    told = {f.notebook: f.text for f in judge(ended("pick", **report)) if f.notebook}
+    assert set(told) == {"web1", "web2"}
+    for slug, text in told.items():
+        assert slug in text
+        assert f"{slug} title" in text
 
 
 def _shown_shortlist(deciding: FakeRunner) -> str:
