@@ -57,45 +57,54 @@ def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(
     assert os.environ["OBSIDIAN_VAULT_PATH"] == str(vault)
 
 
-# The child a hanging phase runs: it has something to clean up.
+# The child a hanging phase runs: it says in one file that it is at work, and in another that
+# it cleaned up.
 _TIDY = """
 import sys, time
 from pathlib import Path
 
 try:
+    Path(sys.argv[1]).write_text("at work")
     time.sleep(60)
 finally:
-    Path(sys.argv[1]).write_text("cleaned up")
+    Path(sys.argv[2]).write_text("cleaned up")
 """
 
 # `kboat-routine` as a shell starts a background job, with SIGINT ignored, and with its
-# first phase replaced by one that hangs.
+# first phase replaced by one that hangs, and is past its time once it is at work.
 _IN_THE_BACKGROUND = f"""
 import signal, sys
+from pathlib import Path
 
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 
-from kboat.routine import __main__ as cli
+import pytest
 
+from kboat.routine import __main__ as cli
+from tests.routine.limit import LIMIT, pass_limit_once_written
+
+pass_limit_once_written(pytest.MonkeyPatch(), Path(sys.argv[1]))
 real = cli.launch
 
 
 def hanging(phase, argv, *, seconds):
-    return real(phase, [sys.executable, "-c", {_TIDY!r}, sys.argv[1]], seconds=1.5)
+    return real(phase, [sys.executable, "-c", {_TIDY!r}, *sys.argv[1:3]], seconds=LIMIT)
 
 
 cli.launch = hanging
-raise SystemExit(cli.main(sys.argv[2:]))
+raise SystemExit(cli.main(sys.argv[3:]))
 """
 
 
 def test_a_phase_gets_to_clean_up_where_the_run_was_started_deaf_to_sigint(
     vault: Path, tmp_path: Path
 ) -> None:
-    cleaned = tmp_path / "cleaned"
-    argv = [sys.executable, "-c", _IN_THE_BACKGROUND, str(cleaned)]
+    at_work, cleaned = tmp_path / "at-work", tmp_path / "cleaned"
+    argv = [sys.executable, "-c", _IN_THE_BACKGROUND, str(at_work), str(cleaned)]
     argv += ["--vault", str(vault), "--today", "2026-12-25"]
-    ran = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
+    # From the package's folder, for the `tests` package.
+    root = Path(__file__).parents[2]
+    ran = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=60, check=False)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == f"{ANOMALY}\n"
     assert cleaned.exists()
