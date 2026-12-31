@@ -131,7 +131,7 @@ It runs `kboat-doctor` as a precondition and refreshes the NotebookLM login, the
 7. `kboat-validate --stats`
 
 Its report goes to the top of the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
-A login that cannot be refreshed stops the run there, and so does a failed precondition: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.
+A login that cannot be refreshed stops the run before any phase, and so does a failed precondition: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.
 
 A source ingest cannot fetch — a PDF behind a CAPTCHA wall, or a member-only web page, say — is not lost: it lands in a **DLQ** (a `blocked` note, shown in a DLQ view of the Base) instead of silently failing.
 Run `kboat-rescue` on it when convenient; it pulls the page through a real browser (you may be asked to solve a CAPTCHA or sign in) and finishes the ingest, keeping the original URL.
