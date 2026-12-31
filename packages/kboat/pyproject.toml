@@ -21,7 +21,7 @@ dependencies = [
     "anyio>=4.16.0",
     # The model call (kboat.model_call). The SDK bundles its own Claude Code CLI, so
     # the lock pins the CLI version an unattended run uses.
-    "claude-agent-sdk>=0.2.195",
+    "claude-agent-sdk>=0.2.205",
     # Fetches a captured page (kboat.ingest.page), and what the NotebookLM client raises
     # where no answer came back.
     "httpx>=0.28.1",
