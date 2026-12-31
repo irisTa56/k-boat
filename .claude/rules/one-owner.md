@@ -18,7 +18,7 @@ A session or a run acts on those files as they stand, so a copy that has stopped
 Carry a pointer and whatever you add, and name the owner where the pointer sits rather than expecting the reader to find it in an index.
 Treat a copy you find as a defect, not as something to keep in sync.
 
-A copy stands only where its reader has to act on the values and will not be opening the owner:
+A copy stands only where its reader has to act on the values and will not be opening the owner, for example:
 
 - a step that executes a precondition
 - a procedure that branches

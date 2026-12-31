@@ -73,13 +73,13 @@ The knowledge root (`KBOAT_KNOWLEDGE_PATH`) holds the distilled concept notes as
 
 The detailed conventions and procedures live in skills, so they are documented once and reused by every entry point.
 
-- [`kboat-vault-conventions`](skills/kboat-vault-conventions/SKILL.md) — the shared vault mechanics every writer follows. Both K-Boat and the feed-filter member defer to it.
+- [`kboat-vault-conventions`](skills/kboat-vault-conventions/SKILL.md) — the shared vault mechanics every writer follows, which both K-Boat and the feed-filter member defer to:
   - URL-hash naming
   - the `kboat.schema` / `kboat-validate` contract
   - the `kboat.write.upsert` write contract
   - durability and the vault lock
   - Base-authoring discipline
-- [`kboat-notes`](skills/kboat-notes/SKILL.md) — K-Boat's note types and their lifecycle. Defers to `kboat-vault-conventions` for the shared mechanics.
+- [`kboat-notes`](skills/kboat-notes/SKILL.md) — K-Boat's note types and their lifecycle, deferring to `kboat-vault-conventions` for the shared mechanics. It covers:
   - source-, Kindle-, and repo-note frontmatter
   - the lifecycle state machines
   - the Sources, Kindle, Repos, and Reviews Bases
@@ -106,7 +106,10 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 - `kboat-note` — schema-driven create-or-update of a note from a JSON record.
 - `kboat-bookmarklet` — prints the queue-capture bookmarklet to paste into a browser.
 - `kboat-queue` — lists the `Queue/` captures as `{url, title}`, and deletes one.
-- `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement: the title, whether the text is the article or reads at all, and the summary and topics.
+- `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement:
+  - the title
+  - whether the text is the article or reads at all
+  - the summary and topics
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook unless a quiz still holds it.
 - `kboat-studio` — has NotebookLM make a quiz and an infographic for each source marked `distill`, has a model look for errors in the quizzes, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.

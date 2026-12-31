@@ -555,14 +555,25 @@ It is mechanical and runs over the whole catalogue, so the `kboat-repos` tool do
 
 1. Run `kboat-repos refresh` (defaults to `$OBSIDIAN_VAULT_PATH`).
    - It skips every note ticked `gone`, counting them in its report and nothing more.
-   - For every other `Repos/*.md` it re-fetches via `gh`, rewrites only the GitHub-derived frontmatter (`description`, `homepage`, `language`, `topics`, `stars`, `archived`, `created_at`, `last_commit`, `license`) plus `status` and `refreshed_date`, and leaves `role`/`domain`/`summary` and the `## Notes` body untouched.
+   - For every other `Repos/*.md` it re-fetches via `gh` and leaves `role`/`domain`/`summary` and the `## Notes` body untouched. It rewrites only:
+     - `status` and `refreshed_date`
+     - the GitHub-derived frontmatter:
+       - `description`
+       - `homepage`
+       - `language`
+       - `topics`
+       - `stars`
+       - `archived`
+       - `created_at`
+       - `last_commit`
+       - `license`
    - When `gh` resolves a new canonical `owner/repo`, it adopts the rename (updates `url`/`title`, renames the file to the new slug).
 2. It prints a JSON report.
    - The `kboat-repos` skill relays these, and the routine never deletes a note:
      - `adopted` (renames it healed)
      - `rename_collisions` (a rename blocked because the slug is spoken for, each entry carrying a `reason` — `taken`, `claimed_this_run`, or `held_by_non_note`; `kboat-repos` step 2 says which of them needs a human)
      - `failed` (notes this run did not refresh, each with a `reason`: `fetch`, `no_such_repo`, `payload`, `note`, `vault`, or `write`)
-     - A `failed` note is not quite an untouched one, and which `reason` needs a human rather than the next run is the `kboat-repos` skill's to say ("Procedure: refresh the catalogue" step 2); read it before relaying the report.
+       - A `failed` note is not quite an untouched one, and which `reason` needs a human rather than the next run is the `kboat-repos` skill's to say ("Procedure: refresh the catalogue" step 2); read it before relaying the report.
 
 ## Procedure: backfill repo fields
 

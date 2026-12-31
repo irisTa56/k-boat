@@ -105,7 +105,9 @@ If a CAPTCHA / "Human Verification" / sign-in page appears and does not clear by
 If the page is **gone** instead of walled — a 404, a removed or retracted article — there is nothing to pull through and no re-run will change that: report what you saw, and take the abandoned ending in step 6 if the user agrees to give it up.
 
 - **PDF**: save it to `<vault>/PDFs/<slug>.pdf`, only where Scope's check found no file there that verifies.
-  - **Preferred capture, in either browser — same-origin in-page fetch.** Once the browser has cleared the wall, its cookies (e.g. Cloudflare's `cf_clearance`) carry the clearance, so the most reliable way to get the bytes is to let the page fetch them: navigate the tab to a same-origin HTML page on the host, then run in-page JavaScript (`javascript_tool`) that does `fetch("<pdfUrl>", {credentials:"include"})`, checks the first bytes are `%PDF-`, and triggers a download via an `<a download="<slug>.pdf">` of the blob.
+  - **Preferred capture, in either browser — same-origin in-page fetch.** Once the browser has cleared the wall, its cookies (e.g. Cloudflare's `cf_clearance`) carry the clearance, so the most reliable way to get the bytes is to let the page fetch them.
+    1. Navigate the tab to a same-origin HTML page on the host.
+    2. Run in-page JavaScript (`javascript_tool`) that does `fetch("<pdfUrl>", {credentials:"include"})`, checks the first bytes are `%PDF-`, and triggers a download via an `<a download="<slug>.pdf">` of the blob.
     - The same-origin page is the article's own HTML page: for an ACM `/doi/pdf/<doi>` PDF, the abstract `/doi/<doi>`; for a Springer `/content/pdf/<doi>.pdf`, the article `/article/<doi>`.
     - Loading that page is often the whole clearance: in the built-in browser, Springer's challenge passed on it with nothing asked of the user.
     - Both browsers write the file to `~/Downloads`; move it into the vault.

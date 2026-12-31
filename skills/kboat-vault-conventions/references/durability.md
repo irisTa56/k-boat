@@ -49,8 +49,16 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 - **A read-only command takes no lock**, so a query neither blocks nor is blocked.
   - These all read a vault another run is writing:
-    - with `--dry-run`: `kboat-lifecycle`, `kboat-repos refresh`, `kboat-repos backfill`, `kboat-note migrate-slugs`, `kboat-pick run`, and `kboat-distill source` and `book`
-    - always: `kboat-note list`, `kboat-notebooks`, `kboat-queue list`, and `kboat-validate`
+    - `kboat-lifecycle --dry-run`
+    - `kboat-repos refresh --dry-run`
+    - `kboat-repos backfill --dry-run`
+    - `kboat-note migrate-slugs --dry-run`
+    - `kboat-note list`
+    - `kboat-notebooks`
+    - `kboat-pick run --dry-run`
+    - `kboat-queue list`
+    - `kboat-distill source` and `book` with `--dry-run`
+    - `kboat-validate`
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
@@ -79,11 +87,16 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - a vault root that is missing or cannot be looked up
     - a lock directory that cannot be created or used
     - a filesystem that will not take an `flock`
-  - The wording differs by command:
-    - `vault lock unavailable: …` from the report-shaped CLIs: `kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`
+  - What is common to all of the commands is that shape, not the wording:
+    - `vault lock unavailable: …` from the report-shaped CLIs:
+      - `kboat-lifecycle`
+      - `kboat-distill run`
+      - `kboat-queue remove`
+      - `kboat-repos refresh`
+      - `kboat-repos backfill --apply`
+      - `kboat-note migrate-slugs --apply`
     - folded into its `write failed: …` by `kboat-note write`
     - folded into its `error: …` by feed-filter
-    - What is common to all of them is the shape, not the wording.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
   - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Each of these leaves doctor reporting `ok` while every write fails:
     - a lock directory that cannot be created

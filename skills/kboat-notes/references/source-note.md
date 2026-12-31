@@ -1,8 +1,21 @@
 # Source note (`Sources/*.md`)
 
 Frontmatter only, no body.
-Fields are ordered for reading — the URLs you open and the `reading`/`distill`/`keep`/`dismiss` checkboxes first, then the source metadata (including `summary` and `topics`), then the dates, the `distilled_in` link and the `blocked` flag, and finally the notebook coordinates.
-The note **write is owned by `kboat-note write`** (`kboat-note write --type source`), so field order, YAML quoting, the always-present defaults, de-dup, and the `added_date` stamp are guaranteed rather than hand-assembled — the create/update procedures build a `{slug, fields}` record and give it on stdin.
+Fields are ordered for reading:
+
+1. the URLs you open and the `reading`/`distill`/`keep`/`dismiss` checkboxes
+2. the source metadata (including `summary` and `topics`)
+3. the dates, the `distilled_in` link and the `blocked` flag
+4. the notebook coordinates
+
+The note **write is owned by `kboat-note write`** (`kboat-note write --type source`); the create/update procedures build a `{slug, fields}` record and give it on stdin.
+So these are guaranteed rather than hand-assembled:
+
+- field order
+- YAML quoting
+- the always-present defaults
+- de-dup
+- the `added_date` stamp
 
 | Property | Meaning |
 | --- | --- |
@@ -133,7 +146,13 @@ This skill remains the **spec**, and the code an implementation of it: when the 
 ## The DLQ (blocked sources)
 
 A source whose content ingest could not get is not dropped.
-Ingest writes the note with `blocked: true`, keeps its `url` (so the URL-hash slug, identity, and provenance survive), leaves `notebooklm_id` empty where it is creating the note, and removes the capture — the note becomes a durable Dead Letter Queue entry instead of a capture that silently re-fails every run.
+The note becomes a durable Dead Letter Queue entry instead of a capture that silently re-fails every run, since ingest:
+
+- writes the note with `blocked: true`
+- keeps its `url` (so the URL-hash slug, identity, and provenance survive)
+- leaves `notebooklm_id` empty where it is creating the note
+- removes the capture
+
 The inbox views exclude `blocked` sources (`blocked != true`), so the to-read list shows only readable items; the DLQ Base view (`blocked == true`) lists them with their slug to copy.
 `kboat-rescue` then supplies the content (usually by driving the real browser through the wall) keyed by that slug, and clears `blocked` — after which the source behaves like any freshly-ingested one, URL intact.
 See [Procedure: record a blocked source (DLQ)](procedures.md#procedure-record-a-blocked-source-dlq) and [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source).

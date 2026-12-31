@@ -31,36 +31,40 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
     - the model calls the `kboat` commands make
   - Trusted for: nothing beyond the commands and writes the skill step names (assumed).
 - P6 The user. Trusted.
-  - `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names
-  - hand edits in the vault and the knowledge base
-  - menu choices in sessions
+  - Controls:
+    - `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names
+    - hand edits in the vault and the knowledge base
+    - menu choices in sessions
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
 ## Assets
 
 - A1 Secrets on the device. The owner loses when any of it reaches a party outside the device.
-  - the NotebookLM Google session cookies (`storage_state.json`, assumed under `~/.notebooklm/`)
-  - the `gh` token
-  - the Claude Code credentials
-  - keychain-held keys that fnox supplies (`EXA_API_KEY`)
-  - the vault's notes
-  - the knowledge base
-  - any other file the user can read
+  - These are:
+    - the NotebookLM Google session cookies (`storage_state.json`, assumed under `~/.notebooklm/`)
+    - the `gh` token
+    - the Claude Code credentials
+    - keychain-held keys that fnox supplies (`EXA_API_KEY`)
+    - the vault's notes
+    - the knowledge base
+    - any other file the user can read
 - A2 The machine. The owner loses when code runs that the project did not ship, or when files or account state are changed or destroyed without the user asking.
-  - the user's files (the iCloud vault, the Git-managed knowledge base, the home directory)
-  - the processes an agent or CLI can start
-  - the GitHub and Google accounts the stored credentials act as
+  - These are:
+    - the user's files (the iCloud vault, the Git-managed knowledge base, the home directory)
+    - the processes an agent or CLI can start
+    - the GitHub and Google accounts the stored credentials act as
 
 ## Wanted
 
 Stated by the owners: find what leaks a secret off the device or damages the machine, in that order.
 
-- W1 A secret leaves the device: a credential, note text, or a local file reaches a remote party, because P1 to P4 text steered it, through anything K-Boat sends or makes an agent send. Where: S1, S2, S4, S5, S6. Why: A1.
-  - a judge's `WebFetch` URL
-  - a request feed-filter makes
-  - a NotebookLM source or chat it creates
-  - a `gh` call
-  - a command a skill session runs
+- W1 A secret leaves the device: a credential, note text, or a local file reaches a remote party because P1 to P4 text steered it. Where: S1, S2, S4, S5, S6. Why: A1.
+  - That is through anything K-Boat sends or makes an agent send:
+    - a judge's `WebFetch` URL
+    - a request feed-filter makes
+    - a NotebookLM source or chat it creates
+    - a `gh` call
+    - a command a skill session runs
 - W2 Code runs or the machine is changed. Where: S3, S4, S5, S6, S7. Why: A2.
   - P1 to P4 text makes an agent or a CLI do one of these:
     - run a command
@@ -126,17 +130,19 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I8 A note's slug is one path component: no separator, no leading dot, no unprintable character. Enforced: `packages/kboat/src/kboat/write.py` `filename_slug`.
   - I9 A web note's slug is the hash of its canonical URL, and a record whose slug disagrees with its `url` is refused. Enforced: `packages/kboat/src/kboat/naming.py` `note_slug`, `packages/kboat/src/kboat/write.py` `_slug_mismatch`.
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
-  - I26 A distillation writes only these. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
-    - the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title
-    - the tag vocabulary there
-    - the day's review
-    - the notes of the sources and books it takes
-    - the infographic of a source at `Infographics/<slug>.png`
-    - the `filed_date` of any source, by its dispositions
-  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only of these sources. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`.
-    - one just stamped `distilled_in` with no quiz
-    - a distilled one whose quiz is finished or dropped
-    - one dismissed past its cooldown
+  - I26 What a distillation writes is a closed set. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
+    - It writes only:
+      - the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title
+      - the tag vocabulary there
+      - the day's review
+      - the notes of the sources and books it takes
+      - the infographic of a source at `Infographics/<slug>.png`
+      - the `filed_date` of any source, by its dispositions
+  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`.
+    - The sources whose notebook they delete are:
+      - one just stamped `distilled_in` with no quiz
+      - a distilled one whose quiz is finished or dropped
+      - one dismissed past its cooldown
   - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
   - I29 A text a distillation's model writes for a concept note, the tag vocabulary or a review section is refused where, read on its own as CommonMark, it holds `![` outside a code span, whatever the address, since Obsidian requests an image's address as the note opens. This stops the plain notation, not text crafted so that the check reads a code span where the note does not, nor a link the reader has to click. Enforced: `packages/kboat/src/kboat/concept/note.py` `check_shown`.
 - sinks:
@@ -164,10 +170,11 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
   - I23 A model call of the `kboat` package gets no tool, so text from a page, a PDF, a GitHub repository or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
   - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
-  - I24 The only files an ingest writes or deletes are these. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
-    - a PDF's, named by the slug of its URL (I8), written only where nothing holds the name
-    - its source note or a repository's note
-    - the capture that named it
+  - I24 The files an ingest writes or deletes are a closed set. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
+    - These are:
+      - a PDF's, named by the slug of its URL (I8), written only where nothing holds the name
+      - its source note or a repository's note
+      - the capture that named it
 - sinks:
   - the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat)
   - the page request

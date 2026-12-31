@@ -97,7 +97,13 @@ Mark up only an expression presented **as** a formula, equation, or named quanti
 
 - If plain ASCII represents it faithfully — arithmetic or pseudocode over `= + − × ÷ /`, parentheses, and named variables (`KV bytes = 2 × num_kv_heads × head_dim × dtype_bytes`) — wrap it in **code**: an inline span for a short expression, a fenced block for a multi-line one.
   - This is lossless, since the ASCII already written is the content; it renders the same everywhere with no MathJax dependency; and it is the default whenever the two cases are close.
-- If the notation needs math typography that ASCII degrades — stacked fractions, Σ/∏/∫ with limits, binomial coefficients, sub/superscript stacks, or Greek letters used as variables (`(1/k)·log2(C choose k)`, `Δ̂(t) = Q(e(t) + Δ(t))`) — wrap it in **LaTeX**: `$…$` inline, `$$…$$` for a display equation, so Obsidian's MathJax renders it.
+- If the notation needs math typography that ASCII degrades (`(1/k)·log2(C choose k)`, `Δ̂(t) = Q(e(t) + Δ(t))`), wrap it in **LaTeX**: `$…$` inline, `$$…$$` for a display equation, so Obsidian's MathJax renders it.
+  - Such notation is:
+    - stacked fractions
+    - Σ/∏/∫ with limits
+    - binomial coefficients
+    - sub/superscript stacks
+    - Greek letters used as variables
 
 A claim is one line, and either form stays inside it where it fits; a `$$…$$` equation always does, since LaTeX takes no meaning from line breaks.
 A fenced block goes directly under its claim's line, indented by two spaces and opened with ```` ```text ````, and the line says in words what the block holds, since Basic Memory indexes the line and not the block.

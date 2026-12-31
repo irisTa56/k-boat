@@ -98,9 +98,8 @@ A glob reads a folder the OS refused to list as empty, and a direct read leaves 
 Its `anomalies` are `{path, error}` entries:
 
 - one per note that could not be read or parsed
-- one per field a listed note holds in a way the frontmatter reader cannot take whole:
-  - in a shape it does not model (the note is listed without it), which `kboat-validate` reports as `missing_field`
-  - on more than one line (the note is listed with the last), which `kboat-validate` reports as `repeated_key`
+- one per field a listed note holds in a shape the frontmatter reader does not model (the note is listed without it), which `kboat-validate` reports as `missing_field`
+- one per field a listed note names on more than one line (the note is listed with the last), which `kboat-validate` reports as `repeated_key`
 - one under the folder's own name where the folder is absent, not a directory, or refused, which also exits 1 ([Vault preconditions](../SKILL.md#vault-preconditions))
 
 Options narrow what it answers:
@@ -109,7 +108,8 @@ Options narrow what it answers:
   - Where no listed name is exactly `<slug>.md`, it asks the volume through `name_occupied`, so on one that folds case, as APFS does by default, the note it names is the one the write would merge into.
 - `--field <name>` (repeatable) cuts each note's `frontmatter`, and its unreadable-field entries, to those fields.
 - `--flagged <name>` (repeatable) keeps only the notes whose boolean field is `true`, and a note it drops reports an unreadable field only where that is the flag.
-- Neither drops a note that could not be read, since nothing shows it to fail them.
+
+Neither `--field` nor `--flagged` drops a note that could not be read, since nothing shows it to fail them.
 
 The step names every anomaly beside its answer.
 Where the folder could not be read, it says so in place of the answer, because the set is then empty and an empty set is what a folder with nothing in it looks like.

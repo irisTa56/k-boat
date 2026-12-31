@@ -97,8 +97,8 @@ New modules:
   - JSON parsing (`parse_topic` → `ForumTopic` + `list[ForumPost]`, reading `post_stream.posts` and taking each post's like count from `actions_summary id==2`)
   - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
 - `forum_store.py` — the post-grain dedupe authority in its own two tables.
-  - For a run: `admit_topic`, `set_op_verdict`, `is_post_seen`, `record_post`, `due_topics`, `finalize_poll` and `last_like_count`.
-  - For a replay: `judged_topics` and `seen_posts`, reading a window's verdicts back.
+  - `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`
+  - `judged_topics` / `seen_posts`, reading a window's verdicts back for a replay
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
 - `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with what that run decided.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.

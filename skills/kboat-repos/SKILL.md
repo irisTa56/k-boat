@@ -7,7 +7,15 @@ description: Catalogue a GitHub repository into the K-Boat vault, and refresh th
 
 A GitHub repository is a parallel K-Boat kind (`type: repo`): a tagged, searchable bookmark in `Repos/`, with no NotebookLM notebook and no distillation.
 This skill owns the two repo operations — cataloguing one repo, and refreshing the whole catalogue's metadata.
-It defers to **kboat-notes** for the schema, naming, vocabulary, and transitions, and to the **kboat-repos package** (`kboat-repos`) for the work itself (URL parsing, slug, `status`, the `gh` fetch, the classification by a model, the note write, the full-catalogue refresh).
+It defers to **kboat-notes** for the schema, naming, vocabulary, and transitions, and to the **kboat-repos package** (`kboat-repos`) for the work itself:
+
+- URL parsing
+- the slug
+- `status`
+- the `gh` fetch
+- the classification by a model
+- the note write
+- the full-catalogue refresh
 
 ## Prerequisites
 

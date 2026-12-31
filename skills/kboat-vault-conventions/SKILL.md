@@ -47,7 +47,12 @@ So a command that reads an input in the set holds it to the same rule rather tha
 
 The set is what a run cannot proceed without, not everything the vault holds.
 An input a phase degrades over by design is deliberately out — the human's own notes, in `Notes/` or the folders `KBOAT_NOTES_DIRS` names, are the daily pick's ambient signal and it ranks without them, so their absence is not a precondition failure, whereas the questions file, one of [the checks](references/preconditions.md#the-checks), is the deliberate signal the pick is steered by.
-So the notes scan in `kboat-pick run` says nothing about an absent `Notes/` where `KBOAT_NOTES_DIRS` names no folder, and reports as an anomaly, without failing, a folder the variable names that is absent or not a directory, a refused folder, and a note in the look-back window it could not read.
+So the notes scan in `kboat-pick run` says nothing about an absent `Notes/` where `KBOAT_NOTES_DIRS` names no folder, and reports as an anomaly, without failing:
+
+- a folder the variable names that is absent or not a directory
+- a refused folder
+- a note in the look-back window it could not read
+
 A folder the reader named was there to be read, so silence would hide that it moved or was mistyped.
 
 The checks one by one, each with why it is drawn where it is, and the JSON report `kboat-doctor` prints are in [references/preconditions.md](references/preconditions.md).
@@ -93,7 +98,14 @@ For a note named from a human-derived string rather than a hash, ASIN, or date, 
 
 ## Schema authority and validation
 
-Each note type's **mechanical** schema — the exact field names, their order, kinds, defaults, which fields are always-present booleans (the Base-filter invariant below), and the enum domains — is code-authoritative in `kboat.schema` as a `NoteSchema`, the single declaration both the note writers and the validator read.
+Each note type's **mechanical** schema is code-authoritative in `kboat.schema` as a `NoteSchema`, the single declaration both the note writers and the validator read:
+
+- the exact field names and their order
+- kinds
+- defaults
+- which fields are always-present booleans (the Base-filter invariant below)
+- the enum domains
+
 The field tuple order there *is* the canonical frontmatter order.
 
 The owning member's spec restates each type's field list as a `| Property | Meaning |` table for human semantics.
@@ -118,7 +130,15 @@ Stats never affect the exit code — they describe how the backlog is moving, no
 
 `repeated_key` is reported against a key that more than one top-level line names, counting a line that names it in a shape the reader cannot decode (`"picked": x`, `picked : x`).
 The reader takes the last of those lines while a human editing the note sees the first, and nothing in the note says which was meant.
-So the in-place rewriters behind `kboat-lifecycle`, `kboat-distill run`, `kboat-pick run`, `kboat-repos refresh` and `kboat-note migrate-slugs` (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second; each command reports that note as not written, and it stays so on every run until a human repairs it.
+So the in-place rewriters (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second.
+Each command they are behind reports that note as not written, and it stays so on every run until a human repairs it:
+
+- `kboat-lifecycle`
+- `kboat-distill run`
+- `kboat-pick run`
+- `kboat-repos refresh`
+- `kboat-note migrate-slugs`
+
 The note writer refuses the whole note instead, whichever key repeats ("The write contract" below).
 The repair for `repeated_key` is deleting the line not meant; for the lone undecodable line, which `kboat-validate` shows as a `missing_field` ("The write contract" below), it is rewriting that line as a plain `key: value`.
 
