@@ -368,7 +368,10 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
     if _read_as_observation(heading):
-        raise FormatError(f"a heading Basic Memory would read as an observation: {heading!r}")
+        raise FormatError(
+            "a heading that opens with `[...]` or holds a word that starts with `#`, "
+            f"which Basic Memory reads as an observation: {heading!r}"
+        )
     check_shown(heading)
     return [line, "", *lines, ""]
 

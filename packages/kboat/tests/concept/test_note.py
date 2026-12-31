@@ -411,7 +411,8 @@ def test_a_group_heading_an_anchor_could_not_name_is_refused(heading: str) -> No
 
 
 @pytest.mark.parametrize(
-    "heading", ["[limit] What it costs", "What #paging costs", "Why # opens one"]
+    "heading",
+    ["[limit] What it costs", "What #paging costs", "Why # opens one", "Why `a # b` differs"],
 )
 def test_a_group_heading_that_reads_as_an_observation_is_refused(heading: str) -> None:
     with pytest.raises(FormatError, match="observation"):

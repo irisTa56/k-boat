@@ -170,6 +170,9 @@ leave it empty, unless this reading's grounded claims change what the concept is
 new prose. What you write there carries no mark of where it came from, so take in no claim \
 marked `#dialogue` and state nothing that no `#grounded` claim in the note, or one you add, \
 states. Only a new note without such a claim is told by what the concept is and no more.
+- None of `heading`, `earlier_heading` and `opening` holds a word that starts with `#`, nor a `#` \
+after a space even in backticks, and no heading or paragraph of `opening` begins with \
+`[...]` and a space: the knowledge base would take the text for a claim.
 - `tags`, for a `create`, are from the canonical tags of the vocabulary. Only where none fits, use \
 a new one and list it in `new_tags` with the family it belongs to and the reason for it. Empty for an `append`.
 - `relations` link to other notes, each either given here or created by you: `kind` is \
