@@ -18,7 +18,7 @@ from typing import Any
 from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, is_iso_date, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, review_name
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, latest_review_name
 from kboat.studio.review import HEADING, section
 
 from .order import locked
@@ -158,7 +158,7 @@ def settle(vault: Path, today: str) -> None:
             day = path.stem if is_iso_date(path.stem) else held.get("date")
             if day == today:
                 continue
-            if path.stem == review_name() and not (is_iso_date(day) and day < today):
+            if path.stem == latest_review_name() and not (is_iso_date(day) and day < today):
                 # The report asks the reader to say which day it is of.
                 continue
             if held.get("done") is False and not _waits(note):

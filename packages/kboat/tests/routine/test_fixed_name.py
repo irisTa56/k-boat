@@ -18,7 +18,7 @@ TOMORROW = "2026-12-26"
 @pytest.fixture
 def reviews(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
-    monkeypatch.setenv("KBOAT_REVIEW_NAME", "Reviews")
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
     made = tmp_path / "vault" / "Reviews"
     made.mkdir(parents=True)
     return made
@@ -114,9 +114,9 @@ def test_the_earlier_review_is_renamed_once_its_date_is_free(reviews: Path) -> N
 def test_a_name_set_partway_through_a_day_makes_it_no_second_note(
     reviews: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("KBOAT_REVIEW_NAME")
+    monkeypatch.delenv("KBOAT_LATEST_REVIEW_NAME")
     _run(reviews)
-    monkeypatch.setenv("KBOAT_REVIEW_NAME", "Reviews")
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
     assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
     assert _text(reviews, TODAY).count("## Run ") == 2
@@ -161,14 +161,14 @@ def test_a_dangling_link_at_the_date_is_not_replaced(reviews: Path) -> None:
 def test_a_variable_that_is_no_name_for_the_note_is_told(
     reviews: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    monkeypatch.setenv("KBOAT_REVIEW_NAME", name)
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", name)
     assert _run(reviews) == ANOMALY
     assert _names(reviews) == [f"{TODAY}.md"]
-    assert "KBOAT_REVIEW_NAME" in _needs(reviews, TODAY)
+    assert "KBOAT_LATEST_REVIEW_NAME" in _needs(reviews, TODAY)
 
 
 def test_an_empty_variable_is_none(reviews: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("KBOAT_REVIEW_NAME", "")
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "")
     assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
     assert _text(reviews, TODAY).startswith("---\ndone: false\n---\n")
@@ -195,7 +195,7 @@ def test_a_review_that_says_it_is_of_the_day_stays_on_the_list_once_the_name_is_
     reviews: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _run(reviews)
-    monkeypatch.delenv("KBOAT_REVIEW_NAME")
+    monkeypatch.delenv("KBOAT_LATEST_REVIEW_NAME")
     _run(reviews)
     assert "\ndone: false\n" in _text(reviews)
     _run(reviews, TOMORROW)

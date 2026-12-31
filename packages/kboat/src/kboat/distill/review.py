@@ -22,7 +22,7 @@ from kboat.frontmatter import (
     set_field,
 )
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
-from kboat.schema import REVIEWS_DIR, review_name
+from kboat.schema import REVIEWS_DIR, latest_review_name
 
 _OPEN = "（"  # noqa: RUF001
 PROVENANCE_ONLY = "provenance only"
@@ -139,7 +139,7 @@ def opened(vault: Path, today: str) -> Day:
     list_note_dir(folder, required=True)
     dated = folder / f"{today}.md"
     day = Day(dated, "---\ndone: false\n---\n")
-    if (name := review_name()) is not None:
+    if (name := latest_review_name()) is not None:
         try:
             held, earlier = _at_fixed_name(folder, name, today)
         except _StuckError as exc:
@@ -163,7 +163,7 @@ def _at_fixed_name(
     """What the note at the fixed name holds, where it is of `today`, or else the renaming that
     frees the name, if it takes one."""
     if Path(name).name != name or name.endswith(".md") or is_iso_date(name):
-        raise _StuckError(f"`KBOAT_REVIEW_NAME` is no name for the day's review: {name}")
+        raise _StuckError(f"`KBOAT_LATEST_REVIEW_NAME` is no name for the day's review: {name}")
     path = folder / f"{name}.md"
     shown = f"{REVIEWS_DIR}/{path.name}"
     try:

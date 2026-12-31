@@ -91,7 +91,7 @@ def vault_names_at_their_defaults() -> Iterator[None]:
             "KBOAT_QUESTIONS_FILE",
             "KBOAT_NOTES_DIRS",
             "KBOAT_NOTES_SKIP_PROPERTIES",
-            "KBOAT_REVIEW_NAME",
+            "KBOAT_LATEST_REVIEW_NAME",
         ):
             mp.delenv(name, raising=False)
         yield

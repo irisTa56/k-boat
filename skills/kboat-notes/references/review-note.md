@@ -27,7 +27,7 @@ done: false
 
 ## A fixed name for the day's note
 
-`KBOAT_REVIEW_NAME` names the day's own note, without its `.md`, so that something that opens one fixed file, such as a plugin's folder note, opens the review of the day.
+`KBOAT_LATEST_REVIEW_NAME` names the day's own note, without its `.md`, so that something that opens one fixed file, such as a plugin's folder note, opens the review of the day.
 With `Reviews` the day's note is `Reviews/Reviews.md`; unset, it has its date from the start.
 
 - The first write of a day, whether the daily run's or a distillation's, renames the note an earlier day left there to `Reviews/<its date>.md`, and then starts a new one.
@@ -38,7 +38,7 @@ With `Reviews` the day's note is `Reviews/Reviews.md`; unset, it has its date fr
   - `Reviews/<its date>.md` is taken;
   - it has no `date`, or one that is no day or a later day;
   - it cannot be read, or is no file;
-  - `KBOAT_REVIEW_NAME` is itself a path, a name ending in `.md`, or a date.
+  - `KBOAT_LATEST_REVIEW_NAME` is itself a path, a name ending in `.md`, or a date.
 - Each daily run says so among what needs a person, and notifies it, until it is put right:
   - for a name that is taken, move what is worth keeping out of the note that has it, and delete that note;
   - for a `date`, write the day the note is of, or give the note its date for a name.

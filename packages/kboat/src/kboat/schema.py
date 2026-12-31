@@ -295,9 +295,10 @@ def review_link(day: str) -> str:
     return f"[[{REVIEWS_DIR}/{day}]]"
 
 
-def review_name() -> str | None:
-    """The name of the day's own review, without its `.md`, or None where it is the date."""
-    return os.environ.get("KBOAT_REVIEW_NAME") or None
+def latest_review_name() -> str | None:
+    """The name the latest review has until its day is over, without its `.md`, or None where it
+    is the date."""
+    return os.environ.get("KBOAT_LATEST_REVIEW_NAME") or None
 
 
 # Where the human's own notes are can come from the environment, unlike the other folders

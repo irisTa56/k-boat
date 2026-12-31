@@ -21,7 +21,7 @@ K-Boat's deterministic mechanical core is the [`kboat`](packages/kboat/) package
   - `KBOAT_QUESTIONS_FILE`, optional, names the file holding your open questions, as a path relative to the vault, where it is not `Boards/Questions.md` ([Layout](#layout)).
   - `KBOAT_NOTES_DIRS`, optional, names the folders of your own notes the daily pick reads, as paths relative to the vault separated by `:`, where they are not `Notes/` alone ([Layout](#layout)).
   - `KBOAT_NOTES_SKIP_PROPERTIES`, optional, names frontmatter properties, separated by `:`; the daily pick does not read a note where one of them is true, such as a `done` checkbox.
-  - `KBOAT_REVIEW_NAME`, optional, names the file of the day's own review, without its `.md`, where it is not to be the date ([Layout](#layout)).
+  - `KBOAT_LATEST_REVIEW_NAME`, optional, names the file of the day's own review, without its `.md`, where it is not to be the date ([Layout](#layout)).
   - `KBOAT_WRITING_GUIDES`, optional, names your own guides to writing, as paths separated by `:`, for the model that writes the concept notes and reviews to follow ([`kboat-distill`](skills/kboat-distill/SKILL.md#writing-guides)).
 - Distilled knowledge is a Basic Memory project. Create it once, rooted at `KBOAT_KNOWLEDGE_PATH`, named `k-boat-knowledge`.
 - Claude Code gets Python diagnostics and navigation from the Astral plugin, which `.claude/settings.json` enables for this repo. Once you trust the folder, Claude Code registers the plugin's marketplace; if it then reports the plugin as not installed, run the `claude plugin install` command it shows.
@@ -40,7 +40,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Reviews/` — one note per date, never two, and the one to open each day.
   - It holds the quizzes that are due, the Feeds, Sources and Kindle Bases embedded to read from, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
   - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
-  - With `KBOAT_REVIEW_NAME` set, the day's own is always `Reviews/<that name>.md`, and takes its date for a name at the first write of a later day ([how, and what stops it](skills/kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
+  - With `KBOAT_LATEST_REVIEW_NAME` set, the day's own is always `Reviews/<that name>.md`, and takes its date for a name at the first write of a later day ([how, and what stops it](skills/kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
   - The folder itself is the list of them: a file-list plugin that hides notes by a property can leave out those with `done: true`, and without one the finished reviews stay listed.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.

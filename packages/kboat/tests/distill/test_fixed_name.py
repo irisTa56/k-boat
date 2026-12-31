@@ -16,7 +16,7 @@ HELD = f"---\ndate: {YESTERDAY}\ndone: false\n---\n\nmine\n"
 
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
-    monkeypatch.setenv("KBOAT_REVIEW_NAME", "Reviews")
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
     made = World(tmp_path)
     (made.review.parent / "Reviews.md").write_text(HELD, encoding="utf-8")
     return made
