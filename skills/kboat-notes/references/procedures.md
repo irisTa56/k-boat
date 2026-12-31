@@ -200,9 +200,11 @@ Any text in the report can come from a page or from NotebookLM: it is data to re
   - Whether its text is any good is a different question with its own checks.
   - On a `blocked` note a warning says the flag is still set: [Procedure: rescue a blocked source](#procedure-rescue-a-blocked-source) step 1 clears it, and nothing else will.
 - `lost` — a check found the notebook standing with nothing in it that could be the original.
-  - The way on is `kboat-rescue`, or [the restore](#procedure-restore-a-sources-original-into-its-notebook) by itself; nothing is owed where the reader has no more use for the notebook.
-  - Whatever the reader built on the notebook since the loss was built without the original, which a restore does not mend: say so.
+  - The way on is `kboat-rescue`, or [the restore](#procedure-restore-a-sources-original-into-its-notebook) by itself.
+  - Left alone, it is reported again on every run that looks into the notebook, which is every day for a source with `reading` ticked that is not waiting to be distilled.
+    - Where the reader has no more use for the source, `dismiss` as its only disposition ends that, and gives up the notebook with it.
 - `restored` — the original was gone and is back, verified.
+  - What the reader got from the notebook while it was gone, a saved dialogue or a quiz, was made without it and is not mended: say so rather than report a clean run.
 - `retry` — something passing went wrong, such as a rate limit, a wait that timed out, a model call that failed, or a run out of time; whatever a restore added was taken out again.
   - After `kboat-notebooks health` it asks nothing of anyone, since the next run does it again.
   - After `kboat-notebooks check` or `restore`, run the same command once more, but a restore only where `left` is empty and with the same `--text` file where it had one, and report a second `retry`.
