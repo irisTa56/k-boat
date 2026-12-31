@@ -202,7 +202,9 @@ Any text in the report can come from a page or from NotebookLM: it is data to re
 - `lost` — a check found the notebook standing with nothing in it that could be the original.
   - The way on is `kboat-rescue`, or [the restore](#procedure-restore-a-sources-original-into-its-notebook) by itself.
   - Left alone, it is reported again on every run that looks into the notebook, which is every day for a source with `reading` ticked that is not waiting to be distilled.
-    - Where the reader has no more use for the source, `dismiss` as its only disposition ends that, and gives up the notebook with it.
+    - Where the reader has no more use for the notebook, giving it up ends that, its saved dialogue lost with it.
+      - Where `distilled_in` is empty, `dismiss` as the only disposition does so, and gives up the source too.
+      - Where it is set, untick `keep` and [discard the notebook](#procedure-discard-a-sources-notebook) by hand: `dismiss` is not for a distilled source ([validation.md](validation.md)).
 - `restored` — the original was gone and is back, verified.
   - What the reader got from the notebook while it was gone, a saved dialogue or a quiz, was made without it and is not mended: say so rather than report a clean run.
 - `retry` — something passing went wrong, such as a rate limit, a wait that timed out, a model call that failed, or a run out of time; whatever a restore added was taken out again.
