@@ -58,7 +58,7 @@ def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(
 
 
 # The child a hanging phase runs: it says in one file that it is at work, and in another that
-# it cleaned up.
+# it cleaned up, which it does only where it is asked to end.
 _TIDY = """
 import sys, time
 from pathlib import Path
@@ -66,7 +66,7 @@ from pathlib import Path
 try:
     Path(sys.argv[1]).write_text("at work")
     time.sleep(60)
-finally:
+except KeyboardInterrupt:
     Path(sys.argv[2]).write_text("cleaned up")
 """
 
