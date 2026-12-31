@@ -215,3 +215,22 @@ def test_a_quiz_told_of_in_another_shape_costs_the_day_no_report(vault: Path) ->
     del quiz["round"]
     run(vault, TODAY, Launcher(ended("studio", quizzes=[quiz])), wait_s=0.01, retry_s=0)
     assert "## Run " in _review(vault).read_text(encoding="utf-8")
+
+
+def test_a_quiz_a_later_run_says_nothing_of_stays_as_it_was_beside_one_it_lists(
+    vault: Path,
+) -> None:
+    unread = quizzed("unread", quiz_id="quiz-8", notebooklm_id="nb-8", round=None, title="Other")
+    before = _part(vault, quizzed("due"), unread)
+    assert _part(vault, quizzed("due")) == before
+
+
+def test_a_run_that_checks_nothing_leaves_why_there_was_no_check(vault: Path) -> None:
+    _part(vault, quizzed("due", check=NOT_CHECKED))
+    assert UNCHECKED in _part(vault, quizzed("unread", round=None))
+
+
+def test_a_third_run_says_once_that_a_failed_quiz_was_replaced(vault: Path) -> None:
+    _part(vault, quizzed("not_made", round=None))
+    second = _part(vault, quizzed("made", quiz_id="quiz-10", round=1))
+    assert _part(vault, quizzed("due", quiz_id="quiz-10", round=1)) == second
