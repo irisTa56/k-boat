@@ -46,13 +46,13 @@ def write_errors(
         by_question.setdefault(fault["question"], []).append(fault)
     clear_errors(vault, slug)
     for number, found in by_question.items():
-        link = f"[[{DIR_BY_TYPE['source']}/{slug}]]"
+        link = f"[[{DIR_BY_TYPE['source']}/{slug}|source note]]"
         lines = [
             "---",
             "done: false",
             "---",
             "",
-            f"{link} {as_shown(title)}" if title else link,
+            f"{as_shown(title)} ({link})" if title else link,
             "",
             f"Question {number}, as numbered when checked: {as_shown(found[0]['asks'])}",
             "",

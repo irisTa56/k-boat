@@ -72,7 +72,7 @@ Like a review, it is a plain Markdown document outside `kboat.schema`.
 done: false
 ---
 
-[[Sources/<slug>]] <the source's title>
+<the source's title> ([[Sources/<slug>|source note]])
 
 Question <n>, as numbered when checked: <the question's text>
 
