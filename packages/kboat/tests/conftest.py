@@ -116,9 +116,9 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
 
 @pytest.fixture(autouse=True)
 def no_choice_of_the_reader_is_set() -> Iterator[None]:
-    """Keep what the reader names in the environment, which mise may set, out of every test.
+    """Unset the settings below, which mise may set as the reader chose, in every test.
 
-    A test that turns on one then fails on every machine or on none, CI's included.
+    A test that depends on one then fails on every machine or on none, CI's included.
     """
     with pytest.MonkeyPatch.context() as mp:
         for name in (

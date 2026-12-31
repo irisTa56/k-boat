@@ -12,7 +12,7 @@ The Repo Base section's prose and its block also name different view sets, which
 
 A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives eight views over all sources:
 
-- **Today** — the daily-pick shortlist plus what you are mid-read
+- **Today** — the day's picks, the web pages ingested since they were made, and what you are mid-read
 - three to-read inboxes: **Web**, **All**, and **PDF**
 - **Shelf** — the read-later sources
 - **Holding** — every filed source
