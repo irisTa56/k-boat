@@ -27,9 +27,8 @@ from .phase import Ended
 from .verdict import LOGIN, RESTORE, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
-_READING_HEADING = "## Reading"
 # Each shows the first view of its Base, since it names none.
-_READING = f"""{_READING_HEADING}
+_READING = """## Reading
 
 ![[Feeds.base]]
 
@@ -37,6 +36,11 @@ _READING = f"""{_READING_HEADING}
 
 ![[Kindles.base]]
 """
+# Each line of it, with the blank one below.
+_READING_LINE = re.compile(
+    rf"^(?:{'|'.join(map(re.escape, filter(None, _READING.splitlines())))})(?:\n{{1,2}}|\Z)",
+    re.MULTILINE,
+)
 _RUN = re.compile(r"^## Run ", re.MULTILINE)
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
@@ -125,11 +129,12 @@ def put(vault: Path, today: str, report: str) -> None:
     """
     path, held = opened(vault, today)
     head, body = _split(undone(held) if _waits(report) else held)
-    reading, body = _reading(body)
+    # Those an earlier run of the day put there, wherever they stand by now.
+    body = _READING_LINE.sub("", body)
     at = ran.start() if (ran := _RUN.search(report)) else 0
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
-    atomic_write_text(path, f"{head}\n{report[:at]}{reading}\n{report[at:]}\n{heading}{body}")
+    atomic_write_text(path, f"{head}\n{report[:at]}{_READING}\n{report[at:]}\n{heading}{body}")
 
 
 def settle(vault: Path, today: str) -> None:
@@ -161,19 +166,6 @@ def _split(note: str) -> tuple[str, str]:
         at = lines.index("---", 1) + 1
         return "\n".join(lines[:at]) + "\n", "\n".join(lines[at:]).lstrip("\n")
     return "", note
-
-
-def _reading(body: str) -> tuple[str, str]:
-    """The part of `body` with the lists to read from, its heading and the embeds right under
-    it as they stand, or a new one where there is none, and the rest."""
-    lines = body.split("\n")
-    if _READING_HEADING not in lines:
-        return _READING, body
-    start = lines.index(_READING_HEADING)
-    below = range(start + 1, len(lines))
-    end = next((n for n in below if lines[n] and not lines[n].startswith("![[")), len(lines))
-    part = "\n".join(lines[start:end]).rstrip("\n") + "\n"
-    return part, "\n".join(lines[:start] + lines[end:])
 
 
 def _text(value: object) -> str:
