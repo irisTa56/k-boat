@@ -36,6 +36,8 @@ from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR
 _WORKERS = 4
 # The folders a capture is ingested into.
 _WRITTEN_DIRS = (DIR_BY_TYPE["source"], DIR_BY_TYPE["repo"], PDFS_DIR)
+# The outcomes, of a source and of a repository, after which no note stands for the capture.
+_NO_NOTE = UNSETTLED | (frozenset(Ending) - CATALOGUED)
 _OUT_OF_TIME = "not started: the run's time limit had passed"
 
 
@@ -47,6 +49,16 @@ class _Capture:
     title: str
     # What was learned of it before it was ingested.
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class _Trial:
+    """How one capture's ingest or cataloguing ended."""
+
+    done: Ingest | Catalogued
+    calls: list[dict[str, Any]]
+    # What became of the capture; None until it is dealt with.
+    capture: object = None
 
 
 def is_github(url: str) -> bool:
@@ -83,8 +95,7 @@ def drain(
     """
     until = time.monotonic() + seconds
     listing, unread = list_captures(vault, QUEUE_DIR)
-    captures: dict[str, dict[str, Any]] = {}
-    repos: dict[str, dict[str, Any]] = {}
+    trials: dict[str, _Trial] = {}
     files: list[dict[str, Any]] = listing["files"]  # ty: ignore[invalid-assignment]
     anomalies: list[dict[str, str]] = listing["anomalies"]  # ty: ignore[invalid-assignment]
     unusable = [a for d in _WRITTEN_DIRS for a in scan_required_dir(vault, d)[1]]
@@ -122,8 +133,7 @@ def drain(
             done = catalogue(record, vault=vault, today=today, calls=calls)
         except Exception as exc:  # noqa: BLE001
             done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, broke(exc))
-        kept = settle(path, done, stands=done.outcome in CATALOGUED)
-        repos[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls.records}
+        ended(path, done, calls.records)
 
     def ingest(capture: _Capture) -> None:
         calls = Calls(runner)
@@ -146,16 +156,14 @@ def drain(
         done.warnings[:0] = capture.warnings
         ended(capture.path, done, calls.records)
 
-    def ended(path: str, done: Ingest, calls: list[dict[str, Any]]) -> None:
-        kept = settle(path, done, stands=done.outcome not in UNSETTLED)
-        captures[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls}
+    def ended(path: str, done: Ingest | Catalogued, calls: list[dict[str, Any]]) -> None:
+        """Take the capture out of the queue where a note stands for it."""
+        trials[path] = trial = _Trial(done, calls)
+        if done.outcome not in _NO_NOTE:
+            trial.capture = take_out(path, done.warnings, stands=True)
 
-    def settle(path: str, done: Ingest | Catalogued, *, stands: bool) -> object:
-        """Take a tried capture out of the queue, and say what became of it: it is removed
-        where a note stands for it, and put aside where none does."""
-        if not stands and _is_put_off(done):
-            return "kept"
-        warnings = done.warnings
+    def take_out(path: str, warnings: list[str], *, stands: bool) -> object:
+        """What became of a capture that is removed, or put aside where no note `stands`."""
         try:
             if stands:
                 return remove_capture(vault, path)["status"]
@@ -182,9 +190,24 @@ def drain(
 
         list(pool.map(in_turn, by_slug.values()))
 
+    # Only once every capture has ended, so that a run that is stopped puts none aside: what
+    # stops it fails the captures under way too, and it makes no report to tell of any.
+    for path, trial in trials.items():
+        if trial.capture is None:
+            put_off = _is_put_off(trial.done)
+            trial.capture = "kept" if put_off else take_out(path, trial.done.warnings, stands=False)
+
+    def entries(kind: type) -> list[dict[str, Any]]:
+        tried = [(f["path"], trials[f["path"]]) for f in files]
+        return [
+            {"path": path, **asdict(t.done), "capture": t.capture, "calls": t.calls}
+            for path, t in tried
+            if isinstance(t.done, kind)
+        ]
+
     return {
-        "captures": [captures[f["path"]] for f in files if f["path"] in captures],
-        "repos": [repos[f["path"]] for f in files if f["path"] in repos],
+        "captures": entries(Ingest),
+        "repos": entries(Catalogued),
         "anomalies": anomalies,
     }, False
 

@@ -326,7 +326,7 @@ def _scan(
         # point of the check. `ENOENT`/`ENOTDIR` here is not a refusal at all — the
         # walk listed a parent and the child was gone by the time it descended —
         # and it clears itself before anyone can act, so failing the whole routine
-        # over it spends a day's ingest, distill and pick on nothing.
+        # over it spends a day's distill and pick on nothing.
         #
         # The name goes in `paths` bare, like every other check's: the spec has
         # this report's reader key on that field directly, so a reason fused into
@@ -487,10 +487,9 @@ def _check_scanned(vault: Path) -> list[Check]:
             ),
             unreadable or gone,
         ),
-        # A warning: no phase lists `PDFs/` — ingest writes one
-        # path and `migrate` probes one by name — so an unlistable-but-traversable
-        # one costs the run nothing it does not already handle per source, where a
-        # download that cannot be written fails that source and keeps its queue file.
+        # A warning: no phase of the routine lists `PDFs/`, and `migrate` probes one path
+        # in it by name, so an unlistable-but-traversable one costs the routine nothing.
+        # `kboat-ingest queue`, which does list it, checks it for itself.
         Check(
             "readable_assets",
             Status.FAILED

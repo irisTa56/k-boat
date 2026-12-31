@@ -96,7 +96,7 @@ class Outcome(StrEnum):
     UPDATED = auto()
     # The link is a page on GitHub, or GitHub shows this login no repository there.
     NOT_A_REPOSITORY = auto()
-    # A passing failure, which the next run may not meet.
+    # A passing failure, which another try may not meet.
     RETRY = auto()
     # No run clears it.
     NEEDS_HUMAN = auto()

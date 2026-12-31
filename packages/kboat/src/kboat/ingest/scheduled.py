@@ -29,14 +29,15 @@ from kboat.routine.phase import MODULE, Ended, launch
 from kboat.routine.run import AUTH_RETRY_SECONDS
 from kboat.schema import QUEUE_DIR
 
-# The line to notify where a capture did not become something to read.
-NOT_READY = "a capture is not ready to read — check the kboat-ingest log of this time"
+# The line to notify where a capture did not become something to read, or did with a
+# warning.
+TO_CHECK = "a capture needs a look — check the kboat-ingest log of this time"
 
 _AUTH_SECONDS = 300
 # How long the queue run may take. It stops starting more sources well before.
 _QUEUE_SECONDS = 3600
 
-_READY = (Outcome.INGESTED, Outcome.ALREADY_INGESTED)
+_READY = CATALOGUED | {Outcome.INGESTED, Outcome.ALREADY_INGESTED}
 # The same two values for a source and for a repository.
 _UNSETTLED = UNSETTLED | {Catalogued.RETRY, Catalogued.NEEDS_HUMAN}
 
@@ -64,13 +65,13 @@ def run(vault: Path, today: str) -> str | None:
     try:
         entries = [*end.report["captures"], *end.report["repos"]]
         stuck = [e["path"] for e in entries if e["capture"] == "stuck"]
-        ready = _all_ready(end.report)
+        ready = _all_ready(entries)
         log = end.report["log"]
     except (LookupError, TypeError, AttributeError) as exc:
         raise RunFailedError(f"its report could not be read: {type(exc).__name__}: {exc}") from exc
     sys.stderr.write(f"log: {log}\n")
     if not ready:
-        return NOT_READY
+        return TO_CHECK
     if stuck:
         raise RunFailedError(f"could not be taken out of the queue: {', '.join(stuck)}")
     return None
@@ -97,11 +98,11 @@ def _why(end: Ended) -> str:
     return f"{end.command}: {end.broke or f'exited {end.exit_code}'}\n{unread}\n{end.stderr}"
 
 
-def _all_ready(report: dict[str, Any]) -> bool:
-    """Whether every capture became what it was captured for, but for those not to be told
-    of here."""
-    return all(_is_passed_over(e) or _is_ready_source(e) for e in report["captures"]) and all(
-        _is_passed_over(e) or e["outcome"] in CATALOGUED for e in report["repos"]
+def _all_ready(entries: list[dict[str, Any]]) -> bool:
+    """Whether every capture became what it was captured for with no warning, but for those
+    not to be told of here."""
+    return all(
+        _is_passed_over(e) or (e["outcome"] in _READY and not e["warnings"]) for e in entries
     )
 
 
@@ -110,10 +111,3 @@ def _is_passed_over(entry: dict[str, Any]) -> bool:
     run or was taken out of the queue by someone else."""
     unsettled = entry["outcome"] in _UNSETTLED
     return entry["capture"] == "stuck" or (unsettled and entry["capture"] in ("kept", "absent"))
-
-
-def _is_ready_source(entry: dict[str, Any]) -> bool:
-    if entry["outcome"] not in _READY:
-        return False
-    # Without its description it can be read, and recall and the daily pick cannot find it.
-    return entry["outcome"] != Outcome.INGESTED or "summary" in entry["evidence"]["note"]

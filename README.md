@@ -127,7 +127,7 @@ Two commands are for a local scheduler to start: `kboat-ingest run-scheduled` ev
 
 `kboat-ingest run-scheduled` ingests what waits in `Queue/`, and ends at once where nothing does.
 A web page it ingested shows in the Today view of the Sources Base until the next daily pick.
-Each capture is tried once: it prints one fixed line for the scheduler to notify where one is not ready to read, and one that could not be ingested is moved to `Queue/Failed/`.
+Each capture is tried once: it prints one fixed line for the scheduler to notify where one is not ready to read or came with a warning, and one that could not be ingested is moved to `Queue/Failed/`.
 Where it cannot take up the queue at all, as with a login that no longer works, it exits 1 and leaves the captures for its next start.
 
 `kboat-routine` is the rest of the pipeline.

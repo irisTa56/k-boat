@@ -247,3 +247,13 @@ def test_sources_that_cannot_be_read_are_said_to_be(world: World) -> None:
 
     assert unread is True
     assert [a["path"] for a in report["anomalies"]] == ["Sources"]
+
+
+def test_a_source_whose_notebook_is_gone_is_told_from_the_ones_that_stand(world: World) -> None:
+    world.put_note(notebooklm_id="nb-gone")
+    _other_source(world)
+    world.nblm.earlier = {"nb-other": ()}
+
+    report, _ = _fill_all(world)
+
+    assert [(b["slug"], b["outcome"]) for b in report["backfill"]] == [(SLUG, "gone")]

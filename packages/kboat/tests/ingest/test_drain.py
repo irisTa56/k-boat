@@ -1,9 +1,11 @@
 """Behavior tests for draining the whole queue (`kboat.ingest.drain`)."""
 
 import json
+import signal
+import sys
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,7 @@ from kboat.ingest import scheduled
 from kboat.ingest.drain import drain
 from kboat.ingest.page import build_client
 from kboat.lock import vault_lock
+from kboat.model_call import RunOutput
 from kboat.naming import note_slug
 from kboat.nblm import Held, NotebookLMError, Waited, WaitStatus
 from kboat.repos.gather import Verdict
@@ -481,6 +484,81 @@ def test_a_vault_held_throughout_loses_nothing(queue: World) -> None:
     assert path.exists()
 
 
+# A stopped run
+
+
+def _main_thread_calls() -> list[tuple[str, str]]:
+    """The file and name of each function the main thread is in, innermost first."""
+    frame = sys._current_frames()[threading.main_thread().ident or 0]
+    calls = []
+    while frame is not None:
+        calls.append((frame.f_code.co_filename, frame.f_code.co_name))
+        frame = frame.f_back
+    return calls
+
+
+def _blocked_on_workers() -> bool:
+    calls = _main_thread_calls()
+    # Starting a thread waits too, and an interrupt there would not be met in the run's wait.
+    return calls[0] == (threading.__file__, "wait") and "start" not in [n for _, n in calls]
+
+
+def _until(condition: Callable[[], bool], *, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    pause = threading.Event()
+    while not condition():
+        if time.monotonic() >= end:
+            return False
+        pause.wait(0.001)
+    return True
+
+
+def test_a_stopped_run_puts_no_capture_aside(queue: World) -> None:
+    # Two captures of one page are worked in turn, so the first has failed before the stop.
+    paths = [_capture(queue, 1, URL), _capture(queue, 2, URL + "?utm_source=x")]
+    met, left = threading.Event(), threading.Event()
+    judged: list[str] = []
+    plain = queue.run
+
+    def run(**kw: Any) -> RunOutput:
+        if "verdict" not in kw["schema"]["properties"]:
+            return plain(**kw)
+        judged.append(kw["prompt"])
+        if len(judged) == 1:
+            return RunOutput(None, "s", 0.0, "overloaded")
+        assert _until(_blocked_on_workers, seconds=0.5), "the run is not waiting for its workers"
+        signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
+        met.wait(0.5)
+
+        # The call fails only once the run has taken the stop in: it waits for this
+        # thread to end, or is over.
+        def taken_in() -> bool:
+            return left.is_set() or (threading.__file__, "join") in _main_thread_calls()
+
+        _until(taken_in, seconds=0.5)
+        return RunOutput(None, "s", 0.0, "interrupted")
+
+    def interrupt(signum: int, frame: Any) -> None:
+        met.set()
+        signal.default_int_handler(signum, frame)
+
+    queue.run = run
+    before = set(threading.enumerate())
+    previous = signal.signal(signal.SIGINT, interrupt)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            _drain(queue)
+    finally:
+        left.set()
+        # A process waits for its workers before it exits, so what they move counts too.
+        for worker in set(threading.enumerate()) - before:
+            worker.join(1)
+        signal.signal(signal.SIGINT, previous)
+
+    assert len(judged) == 2
+    assert [(p.exists(), _failed(queue, p)) for p in paths] == [(True, False)] * 2
+
+
 # As the scheduled run reads it
 
 
@@ -488,10 +566,10 @@ def test_a_vault_held_throughout_loses_nothing(queue: World) -> None:
     ("failing", "answers", "line"),
     [
         pytest.param(None, {}, None, id="all ready"),
-        pytest.param("guide", {}, scheduled.NOT_READY, id="no summary"),
-        pytest.param("create_notebook", {}, scheduled.NOT_READY, id="a page put aside"),
+        pytest.param("guide", {}, scheduled.TO_CHECK, id="no summary"),
+        pytest.param("create_notebook", {}, scheduled.TO_CHECK, id="a page put aside"),
         pytest.param(
-            None, {"classify_repo": "overloaded"}, scheduled.NOT_READY, id="a repository put aside"
+            None, {"classify_repo": "overloaded"}, scheduled.TO_CHECK, id="a repository put aside"
         ),
     ],
 )

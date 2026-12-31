@@ -52,7 +52,7 @@ class Outcome(StrEnum):
     REJECTED = auto()
     # A PDF whose extracted text cannot be used: its file and its notebook are kept.
     UNREADABLE = auto()
-    # A passing failure, which the next run may not meet.
+    # A passing failure, which another try may not meet.
     RETRY = auto()
     # No run clears it.
     NEEDS_HUMAN = auto()

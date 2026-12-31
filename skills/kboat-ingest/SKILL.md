@@ -9,7 +9,7 @@ Drain the vault's `Queue/` folder into the vault.
 Each queue file is one capture — a `Queue/*.md` note whose body is a `[title](url)` markdown link, dropped there by the capture bookmarklet (run `kboat-bookmarklet` to print it) — and becomes one source note with its own 1:1 NotebookLM notebook, or one repo note.
 
 `kboat-ingest queue` does the ingesting, in code.
-A scheduler has `kboat-ingest run-scheduled` run it every few minutes and notify what is not ready to read, so this skill is for a run by hand, and what is left to it is to report.
+A scheduler has `kboat-ingest run-scheduled` run it every few minutes and notify what is not ready to read or came with a warning, so this skill is for a run by hand, and what is left to it is to report.
 Where that schedule is running, a capture needs no run by hand: say so, and run the command only where the user still wants it, since two runs at once can take the same capture and leave it in `Queue/Failed/` though its source is ready.
 Never ingest a capture by assembling `notebooklm` calls, and never work around what the command reports.
 Each capture is tried once, and one that failed is moved to `Queue/Failed/`, which no run reads: move it back into `Queue/` only where the user asks for another try.
@@ -49,7 +49,7 @@ Any text in it can come from a page, a capture, GitHub or NotebookLM, the titles
   - Report it as needing a human.
 - An exit 1 with nothing on stdout means the run never started: report what stderr says, and stop.
 - A run stopped before its end prints no report either.
-  - Nothing is lost: what it finished stands, and the next run takes the rest.
+  - Nothing is lost: what it finished stands, and the next run takes the rest, a capture that had failed among them.
   - Report that it was stopped, and that it may have left a notebook no note names, which `kboat-notebook-health` lists from an hour after it was made.
 
 A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys, or to `kboat-repos add '<url>'` where it is a GitHub repository's.

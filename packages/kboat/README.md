@@ -31,7 +31,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
 - `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.
   - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, moves the ones that failed to `Queue/Failed/`, and catalogues the GitHub repositories as `kboat-repos add` does.
-  - `run-scheduled` is for a scheduler to start every few minutes: it ends at once on an empty queue, and otherwise refreshes the NotebookLM login, runs `queue`, and prints one fixed line, to notify, where a capture is not ready to read. It exits 1 where the queue could not be taken up.
+  - `run-scheduled` is for a scheduler to start every few minutes: it ends at once on an empty queue, and otherwise refreshes the NotebookLM login, runs `queue`, and prints one fixed line, to notify, where a capture is not ready to read or came with a warning. It exits 1 where the queue could not be taken up.
   - `backfill` fills in the description of each source whose notebook stands and whose ingest did not get one.
   - `url <url> [--title <link text>]` takes one, and `--rebuild` gives a source whose note stands without a notebook a new one; a GitHub URL is refused (exit 2) without it.
   - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.

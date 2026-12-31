@@ -18,8 +18,7 @@ from kboat.repos.catalogue import CATALOGUED
 from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.routine.phase import _STOPS, Ended
 
-LINE = scheduled.NOT_READY
-DESCRIBED = {"notebooklm_id": "nb-1", "summary": "s", "topics": ["t"]}
+LINE = scheduled.TO_CHECK
 
 
 @pytest.fixture(autouse=True)
@@ -50,8 +49,7 @@ def _ended(phase: str, exit_code: int | None = 0, report: Any = None, broke: Any
 
 
 def _entry(outcome: str, **more: Any) -> dict[str, Any]:
-    note = {"note": DESCRIBED} if outcome == "ingested" else {}
-    return {"outcome": outcome, "capture": "removed", "evidence": note, **more}
+    return {"outcome": outcome, "capture": "removed", "warnings": [], **more}
 
 
 def _report(**changed: Any) -> dict[str, Any]:
@@ -183,13 +181,9 @@ def test_a_repository_is_notified_unless_its_note_was_written(
             id="kept, unreadable",
         ),
         pytest.param(
-            _report(
-                captures=[
-                    _entry("ingested", capture="kept", evidence={"note": {"notebooklm_id": "nb"}})
-                ]
-            ),
+            _report(captures=[_entry("ingested", capture="kept", warnings=["w"])]),
             True,
-            id="kept, no description",
+            id="kept, with a warning",
         ),
         # Gone from the queue with nothing settled: whoever deleted it gave it up.
         pytest.param(
@@ -198,11 +192,8 @@ def test_a_repository_is_notified_unless_its_note_was_written(
         pytest.param(
             _report(repos=[_entry("retry", capture="absent")]), False, id="absent repository"
         ),
-        pytest.param(
-            _report(captures=[_entry("ingested", evidence={"note": {"notebooklm_id": "nb"}})]),
-            True,
-            id="no description",
-        ),
+        pytest.param(_report(captures=[_entry("ingested", warnings=["w"])]), True, id="source"),
+        pytest.param(_report(repos=[_entry("created", warnings=["w"])]), True, id="repository"),
         # `kboat-validate` tells of it.
         pytest.param(
             _report(
