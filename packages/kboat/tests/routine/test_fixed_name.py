@@ -171,7 +171,7 @@ def test_an_empty_variable_is_none(reviews: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "")
     assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
-    assert _text(reviews, TODAY).startswith("---\ndone: false\n---\n")
+    assert _text(reviews, TODAY).startswith(f"---\ndate: {TODAY}\ndone: false\n---\n")
 
 
 def test_a_review_the_rename_took_off_the_fixed_name_waits_for_its_boxes(reviews: Path) -> None:

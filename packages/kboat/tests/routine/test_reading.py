@@ -9,7 +9,7 @@ from kboat.routine.run import run
 from .world import Launcher, broken, ended, quizzed
 
 TODAY = "2026-12-25"
-FRONT = "---\ndone: false\n---\n"
+FRONT = f"---\ndate: {TODAY}\ndone: false\n---\n"
 READING = "## Reading\n\n![[Feeds.base]]\n\n![[Sources.base]]\n\n![[Kindles.base]]\n"
 
 

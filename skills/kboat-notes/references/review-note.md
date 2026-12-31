@@ -15,15 +15,16 @@ It carries only a small frontmatter block, written once when the first of the tw
 
 ```yaml
 ---
+date: YYYY-MM-DD
 done: false
 ---
 ```
 
+- `date` — the day the note is of, which is also its name but where the day's own has [a fixed name](#a-fixed-name-for-the-days-note).
 - `done` — whether the note is off the reader's list: no longer the day's own, and with nothing in it left to tick.
   - What hides a note by a property does not see the checkboxes in its body, so the daily run sets it from them ([Checkboxes in the body](#checkboxes-in-the-body)).
   - The reader may tick it too, for a day they want off the list with boxes left unticked, and it stays ticked until something new is added to that note.
   - It is written with the file, since the daily run sets only a `done` that is there.
-- `date` — the day the note is of, only in one written under a fixed name, which does not say it.
 
 ## A fixed name for the day's note
 

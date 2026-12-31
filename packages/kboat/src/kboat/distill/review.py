@@ -138,7 +138,8 @@ def opened(vault: Path, today: str) -> Day:
     # The atomic writer would make a folder the vault lacks.
     list_note_dir(folder, required=True)
     dated = folder / f"{today}.md"
-    day = Day(dated, "---\ndone: false\n---\n")
+    new = f"---\ndate: {today}\ndone: false\n---\n"
+    day = Day(dated, new)
     if (name := latest_review_name()) is not None:
         try:
             held, earlier = _at_fixed_name(folder, name, today)
@@ -147,7 +148,6 @@ def opened(vault: Path, today: str) -> Day:
         else:
             if held is not None:
                 return Day(folder / f"{name}.md", held)
-            new = f"---\ndate: {today}\ndone: false\n---\n"
             day = Day(folder / f"{name}.md", new, earlier)
     # Where it is there, the day began in it: the name was set, or was free, only later.
     if file_present(dated):
