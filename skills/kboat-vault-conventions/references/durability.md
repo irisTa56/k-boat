@@ -87,7 +87,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - a vault root that is missing or cannot be looked up
     - a lock directory that cannot be created or used
     - a filesystem that will not take an `flock`
-  - That shape is common to every command, and the wording on stderr is not:
+  - The commands below share that shape, and each words the line on stderr its own way:
     - The report-shaped CLIs name it `vault lock unavailable: …`:
       - `kboat-lifecycle`
       - `kboat-distill run`
@@ -98,11 +98,10 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - `kboat-note write` folds it into its `write failed: …`.
     - feed-filter folds it into its `error: …`.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
-  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Each of these leaves doctor reporting `ok` while every write fails:
+  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Read the stderr line rather than assuming a green doctor means the lock is fine, since each of these leaves doctor reporting `ok` while every write fails:
     - a lock directory that cannot be created
     - a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one)
     - a lock directory on a filesystem refusing `flock`
-  - Read the stderr line rather than assuming a green doctor means the lock is fine.
   - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
 
 ## What is outside
