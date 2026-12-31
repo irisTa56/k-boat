@@ -1,6 +1,6 @@
 """CLI entry point: `kboat-studio`.
 
-`run` has a quiz made for each source marked `distill`, says where the
+`run` has a quiz and an infographic made for each source marked `distill`, says where the
 quizzes made before stand, and discards the notebook of a distilled source whose quiz is
 done with (`kboat-notes`, "Studio outputs"). With `--check`, a model looks for errors in each
 quiz it offers, once for each. Its report:
@@ -36,11 +36,11 @@ from .phase import run_phase
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-studio",
-        description="Make the quizzes that review what was read, and see where each stands.",
+        description="Make a quiz and an infographic of what is read, and see where each quiz stands.",
     )
     add_vault_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
-    p_run = sub.add_parser("run", help="Make the quizzes that are missing, and tell which are due.")
+    p_run = sub.add_parser("run", help="Make what is missing, and tell which quizzes are due.")
     add_today_argument(p_run)
     p_run.add_argument(
         "--check",

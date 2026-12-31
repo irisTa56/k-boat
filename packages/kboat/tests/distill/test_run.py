@@ -572,12 +572,14 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
 def test_a_vault_another_run_holds_has_nothing_written_anywhere(
     world: World, account: Account
 ) -> None:
+    account.picture = b"image"
     before = world.snapshot()
     with vault_lock(world.vault):
         report = run(world, account)
     assert report["outcome"] == "not_distilled", report
     assert "vault" in report["reason"]
     assert left_alone(world, account, before)
+    assert not (world.vault / "Infographics").exists()
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

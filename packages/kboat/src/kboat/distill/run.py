@@ -1,9 +1,9 @@
 """Distil one source or Kindle book: what its reading taught, written into the knowledge base.
 
 The order is what makes a run cut short safe. Everything is judged and composed before the
-first write; the concept notes are written, then the day's review, then `distilled_date`,
-and only a source carrying that date loses its notebook. What is left without it is ripe
-again on the next run, whose claims are held against what this one wrote.
+first write; the infographic and the concept notes are written, then the day's review, then
+`distilled_date`, and only a source carrying that date loses its notebook. What is left
+without it is ripe again on the next run, whose claims are held against what this one wrote.
 
 The policy is the `kboat-distill` skill's, and the note's fields are the `kboat-notes`
 skill's.
@@ -22,7 +22,7 @@ from kboat.concept.note import FormatError, Reading
 from kboat.concept.store import create, rewrite
 from kboat.concept.vocabulary import VOCABULARY_FILE, add_tag
 from kboat.frontmatter import NOTE_READ_ERRORS, parse_frontmatter, repeated_keys, strip_frontmatter
-from kboat.io_utils import file_present
+from kboat.io_utils import atomic_write_bytes, file_present
 from kboat.judgement import Calls, NotJudgedError, Talks
 from kboat.lifecycle.core import Kindle, Source, compute_plan
 from kboat.lifecycle.load import load_kindles, load_sources
@@ -33,6 +33,7 @@ from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
 from kboat.schema import (
     DIR_BY_TYPE,
+    INFOGRAPHICS_DIR,
     KINDLE,
     REVIEWS_DIR,
     SOURCE,
@@ -148,7 +149,8 @@ def distil_source(
         with _opened(open_nblm) as nblm:
             material = _read(nblm, checks, vault, source, stored, report)
             note = _Note(SOURCE, source.slug, source.path)
-            if _distil(vault, today, note, deciding, material, base, told, report):
+            picture = functools.partial(_picture, nblm, source, report)
+            if _distil(vault, today, note, deciding, material, base, told, report, picture):
                 report["notebook"] = _retire(vault, nblm, source, today)
     return report
 
@@ -214,8 +216,10 @@ def _distil(
     base: Base,
     guides: Guides,
     report: dict[str, Any],
+    picture: Callable[[], bytes | None] = lambda: None,
 ) -> bool:
-    """Judge what was read and write it, and say whether `note` is stamped for it."""
+    """Judge what was read and write it, with the infographic `picture` gives, and say
+    whether `note` is stamped for it."""
     try:
         # Before the model is asked, and before a note is written that no review would tell of.
         opened(vault, today)
@@ -226,7 +230,9 @@ def _distil(
     if report["dry_run"]:
         _plan_report(report, material, extraction, plan)
         return False
-    return _carry_out(vault, today, note, material, base, extraction, plan, report)
+    # Only now, since one asked for in this same run is still being made as the judging starts.
+    image = picture()
+    return _carry_out(vault, today, note, material, base, extraction, plan, report, image)
 
 
 def _find(vault: Path, slug: str, today: date) -> tuple[Source, frozenset[str], str | None]:
@@ -384,6 +390,7 @@ def _carry_out(
     extraction: Extraction,
     plan: Plan,
     report: dict[str, Any],
+    image: bytes | None,
 ) -> bool:
     """Write the plan and the review, and stamp `note` where nothing of it is left to write."""
     try:
@@ -394,6 +401,7 @@ def _carry_out(
             if read is not None and (vault / note.path).read_text(encoding="utf-8") != read:
                 # A passage added since would never be distilled once the note is stamped.
                 raise BadInputError(f"{note.path} changed while it was judged")
+            infographic = _keep(vault, note.slug, image, report) if image else None
             report["outcome"] = "left_ripe"
             written = _write_notes(base, plan, today)
             report["created"] = [{"title": c.title, "why": c.why} for c in written.created]
@@ -401,6 +409,7 @@ def _carry_out(
             report["not_made"] = written.not_made
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
             section = _section(material, extraction, plan, written)
+            section.infographic = infographic
             if append(vault, today, section):
                 report["warnings"].append("the day's review already held a section of this reading")
             report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
@@ -414,6 +423,27 @@ def _carry_out(
         report["reason"] = f"{told}: {exc}"
         return False
     return True
+
+
+def _picture(nblm: NotebookLM, source: Source, report: dict[str, Any]) -> bytes | None:
+    """The notebook's infographic, or None where there is none to have."""
+    try:
+        return nblm.infographic(source.notebooklm_id or "")
+    except Exception as exc:  # noqa: BLE001
+        # Whatever it was, the reading is worth writing without its picture.
+        report["warnings"].append(f"no infographic: {type(exc).__name__}: {exc}")
+        return None
+
+
+def _keep(vault: Path, slug: str, image: bytes, report: dict[str, Any]) -> str | None:
+    """Save the infographic and return its file's name, or tell why it was not saved."""
+    path = vault / INFOGRAPHICS_DIR / f"{slug}.png"
+    try:
+        atomic_write_bytes(path, image)
+    except OSError as exc:
+        report["warnings"].append(f"the infographic was not saved: {exc}")
+        return None
+    return path.name
 
 
 def _write_notes(base: Base, plan: Plan, today: str) -> _Written:

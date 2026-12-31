@@ -1,11 +1,12 @@
 # Studio outputs
 
-What K-Boat makes with NotebookLM's Studio, the part of a notebook that generates material from its sources: a quiz.
+What K-Boat makes with NotebookLM's Studio, the part of a notebook that generates material from its sources: a quiz and an infographic.
 
 A source marked `distill` is reviewed by answering a quiz in its notebook, three times over about a month.
 NotebookLM makes the quiz and grades it, the reader answers it there, and the routine offers it when it is due and reads the result.
+The infographic is for taking in the whole at a glance, and is no part of the review.
 
-A Kindle book has no notebook, so it has no quiz.
+A Kindle book has no notebook, so it has neither.
 
 ## Making the quiz
 
@@ -24,6 +25,16 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
     - Where that request fails too, or the quiz made in its place does, it is among what needs a person, since dropping it is what lets the notebook go.
   - The notebook of a source distilled with no `quiz_id`, which only a person has done, goes as if there were no quizzes.
 - The notebook's chat persona is set again first ([Procedure: set the notebook chat persona](procedures.md#procedure-set-the-notebook-chat-persona)), so that an older notebook answers a question about the quiz in the quiz's language too.
+
+## The infographic
+
+- One is asked for right after a source's first quiz, in the same language, and never again: a source without one lacks nothing the review needs.
+- The distillation saves the newest finished one as `Infographics/<slug>.png`, as NotebookLM made it, and shows it folded in the source's review section, since it can give away an answer of a round still to come.
+- It is fetched once the model has judged the reading, so that one asked for in the same run may be finished by then.
+- Whatever goes wrong with it holds nothing back, and is a warning of the run.
+  - One still unfinished by then, or failed, is such a warning, and the vault gets none.
+    - The reader can still save an unfinished one from the notebook, once it is finished and while the notebook stands.
+  - A notebook that holds none at all is no warning.
 
 ## Checking the quiz for errors
 

@@ -14,6 +14,9 @@ Where the day's file already holds a section of the same reading, the new one is
 
 Source: <url> (for a Kindle book: ASIN:<asin>)
 
+> [!info]- Infographic
+> ![[<slug>.png]]
+
 #### Basic Memory Report
 
 - `created:` new concept notes.
@@ -29,6 +32,7 @@ Source: <url> (for a Kindle book: ASIN:<asin>)
 - [ ] `merge candidate:` a pair for `kboat-curate`.
 ```
 
+The infographic is left out where the vault was given none.
 Under `#### Basic Memory Report` each key holds one line, its items separated by `; `, or `none`.
 Under `#### To check` each item has a line and a box of its own, and the subsection is left out where there is none (kboat-notes [Checkboxes in the body](../../kboat-notes/references/review-note.md#checkboxes-in-the-body)).
 The phrases are in the language of the source note's `summary`, and names of notes stay as they are, as plain text and never `[[wikilinks]]`: the concept notes are in another root, where a link from `Reviews/` cannot resolve.

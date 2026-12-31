@@ -18,6 +18,8 @@ import httpx
 import pytest
 from notebooklm import (
     Artifact,
+    ArtifactNotReadyError,
+    ArtifactType,
     AuthTokens,
     ChatGoal,
     GenerationState,
@@ -76,6 +78,8 @@ OPERATIONS: dict[str, Callable[[NotebookLM], object]] = {
     "outputs": lambda n: n.outputs(NB),
     "make_quiz": lambda n: n.make_quiz(NB),
     "questions": lambda n: n.questions(NB, "q"),
+    "make_infographic": lambda n: n.make_infographic(NB),
+    "infographic": lambda n: n.infographic(NB),
 }
 
 
@@ -92,6 +96,13 @@ def refused(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return hosts
 
 
+def _signed_in() -> NotebookLMClient:
+    auth = AuthTokens(cookies={("SID", ".google.com", "/"): "x"}, csrf_token="x", session_id="x")
+    # The shipped retries would spend their backoff on a refusal that never clears.
+    retry = RetryOptions(rate_limit_max_retries=0, server_error_max_retries=0)
+    return NotebookLMClient(auth, config=ClientConfig(retry=retry))
+
+
 def test_the_contract_covers_every_operation() -> None:
     assert set(OPERATIONS) == {n for n in vars(NotebookLM) if not n.startswith("_")}
 
@@ -102,18 +113,40 @@ def test_the_installed_library_takes_the_call_without_a_deprecation(
     refused: list[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(NotebookLMClient, "from_storage", _signed_in)
+
+    with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
+        operation(nblm)
+
+    assert refused, "the call never reached the service"
+
+
+@pytest.mark.parametrize(
+    ("name", "api", "first", "answer"),
+    [
+        ("make_quiz", "settings", "get_output_language", "ja"),
+        ("make_infographic", "settings", "get_output_language", "ja"),
+        ("infographic", "artifacts", "list", [Artifact("i", "Picture", 7, 3)]),
+    ],
+)
+def test_the_installed_library_takes_the_second_call_too(
+    name: str,
+    api: str,
+    first: str,
+    answer: object,
+    refused: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The refusal of the first would hide it.
     def from_storage() -> NotebookLMClient:
-        auth = AuthTokens(
-            cookies={("SID", ".google.com", "/"): "x"}, csrf_token="x", session_id="x"
-        )
-        # The shipped retries would spend their backoff on a refusal that never clears.
-        retry = RetryOptions(rate_limit_max_retries=0, server_error_max_retries=0)
-        return NotebookLMClient(auth, config=ClientConfig(retry=retry))
+        client = _signed_in()
+        monkeypatch.setattr(getattr(client, api), first, AsyncMock(return_value=answer))
+        return client
 
     monkeypatch.setattr(NotebookLMClient, "from_storage", from_storage)
 
     with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
-        operation(nblm)
+        OPERATIONS[name](nblm)
 
     assert refused, "the call never reached the service"
 
@@ -126,7 +159,13 @@ def service(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         client.notebooks: ("create", "delete", "list", "get_summary"),
         client.chat: ("configure", "get_history"),
         client.settings: ("get_output_language",),
-        client.artifacts: ("list", "generate_quiz", "download_quiz"),
+        client.artifacts: (
+            "list",
+            "generate_quiz",
+            "download_quiz",
+            "generate_infographic",
+            "download_infographic",
+        ),
         client.sources: (
             "add_url",
             "add_file",
@@ -446,3 +485,46 @@ def test_a_quiz_in_no_shape_known_is_an_error(service: MagicMock, kept: str) -> 
 
     with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
         nblm.questions(NB, "q")
+
+
+def test_an_infographic_is_asked_for_in_the_account_s_language(service: MagicMock) -> None:
+    service.settings.get_output_language.return_value = "ja"
+
+    with open_notebooklm() as nblm:
+        nblm.make_infographic(NB)
+
+    generate = service.artifacts.generate_infographic
+    assert (generate.await_args.args, generate.await_args.kwargs) == ((NB,), {"language": "ja"})
+
+
+def test_the_infographic_comes_as_its_image(service: MagicMock) -> None:
+    async def download(notebook_id: str, path: str) -> str:
+        Path(path).write_bytes(b"image")
+        return path
+
+    service.artifacts.list.return_value = [Artifact("i", "Picture", 7, 3)]
+    service.artifacts.download_infographic.side_effect = download
+
+    with open_notebooklm() as nblm:
+        assert nblm.infographic(NB) == b"image"
+
+
+def test_a_notebook_that_holds_no_infographic_gives_none(service: MagicMock) -> None:
+    async def listed(_: str, kind: ArtifactType | None = None) -> list[Artifact]:
+        return [] if kind is ArtifactType.INFOGRAPHIC else [Artifact("q", "Quiz", 4, 3, _variant=2)]
+
+    service.artifacts.list.side_effect = listed
+
+    with open_notebooklm() as nblm:
+        assert nblm.infographic(NB) is None
+
+
+@pytest.mark.parametrize("status", [1, 2, 4], ids=["pending", "processing", "failed"])
+def test_an_infographic_not_finished_is_told_apart_from_none(
+    service: MagicMock, status: int
+) -> None:
+    service.artifacts.list.return_value = [Artifact("i", "Picture", 7, status)]
+    service.artifacts.download_infographic.side_effect = ArtifactNotReadyError("infographic")
+
+    with open_notebooklm() as nblm, pytest.raises(NotebookLMError):
+        nblm.infographic(NB)

@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 import httpx
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from notebooklm import (
+    ArtifactType,
     AuthError,
     ChatGoal,
     NetworkError,
@@ -361,6 +362,26 @@ class NotebookLM:
             )
         )
         return made.task_id
+
+    def make_infographic(self, notebook_id: str) -> None:
+        """Have an infographic made of all the notebook holds, in the language the account's
+        output is in, not waiting for it to be ready."""
+        language = self._portal.call(self._client.settings.get_output_language)
+        self._portal.call(
+            lambda: self._client.artifacts.generate_infographic(notebook_id, language=language)
+        )
+
+    def infographic(self, notebook_id: str) -> bytes | None:
+        """The image of the notebook's newest finished infographic, or None where it holds none.
+
+        Raises where the ones it holds are unfinished or failed."""
+        artifacts = self._client.artifacts
+        if not self._portal.call(artifacts.list, notebook_id, ArtifactType.INFOGRAPHIC):
+            return None
+        with TemporaryDirectory() as made:
+            path = Path(made) / "infographic.png"
+            self._portal.call(artifacts.download_infographic, notebook_id, str(path))
+            return path.read_bytes()
 
 
 @contextmanager

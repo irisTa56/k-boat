@@ -142,6 +142,8 @@ class Account(NotebookLM):
         self.holding = {"nb": [page, chat]}
         self.texts = {"page": TEXT, "chat": "Huge pages cut cache misses."}
         self.quizzes = [Output("quiz-1", "completed")]
+        # The image of the notebook's infographic, where it has one.
+        self.picture: bytes | None = None
         self.failing: set[str] = set()
         self.deleted: list[str] = []
         # What else happens while a notebook is being deleted.
@@ -164,6 +166,14 @@ class Account(NotebookLM):
     def outputs(self, notebook_id: str) -> tuple[Output, ...]:
         self._try("outputs")
         return tuple(self.quizzes)
+
+    def infographic(self, notebook_id: str) -> bytes | None:
+        if "infographic cookies" in self.failing:
+            raise ValueError("Missing required cookies for downloads")
+        self._try("infographic")
+        if notebook_id not in self.holding:
+            raise NotebookLMError("Not found")
+        return self.picture
 
     def fulltext(self, notebook_id: str, source_id: str) -> str:
         self._try(f"fulltext {source_id}")

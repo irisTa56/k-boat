@@ -39,9 +39,10 @@ For each source it takes these steps in order, and the order is what makes a run
 2. The model draws the claims and places them, and every note is composed and checked before any is written.
    - Each time, a call that took no part in the writing says which statements the sources do not support, and the writer weighs what it says (`kboat.distill.doubts`).
      - Where that check could not be made the reading is distilled all the same, and `warnings` says what went unchecked.
-3. The concept notes are written, then the day's review section, then `distilled_date`.
+3. The infographic is saved, where the notebook has one (kboat-notes [The infographic](../kboat-notes/references/studio.md#the-infographic)), the concept notes are written, then the day's review section, then `distilled_date`.
    - Where anything it set out to write is not written, there is no date, so the source stays ripe and keeps its notebook.
      - Relations and headings are part of the note they are in; a provenance line alone, on a note that held every claim already, holds nothing back.
+     - Nor does the infographic: one that could not be had or saved is in `warnings`, and is not tried again.
 4. The notebook is discarded, last and only for a source carrying the date, unless `keep` is set by then.
    - One whose source has a `quiz_id` is left to the routine's `studio` phase.
 
