@@ -25,8 +25,8 @@ What the check is for, and the rule a command reading the same set holds itself 
 - **The required folders exist**, and separately that **no required name is taken by a non-directory** (a file, or a dangling symlink).
   - Two checks, because the first wants `mkdir` and the second wants the name freed first — `mkdir` on a taken name fails.
   - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, and `PDFs/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
-  - `Infographics/` is not one of them: a distillation that finds it missing warns and goes on without the image, so stopping the routine for it would cost more than it saves.
   - The writer would create a missing one on first write, but the check does not defer to that: an absent folder is indistinguishable from a vault that has not synced, and auto-creating it is how a run comes to write into a half-synced vault.
+  - `Infographics/` is not required: a distillation that finds it missing does not create it, but warns and goes on without the image, so stopping the routine for it would cost more than it saves.
 - **The questions file exists** — the daily pick's backlog, at `KBOAT_QUESTIONS_FILE` relative to the vault, or `Boards/Questions.md` when that is unset.
   - Its folder gets no check of its own: the backlog is all the pick needs from there.
 - **Every scanned directory can be read**, as `readable_notes` and `readable_assets`.

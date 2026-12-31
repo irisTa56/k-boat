@@ -32,7 +32,8 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 - The distillation saves the newest finished one as `Infographics/<slug>.png`, as NotebookLM made it, and shows it folded in the source's review section, since it can give away an answer of a round still to come.
 - It is fetched once the model has judged the reading, so that one asked for in the same run may be finished by then.
 - Whatever goes wrong with it holds nothing back, and is a warning of the run.
-  - One still unfinished by then, or failed, is such a warning, and the vault gets none; the reader can still save it from the notebook while that stands.
+  - One still unfinished by then, or failed, is such a warning, and the vault gets none.
+    - The reader can still save an unfinished one from the notebook, once it is finished and while the notebook stands.
   - A notebook that holds none at all is no warning.
 
 ## Checking the quiz for errors
