@@ -49,24 +49,48 @@ def test_the_lists_stand_between_the_quizzes_and_the_run(vault: Path) -> None:
     assert f"\n\n{READING}\n## Run " in note
 
 
-def test_a_second_run_moves_the_lists_above_its_own_part(vault: Path) -> None:
-    launch = Launcher(ended("studio", quizzes=[quizzed("due")]))
-    _after(vault, launch)
-    note = _after(vault, launch)
-    assert _parts(note) == [
-        *("## Quizzes", "## Reading", "## Run"),
-        *("## Quizzes", "## Run", "## Distillation"),
-    ]
+@pytest.mark.parametrize(
+    "second",
+    [
+        pytest.param(Launcher(ended("studio", quizzes=[quizzed("due")])), id="listing the quiz"),
+        pytest.param(Launcher(), id="listing none"),
+        pytest.param(Launcher(broken("auth")), id="stopped before the quizzes"),
+    ],
+)
+def test_the_quizzes_and_the_lists_stay_on_top_of_every_run(vault: Path, second: Launcher) -> None:
+    _after(vault, Launcher(ended("studio", quizzes=[quizzed("due")])))
+    note = _after(vault, second)
+    assert _parts(note) == ["## Quizzes", "## Reading", "## Run", "## Run", "## Distillation"]
     assert note.count(READING) == 1
 
 
-def test_a_second_run_leaves_a_list_the_reader_changed_where_it_stands(vault: Path) -> None:
-    mine = "![[Sources.base#Shelf]]"
-    held = _after(vault, Launcher()).replace("![[Sources.base]]", mine)
+def test_the_newest_run_stands_above_the_earlier_ones(vault: Path) -> None:
+    _after(vault, Launcher(broken("pick", stderr="the first run")))
+    note = _after(vault, Launcher(broken("pick", stderr="the second run")))
+    assert note.index("the second run") < note.index("the first run")
+
+
+@pytest.mark.parametrize(
+    "mine",
+    [
+        pytest.param(READING.replace("Sources.base", "Sources.base#Shelf"), id="another view"),
+        pytest.param(READING.replace("## Reading\n", "## Reading\n\nmy memo\n"), id="a memo"),
+        pytest.param(f"{READING}\n```sh\n# mine, not a heading\nls\n```\n", id="a code block"),
+        pytest.param(f"{READING}\n# Memo\n\nmy own words\n", id="a section"),
+    ],
+)
+def test_a_second_run_leaves_the_lists_as_the_reader_made_them(vault: Path, mine: str) -> None:
+    held = _after(vault, Launcher()).replace(READING, mine)
     _review(vault).write_text(held, encoding="utf-8")
-    note = _after(vault, Launcher())
-    assert note.startswith(f"{FRONT}\n{READING}\n## Run ")
-    assert note.count(mine) == 1
+    assert _after(vault, Launcher()).startswith(f"{FRONT}\n{mine}\n## Run ")
+
+
+def test_the_lists_are_put_back_where_the_reader_took_them_out(vault: Path) -> None:
+    launch = Launcher(ended("studio", quizzes=[quizzed("due")]))
+    held = _after(vault, launch).replace(READING, "")
+    _review(vault).write_text(held, encoding="utf-8")
+    note = _after(vault, launch)
+    assert _parts(note) == ["## Quizzes", "## Reading", "## Run", "## Run", "## Distillation"]
 
 
 def test_a_review_a_distillation_made_first_gets_the_lists_above_its_readings(vault: Path) -> None:
@@ -86,48 +110,3 @@ def test_the_copy_kept_with_the_logs_has_no_lists(vault: Path) -> None:
     run(vault, TODAY, Launcher(), wait_s=0.01, retry_s=0)
     [kept] = (vault.parent / "logs").glob("routine-*.md")
     assert "## Reading" not in kept.read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize(
-    "section",
-    [
-        pytest.param("### Read\n\nSource: https://example.com/d\n", id="distilled-reading"),
-        pytest.param("# Memo\n\nmy own words\n", id="readers-own-section"),
-    ],
-)
-def test_a_section_after_the_lists_is_not_carried_above_the_run(vault: Path, section: str) -> None:
-    _review(vault).write_text(f"{FRONT}\n{READING}\n{section}", encoding="utf-8")
-    note = _after(vault, Launcher())
-    assert note.count(READING) == 1
-    assert note.count(section) == 1
-    assert note.index(READING) < note.index("\n## Run ") < note.index(section)
-
-
-def test_a_second_run_keeps_a_code_block_below_the_lists_whole(vault: Path) -> None:
-    block = "```sh\n# mine, not a heading\nls\n```\n"
-    first = _after(vault, Launcher())
-    _review(vault).write_text(first.replace(READING, f"{READING}\n{block}"), encoding="utf-8")
-    note = _after(vault, Launcher())
-    assert note.count(block) == 1
-    assert note.count(READING) == 1
-    assert note.index(READING) < note.index("\n## Run ")
-
-
-@pytest.mark.parametrize(
-    "above",
-    [
-        pytest.param("## Reading\n\n", id="under-the-heading"),
-        pytest.param("![[Feeds.base]]\n\n", id="between-two-lists"),
-    ],
-)
-def test_a_memo_among_the_lists_leaves_them_whole_above_the_run(vault: Path, above: str) -> None:
-    memo = "my own memo\n"
-    first = _after(vault, Launcher())
-    mine = READING.replace(above, f"{above}{memo}\n")
-    _review(vault).write_text(first.replace(READING, mine), encoding="utf-8")
-    note = _after(vault, Launcher())
-    assert note.count(READING) == 1
-    assert note.index(READING) < note.index("\n## Run ")
-    for line in filter(None, READING.splitlines()):
-        assert note.splitlines().count(line) == 1
-    assert note.count(memo) == 1
