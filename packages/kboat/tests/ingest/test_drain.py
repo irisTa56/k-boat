@@ -513,41 +513,31 @@ def _until(condition: Callable[[], bool], *, seconds: float) -> bool:
     return True
 
 
-def test_a_stopped_run_puts_no_capture_aside(queue: World) -> None:
-    # Two captures of one page are worked in turn, so the first has failed before the stop.
-    paths = [_capture(queue, 1, URL), _capture(queue, 2, URL + "?utm_source=x")]
+@contextmanager
+def _stoppable() -> Generator[Callable[[], None]]:
+    """What a worker calls to stop the run that is waiting for it, as Ctrl-C does."""
     met, left = threading.Event(), threading.Event()
-    judged: list[str] = []
-    plain = queue.run
 
-    def run(**kw: Any) -> RunOutput:
-        if "verdict" not in kw["schema"]["properties"]:
-            return plain(**kw)
-        judged.append(kw["prompt"])
-        if len(judged) == 1:
-            return RunOutput(None, "s", 0.0, "overloaded")
+    def stop() -> None:
         assert _until(_blocked_on_workers, seconds=0.5), "the run is not waiting for its workers"
         signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
         met.wait(0.5)
 
-        # The call fails only once the run has taken the stop in: it waits for this
+        # The worker goes on only once the run has taken the stop in: it waits for this
         # thread to end, or is over.
         def taken_in() -> bool:
             return left.is_set() or (threading.__file__, "join") in _main_thread_calls()
 
         _until(taken_in, seconds=0.5)
-        return RunOutput(None, "s", 0.0, "interrupted")
 
     def interrupt(signum: int, frame: Any) -> None:
         met.set()
         signal.default_int_handler(signum, frame)
 
-    queue.run = run
     before = set(threading.enumerate())
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
-        with pytest.raises(KeyboardInterrupt):
-            _drain(queue)
+        yield stop
     finally:
         left.set()
         # A process waits for its workers before it exits, so what they move counts too.
@@ -555,8 +545,61 @@ def test_a_stopped_run_puts_no_capture_aside(queue: World) -> None:
             worker.join(1)
         signal.signal(signal.SIGINT, previous)
 
+
+def test_a_stopped_run_puts_no_capture_aside(queue: World) -> None:
+    # Two captures of one page are worked in turn, so the first has failed before the stop.
+    paths = [_capture(queue, 1, URL), _capture(queue, 2, URL + "?utm_source=x")]
+    judged: list[str] = []
+    plain = queue.run
+
+    with _stoppable() as stop:
+
+        def run(**kw: Any) -> RunOutput:
+            if "verdict" not in kw["schema"]["properties"]:
+                return plain(**kw)
+            judged.append(kw["prompt"])
+            if len(judged) == 1:
+                return RunOutput(None, "s", 0.0, "overloaded")
+            stop()
+            return RunOutput(None, "s", 0.0, "interrupted")
+
+        queue.run = run
+        with pytest.raises(KeyboardInterrupt):
+            _drain(queue)
+
     assert len(judged) == 2
     assert [(p.exists(), _failed(queue, p)) for p in paths] == [(True, False)] * 2
+
+
+def test_a_capture_that_ended_unready_before_a_stop_is_told_of_by_the_next_run(
+    queue: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One worker, so that the first capture has ended before the second is begun.
+    monkeypatch.setattr("kboat.ingest.drain._WORKERS", 1)
+    walled = _capture(queue, 1, URL)
+    _capture(queue, 2, "https://example.com/other")
+    queue.answers["article"] = WALL
+    plain = queue.answer
+
+    with _stoppable() as stop:
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path != "/other":
+                return plain(request)
+            stop()
+            raise httpx.ConnectError("interrupted", request=request)
+
+        queue.answer = answer
+        with pytest.raises(KeyboardInterrupt):
+            _drain(queue)
+
+    queue.answer = plain
+    report = _drain(queue)
+
+    told = [c["outcome"] for c in report["captures"] if c["url"] == URL]
+    assert len(told) == 1, f"the next run does not tell of it: {report['captures']}"
+    assert told[0] not in ("ingested", "already_ingested")
+    assert not walled.exists()
 
 
 # As the scheduled run reads it

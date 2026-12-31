@@ -1,8 +1,9 @@
 """Drain the vault's queue.
 
 Several captures are worked at once, and those of one page in turn, since the later one's
-de-dup has to read the note the earlier one writes. Each is tried once: it is removed
-where a note then stands for it, and put aside for a person where none does.
+de-dup has to read the note the earlier one writes. Each is tried once: when
+all have ended, it is removed where a note then stands for it, and put aside for a person
+where none does.
 
 Nothing is started once the time limit has passed: the command this runs in is cut off
 at a fixed time, and what is left waits in the queue for the next run.
@@ -51,16 +52,6 @@ class _Capture:
     warnings: list[str] = field(default_factory=list)
 
 
-@dataclass
-class _Trial:
-    """How one capture's ingest or cataloguing ended."""
-
-    done: Ingest | Catalogued
-    calls: list[dict[str, Any]]
-    # What became of the capture; None until it is dealt with.
-    capture: object = None
-
-
 def is_github(url: str) -> bool:
     """Whether `url` is on GitHub, and so `kboat.repos.gather`'s to route first.
 
@@ -95,7 +86,7 @@ def drain(
     """
     until = time.monotonic() + seconds
     listing, unread = list_captures(vault, QUEUE_DIR)
-    trials: dict[str, _Trial] = {}
+    trials: dict[str, tuple[Ingest | Catalogued, list[dict[str, Any]]]] = {}
     files: list[dict[str, Any]] = listing["files"]  # ty: ignore[invalid-assignment]
     anomalies: list[dict[str, str]] = listing["anomalies"]  # ty: ignore[invalid-assignment]
     unusable = [a for d in _WRITTEN_DIRS for a in scan_required_dir(vault, d)[1]]
@@ -133,7 +124,7 @@ def drain(
             done = catalogue(record, vault=vault, today=today, calls=calls)
         except Exception as exc:  # noqa: BLE001
             done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, broke(exc))
-        ended(path, done, calls.records)
+        trials[path] = done, calls.records
 
     def ingest(capture: _Capture) -> None:
         calls = Calls(runner)
@@ -154,27 +145,7 @@ def drain(
                 # The other captures are none the worse for it.
                 done = _unstarted(capture.url, Outcome.NEEDS_HUMAN, broke(exc))
         done.warnings[:0] = capture.warnings
-        ended(capture.path, done, calls.records)
-
-    def ended(path: str, done: Ingest | Catalogued, calls: list[dict[str, Any]]) -> None:
-        """Take the capture out of the queue where a note stands for it."""
-        trials[path] = trial = _Trial(done, calls)
-        if done.outcome not in _NO_NOTE:
-            trial.capture = take_out(path, done.warnings, stands=True)
-
-    def take_out(path: str, warnings: list[str], *, stands: bool) -> object:
-        """What became of a capture that is removed, or put aside where no note `stands`."""
-        try:
-            if stands:
-                return remove_capture(vault, path)["status"]
-            return "failed" if put_aside(vault, path) else "absent"
-        except VaultLockedError as exc:
-            warnings.append(f"the capture is still in the queue: {exc}")
-            return "kept"
-        except OSError as exc:
-            what = "removed" if stands else "put aside"
-            warnings.append(f"the capture could not be {what}: {exc}")
-            return "stuck"
+        trials[capture.path] = done, calls.records
 
     with ThreadPoolExecutor(_WORKERS) as pool:
         by_slug: dict[str, list[_Capture]] = {}
@@ -182,7 +153,7 @@ def drain(
             if isinstance(to, _Capture):
                 by_slug.setdefault(to.slug, []).append(to)
             elif isinstance(to, Ingest):
-                ended(entry["path"], to, [])
+                trials[entry["path"]] = to, []
 
         def in_turn(captures: Sequence[_Capture]) -> None:
             for capture in captures:
@@ -190,26 +161,40 @@ def drain(
 
         list(pool.map(in_turn, by_slug.values()))
 
-    # Only once every capture has ended, so that a run that is stopped puts none aside: what
-    # stops it fails the captures under way too, and it makes no report to tell of any.
-    for path, trial in trials.items():
-        if trial.capture is None:
-            put_off = _is_put_off(trial.done)
-            trial.capture = "kept" if put_off else take_out(path, trial.done.warnings, stands=False)
-
+    # Only once every capture has ended, so that a run that is stopped leaves the queue as it
+    # was: it makes no report to tell of any, and what stops it fails those under way too.
     def entries(kind: type) -> list[dict[str, Any]]:
-        tried = [(f["path"], trials[f["path"]]) for f in files]
-        return [
-            {"path": path, **asdict(t.done), "capture": t.capture, "calls": t.calls}
-            for path, t in tried
-            if isinstance(t.done, kind)
-        ]
+        tried = [(f["path"], *trials[f["path"]]) for f in files]
+        return [_taken_out(vault, *t) for t in tried if isinstance(t[1], kind)]
 
     return {
         "captures": entries(Ingest),
         "repos": entries(Catalogued),
         "anomalies": anomalies,
     }, False
+
+
+def _taken_out(
+    vault: Path, path: str, done: Ingest | Catalogued, calls: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The report's entry of a tried capture, once that is out of the queue: removed where a
+    note stands for it, and put aside where none does."""
+    stands = done.outcome not in _NO_NOTE
+    try:
+        if stands:
+            capture: object = remove_capture(vault, path)["status"]
+        elif _is_put_off(done):
+            capture = "kept"
+        else:
+            capture = "failed" if put_aside(vault, path) else "absent"
+    except VaultLockedError as exc:
+        done.warnings.append(f"the capture is still in the queue: {exc}")
+        capture = "kept"
+    except OSError as exc:
+        what = "removed" if stands else "put aside"
+        done.warnings.append(f"the capture could not be {what}: {exc}")
+        capture = "stuck"
+    return {"path": path, **asdict(done), "capture": capture, "calls": calls}
 
 
 def _is_put_off(done: Ingest | Catalogued) -> bool:

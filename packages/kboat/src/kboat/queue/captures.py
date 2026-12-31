@@ -17,8 +17,8 @@ def list_captures(vault: Path, folder: str) -> tuple[dict[str, object], bool]:
 
     An unlistable folder may not read as a drained queue, which is what tells
     ingest there is nothing to do: it is an `anomalies` entry under the folder's
-    name and exit 1. So is a capture the OS refused to read, which says nothing of what
-    the capture holds.
+    name and exit 1. A capture the OS refused to read is one too, under its own path and
+    with no exit 1: it says nothing of what the capture holds, and the others can be read.
     """
     files: list[dict[str, object]] = []
     found, anomalies, unread = scan_required_dir(vault, folder)
