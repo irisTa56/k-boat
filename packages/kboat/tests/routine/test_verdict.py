@@ -201,12 +201,9 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
         *(
             (ended("notebooks", sources=[checked(outcome)]), outcome not in ("healthy", "retry"))
             for outcome in (
-                *("healthy", "retry", "restored", "walled", "file_unusable", "mismatch"),
-                *("ambiguous", "gone", "needs_human", "unheard_of"),
+                *("healthy", "retry", "lost", "ambiguous", "gone", "needs_human", "unheard_of"),
             )
         ),
-        # The original was found gone, though the restore is the next run's.
-        (ended("notebooks", sources=[checked("retry", evidence={"lost": "empty"})]), True),
         (ended("notebooks", 1, stopped="the account lists no notebook the vault names"), True),
         (ended("notebooks", unreferenced=[{"id": "nb", "title": "By hand"}]), False),
         (ended("validate", violations=[{"path": "p", "field": "f", "code": "bad_enum"}]), False),

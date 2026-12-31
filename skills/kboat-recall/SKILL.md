@@ -84,7 +84,7 @@ End the mode with a summary covering:
 - `interests`, what the reader was inferred to want, each with its signal.
 - `notebooklm` where it is not null: NotebookLM could not be opened, so the choice rested on `summary` and `topics` alone, the designed fallback.
 - Each `reads` entry whose `outcome` is not `read`, by slug with its `why`.
-- **Every `notebooks` entry**, by slug with its `state` and `reason`, whether or not it was picked: this report is the whole of this mode's part in the loss, since `kboat-notebook-health` acts on these slugs and this mode is the only place in the run that meets such a source.
+- **Every `notebooks` entry**, by title and slug with its `state` and `reason`, whether or not it was picked: this mode changes no notebook, and is the only place in the run that meets such a source, so the reader hears of it here or not at all. What each is owed is kboat-notes [How a check or a restore ends](../kboat-notes/references/procedures.md#how-a-check-or-a-restore-ends).
   - `lost` — the notebook no longer holds its original.
   - `ambiguous` — it holds something that could be the original and is not shown to be.
   - `gone` — the `notebooklm_id` names no notebook.

@@ -62,7 +62,7 @@ If only some candidates' fulltext fails (or a candidate's `notebooklm_id` is emp
 The first is a candidate whose notebook no longer holds its original — Stage 2's resolution came back with nothing, or with nothing the rule identifies as the original.
 The second is one whose `notebooklm_id` names no notebook at all, which the candidate predicate does not exclude: the listing then fails with a message that reads like an auth problem, and this mode is the only place in a run that meets such a source, so folding it into the fallback loses the only route to it.
 `kboat-pick run` tells the two apart and reports each in its `notebooks`.
-That is a loss of content, not a call that failed, and the degraded judgment it produces is indistinguishable from a healthy one, so the pick records it separately and the routine's notebook-health step is what acts on it (`kboat-notebook-health`).
+That is a loss of content, not a call that failed, and the degraded judgment it produces is indistinguishable from a healthy one, so the pick records it separately, and the daily run reports it to the reader, who alone decides what to do about it ([How a check or a restore ends](procedures.md#how-a-check-or-a-restore-ends)).
 Judging the candidate on `summary`/`topics` is still right; letting the fallback be the whole of the response is not.
 So the pick runs (degraded) even on a NotebookLM-bad day, and fully whenever NotebookLM is up, whatever became of the distillation.
 

@@ -48,6 +48,10 @@ class Look:
     # Why the original was not found; None where it was.
     reason: str | None
 
+    def shown(self) -> dict[str, str | None]:
+        """What a report says of a notebook this look did not find the original in."""
+        return {"state": self.state.name.lower(), "reason": self.reason}
+
 
 def is_original(held: Held, source: Identity) -> bool:
     """Whether this is the source the notebook was made for."""
@@ -72,6 +76,11 @@ def look(nblm: NotebookLM, notebook_id: str, source: Identity, stored: Collectio
     except NotebookLMError as exc:
         state, reason = _unlisted(nblm, notebook_id, stored, exc)
         return Look(state, None, reason)
+    return seen(held, source)
+
+
+def seen(held: Collection[Held], source: Identity) -> Look:
+    """What a notebook holding `held` shows of `source`'s original."""
     matches = [h for h in held if is_original(h, source)]
     if len(matches) == 1 and not matches[0].failed:
         return Look(State.FOUND, matches[0], None)

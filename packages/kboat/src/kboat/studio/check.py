@@ -17,7 +17,7 @@ from kboat.judgement import STRING, UNTRUSTED, Calls, answer_schema, one_line
 from kboat.lifecycle.core import Source
 from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMError, Output
-from kboat.notebooks.original import Identity, is_original
+from kboat.notebooks.original import Identity, Look, is_original, seen
 from kboat.notebooks.restore import broke
 
 from .record import UnreadRecordError, read
@@ -77,6 +77,14 @@ class _NotCheckedError(Exception):
     """Why the quiz was not checked."""
 
 
+class _NoOriginalError(_NotCheckedError):
+    """The notebook does not show the original the quiz was made from."""
+
+    def __init__(self, look: Look) -> None:
+        super().__init__(f"the notebook does not show the original: {look.reason}")
+        self.look = look
+
+
 class QuizFailedError(Exception):
     """NotebookLM could not make the quiz."""
 
@@ -104,6 +112,8 @@ class Checking:
         except (NotebookLMError, httpx.HTTPError, UnreadRecordError, _NotCheckedError) as exc:
             # `httpx`'s own is a login the library could not renew.
             entry["check"] = _result(State.NOT_CHECKED, reason=str(exc))
+            if isinstance(exc, _NoOriginalError):
+                entry["notebook"] = exc.look.shown()
         except Exception as exc:  # noqa: BLE001
             entry["check"] = _result(State.NOT_CHECKED, reason=broke(exc))
             entry["warnings"].append(f"the check for errors broke: {broke(exc)}")
@@ -165,11 +175,12 @@ class Checking:
         """Every text the quiz was made from."""
         identity = Identity(source.title or "", source.source_type, source.url)
         told = ""
+        holding = self.nblm.sources(notebook_id)
         # One NotebookLM could not process has no text, and gave the quiz none.
-        sources = [h for h in self.nblm.sources(notebook_id) if not h.failed]
+        sources = [h for h in holding if not h.failed]
         if not any(is_original(h, identity) for h in sources):
             # What the quiz rightly takes from the article would be taken for made up.
-            raise _NotCheckedError("the notebook does not hold the original")
+            raise _NoOriginalError(seen(holding, identity))
         for held in sources:
             text = self.nblm.fulltext(notebook_id, held.id)
             if not text.strip():

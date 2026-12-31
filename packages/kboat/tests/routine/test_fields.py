@@ -104,7 +104,7 @@ _FULL: dict[str, dict[str, Any]] = {
         "picks": [{"slug": "eeeeeeeeeeee", "title": "Picked", "reason": "short"}],
         "dropped": [{"slug": "d", "title": "D", "stage": "final", "reason": "long"}],
         "reads": [_READ],
-        "notebooks": [{"slug": "n", "state": "lost", "reason": "empty"}],
+        "notebooks": [{"slug": "n", "title": "T", "state": "lost", "reason": "empty"}],
         "notebooklm": "not opened",
         "calls": [CALL],
         "written": {
@@ -119,13 +119,7 @@ _FULL: dict[str, dict[str, Any]] = {
     "notebooks": {
         "stopped": "why it stopped",
         "sources": [
-            checked(
-                "restored",
-                evidence={"lost": "empty", "article": _ARTICLE},
-                warnings=["w"],
-                left=["a stray"],
-                calls=[CALL],
-            )
+            checked("lost", warnings=["w"]),
         ],
         "unreferenced": [{"id": "nb-2", "title": "Nobody's"}],
         "anomalies": [_UNREAD],
@@ -155,8 +149,7 @@ _LEFT_TO_THE_LOG = {
     },
     "notebooks": {
         *("counts.stored_ids", "counts.resolved_ids"),
-        *("sources.notebooklm_id", "sources.found_by", "sources.evidence.lost"),
-        *("sources.evidence.article.is_article", "sources.evidence.article.quote"),
+        "sources.notebooklm_id",
     },
     "validate": {"counts.total"},
 }

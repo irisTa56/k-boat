@@ -50,10 +50,11 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - `titles` prints `{"flagged": [{"file", "title"}]}`: the notes whose title a filename-resolved wikilink cannot reach.
   - `tags` prints `{"counts": {tag: n}, "untagged": [file]}`: the facet-tag census.
   - A root with no `concepts/` is refused (exit 2); an unreadable base or a note whose frontmatter does not parse fails (exit 1, empty stdout).
-- `kboat-notebooks` — checks that the notebooks the source notes name still hold their originals, and adds a lost one back.
-  - `health` checks every source being read and those the routine's backfill, distillation and daily pick named (`--backfill`, `--distill`, `--pick`), and lists the owned notebooks no note references.
-  - `check <slug or url>` checks one source; `--text <file>` restores it from an article a browser captured.
-  - Both open NotebookLM, write nothing to the vault, and delete again what they added unless it proves to be the original; the module's docstring has the report's keys and exit codes.
+- `kboat-notebooks` — checks that the notebooks the source notes name still hold their originals, and adds a lost one back where asked to.
+  - `health` looks into the notebook of every source being read that nothing else watches, and lists the owned notebooks no note references.
+  - `check <slug or url>` looks into one source's notebook.
+  - `restore <slug or url>` adds a lost original back, from the text in `--text <file>` where a browser captured the article, and deletes again what it added unless it proves to be the original.
+  - All three open NotebookLM and write nothing to the vault; the module's docstring has the report's keys and exit codes.
   - `resolve --id <id>…` prints whether each given id is in a `notebooklm list --json` the caller saved to a file (`--notebooks`), beside the counts that tell a notebook gone from a listing fetched under another account; it makes no NotebookLM call.
   - A file that is not a listing is refused (exit 2, empty stdout); a `Sources/` that could not be read exits 1 with the report still printed.
 - `kboat-routine` — the whole daily run, for a scheduler to start.

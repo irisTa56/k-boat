@@ -125,7 +125,8 @@ def new_entry(
         # The round to complete next.
         "round": None,
         "warnings": [],
-        # What became of the notebook, where the quiz no longer holds it.
+        # What became of the notebook, where the quiz no longer holds it, or what a look found
+        # where it does not show the original.
         "notebook": None,
         # What this run's look for errors came to, if it made one, and the model calls it took.
         "check": None,
@@ -197,6 +198,8 @@ def _make(
     found = look(nblm, notebook_id, identity, stored)
     if found.state is not State.FOUND:
         entry |= {"outcome": Outcome.NOT_MADE, "reason": found.reason}
+        if found.state is not State.FAILED:
+            entry["notebook"] = found.shown()
         return
     try:
         nblm.set_persona(notebook_id)

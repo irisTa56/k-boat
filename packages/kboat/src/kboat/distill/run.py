@@ -331,7 +331,7 @@ def _read(
     identity = Identity(source.title, source.source_type, source.url)
     found = look(nblm, notebook_id, identity, stored)
     if found.state is not State.FOUND:
-        report["notebook"] = {"state": found.state.name.lower(), "reason": found.reason}
+        report["notebook"] = found.shown()
     try:
         reading = Reading(source.title, source.url)
         guide = _guide(vault, source)

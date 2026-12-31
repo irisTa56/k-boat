@@ -24,7 +24,7 @@ from kboat.studio.review import section
 
 from .order import locked
 from .phase import Ended
-from .verdict import LOGIN, Finding, each_entry, model_calls
+from .verdict import LOGIN, RESTORE, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
 # How much of one text is shown from each of its ends; the log holds the whole.
@@ -164,14 +164,17 @@ def _one_line(text: str) -> str:
 
 def _how(needing: Sequence[Finding], checkout: Path) -> list[str]:
     """What the commands below it are, where there are any."""
-    commands = {f.command for f in needing} - {None}
+    commands = {f.command for f in needing if f.command is not None}
     if not commands:
         return []
     lines = [f"Run a command from `{checkout}`."]
-    if commands != {LOGIN}:
+    restores = {c for c in commands if c.startswith(RESTORE)}
+    if restores:
+        lines.append(f"`{RESTORE}` adds the lost original back, with nothing to clear before it.")
+    if commands - restores - {LOGIN}:
         lines.append(
-            "It only takes the same thing again, so first clear the reason given beside it, "
-            "as the skill named there says."
+            f"{'Any other' if restores else 'It'} only takes the same thing again, so first "
+            "clear the reason given beside it, as the skill named there says."
         )
     return [*lines, ""]
 
@@ -294,12 +297,6 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
     strays = report["unreferenced"]
     return [
         *_counted("notebooks", report["sources"]),
-        *(
-            f"restored: {_note('source', e['slug'], e['title'])}"
-            + _why((e["evidence"].get("article") or {}).get("reason"))
-            for e in report["sources"]
-            if e["outcome"] == "restored"
-        ),
         *([f"{len(strays)} notebooks no note references"] if strays is not None else []),
     ]
 

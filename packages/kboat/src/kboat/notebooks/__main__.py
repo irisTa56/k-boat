@@ -1,27 +1,27 @@
 """CLI entry point: `kboat-notebooks`.
 
-`health` and `check` open NotebookLM and look into sources' notebooks for the original
-each was made for, by the same code (`kboat.notebooks.health`). One that is gone is added
-back into its notebook, and deleted again unless it proves to be the article or the file.
+`health`, `check` and `restore` open NotebookLM and look into sources' notebooks for the
+original each was made for, by the same code (`kboat.notebooks.health`). Only `restore`
+changes anything there.
 
-- `health --backfill <slugs|none> --distill <slugs|none> --pick <slugs|none>` checks every
-  source being read that nothing else watches, and those the three phases named, as
-  comma-separated slugs. Its report:
-  - `reports`, what each phase was said to have named, `not_given` where the flag was left
-    out;
+- `health` looks into the notebook of every source being read that nothing else watches. Its
+  report:
   - `stopped`, why no notebook was looked into, or null;
   - `counts`, how many notes store a notebook id (`stored_ids`) and how many of those the
     account lists (`resolved_ids`);
-  - `sources`, each with its `slug`, `title`, `notebooklm_id`, `found_by`, `outcome` (one of
-    `kboat.notebooks.restore.Outcome`), `reason`, `warnings`, `evidence`, `left` (what a
-    restore added that still stands) and `calls`;
+  - `sources`, each with its `slug`, `title`, `notebooklm_id`, `outcome` (one of
+    `kboat.notebooks.restore.Outcome`), `reason` and `warnings`;
   - `unreferenced`, the owned notebooks no note references, or null where none of the
     vault's ids resolved to compare with;
   - `anomalies`, what could not be read;
-  - `log`, the file holding the same report with each call whole (`kboat.run_report`).
-- `check <slug or url> [--text <file>]` does it for one source, whatever its dispositions,
-  and prints the same keys but `reports` and `unreferenced`. With `--text`, an original
-  that is gone is restored from the file's text, for a page only a person's browser gets.
+  - `log`, the file holding the same report.
+- `check <slug or url>` does it for one source, whatever its dispositions, and prints the
+  same keys but `unreferenced`.
+- `restore <slug or url> [--text <file>]` does the same, and adds an original that is gone
+  back into its notebook, deleting it again unless it proves to be the article or the file.
+  With `--text` it is added from the file's text, for a page only a person's browser gets.
+  A source has `evidence`, `left` (what was added and still stands) and `calls` besides, and
+  the log holds each call whole (`kboat.run_report`).
 
 Each exits 0 with its report, whatever became of each source, and 1 with it where
 `stopped` says why; 1 with no report where NotebookLM could not be opened; and 2 on a
@@ -51,10 +51,10 @@ from kboat.note.listing import list_notes
 from kboat.run_report import emit, short
 
 from .core import ID_FIELDS, NotAListingError, Notebook, Source, parse_listing, resolve
-from .health import PHASES, check, health
+from .health import check, health, restore
 
-# Whatever a note's file may be named, since a phase names the notes it met: iCloud, for one,
-# puts a number after a space on a conflicted copy. A comma parts two slugs.
+# Whatever a note's file may be named: iCloud, for one, puts a number after a space on a
+# conflicted copy. A comma would be a list, and one source is taken at a time.
 _SLUG = re.compile(r"[^/,]+")
 
 
@@ -75,16 +75,6 @@ def _cmd_resolve(
     assert isinstance(notes, list)
     sources = [Source(n["slug"], n["frontmatter"]) for n in notes]
     return {**resolve(sources, notebooks, ids), "anomalies": report["anomalies"]}, unread
-
-
-def _slugs(value: str) -> list[str]:
-    """What a phase named: comma-separated slugs, or `none`."""
-    if value == "none":
-        return []
-    slugs = [s.strip() for s in value.split(",")]
-    if not all(_SLUG.fullmatch(s) for s in slugs):
-        raise argparse.ArgumentTypeError(f"not comma-separated slugs, or `none`: {value!r}")
-    return slugs
 
 
 def _slug(value: str) -> str:
@@ -111,49 +101,40 @@ def _text(value: str) -> str:
 
 
 def _cmd_live(vault: Path, args: argparse.Namespace) -> int:
-    """Run `health` or `check` against NotebookLM."""
-    runner = call_runner("notebooks")
+    """Run `health`, `check` or `restore` against NotebookLM."""
     try:
         with open_notebooklm() as nblm:
             if args.command == "health":
-                reported = {phase: getattr(args, phase) for phase in PHASES}
-                report, stopped = health(
-                    vault,
-                    nblm=nblm,
-                    runner=runner,
-                    reported=reported,
-                )
+                report, stopped = health(vault, nblm=nblm)
+            elif args.command == "check":
+                report, stopped = check(vault, args.source, nblm=nblm)
             else:
-                report, stopped = check(
+                runner = call_runner("notebooks")
+                report, stopped = restore(
                     vault, args.source, nblm=nblm, runner=runner, text=args.text
                 )
     except NotebookLMUnavailableError as exc:
         sys.stderr.write(f"NotebookLM could not be opened: {exc}\n")
         return 1
-    emit("notebooks", report, {**report, "sources": [short(s) for s in report["sources"]]})
+    # Only a restore calls a model.
+    shown = [short(s) if "calls" in s else s for s in report["sources"]]
+    emit("notebooks", report, {**report, "sources": shown})
     return 1 if stopped else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-notebooks",
-        description="Check the notebooks the vault's sources name, and restore a lost original.",
+        description="Look into the notebooks the vault's sources name, and restore a lost original.",
     )
     add_vault_argument(parser)
     sub = parser.add_subparsers(dest="command", required=True)
-    p_health = sub.add_parser(
-        "health", help="Check the notebooks of the sources being read, restoring lost originals."
-    )
-    for phase in PHASES:
-        p_health.add_argument(
-            f"--{phase}",
-            type=_slugs,
-            metavar="SLUGS",
-            help=f"The slugs the {phase} phase reported, comma-separated, or `none`.",
-        )
-    p_check = sub.add_parser("check", help="Check one source's notebook, restoring its original.")
+    sub.add_parser("health", help="Look into the notebooks of the sources being read.")
+    p_check = sub.add_parser("check", help="Look into one source's notebook.")
     p_check.add_argument("source", type=_slug, metavar="SLUG_OR_URL")
-    p_check.add_argument(
+    p_restore = sub.add_parser("restore", help="Add one source's lost original back.")
+    p_restore.add_argument("source", type=_slug, metavar="SLUG_OR_URL")
+    p_restore.add_argument(
         "--text",
         type=_text,
         metavar="FILE",
@@ -180,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
-    if args.command in ("health", "check"):
+    if args.command in ("health", "check", "restore"):
         return _cmd_live(vault, args)
     try:
         notebooks = _read_listing(args.notebooks)

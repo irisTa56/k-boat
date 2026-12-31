@@ -66,13 +66,9 @@ def checked(outcome: str, **more: Any) -> dict[str, Any]:
         "slug": "eeeeeeeeeeee",
         "title": "Being read",
         "notebooklm_id": "nb-1",
-        "found_by": ["sweep"],
         "outcome": outcome,
         "reason": None if outcome == "healthy" else f"why {outcome}",
         "warnings": [],
-        "evidence": {},
-        "left": [],
-        "calls": [],
         **more,
     }
 

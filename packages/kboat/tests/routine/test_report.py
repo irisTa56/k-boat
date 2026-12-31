@@ -260,13 +260,13 @@ def test_every_kind_of_entry_has_its_model_calls_in_the_note(vault: Path) -> Non
             books=[distilled("distilled", slug="B0ABCDEFGH", calls=by("of-a-book"))],
         ),
         ended("pick", calls=by("of-the-pick")),
-        ended("notebooks", sources=[checked("healthy", calls=by("of-a-check"))]),
+        ended("notebooks", sources=[checked("healthy")]),
     )
     _run(vault, launch)
     note = _note(vault)
     sessions = [
         *("of-a-capture", "of-a-repo", "of-a-backfill", "of-a-reading", "of-a-book"),
-        *("of-the-pick", "of-a-check"),
+        "of-the-pick",
     ]
     assert [s for s in sessions if f"`{s}`" not in note] == []
 
@@ -296,7 +296,6 @@ def test_what_was_done_is_linked_to_its_note(vault: Path) -> None:
     assert f"[[Sources/{'1' * 12}]]" not in note
     assert f"[[Repos/{'2' * 12}]]" not in note
     assert "[[Sources/eeeeeeeeeeee]]" not in note
-    assert "restored:" not in note
     assert "nothing picked" not in note
 
 
@@ -573,43 +572,6 @@ def _entry_of(note: str, slug: str) -> str:
     return "\n".join(found)
 
 
-def test_a_restored_source_is_shown_with_why_the_text_was_taken_for_its_article(
-    vault: Path,
-) -> None:
-    pages = {_FIRST: "consecutive prose", _SECOND: "headings and argument"}
-    pdf = "999999999999"
-    restored = [
-        checked(
-            "restored",
-            slug=slug,
-            reason="empty",
-            evidence={
-                "lost": "empty",
-                "article": {"is_article": True, "quote": "q", "reason": why},
-            },
-        )
-        for slug, why in pages.items()
-    ]
-    restored.append(
-        checked(
-            "restored",
-            slug=pdf,
-            reason="empty",
-            evidence={"lost": "empty", "extraction": "readable"},
-        )
-    )
-    _run(vault, Launcher(ended("notebooks", sources=restored)))
-    note = _note(vault)
-    for slug, why in pages.items():
-        assert why in _entry_of(note, slug)
-        assert [other for other in pages.values() if other in _entry_of(note, slug)] == [why]
-    shown = _entry_of(note, pdf).splitlines()
-    assert shown
-    for line in shown:
-        assert "None" not in line
-        assert not line.rstrip().endswith((":", ",", ";", "(", "\u2014", "\u2013", "-", "|"))
-
-
 def test_a_reading_with_no_title_is_shown_without_one(vault: Path) -> None:
     _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled", title=None)])))
     lines = phases_of(_note(vault)).splitlines()
@@ -621,7 +583,7 @@ def test_a_reading_with_no_title_is_shown_without_one(vault: Path) -> None:
 
 @pytest.mark.parametrize("where", ["title", "reason"])
 def test_a_page_s_text_cannot_hide_part_of_the_note_as_a_comment(vault: Path, where: str) -> None:
-    entry = checked("walled", **{where: "before %% between %% after"})
+    entry = checked("lost", **{where: "before %% between %% after"})
     _run(vault, Launcher(ended("notebooks", sources=[entry])))
     note = _note(vault)
     assert "between" in note
@@ -968,6 +930,38 @@ def test_the_login_is_not_said_to_take_the_same_thing_again(vault: Path) -> None
     assert f"\n```sh\n{LOGIN}\n```\n" in section
     assert "Run a command from" in section
     assert "same thing again" not in section
+
+
+def _said_of_commands(section: str) -> str:
+    """The section's own prose: what is left without the findings and the commands."""
+    prose = re.sub(r"(?ms)^```.*?^```$", "", section)
+    return "\n".join(line for line in prose.splitlines() if not line.startswith("- [ ] "))
+
+
+def test_a_restore_is_said_to_add_the_original_back_not_to_take_the_same_thing_again(
+    vault: Path,
+) -> None:
+    section = _asks(vault, ended("notebooks", sources=[checked("lost")]))
+    assert "\n```sh\nkboat-notebooks restore eeeeeeeeeeee\n```\n" in section
+    said = _said_of_commands(section)
+    assert "same thing" not in said
+    assert "first clear" not in said
+    assert "original" in said
+
+
+def test_a_restore_beside_another_command_leaves_that_one_taking_the_same_thing_again(
+    vault: Path,
+) -> None:
+    section = _asks(
+        vault,
+        ended("ingest", captures=[capture("needs_human")]),
+        ended("notebooks", sources=[checked("lost")]),
+    )
+    assert "\n```sh\nkboat-ingest queue\n```\n" in section
+    assert "\n```sh\nkboat-notebooks restore eeeeeeeeeeee\n```\n" in section
+    said = _said_of_commands(section)
+    assert "same thing again" in said
+    assert "original" in said
 
 
 def test_the_report_waits_minutes_for_a_vault_another_run_holds(

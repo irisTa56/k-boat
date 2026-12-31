@@ -92,8 +92,8 @@ Name apart what each of these leaves to someone:
 - **`outcome: awaiting_quiz`** — run `kboat-studio run`, whose report says what keeps the quiz from being made, and then this command again (kboat-notes [What a run asks of a person](../kboat-notes/references/studio.md#what-a-run-asks-of-a-person)).
   - Never run `kboat-distill source <slug>` in its place unasked: it distils the source with no quiz and discards the notebook unless the source is `keep`, and either way no quiz is made of it after that.
 - **`notebook.state` of `lost`, `ambiguous` or `gone`** — the notebook does not show the original.
-  - Name the slugs for the notebook-health step, whichever of the three it is: this report is its only route to a ripe source.
-  - `failed` is a look that did not get through, and no loss: do not name it there.
+  - Name each to the user with what it is owed (kboat-notes [How a check or a restore ends](../kboat-notes/references/procedures.md#how-a-check-or-a-restore-ends)): no run mends it, and nothing else looks into a ripe source's notebook once it has its quiz.
+  - `failed` is a look that did not get through, and no loss: do not name it as one.
 - **`state: discard_failed`**, a notebook still there, or a `discarded` one with a `reason`, whose note still names it.
   - One in `discards` is taken again by the next run.
   - One of a source just distilled is not, so it is for a human to clean up.
