@@ -44,9 +44,9 @@ So the daily run has a model look for that in each quiz it offers, once for each
 A question is at fault only where a reader, taking its text, options, rationales and hint together, comes to one of two harms:
 
 - understanding the article, they give another answer than the one the quiz accepts;
-- believing the quiz, they learn something false.
+- believing the quiz, they are wrong afterwards about what the question is there to teach.
 
-A sentence that an exception can be found to is no fault where the rest of the question shows what is meant, and that is true.
+Each sentence is taken for the point it makes in the question: where that point is true, an exception to its wording, an example that does not quite fit, or something more that could be read into it is no fault.
 A false alarm costs the reader the time to look into it and gives part of the answer away, so such inexactness goes untold.
 
 How the daily run makes the check and tells of it:
