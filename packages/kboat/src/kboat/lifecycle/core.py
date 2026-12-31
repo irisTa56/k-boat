@@ -10,8 +10,8 @@ lifecycle and state"):
 - needs_summary = notebooklm_id present && !blocked && (summary or topics empty)
 
 Blocked (DLQ) sources are excluded from both phases entirely. `needs_summary`
-is orthogonal to the cooldown phases — it is the recovery set the ingest pass
-retries (re-fetch the source guide while the notebook still exists), reported
+is orthogonal to the cooldown phases — it is the set `kboat-ingest backfill`
+fills in (re-fetch the source guide while the notebook still exists), reported
 regardless of disposition.
 
 Kindle notes have a far simpler lifecycle (see `kboat-notes` "Kindle note"):
@@ -130,8 +130,8 @@ class Source:
     @property
     def needs_summary(self) -> bool:
         """A live notebook (so the source guide can still be re-fetched) whose
-        durable `summary`/`topics` are missing — the recovery set the ingest pass
-        retries. Disposition- and cooldown-independent: an undispositioned active
+        durable `summary`/`topics` are missing — the set `kboat-ingest backfill`
+        fills in. Disposition- and cooldown-independent: an undispositioned active
         source whose guide failed at ingest is the most important case (it never
         becomes ripe, yet recall and the daily pick lean on its summary). A
         `blocked` source has no notebook, so it is excluded.

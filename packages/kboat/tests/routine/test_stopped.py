@@ -175,13 +175,13 @@ def test_a_run_stopped_part_way_leaves_a_log(
     (log,) = routine.logs.glob("routine-*.json")
     kept = json.loads(log.read_text(encoding="utf-8"))
     phases = {e["phase"]: e for e in kept["phases"]}
-    assert list(phases) == ["doctor", "auth", "ingest"]
+    assert list(phases) == ["doctor", "auth", "refresh"]
     assert kept["not_run"] == [
-        *("refresh", "studio", "distill", "pick", "notebooks", "validate"),
+        *("studio", "distill", "pick", "notebooks", "validate"),
     ]
     for phase in ("doctor", "auth"):
         assert phases[phase]["report"]["mark"] == f"ended-{phase}"
-    assert "stopped" in phases["ingest"]["broke"]
+    assert "stopped" in phases["refresh"]["broke"]
     # A report could wait for the vault past the time a stop is given.
     assert list(routine.reviews.iterdir()) == []
 

@@ -1,7 +1,7 @@
 """CLI entry point: `kboat-routine`.
 
 The whole daily run, for a scheduler to start: the vault's preconditions, one refresh of the
-NotebookLM login, the ingest queue, the repository refresh, the quizzes, the distillation, the
+NotebookLM login, the repository refresh, the quizzes, the distillation, the
 daily pick, the notebooks' health, and the validation with its backlog counts. Each is the
 console script a person runs, as a process of its own under a time limit, and one that fails
 leaves the later ones to run, but where none of them could work: a precondition that does not

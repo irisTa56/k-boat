@@ -26,7 +26,7 @@ What the check is for, and the rule a command reading the same set holds itself 
   - Two checks, because the first wants `mkdir` and the second wants the name freed first — `mkdir` on a taken name fails.
   - The set is every note type's directory (from `kboat.schema`'s `DIR_BY_TYPE`, so declaring a new type requires its folder) plus `Queue/`, `Reviews/`, and `PDFs/` (named beside `DIR_BY_TYPE` in `kboat.schema`, so the layout has one home).
   - The writer would create a missing one on first write, but the check does not defer to that: an absent folder is indistinguishable from a vault that has not synced, and auto-creating it is how a run comes to write into a half-synced vault.
-  - `Infographics/` and `Sources/QuizErrors/` are the exceptions, each made with the first file it takes: they hold only what some sources have, and with every folder above in place the absence of one says that nothing was put there yet rather than that the vault has not synced.
+  - `Infographics/`, `Sources/QuizErrors/` and `Queue/Failed/` are the exceptions, each made with the first file it takes: they hold only what some sources or captures have, and with every folder above in place the absence of one says that nothing was put there yet rather than that the vault has not synced.
 - **The questions file exists** — the daily pick's backlog, at `KBOAT_QUESTIONS_FILE` relative to the vault, or `Boards/Questions.md` when that is unset.
   - Its folder gets no check of its own: the backlog is all the pick needs from there.
 - **Every scanned directory can be read**, as `readable_notes` and `readable_assets`.

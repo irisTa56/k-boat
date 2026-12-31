@@ -20,14 +20,11 @@ from .world import (
     QUIET,
     Launcher,
     broken,
-    capture,
     checked,
     distilled,
     ended,
     failed,
-    filled,
     quizzed,
-    repo,
     stats,
 )
 
@@ -38,6 +35,7 @@ SEE = re.compile(r'`(kboat-[a-z-]+)`(?:, "(.+)")?')
 ANY = "any"
 
 QUEUE = "kboat-ingest queue"
+BACKFILL = "kboat-ingest backfill"
 REFRESH = "kboat-repos refresh"
 DISTIL_ALL = "kboat-distill run"
 BOOK = "B0ABCDEFGH"
@@ -96,16 +94,6 @@ def _backlog(**changed: int) -> Ended:
 
 # Each day, and the command each of its notified findings carries, in the log's order.
 DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
-    # Captures, repositories and backfills
-    "capture kept": ([ended("ingest", captures=[capture("needs_human")])], [QUEUE]),
-    "capture rejected": ([ended("ingest", captures=[capture("rejected")])], [None]),
-    "capture unreadable": ([ended("ingest", captures=[capture("unreadable")])], [None]),
-    "repository": ([ended("ingest", repos=[repo("needs_human")])], [QUEUE]),
-    **{
-        f"backfill {o}": ([ended("ingest", backfill=[filled(o)])], [_mend("c" * 12, o)])
-        for o in _LOSSES
-    },
-    "backfill needs_human": ([ended("ingest", backfill=[filled("needs_human")])], [QUEUE]),
     # Looks into a notebook
     **{f"health {o}": ([_health(o)], [_mend("e" * 12, o)]) for o in (*_LOSSES, "needs_human")},
     **{f"quiz, notebook {s}": ([_quiz(s)], [_mend("9" * 12, s)]) for s in _LOSSES},
@@ -164,7 +152,6 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
         ["kboat-doctor"],
     ),
     # What could not be read, and a phase that stopped
-    "ingest unread": ([ended("ingest", anomalies=_UNREAD)], [QUEUE]),
     "distill unread": (
         [ended("distill", lifecycle={"counts": {}, "anomalies": _UNREAD, "ambiguous": []})],
         [COMMANDS["distill"]],
@@ -198,22 +185,25 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     # A phase that did not run its course, or said what cannot be read
     **{f"{p} broke": ([broken(p)], [LOGIN if p == "auth" else COMMANDS[p]]) for p in QUIET},
     "validate exit": ([ended("validate", 1)], [COMMANDS["validate"]]),
-    "ingest of another shape": ([ended("ingest", captures=[{"what": "this"}])], [QUEUE]),
+    "studio of another shape": (
+        [ended("studio", quizzes=[{"what": "this"}])],
+        [COMMANDS["studio"]],
+    ),
     "refresh of another shape": ([ended("refresh", failed=[{"what": "this"}])], [REFRESH]),
     # What no one phase tells
     "backlog blocked": ([_backlog(blocked_oldest_age_days=30)], [None]),
-    "backlog summaries": ([_backlog(stalled_summaries=1)], [QUEUE]),
+    "backlog summaries": ([_backlog(missing_summaries=1)], [BACKFILL]),
     "backlog repositories": ([_backlog(unrefreshed_repo_oldest_age_days=7)], [REFRESH]),
     "backlog queue": ([_backlog(queued_oldest_age_days=7)], [QUEUE]),
     "backlog ripe sources": ([_backlog(ripe_undistilled=1)], [DISTIL_ALL]),
     "backlog ripe books": ([_backlog(ripe_undistilled_kindles=1)], [DISTIL_ALL]),
     "model calls": (
-        [ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])])],
-        [QUEUE],
+        [ended("pick", calls=[{**CALL, "error": "overloaded"}])],
+        [COMMANDS["pick"]],
     ),
     "model calls of two phases": (
         [
-            ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])]),
+            ended("notebooks", sources=[checked("retry", calls=[{**CALL, "error": "overloaded"}])]),
             ended(
                 "pick",
                 1,
@@ -222,7 +212,7 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
                 written=None,
             ),
         ],
-        [QUEUE, COMMANDS["pick"]],
+        [COMMANDS["pick"], COMMANDS["notebooks"]],
     ),
     # Told, whether or not a command takes them again
     "unindexed": ([ended("distill", unindexed=["A note"])], [ANY]),
@@ -288,7 +278,6 @@ def test_each_finding_says_where_to_read_what_to_do_and_what_takes_it_again(
 
 
 _A_CHECK = ("kboat-notes", "How a check or a restore ends")
-_AN_INGEST = ("kboat-notes", "How an ingest ends")
 
 
 @pytest.mark.parametrize(
@@ -304,9 +293,6 @@ _AN_INGEST = ("kboat-notes", "How an ingest ends")
         ("quiz, notebook lost", _A_CHECK),
         ("pick lost", _A_CHECK),
         ("distilled, notebook gone", _A_CHECK),
-        ("backfill gone", _A_CHECK),
-        ("capture kept", _AN_INGEST),
-        ("capture rejected", _AN_INGEST),
     ],
 )
 def test_the_reading_named_is_the_one_for_the_finding(
@@ -331,15 +317,11 @@ def test_the_reading_named_is_the_one_for_the_finding(
             ("On moss", "torn"),
         ),
         (
-            ended("ingest", captures=[capture("needs_human", reason="torn")]),
-            ("https://example.com/a", "torn"),
+            ended("distill", sources=[distilled("not_distilled", title=None, reason="torn")]),
+            ("https://example.com/d", "torn"),
         ),
         (
-            ended("ingest", captures=[capture("needs_human", url=None, reason="torn")]),
-            ("Queue/a.md", "torn"),
-        ),
-        (
-            ended("ingest", captures=[capture("retry", calls=[{**CALL, "error": "overloaded"}])]),
+            ended("pick", calls=[{**CALL, "error": "overloaded"}]),
             ("model calls", "overloaded"),
         ),
         (ended("distill", 1, stopped="no base"), ("nothing was distilled", "no base")),
@@ -373,7 +355,7 @@ def test_the_reading_named_is_the_one_for_the_finding(
             ("evicted_files", "not on disk", "/v/a.md", "/v/b.md"),
         ),
         (_backlog(blocked_oldest_age_days=41), ("blocked_oldest_age_days is 41", "limit of 30")),
-        (_backlog(stalled_summaries=3), ("stalled_summaries is 3", "limit of 1")),
+        (_backlog(missing_summaries=3), ("missing_summaries is 3", "limit of 1")),
     ],
 )
 def test_a_finding_s_text_names_what_it_is_about_and_why(
@@ -384,7 +366,9 @@ def test_a_finding_s_text_names_what_it_is_about_and_why(
 
 
 def test_an_entry_with_no_reason_is_told_without_one(tmp_path: Path) -> None:
-    [finding] = _asked(tmp_path, ended("ingest", captures=[capture("needs_human", reason=None)]))
+    [finding] = _asked(
+        tmp_path, ended("distill", sources=[distilled("not_distilled", reason=None)])
+    )
     assert "None" not in finding["text"]
 
 
@@ -428,11 +412,6 @@ def test_a_stopped_pick_s_failed_calls_alone_notify_a_line(tmp_path: Path) -> No
     vault = tmp_path / "vault"
     (vault / "Reviews").mkdir(parents=True)
     assert run(vault, TODAY, Launcher(pick), wait_s=0, retry_s=0) == ANOMALY
-
-
-def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> None:
-    [finding] = _found(tmp_path, ended("ingest", captures=[capture("retry")]))
-    assert (finding["notify"], finding["command"]) == (False, QUEUE)
 
 
 def test_a_pick_of_a_note_that_is_gone_is_named_by_its_slug(tmp_path: Path) -> None:
@@ -534,7 +513,6 @@ def test_a_dismissed_notebook_is_told_only_with_a_reason_and_not_notified(
 
 # The slug each earlier phase reports a lost notebook under.
 _DOUBTED = {
-    "ingest": "cccccccccccc",
     "studio": "999999999999",
     "distill": "dddddddddddd",
     "pick": "ffffffffffff",
@@ -544,7 +522,6 @@ _DOUBTED = {
 def _lost_in(phase: str) -> Ended:
     """`phase` ending with a notebook it found lost."""
     return {
-        "ingest": ended("ingest", backfill=[filled("lost")]),
         "studio": _quiz("lost"),
         "distill": _reading("not_distilled", "lost"),
         "pick": _picked("lost"),
@@ -565,12 +542,11 @@ def test_a_notebook_the_health_phase_looked_into_later_is_told_as_that_found_it(
 def test_a_notebook_several_phases_found_lost_is_told_once(tmp_path: Path) -> None:
     slug = "d" * 12
     quiz = _quiz("lost", slug=slug)
-    backfill = ended("ingest", backfill=[filled("lost") | {"slug": slug}])
-    asked = _asked(tmp_path, backfill, quiz, _reading("not_distilled", "lost"))
+    asked = _asked(tmp_path, quiz, _reading("not_distilled", "lost"))
     assert [f["command"] for f in asked] == [_mend(slug, "lost"), _DISTIL]
 
 
-@pytest.mark.parametrize("found", ["ingest", "studio", "distill", "pick", "notebooks"])
+@pytest.mark.parametrize("found", ["studio", "distill", "pick", "notebooks"])
 def test_a_lost_original_is_told_in_the_same_words_by_every_phase(
     tmp_path: Path, found: str
 ) -> None:
@@ -603,14 +579,6 @@ def test_a_notebook_the_pick_gave_no_reason_for_is_told_with_nothing_after_its_s
     entry = {"slug": "f" * 12, "state": "lost", "reason": ""}
     [finding] = _asked(tmp_path, ended("pick", notebooks=[entry]))
     assert finding["text"].endswith("lost")
-
-
-def test_a_backfill_that_could_not_write_is_not_settled_by_a_healthy_notebook(
-    tmp_path: Path,
-) -> None:
-    unwritten = ended("ingest", backfill=[filled("needs_human")])
-    [finding] = _asked(tmp_path, unwritten, _health("healthy", slug="cccccccccccc"))
-    assert "why needs_human" in finding["text"]
 
 
 # A distillation kept from the vault or the knowledge base by another program

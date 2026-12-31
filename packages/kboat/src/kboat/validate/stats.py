@@ -3,7 +3,7 @@
 The spec is `kboat-notes` ("Backlog stats"). These are not schema findings: every
 state counted here is well-formed, and none of them changes the exit code. What
 they answer is whether the backlog is moving — whether the DLQ is being drained,
-whether the summary-backfill recovery is working, whether distillation ran,
+whether a source is left without its description, whether distillation ran,
 whether the repo refresh and the queue drain are still getting through.
 
 Nothing here re-derives a predicate. The source and Kindle counts come from
@@ -25,24 +25,16 @@ from kboat.lifecycle.core import (
     Source,
     age_in_days,
     compute_plan,
-    older_than,
     select_ripe_kindles,
 )
 from kboat.queue.parse import captured_on
-
-# A fortnight of daily ingest runs. The needs-summary set is meant to self-heal on
-# the next one, so an entry still in it after that many chances is not waiting, it
-# is stuck. Not derived from the cooldown: the recovery is cooldown-independent
-# (see `Source.needs_summary`), so tying the two would make retuning one silently
-# retune the other.
-STALLED_SUMMARY_DAYS = 14
 
 
 @dataclass(frozen=True)
 class Stats:
     blocked_count: int
     blocked_oldest_age_days: int | None
-    stalled_summaries: int
+    missing_summaries: int
     summary_unrecoverable: int
     ripe_undistilled: int
     ripe_undistilled_kindles: int
@@ -91,11 +83,10 @@ def compute_stats(
     return Stats(
         blocked_count=len(blocked),
         blocked_oldest_age_days=_oldest([age_in_days(s.added_date, today) for s in blocked]),
-        stalled_summaries=sum(
-            1 for s in plan.needs_summary if older_than(s.added_date, today, STALLED_SUMMARY_DAYS)
-        ),
-        # The other half of the missing-description set: `stalled_summaries` holds
-        # only the sources a run could still fix.
+        # Counted from the day it is missed, since no run fills one by itself.
+        missing_summaries=len(plan.needs_summary),
+        # The other half of the missing-description set: `missing_summaries` holds
+        # only the sources `kboat-ingest backfill` could still fix.
         summary_unrecoverable=sum(1 for s in sources if s.summary_unrecoverable),
         # `compute_plan` resolves the disposition branches in lifecycle order and
         # applies the Phase A stamp in memory first, so both of these are the

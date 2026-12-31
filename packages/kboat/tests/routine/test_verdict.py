@@ -16,14 +16,11 @@ from .world import (
     LOCKED,
     QUIET,
     broken,
-    capture,
     checked,
     distilled,
     ended,
     failed,
-    filled,
     quizzed,
-    repo,
     stats,
 )
 
@@ -71,34 +68,9 @@ def test_a_phase_refused_a_held_vault_is_left_to_the_next_run(phase: str) -> Non
     assert not stops(refused)
 
 
-_CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
-
-
 @pytest.mark.parametrize(
     ("end", "notified"),
     [
-        *(
-            (ended("ingest", captures=[capture(outcome)]), outcome in _CAPTURE_TOLD)
-            for outcome in (
-                *("ingested", "already_ingested", "already_blocked", "already_dismissed"),
-                *("already_distilled", "blocked", "rejected", "unreadable", "retry"),
-                *("needs_human", "unheard_of"),
-            )
-        ),
-        *(
-            (ended("ingest", repos=[repo(outcome)]), outcome in ("needs_human", "unheard_of"))
-            for outcome in (
-                *("created", "updated", "not_a_repository", "retry", "needs_human", "unheard_of"),
-            )
-        ),
-        *(
-            (ended("ingest", backfill=[filled(outcome)]), outcome not in ("filled", "retry"))
-            for outcome in (
-                *("filled", "retry", "lost", "ambiguous", "gone", "needs_human", "unheard_of"),
-            )
-        ),
-        (ended("ingest", 1, anomalies=[{"path": "Queue", "error": "absent"}]), True),
-        (ended("ingest", anomalies=[{"path": "Sources/x.md", "error": "mangled"}]), True),
         *(
             (ended("refresh", failed=[failed(reason)]), reason in ("payload", "unheard_of"))
             for reason in (
@@ -196,7 +168,7 @@ _CAPTURE_TOLD = ("rejected", "unreadable", "needs_human", "unheard_of")
             )
         ),
         # A quiet finding beside it does not explain the exit.
-        (ended("ingest", 1, captures=[capture("retry")]), True),
+        (ended("studio", 1, quizzes=[quizzed("retry")]), True),
         (ended("pick", notebooks=[{"slug": "f" * 12, "state": "lost", "reason": "why"}]), True),
         *(
             (ended("notebooks", sources=[checked(outcome)]), outcome not in ("healthy", "retry"))
@@ -252,28 +224,11 @@ def test_a_rename_blocked_by_a_note_this_run_moved_away_is_quiet() -> None:
         (ended("doctor", 1), True),
         (ended("doctor"), False),
         (broken("auth"), True),
-        (broken("ingest"), False),
+        (broken("distill"), False),
         (broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: no directory"), True),
-        (
-            ended(
-                "ingest",
-                captures=[capture("needs_human", reason="[Errno 2] cannot take the vault lock: x")],
-            ),
-            True,
-        ),
-        (
-            ended(
-                "ingest",
-                repos=[repo("needs_human", reason="the note was not written: cannot take the "
-                "vault lock: x")],
-            ),
-            True,
-        ),
+        (ended("studio", quizzes=[quizzed("broke", reason="[Errno 2] cannot take the vault lock: x")]), True),
         # A page's own words are no word of the lock.
-        (
-            ended("ingest", captures=[capture("blocked", reason="cannot take the vault lock")]),
-            False,
-        ),
+        (ended("studio", quizzes=[quizzed("unread", reason="cannot take the vault lock")]), False),
         (ended("pick", 1, written={"status": "lock_unavailable", "error": "cannot take the vault lock: x"}), True),
         (ended("pick", 1, written=dict(LOCKED)), False),
     ],
@@ -288,7 +243,7 @@ def test_what_no_later_phase_can_work_without_ends_the_run(end: Ended, stopped: 
         ({}, ended("distill"), False),
         ({"blocked_oldest_age_days": 29}, ended("distill"), False),
         ({"blocked_oldest_age_days": 30}, ended("distill"), True),
-        ({"stalled_summaries": 1}, ended("distill"), True),
+        ({"missing_summaries": 1}, ended("distill"), True),
         ({"unrefreshed_repo_oldest_age_days": 6}, ended("distill"), False),
         ({"unrefreshed_repo_oldest_age_days": 7}, ended("distill"), True),
         ({"queued_oldest_age_days": 6}, ended("distill"), False),
@@ -316,26 +271,27 @@ def test_a_backlog_that_no_longer_moves_is_notified(
 
 
 def test_a_run_whose_every_model_call_failed_is_notified() -> None:
-    failing = ended("ingest", captures=[capture("retry", calls=[FAILED_CALL])])
+    failing = ended("pick", calls=[FAILED_CALL])
     working = ended("distill", sources=[distilled("distilled")])
     assert [f.notify for f in calls_failed([failing])] == [True]
     assert calls_failed([failing, working]) == []
     assert calls_failed([working, failing]) == []
-    assert calls_failed([ended("ingest")]) == []
+    assert calls_failed([ended("pick")]) == []
 
 
 def test_each_phase_whose_calls_all_failed_is_told_with_its_own_command() -> None:
     timed_out = {**CALL, "error": "timed out"}
-    ingest = ended(
-        "ingest", captures=[capture("retry", calls=[FAILED_CALL, FAILED_CALL, timed_out])]
+    distill = ended(
+        "distill",
+        sources=[distilled("not_distilled", calls=[FAILED_CALL, FAILED_CALL, timed_out])],
     )
     pick = ended("pick", 1, stopped="not judged", calls=[timed_out, FAILED_CALL], written=None)
-    found = calls_failed([ingest, ended("refresh"), pick])
+    found = calls_failed([distill, ended("refresh"), pick])
     assert [(f.notify, f.command) for f in found] == [
-        (True, ingest.command),
+        (True, distill.command),
         (True, pick.command),
     ]
-    told = [("ingest", "3", "timed out"), ("pick", "2", "overloaded")]
+    told = [("distill", "3", "timed out"), ("pick", "2", "overloaded")]
     for finding, (phase, count, error) in zip(found, told, strict=True):
         assert phase in finding.text
         assert re.search(rf"\b{count}\b", finding.text), finding.text

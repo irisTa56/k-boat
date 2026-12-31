@@ -18,7 +18,7 @@
 
 ## Procedure: ingest a source
 
-`kboat-ingest` ingests a source from its URL, and its code owns the steps: `kboat-ingest queue` takes every capture in the queue (the `kboat-ingest` skill), and `kboat-ingest url '<url>' --title '<link text>'` takes one.
+`kboat-ingest` ingests a source from its URL, and its code owns the steps: `kboat-ingest queue` takes every capture in the queue (the `kboat-ingest` skill), which a scheduler has `kboat-ingest run-scheduled` do every few minutes, and `kboat-ingest url '<url>' --title '<link text>'` takes one.
 It de-dups by slug before anything fetches the URL, decides whether the URL serves a page or a PDF, writes the note, builds the notebook and checks what it holds, and captures `summary` and `topics`.
 Never assemble an ingest from `notebooklm` calls.
 
@@ -28,9 +28,11 @@ The note's `notebooklm_id` is written only once the checks have passed, so a not
 ### How an ingest ends
 
 The report's `outcome` is one of these, with `reason` saying why where the source is not there to be read and asked about.
-A capture is removed on every outcome but the last two.
+A capture is tried once.
+It is removed on every outcome but the last two, on which it is moved to `Queue/Failed/`, which no run reads: a human puts the file back into `Queue/` to have it tried again.
+Two cases of `retry` leave it in `Queue/` instead, for the next run: it was not started within the run's time, or another run held the vault.
 
-- `ingested` — the note has its notebook, and `summary` and `topics` unless `warnings` says they were not captured, which a later run retries.
+- `ingested` — the note has its notebook, and `summary` and `topics` unless `warnings` says they were not captured, which `kboat-ingest backfill` tries again.
 - `already_ingested` — the note had its notebook already, so nothing was done and nothing is owed.
 - `already_blocked` — the note is a DLQ entry awaiting `kboat-rescue`.
 - `already_dismissed` — the note is `dismiss`ed.
@@ -47,12 +49,12 @@ A capture is removed on every outcome but the last two.
 - `unreadable` — a PDF reached `ready` and its extracted text is empty or garbled.
   - The note, the file and the notebook are all kept.
     - The notebook stays because this verdict is **ours**, and it is the only place the text it was made on can be read: an image-only scan looks perfect in Obsidian.
-    - It costs a `summary`/`topics` retry on each run that the guide may never satisfy, which a reactivation or a `dismiss` ends by discarding the notebook.
+    - It is among the `missing_summaries` the daily run notifies, and the guide may never supply them, which a reactivation or a `dismiss` ends by discarding the notebook.
   - It is not a DLQ case either, since fetching the same file again would extract to nothing again.
   - What helps is a **text-bearing** copy: the human replaces `PDFs/<slug>.pdf` with it and reactivates the source.
   - Say in the same breath that `distill` is not the way to ask for that: set on this source it goes ripe and aborts every run, distillation re-checking this very extraction.
-- `retry` — something passing went wrong, such as a rate limit, a fetch that did not answer, or another run holding the vault; the next run does it again.
-  - A note may stand already, without a notebook, and a PDF's file too; the next run goes on from them.
+- `retry` — something passing went wrong, such as a rate limit, a fetch that did not answer, or another run holding the vault, so the same capture may well go through when it is tried again.
+  - A note may stand already, without a notebook, and a PDF's file too; the next try goes on from them.
 - `needs_human` — something no run clears by itself, which `reason` names: a note that cannot be read or holds another page's `url`, something other than a usable PDF at `PDFs/<slug>.pdf`, a URL nothing can fetch.
 
 ## Procedure: verify a source in its notebook
@@ -122,7 +124,7 @@ The check can run in a cheap subagent, whose task carries what [Environment](../
 
 Every source — web or PDF — gets a `summary` and `topics`, captured at ingest while its notebook still exists.
 They are the durable, searchable description the recall skill leans on once the notebook is discarded, and they make the Base browsable.
-`kboat-ingest` captures them in code, and `kboat-ingest queue` retries a source whose capture failed earlier (the `needs_summary` set, see [Source lifecycle and state](source-note.md#source-lifecycle-and-state)).
+`kboat-ingest` captures them in code, and `kboat-ingest backfill`, run by hand, tries again for each source it did not get them for (the `needs_summary` set, see [Source lifecycle and state](source-note.md#source-lifecycle-and-state)).
 The steps below are for a notebook built by hand, once its source is `ready` and verified.
 
 1. `notebooklm --quiet source guide <source_id> --notebook <id> --json 2>/dev/null` returns `.summary` (a short overview) and `.keywords` (topic tags).
@@ -287,7 +289,7 @@ It builds from what the note holds — its `title`, its `source_type`, and for a
 It ends as [ingest a source](#procedure-ingest-a-source) says, the DLQ among the endings: a web `url` that has gone walled at any point since the first ingest is the DLQ's own case, and `blocked: true` is what returns the source to `kboat-rescue`'s reach.
 Two things differ from a capture's ingest:
 
-- There is no capture to keep or remove, so nothing retries a `retry`: report it and run the command again.
+- There is no capture to put back, so report a `retry` and run the command again.
 - A `needs_human` naming `PDFs/<slug>.pdf` is a file to put there, or something else at the name for a human to clear; its `reason` says which.
 
 Go on to step 3 only from `ingested`, whose notebook has **usable text**, which is what dialogue and distillation, the two the opener above turns on, both need.
@@ -478,7 +480,7 @@ That matters because neither half stands alone: `dismiss: true` is inert while `
 The tombstone this writes was checked against every cross-field rule, backlog stat, lifecycle branch and Base view, and needs a special case in none of them:
 
 - it leaves `blocked_count`
-- it is excluded from `summary_unrecoverable` (which passes over `dismiss`ed sources) and `stalled_summaries` (which needs a live notebook)
+- it is excluded from `summary_unrecoverable` (which passes over `dismiss`ed sources) and `missing_summaries` (which needs a live notebook)
 - it sits in `awaiting_filed_stamp` for the one run that stamps `filed_date`
 - after the cooldown it reaches the dismiss branch with `notebooklm_id` empty — `dismiss_already_discarded`, no write
 

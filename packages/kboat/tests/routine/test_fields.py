@@ -14,11 +14,8 @@ from typing import Any
 import pytest
 
 from kboat.distill.run import new_report
-from kboat.ingest.backfill import Backfill
-from kboat.ingest.run import Ingest
 from kboat.notebooks.health import Checked
 from kboat.pick.run import _Read
-from kboat.repos.catalogue import Catalogued
 from kboat.routine.run import run
 from kboat.studio.phase import new_entry
 
@@ -26,19 +23,15 @@ from .world import (
     CALL,
     QUIET,
     Launcher,
-    capture,
     checked,
     distilled,
     ended,
     failed,
-    filled,
     quizzed,
-    repo,
 )
 
 TODAY = "2026-12-25"
 
-_ARTICLE = {"is_article": True, "quote": "a passage", "reason": "prose"}
 _UNREAD = {"path": "Sources/a.md", "error": "mangled"}
 _READ = {
     **_Read("eeeeeeeeeeee", why="no notebook").shown(),
@@ -51,15 +44,6 @@ _READ = {
 
 # Each phase's report with something in every field.
 _FULL: dict[str, dict[str, Any]] = {
-    "ingest": {
-        "captures": [
-            capture("ingested", evidence={"title": "T", "article": _ARTICLE}, warnings=["w"]),
-            capture("needs_human"),
-        ],
-        "repos": [repo("created", warnings=["w"]), repo("needs_human")],
-        "backfill": [filled("lost"), filled("needs_human")],
-        "anomalies": [_UNREAD],
-    },
     "refresh": {
         "adopted": [{"from": "Repos/a.md", "to": "Repos/b.md", "was": "o/a", "now": "o/b"}],
         "rename_collisions": [
@@ -130,10 +114,6 @@ _FULL: dict[str, dict[str, Any]] = {
 # What a person reads the log for, if ever: where the thing stands beside what is shown of
 # it, what led to a judgement that is shown, and counts of what went as designed.
 _LEFT_TO_THE_LOG = {
-    "ingest": {
-        *("captures.path", "captures.capture", "repos.path", "repos.capture"),
-        *("captures.evidence.article.is_article", "captures.evidence.article.quote"),
-    },
     "refresh": {"updated", "adopted.from", "rename_collisions.was"},
     "studio": set(),
     "distill": {
@@ -216,12 +196,6 @@ def test_the_reports_above_hold_every_field_the_phases_give_an_entry() -> None:
     def named(kind: Any, *more: str) -> set[str]:
         return {f.name for f in fields(kind)} | set(more)
 
-    ingest, distill = _FULL["ingest"], _FULL["distill"]
-    assert set(ingest["captures"][0]) == named(Ingest, "path", "capture", "calls")
-    assert set(ingest["repos"][0]) - {"evidence"} == named(
-        Catalogued, "path", "capture", "calls"
-    ) - {"evidence"}
-    assert set(ingest["backfill"][0]) == named(Backfill, "calls")
-    assert set(distill["sources"][0]) == set(new_report("s"))
+    assert set(_FULL["distill"]["sources"][0]) == set(new_report("s"))
     assert set(_FULL["notebooks"]["sources"][0]) == named(Checked)
     assert set(_FULL["studio"]["quizzes"][0]) == set(new_entry("s", None, None, None))

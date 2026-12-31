@@ -70,7 +70,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
 - **One policy: wait a little, then refuse.** Every writer but the daily report takes the lock on the same terms — a few seconds' wait, then a refusal.
   - `kboat-routine` waits minutes to write that report (`kboat.routine.run`) and notifies a refusal, because no later run writes that day's.
-  - There is no attended/unattended split, because the `kboat-*` CLIs are run both ways: by a person at a keyboard and by the scheduled routine.
+  - There is no attended/unattended split, because the `kboat-*` CLIs are run both ways: by a person at a keyboard and by the scheduled runs.
   - A person does not perceive the wait, and an expired one hands back the same holder record an immediate refusal would have.
   - What rules out refusing immediately is that holds are not all short.
     - `kboat-repos refresh` keeps the lock across the `gh` fetch of every note in the catalogue, because its read, fetch and rewrite are one read-modify-write — so "just retry" is not advice a refused caller can act on, and a few seconds of patience covers the ordinary case of overlapping a single note write.
@@ -109,7 +109,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - a lock directory that cannot be created
     - a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one)
     - a lock directory on a filesystem refusing `flock`
-  - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
+  - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run and to `kboat.ingest.scheduled` for the ingest, not here.
 
 ## What is outside
 

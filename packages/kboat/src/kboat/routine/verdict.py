@@ -23,13 +23,9 @@ from typing import Any
 
 from kboat.distill.phase import AWAITING_QUIZ
 from kboat.distill.run import BUSY, NOT_WRITTEN, STILL_NAMED, STOPPED_AFTER_REVIEW
-from kboat.ingest.backfill import Filled
-from kboat.ingest.run import Outcome as Captured
 from kboat.lock import HELD
 from kboat.notebooks.original import State
 from kboat.notebooks.restore import Outcome as Checked
-from kboat.repos.catalogue import CATALOGUED
-from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.repos.refresh import Reason
 from kboat.studio.phase import Outcome as Quizzed
 
@@ -48,30 +44,6 @@ RESTORE = "kboat-notebooks restore"
 _LOST = tuple(s.name.lower() for s in (State.LOST, State.AMBIGUOUS, State.GONE))
 
 # Each set holds the endings that are quiet. The rest of a set's values are notified.
-_CAPTURE = frozenset(
-    {
-        Captured.INGESTED,
-        Captured.ALREADY_INGESTED,
-        Captured.ALREADY_BLOCKED,
-        Captured.ALREADY_DISMISSED,
-        Captured.ALREADY_DISTILLED,
-        Captured.BLOCKED,
-        Captured.RETRY,
-    }
-)
-# Of the quiet endings, those that only a person ends.
-_WAITING = frozenset(
-    {
-        Captured.BLOCKED,
-        Captured.ALREADY_BLOCKED,
-        # Its capture is gone, and only a person can have the page read again.
-        Captured.ALREADY_DISMISSED,
-        Captured.ALREADY_DISTILLED,
-        Catalogued.NOT_A_REPOSITORY,
-    }
-)
-_REPO = CATALOGUED | {Catalogued.NOT_A_REPOSITORY, Catalogued.RETRY}
-_BACKFILL = frozenset({Filled.FILLED, Filled.RETRY})
 # A note whose own shape is wrong is told by the validation too, and the age of what no run
 # refreshes by the backlog.
 _REFRESH: frozenset[Reason] = frozenset({"fetch", "no_such_repo", "note", "vault", "write"})
@@ -91,11 +63,13 @@ _QUIZ = frozenset(
     }
 )
 # Of the quiet endings, those that did what was asked, and so are not left to anyone.
-_DONE = (
-    CATALOGUED
-    | {Captured.INGESTED, Filled.FILLED, "distilled", Checked.HEALTHY}
-    | {Quizzed.MADE, Quizzed.DUE, Quizzed.WAITING, Quizzed.FINISHED, Quizzed.DROPPED}
-)
+_DONE = {"distilled", Checked.HEALTHY} | {
+    Quizzed.MADE,
+    Quizzed.DUE,
+    Quizzed.WAITING,
+    Quizzed.FINISHED,
+    Quizzed.DROPPED,
+}
 # The refresh failures that no later run clears, and that one cause can give many notes.
 _LASTING: tuple[Reason, ...] = ("payload", "note", "no_such_repo")
 
@@ -103,7 +77,6 @@ _LASTING: tuple[Reason, ...] = ("payload", "note", "no_such_repo")
 _SEE = {
     "doctor": '`kboat-vault-conventions`, "Vault preconditions"',
     "auth": '`kboat-notes`, "Environment"',
-    "ingest": "`kboat-ingest`",
     "refresh": '`kboat-repos`, "Step 2: relay the report"',
     "studio": '`kboat-notes`, "Studio outputs"',
     "distill": '`kboat-distill`, "Step 2: report"',
@@ -111,22 +84,20 @@ _SEE = {
     "notebooks": "`kboat-notebook-health`",
     "validate": '`kboat-notes`, "Schema authority and validation"',
 }
-_AN_INGEST = '`kboat-notes`, "How an ingest ends"'
 _A_CHECK = '`kboat-notes`, "How a check or a restore ends"'
 _A_DISCARD = '`kboat-notes`, "Procedure: discard a source\'s notebook"'
-_A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
 _FIXED_NAME = '`kboat-notes`, "A fixed name for the day\'s note"'
 _BACKLOG = '`kboat-notes`, "Backlog stats"'
 _MODEL_CALLS = '`kboat-notes`, "Environment"'
 
 # How old, or how many, a backlog is once it no longer moves by itself, and what to read then.
-# The blocked sources are given longest, as a person works those; the rest every run takes up,
-# by the command beside them.
+# The blocked sources are given longest, as a person works those; the command beside each of the
+# rest takes it up.
 _LIMITS = {
     "blocked_oldest_age_days": (30, "`kboat-rescue`", None),
-    "stalled_summaries": (1, _BACKLOG, "kboat-ingest queue"),
+    "missing_summaries": (1, _BACKLOG, "kboat-ingest backfill"),
     "unrefreshed_repo_oldest_age_days": (7, _SEE["refresh"], "kboat-repos refresh"),
-    "queued_oldest_age_days": (7, _SEE["ingest"], "kboat-ingest queue"),
+    "queued_oldest_age_days": (7, "`kboat-ingest`", "kboat-ingest queue"),
 }
 
 _LOCK_REFUSED = "another run held the vault"
@@ -333,8 +304,7 @@ def _ended(
     text = f"{outcome}: {_named(entry)}"
     if entry.get("reason"):
         text = f"{text}: {entry['reason']}"
-    waits = outcome in _WAITING
-    return [Finding(phase, text, notify=outcome not in quiet, command=command, waits=waits)]
+    return [Finding(phase, text, notify=outcome not in quiet, command=command)]
 
 
 def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -345,25 +315,6 @@ def _doctor(report: dict[str, Any], again: str) -> Iterable[Finding]:
                 text = f"{text}: {', '.join(check['paths'])}"
             warned = check["status"] == "warning"
             yield Finding("doctor", text, not warned, again, waits=warned)
-
-
-def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
-    for entry in report["captures"]:
-        # The others' captures are gone. The queue takes a kept one with its link text.
-        kept = entry["outcome"] in (Captured.RETRY, Captured.NEEDS_HUMAN)
-        for found in _ended("ingest", entry, _CAPTURE, again if kept else None):
-            yield replace(found, see=_AN_INGEST)
-    for entry in report["repos"]:
-        # Whatever its outcome is, one without a note keeps its capture.
-        for found in _ended("ingest", entry, _REPO, again):
-            yield replace(found, see=_A_REPO)
-    for entry in report["backfill"]:
-        if entry["outcome"] in _LOST:
-            yield _notebook("ingest", entry, entry["outcome"], entry["reason"])
-        else:
-            # Any other failure is the note's, which a look into the notebook does not settle.
-            yield from _ended("ingest", entry, _BACKFILL, again)
-    yield from _anomalies("ingest", report["anomalies"], again)
 
 
 def _refresh(report: dict[str, Any], again: str) -> Iterable[Finding]:
@@ -539,7 +490,6 @@ def _check(slug: str) -> str:
 _JUDGES: dict[str, Callable[[dict[str, Any], str], Iterable[Finding]]] = {
     "doctor": _doctor,
     "auth": lambda _, again: (),
-    "ingest": _ingest,
     "refresh": _refresh,
     "studio": _studio,
     "distill": _distill,
