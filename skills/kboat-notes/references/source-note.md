@@ -43,7 +43,13 @@ Reading-time questions go to the notebook's `gemini_url`, and because the notebo
 
 The NotebookLM source id is not stored.
 It is a per-notebook attribute resolved on demand in `notebooklm source list`.
-The notebook starts with this one original source, but reading-time dialogue saved back as a NotebookLM note becomes an additional source, so `source list` may return more than one (see [Saved dialogue as extra sources](#saved-dialogue-as-extra-sources) below): the **original** is the source with `type: pdf` (a PDF — saved dialogue is a note, never a PDF), the one matching the note's `url` (a normally-fetched web source), or the one matching the note's `title` (a `url: null` text upload — how a rescued web page is added, see [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source); `source add --title` sets that title, which a text upload keeps).
+The notebook starts with this one original source, but reading-time dialogue saved back as a NotebookLM note becomes an additional source, so `source list` may return more than one (see [Saved dialogue as extra sources](#saved-dialogue-as-extra-sources) below).
+The **original** is one of these:
+
+- the source with `type: pdf` (a PDF — saved dialogue is a note, never a PDF)
+- the one matching the note's `url` (a normally-fetched web source)
+- the one matching the note's `title` (a `url: null` text upload — how a rescued web page is added, see [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source); `source add --title` sets that title, which a text upload keeps)
+
 Every other source is saved dialogue.
 An original that NotebookLM lists as failed to process answers nothing, so `kboat`'s code does not count it as found and reports the notebook as ambiguous.
 A rescued web page keeps its original `url` on the note for identity; it is only its notebook source that has none.
@@ -61,7 +67,12 @@ The whole notebook — original plus any saved dialogue — is discarded last, a
 
 `reading` is an independent checkbox (reading progress) that no lifecycle transition turns on; outside the lifecycle two routine steps read it — it selects the `kboat-notebook-health` sweep's own set and excludes the source from the daily pick's pool.
 The three **dispositions** — `distill`, `keep`, `dismiss` — are what the human sets to finish with a source; `filed_date` and `distilled_in` are what the routine stamps.
-The dispositions share one effect — the source leaves the active inbox the moment any of them is checked (the Base filters on them, not on a date) — and otherwise mean different things: `distill` enters the knowledge graph, `keep` retains the source as a searchable archive with its notebook intact, `dismiss` abandons it.
+The dispositions share one effect — the source leaves the active inbox the moment any of them is checked (the Base filters on them, not on a date) — and otherwise mean different things:
+
+- `distill` enters the knowledge graph
+- `keep` retains the source as a searchable archive with its notebook intact
+- `dismiss` abandons it
+
 `keep` composes with `distill`; `dismiss` is exclusive of both.
 Because `reading` is orthogonal, a part-read source can be kept or distilled without touching `reading`.
 

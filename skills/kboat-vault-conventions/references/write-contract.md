@@ -95,7 +95,15 @@ An evicted file needs none of this: it keeps its name ([the eviction check](prec
 **A skill step that reads frontmatter from a note folder, or from one note by slug, does it through `kboat-note list`, never a glob, `ls`, or a direct read.**
 A glob reads a folder the OS refused to list as empty, and a direct read leaves each step to tell a refusal from an absence by itself; the command reports each of those instead of answering around it.
 `kboat-note list --type <type>` prints `{notes, anomalies, counts}`, each note a `{slug, path, frontmatter}` from the folder `DIR_BY_TYPE` names, read through `list_note_dir`.
-Its `anomalies` are `{path, error}` entries: one per note that could not be read or parsed, one per field a listed note holds in a shape the frontmatter reader does not model (the note is listed without it) or names on more than one line (the note is listed with the last), which are the fields `kboat-validate` reports as `missing_field` and `repeated_key`, and one under the folder's own name where the folder is absent, not a directory, or refused, which also exits 1 ([Vault preconditions](../SKILL.md#vault-preconditions)).
+Its `anomalies` are `{path, error}` entries:
+
+- one per note that could not be read or parsed
+- one per field a listed note holds in a way the frontmatter reader cannot take whole:
+  - in a shape it does not model (the note is listed without it), which `kboat-validate` reports as `missing_field`
+  - on more than one line (the note is listed with the last), which `kboat-validate` reports as `repeated_key`
+- one under the folder's own name where the folder is absent, not a directory, or refused, which also exits 1 ([Vault preconditions](../SKILL.md#vault-preconditions))
+
+Options narrow what it answers:
 
 - `--slug <slug>` answers that one name as the writer resolves it, as "A name is asked about through `kboat.io_utils`" gives: a note, an anomaly for whatever else holds the name, or neither where the name is free.
   - Where no listed name is exactly `<slug>.md`, it asks the volume through `name_occupied`, so on one that folds case, as APFS does by default, the note it names is the one the write would merge into.

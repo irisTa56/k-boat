@@ -47,7 +47,10 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 ## How a writer takes it
 
-- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick run --dry-run`, `kboat-queue list`, `kboat-distill source` and `book` with `--dry-run`, and `kboat-validate` all read a vault another run is writing.
+- **A read-only command takes no lock**, so a query neither blocks nor is blocked.
+  - These all read a vault another run is writing:
+    - with `--dry-run`: `kboat-lifecycle`, `kboat-repos refresh`, `kboat-repos backfill`, `kboat-note migrate-slugs`, `kboat-pick run`, and `kboat-distill source` and `book`
+    - always: `kboat-note list`, `kboat-notebooks`, `kboat-queue list`, and `kboat-validate`
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
@@ -72,12 +75,21 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - `kboat-studio run` prints its own report too, with a refusal as the outcome `not_made`, since the quiz has been asked for by then, or as `retry` where the completed rounds were being written, and a lock that cannot be taken as `broke`.
     - What stops the hold after it deleted a notebook is told in `notebook`'s `reason`, and the note still names the notebook.
 - **A lock that cannot be taken at all is not a refusal.**
-  - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
-  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; `kboat-note write` folds it into its `write failed: …`, and feed-filter into its `error: …`.
+  - Each of these is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for:
+    - a vault root that is missing or cannot be looked up
+    - a lock directory that cannot be created or used
+    - a filesystem that will not take an `flock`
+  - The wording differs by command:
+    - `vault lock unavailable: …` from the report-shaped CLIs: `kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`
+    - folded into its `write failed: …` by `kboat-note write`
+    - folded into its `error: …` by feed-filter
     - What is common to all of them is the shape, not the wording.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
-  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory, so one that cannot be created, a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one), or one on a filesystem refusing `flock` leaves doctor reporting `ok` while every write fails.
-    - Read the stderr line rather than assuming a green doctor means the lock is fine.
+  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Each of these leaves doctor reporting `ok` while every write fails:
+    - a lock directory that cannot be created
+    - a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one)
+    - a lock directory on a filesystem refusing `flock`
+  - Read the stderr line rather than assuming a green doctor means the lock is fine.
   - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
 
 ## What is outside

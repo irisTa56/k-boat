@@ -410,7 +410,13 @@ Every ending but `ready` leaves a notebook holding nothing usable, so discard it
 ### Step 4: update the note
 
 The wall is now cleared.
-Update the note with `kboat-note write --type source` — a `{slug, fields}` record carrying `blocked: false`, `notebooklm_id` (from which the tool derives `gemini_url` and `notebooklm_url`), the captured `summary`/`topics`, and `reading_link` (`[[<slug>.pdf]]` for a PDF; left as the `url` for a web page) — merged over the DLQ note.
+Update the note with `kboat-note write --type source`, a `{slug, fields}` record merged over the DLQ note and carrying:
+
+- `blocked: false`
+- `notebooklm_id` (from which the tool derives `gemini_url` and `notebooklm_url`)
+- the captured `summary`/`topics`
+- `reading_link` (`[[<slug>.pdf]]` for a PDF; left as the `url` for a web page)
+
 `source_type` is unchanged.
 The source leaves the DLQ and joins the inbox like a freshly-ingested source.
 
@@ -469,7 +475,13 @@ The `reading_link` matters for the same reason — a `distilled_in` reaches the 
 **The record lands in one write**, `kboat-note write` taking one record and one `upsert` being one atomic write (see `kboat-vault-conventions`, "The write contract"), so no part of the set is ever on disk without the rest.
 That matters because neither half stands alone: `dismiss: true` is inert while `blocked` stands, and `blocked: false` lands wherever the existing ticks leave it — no cross-field rule fires on any of those landings, so a half-write produces no signal that it happened.
 
-The tombstone this writes was checked against every cross-field rule, backlog stat, lifecycle branch and Base view, and needs a special case in none of them: it leaves `blocked_count`, is excluded from `summary_unrecoverable` (which passes over `dismiss`ed sources) and `stalled_summaries` (which needs a live notebook), sits in `awaiting_filed_stamp` for the one run that stamps `filed_date`, and after the cooldown reaches the dismiss branch with `notebooklm_id` empty — `dismiss_already_discarded`, no write.
+The tombstone this writes was checked against every cross-field rule, backlog stat, lifecycle branch and Base view, and needs a special case in none of them:
+
+- it leaves `blocked_count`
+- it is excluded from `summary_unrecoverable` (which passes over `dismiss`ed sources) and `stalled_summaries` (which needs a live notebook)
+- it sits in `awaiting_filed_stamp` for the one run that stamps `filed_date`
+- after the cooldown it reaches the dismiss branch with `notebooklm_id` empty — `dismiss_already_discarded`, no write
+
 Every view filters it out but Holding, and both recall's default scope and the daily pick exclude it.
 Nothing on the note distinguishes it from a source dismissed after being read, and no field records *why*; nothing downstream acts on the difference.
 
@@ -512,7 +524,14 @@ This is the same split as source ingest (`kboat-ingest`) and rescue (`kboat-resc
    - An `anomalies` entry with no note, or an exit 1, stops the procedure: report it, since a note that could not be read may be this book.
    - If it returns a note, this is the same book — update it in place (the title or metadata may have changed) rather than creating a second note, and do not re-extract if it is already complete.
    - The filename, being the ASIN, never changes.
-3. Otherwise create the note with `kboat-note write --type kindle` (it owns the file write, the same split as sources and repos): a `{slug, fields}` record where `slug` = the ASIN and `fields` carry `type: kindle`, `title`, `author` (a list), `reading_link` = the reader URL, `store_link` = `https://www.amazon.co.jp/dp/<ASIN>`, `published`, and `publisher`.
+3. Otherwise create the note with `kboat-note write --type kindle` (it owns the file write, the same split as sources and repos): a `{slug, fields}` record where `slug` = the ASIN.
+   - `fields` carry:
+     - `type: kindle`
+     - `title`
+     - `author` (a list)
+     - `reading_link` = the reader URL
+     - `store_link` = `https://www.amazon.co.jp/dp/<ASIN>`
+     - `published` and `publisher`
    - The tool starts `reading`/`finished`/`distill` `false`, leaves `distilled_in` and `tags` empty, and stamps `added_date`.
    - The body starts empty — it is filled later with reading highlights, added by hand, which is what distillation reads; an update that omits `body` preserves whatever highlights are there.
 
@@ -539,7 +558,10 @@ It is mechanical and runs over the whole catalogue, so the `kboat-repos` tool do
    - For every other `Repos/*.md` it re-fetches via `gh`, rewrites only the GitHub-derived frontmatter (`description`, `homepage`, `language`, `topics`, `stars`, `archived`, `created_at`, `last_commit`, `license`) plus `status` and `refreshed_date`, and leaves `role`/`domain`/`summary` and the `## Notes` body untouched.
    - When `gh` resolves a new canonical `owner/repo`, it adopts the rename (updates `url`/`title`, renames the file to the new slug).
 2. It prints a JSON report.
-   - The `kboat-repos` skill relays `adopted` (renames it healed), `rename_collisions` (a rename blocked because the slug is spoken for, each entry carrying a `reason` — `taken`, `claimed_this_run`, or `held_by_non_note`; `kboat-repos` step 2 says which of them needs a human), and `failed` (notes this run did not refresh, each with a `reason`: `fetch`, `no_such_repo`, `payload`, `note`, `vault`, or `write`) — the routine never deletes a note.
+   - The `kboat-repos` skill relays these, and the routine never deletes a note:
+     - `adopted` (renames it healed)
+     - `rename_collisions` (a rename blocked because the slug is spoken for, each entry carrying a `reason` — `taken`, `claimed_this_run`, or `held_by_non_note`; `kboat-repos` step 2 says which of them needs a human)
+     - `failed` (notes this run did not refresh, each with a `reason`: `fetch`, `no_such_repo`, `payload`, `note`, `vault`, or `write`)
      - A `failed` note is not quite an untouched one, and which `reason` needs a human rather than the next run is the `kboat-repos` skill's to say ("Procedure: refresh the catalogue" step 2); read it before relaying the report.
 
 ## Procedure: backfill repo fields

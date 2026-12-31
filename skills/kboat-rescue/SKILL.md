@@ -126,7 +126,14 @@ If neither browser in step 2 is usable, or none that is gets past the wall, ask 
 
 ### Step 5: Finish ingestion
 
-**Finish ingestion** per kboat-notes [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source): `create` (read `.notebook.id`) → set chat persona → add the source, reading the returned source id from the `--json` output → `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`, branching on `.status` and **not** the exit code (which merges `not_found` and `error`, whose handling is opposite) → verify extraction (`fulltext <source_id> --notebook <id> -o <tmpfile> --force`) → capture `summary`/`topics` (kboat-notes [capture summary and topics](../kboat-notes/references/procedures.md#procedure-capture-summary-and-topics)).
+**Finish ingestion** per kboat-notes [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source):
+
+1. `create` (read `.notebook.id`).
+2. Set the chat persona.
+3. Add the source, reading the returned source id from the `--json` output.
+4. Run `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`, branching on `.status` and **not** the exit code (which merges `not_found` and `error`, whose handling is opposite).
+5. Verify extraction (`fulltext <source_id> --notebook <id> -o <tmpfile> --force`).
+6. Capture `summary`/`topics` (kboat-notes [capture summary and topics](../kboat-notes/references/procedures.md#procedure-capture-summary-and-topics)).
 
 A `not_found` or `timeout` is a non-verdict, so re-run the wait once — in a fresh Bash call, or two 90s waits blow the 120s budget — rather than discard a human-assisted capture.
 Any status but `ready` surviving that is the notebook-not-built ending in step 6.

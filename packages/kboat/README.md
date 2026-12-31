@@ -22,7 +22,11 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - the questions file;
   - directory readability;
   - and, as a warning only, files not stored locally — evicted by iCloud, or not yet downloaded.
-- `kboat-note` — `write` (create-or-update one note from a `{slug, fields, body?}` JSON record), `slug` (the slug oracle for one URL), `migrate-slugs` (rename the vault's URL-named notes to the slugs their URLs name), and `list` (one note folder's frontmatter, or one note's by slug, with what it could not read in `anomalies`, for a skill that would otherwise read the files itself; `kboat-vault-conventions` has the contract).
+- `kboat-note` — the note commands:
+  - `write` — create-or-update one note from a `{slug, fields, body?}` JSON record
+  - `slug` — the slug oracle for one URL
+  - `migrate-slugs` — rename the vault's URL-named notes to the slugs their URLs name
+  - `list` — one note folder's frontmatter, or one note's by slug, with what it could not read in `anomalies`, for a skill that would otherwise read the files itself; `kboat-vault-conventions` has the contract
 - `kboat-bookmarklet` — print the queue-capture bookmarklet (Obsidian URI) to paste into a browser bookmark.
 - `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
 - `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.

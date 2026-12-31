@@ -94,7 +94,10 @@ There is nothing destructive to gate, so the state is minimal:
 - `reading` — informational, set by the human; drives nothing.
 - `refreshed_date` advances each time `kboat-repos refresh` re-fetches the GitHub metadata and recomputes `status`.
   - It stops advancing on a note the refresh fails on, and on a note ticked `gone`, which the refresh skips.
-- A repository GitHub no longer shows this account is reported by the refresh as `no_such_repo` on every run, and the note is kept until a human settles it: tick `gone` to keep the note, restore the access if the repository should still be visible, or delete the note.
+- A repository GitHub no longer shows this account is reported by the refresh as `no_such_repo` on every run, and the note is kept until a human settles it one of three ways:
+  - tick `gone` to keep the note
+  - restore the access if the repository should still be visible
+  - delete the note
   - A note ticked `gone` whose repository is captured again, and which GitHub shows again, is written with `gone: false` and refreshed from then on.
 - Refresh **preserves** the judged layer (`role`/`domain`/`summary`) and the `## Notes` body.
 - **Renames/transfers/case are adopted automatically.**

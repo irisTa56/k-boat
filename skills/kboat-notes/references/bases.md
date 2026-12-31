@@ -11,7 +11,15 @@ The Repo Base section's prose and its block also name different view sets, which
 
 ## Sources Base
 
-A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives eight views over all sources: a **Today** view (the daily-pick shortlist plus what you are mid-read), three to-read inboxes — a **Web** view, an **All** view, and a **PDF** view — a **Shelf** view of the read-later sources, a **Holding** view of every filed source, an **Ambiguous** view of contradictory dispositions, and a **DLQ** view of sources ingest could not complete.
+A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives eight views over all sources:
+
+- **Today** — the daily-pick shortlist plus what you are mid-read
+- three to-read inboxes: **Web**, **All**, and **PDF**
+- **Shelf** — the read-later sources
+- **Holding** — every filed source
+- **Ambiguous** — contradictory dispositions
+- **DLQ** — sources ingest could not complete
+
 The **Today** view is listed first so it is the default Obsidian opens (a Base shows its first view on open, as the [Kindle Base](#kindle-base) notes).
 The Today view is the reading entry point, mobile included: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
 Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the two picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).

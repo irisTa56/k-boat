@@ -33,7 +33,13 @@ A capful of candidates, some judged from the fetched topic page, can outlast a f
   - `log` names the file the same report was written to.
   - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, several judgments failing in a row, or every judgment of a pass too small for that failing.
     - Either way every candidate not yet written was left unrecorded, and its topic was not advanced, so the next run gathers it again.
-  - Each item of `entries` is one judgment — a Rule-A topic's opening post, or one Rule-B trigger post — and carries `site_id`, `rule`, `topic_id`, `post_id` (`null` for Rule A), `topic_url`, its `outcome`, the judge's `verdict` (`null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - Each item of `entries` is one judgment — a Rule-A topic's opening post, or one Rule-B trigger post — and carries:
+    - `site_id`, `rule`, `topic_id` and `topic_url`
+    - `post_id` (`null` for Rule A)
+    - its `outcome`
+    - the judge's `verdict` (`null` where judging failed)
+    - the judging `error`
+    - `write`, which is set only for the two outcomes below that name it
   - `polls_finalized` counts the topics whose poll counter the pass advanced: each polled topic none of whose judgments was left unwritten.
     - Any other due topic re-polls next run — the global cap cut it, its gather did not complete, or one of its judgments was not written — and the report does not tell these apart, so report the count rather than inventing a breakdown.
   - `discourse_fetches` is the count of Discourse HTTP calls the gather made, a coarse politeness metric; it does not include the judges' fetches of a topic page.

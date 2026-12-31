@@ -29,7 +29,16 @@ So a command that reads an input in the set holds it to the same rule rather tha
 - A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a questions file the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
   - It still prints its JSON report, naming the path and which of these it met in the entry the report already keeps for what it could not read, and it still processes and reports whatever else it could read.
   - It does so the first time, with no threshold, since none of these clears itself.
-  - The commands are `kboat-lifecycle`, `kboat-pick run`, `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, `kboat-ingest` (`queue`, and `url` in its report's `reason`), `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`), `kboat-studio run`, and `kboat-notebooks`; the skill that reads each one names the entry and says what to do with the rest of the report.
+  - The skill that reads each command names the entry and says what to do with the rest of the report. The commands are:
+    - `kboat-lifecycle`
+    - `kboat-pick run`
+    - `kboat-queue list`
+    - `kboat-repos refresh` and `backfill`
+    - `kboat-note migrate-slugs` and `list`
+    - `kboat-ingest` (`queue`, and `url` in its report's `reason`)
+    - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`)
+    - `kboat-studio run`
+    - `kboat-notebooks`
 - A reader tells that exit from the vault lock's two by what is on stdout: the lock's are a `{"status": "locked", …}` record and an empty stdout ("Durability and the vault lock"), and this one is the command's own report.
   - `kboat-pick run` is the exception: it prints its report whichever stopped it, and its `written` holds the lock's refusal.
     - For this exit its `stopped` says why where the input went unread before the pick was judged, and `written`'s `anomalies` where `Sources/` went unread only by the time `picked` was set.
@@ -92,7 +101,14 @@ That restatement drifts, so `packages/kboat/tests/test_doc_schema_sync.py` (run 
 The per-field prose (defaults, kinds, enums) is woven into the `Meaning` cells and is *not* machine-checked, so keep it accurate by hand.
 When a field changes, update the owning spec's table and `kboat.schema` together.
 
-`kboat-validate` checks every vault note against its schema and prints the violations as JSON: per-field (`missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `bad_review_link` / `not_list` / `not_int` / `not_str`), plus any cross-field rules the schema defines, `parse_error`, `repeated_key` (below), and `unreadable_dir` against a note directory the OS refused to list.
+`kboat-validate` checks every vault note against its schema and prints the violations as JSON:
+
+- per-field: `missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `bad_review_link` / `not_list` / `not_int` / `not_str`
+- any cross-field rules the schema defines
+- `parse_error`
+- `repeated_key` (below)
+- `unreadable_dir`, against a note directory the OS refused to list
+
 That last is a violation like any other, so it enters `violations`, `counts.total` and `counts.by_code`; what it leaves alone is `checked` and the stats, which keep their own meanings — `checked` counts the notes the pass could list and the stats the ones it could read, a note that would not parse being in the first and not the second.
 What it adds is that a vault read in part stops reporting as a clean one, which is the reading a short backlog otherwise invites.
 
