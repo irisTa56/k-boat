@@ -79,6 +79,8 @@ def test_a_date_that_is_taken_keeps_both_notes_and_is_told(reviews: Path) -> Non
     _put(reviews, YESTERDAY, "")
 
     assert _run(reviews) == ANOMALY
+    # The day's note is there already, as it is after a distillation.
+    assert _run(reviews) == ANOMALY
 
     assert (_text(reviews), _text(reviews, YESTERDAY)) == (held, "")
     assert f"Reviews/{YESTERDAY}.md" in _needs(reviews, TODAY)
@@ -120,6 +122,18 @@ def test_a_name_set_partway_through_a_day_makes_it_no_second_note(
     assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
     assert _text(reviews, TODAY).count("## Run ") == 2
+
+
+def test_the_day_goes_on_in_its_dated_note_once_that_has_the_fixed_name(
+    reviews: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("KBOAT_LATEST_REVIEW_NAME")
+    _run(reviews)
+    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
+    (reviews / f"{TODAY}.md").rename(reviews / "Reviews.md")
+    assert _run(reviews) is None
+    assert _names(reviews) == ["Reviews.md"]
+    assert _text(reviews).count("## Run ") == 2
 
 
 def test_an_empty_note_made_from_a_link_to_the_day_does_not_take_the_day_over(

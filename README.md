@@ -40,7 +40,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Reviews/` — one note per date, never two, and the one to open each day.
   - It holds the quizzes that are due, the Feeds, Sources and Kindle Bases embedded to read from, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
   - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
-  - With `KBOAT_LATEST_REVIEW_NAME` set, the day's own is always `Reviews/<that name>.md`, and takes its date for a name at the first write of a later day ([how, and what stops it](skills/kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
+  - With `KBOAT_LATEST_REVIEW_NAME` set, the day's own is `Reviews/<that name>.md`, which the daily run makes, and takes its date for a name at the first write of a later day ([how, and what stops it](skills/kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
   - The folder itself is the list of them: a file-list plugin that hides notes by a property can leave out those with `done: true`, and without one the finished reviews stay listed.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
