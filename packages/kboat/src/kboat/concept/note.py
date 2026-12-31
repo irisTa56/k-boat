@@ -63,7 +63,7 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def _read_as_observation(text: str) -> bool:
+def read_as_observation(text: str) -> bool:
     """Whether Basic Memory would index `text`, a paragraph's or a heading's, as a claim."""
     return bool(_OBSERVATION_RE.match(text) or _HASH_WORD_RE.search(text))
 
@@ -337,7 +337,7 @@ def _opening(text: str) -> list[str]:
     prose = paragraphs("\n".join(lines))
     if not prose:
         raise FormatError("the opening prose is not paragraphs alone")
-    if any(_read_as_observation(p) or _GROUNDING_RE.search(p) for p in prose):
+    if any(read_as_observation(p) or _GROUNDING_RE.search(p) for p in prose):
         raise FormatError(
             "the opening prose holds a claim, a grounding tag or a word that starts with `#`"
         )
@@ -367,7 +367,7 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a heading with a `#` mark of its own at an end: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
-    if _read_as_observation(heading):
+    if read_as_observation(heading):
         raise FormatError(
             "a heading that opens with `[...]` or holds a word that starts with `#`, "
             f"which Basic Memory reads as an observation: {heading!r}"
