@@ -45,7 +45,6 @@ from .base import Base, BaseUnreadError, read_base
 from .guides import Guides, GuideUnreadError, read_guides
 from .judging import Addition, Creation, Extraction, Plan, judge
 from .material import Material, UnreadableError, read_book, read_material
-from .picture import reduced
 from .review import (
     NO_CLAIM_ADDED,
     OPENING_REVISED,
@@ -427,10 +426,9 @@ def _carry_out(
 
 
 def _picture(nblm: NotebookLM, source: Source, report: dict[str, Any]) -> bytes | None:
-    """The notebook's infographic, reduced, or None where there is none to have."""
+    """The notebook's infographic, or None where there is none to have."""
     try:
-        image = nblm.infographic(source.notebooklm_id or "")
-        return reduced(image) if image else None
+        return nblm.infographic(source.notebooklm_id or "")
     except Exception as exc:  # noqa: BLE001
         # Whatever it was, the reading is worth writing without its picture.
         report["warnings"].append(f"no infographic: {type(exc).__name__}: {exc}")
@@ -439,7 +437,7 @@ def _picture(nblm: NotebookLM, source: Source, report: dict[str, Any]) -> bytes 
 
 def _keep(vault: Path, slug: str, image: bytes, report: dict[str, Any]) -> str | None:
     """Save the infographic and return its file's name, or tell why it was not saved."""
-    path = vault / INFOGRAPHICS_DIR / f"{slug}.jpg"
+    path = vault / INFOGRAPHICS_DIR / f"{slug}.png"
     try:
         path.parent.stat()  # The atomic writer would make a folder the vault lacks.
         atomic_write_bytes(path, image)

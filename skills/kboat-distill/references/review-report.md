@@ -15,7 +15,7 @@ Where the day's file already holds a section of the same reading, the new one is
 Source: <url> (for a Kindle book: ASIN:<asin>)
 
 > [!info]- Infographic
-> ![[<slug>.jpg]]
+> ![[<slug>.png]]
 
 #### Basic Memory Report
 
