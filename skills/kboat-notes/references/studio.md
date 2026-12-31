@@ -157,4 +157,4 @@ The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.st
   - A quiz left over that way holds nothing, and can be deleted in the notebook.
 - **`stopped`** — NotebookLM did not open, most often for its login, which `mise run nblm:login` renews.
 - **`anomalies`** — a note that could not be read.
-- **A notebook `discarded` with a `reason`** — it is gone and the note still names it. Where another run held the vault, the next run clears it off the note; otherwise clear `notebooklm_id` and what is left of the quiz as [Procedure: discard a source's notebook](procedures.md#procedure-discard-a-sources-notebook) does in its last step.
+- **A notebook `discarded` with a `reason`** — it is gone and the note still names it. Where another run held the vault, the next run clears it off the note; otherwise clear `notebooklm_id` and what is left of the quiz as [Procedure: discard a source's notebook](procedures.md#procedure-discard-a-sources-notebook) does in its last two steps.
