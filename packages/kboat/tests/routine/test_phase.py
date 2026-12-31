@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,15 @@ from kboat.routine.order import argv
 from kboat.routine.phase import _KILLED_SECONDS, launch
 
 from .limit import LIMIT, pass_limit_once_written, written
+
+
+@pytest.fixture(autouse=True)
+def _hears_sigint() -> Iterator[None]:
+    """As `kboat-routine` sets it: a phase of a process that ignores SIGINT, as one a shell
+    script starts with `&` does, ignores it too."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
 
 
 def _python(code: str) -> list[str]:

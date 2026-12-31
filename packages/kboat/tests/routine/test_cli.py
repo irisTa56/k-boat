@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from kboat.routine import __main__ as cli
+from kboat.routine.phase import _STOPS
 from kboat.routine.verdict import ANOMALY
 
 from .world import Launcher
@@ -24,9 +25,11 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", "elsewhere")
     made = tmp_path / "vault"
     (made / "Reviews").mkdir(parents=True)
-    before = signal.getsignal(signal.SIGTERM)
+    # The command sets a handler for each of them, which would outlive the test.
+    before = {stop: signal.getsignal(stop) for stop in _STOPS}
     yield made
-    signal.signal(signal.SIGTERM, before)
+    for stop, handler in before.items():
+        signal.signal(stop, handler)
 
 
 def _log(vault: Path) -> dict[str, Any]:
