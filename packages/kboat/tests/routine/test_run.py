@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from kboat.ingest.__main__ import START_WITHIN_SECONDS
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended, launch
 from kboat.routine.run import run
@@ -22,17 +21,15 @@ from .world import (
     LOCKED,
     Launcher,
     broken,
-    capture,
     checked,
     distilled,
     ended,
     quizzed,
-    repo,
     stats,
 )
 
 TODAY = "2026-12-25"
-ORDER = ["doctor", "auth", "ingest", "refresh", "studio", "distill"]
+ORDER = ["doctor", "auth", "refresh", "studio", "distill"]
 ORDER += ["pick", "notebooks", "validate"]
 
 
@@ -65,7 +62,6 @@ def test_every_phase_is_run_once_in_order_by_its_command() -> None:
     assert launcher.launched == [
         ("doctor", [*python, "kboat.doctor"]),
         ("auth", [beside, "auth", "refresh", "--verify", "--quiet"]),
-        ("ingest", [*python, "kboat.ingest", "queue", *dated]),
         ("refresh", [*python, "kboat.repos", "refresh", *dated]),
         ("studio", [*python, "kboat.studio", "run", "--check", *dated]),
         ("distill", [*python, "kboat.distill", "run", *dated]),
@@ -89,7 +85,7 @@ def test_the_login_tried_again_gets_the_same_time() -> None:
 
 
 def test_a_phase_that_broke_does_not_keep_the_later_ones_from_running() -> None:
-    launcher = Launcher(broken("ingest"), broken("refresh"), broken("distill"), broken("pick"))
+    launcher = Launcher(broken("refresh"), broken("distill"), broken("pick"))
     assert _run(launcher)["not_run"] == []
     assert launcher.phases == ORDER
 
@@ -109,11 +105,9 @@ _NO_LOCK = "cannot take the vault lock: [Errno 13] Permission denied"
     [
         (broken("doctor"), 1),
         (broken("auth"), 2),
-        (ended("ingest", captures=[capture("needs_human", reason=_NO_LOCK)]), 3),
-        (ended("ingest", repos=[repo("needs_human", reason=_NO_LOCK)]), 3),
-        (broken("refresh", stderr=f"vault lock unavailable: {_NO_LOCK}"), 4),
-        (ended("studio", quizzes=[quizzed("broke", reason=_NO_LOCK)]), 5),
-        (ended("pick", 1, written={"status": "lock_unavailable", "error": _NO_LOCK}), 7),
+        (broken("refresh", stderr=f"vault lock unavailable: {_NO_LOCK}"), 3),
+        (ended("studio", quizzes=[quizzed("broke", reason=_NO_LOCK)]), 4),
+        (ended("pick", 1, written={"status": "lock_unavailable", "error": _NO_LOCK}), 6),
     ],
 )
 def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended, ran: int) -> None:
@@ -127,11 +121,10 @@ def test_a_run_that_cannot_go_on_ends_there_and_logs_what_did_not_run(end: Ended
 @pytest.mark.parametrize(
     "end",
     [
-        ended("ingest", captures=[capture("needs_human", reason="no usable link")]),
-        ended("ingest", repos=[repo("needs_human", reason="the name is taken")]),
+        ended("studio", quizzes=[quizzed("broke", reason="a bug")]),
         ended("pick", 1, written=dict(LOCKED)),
         # A page's own words are no word of the lock.
-        ended("ingest", captures=[capture("blocked", reason=_NO_LOCK)]),
+        ended("studio", quizzes=[quizzed("unread", reason=_NO_LOCK)]),
     ],
 )
 def test_a_write_that_failed_for_itself_alone_does_not_end_the_run(end: Ended) -> None:
@@ -163,14 +156,6 @@ def test_a_login_that_works_the_second_time_lets_the_run_go_on() -> None:
     assert _run(refused_once)["not_run"] == []
 
 
-def test_a_failure_for_a_person_that_is_not_of_the_lock_does_not_end_the_run() -> None:
-    launcher = Launcher(
-        ended("ingest", captures=[capture("needs_human")], repos=[repo("needs_human")])
-    )
-    _run(launcher)
-    assert launcher.phases == ORDER
-
-
 @pytest.mark.parametrize(
     ("phase", "ran"), [("doctor", ORDER[:1]), ("auth", ["doctor", *["auth"] * 2])]
 )
@@ -182,11 +167,11 @@ def test_a_check_whose_answer_cannot_be_read_ends_the_run(phase: str, ran: list[
 
 
 def test_the_log_keeps_each_phase_s_end_and_report() -> None:
-    kept = _run(Launcher(ended("ingest", repos=[repo("created")]), broken("pick", stderr="oh")))
+    kept = _run(Launcher(ended("studio", quizzes=[quizzed("made")]), broken("pick", stderr="oh")))
     assert kept["today"] == TODAY
     ends = {e["phase"]: e for e in kept["phases"]}
     assert list(ends) == ORDER
-    assert ends["ingest"]["report"]["repos"][0]["outcome"] == "created"
+    assert ends["studio"]["report"]["quizzes"][0]["outcome"] == "made"
     assert (ends["pick"]["exit_code"], ends["pick"]["stderr"]) == (1, "oh")
 
 
@@ -194,7 +179,7 @@ def test_the_log_keeps_each_phase_s_end_and_report() -> None:
     "printed",
     [
         pytest.param(
-            'stray-words\n{"captures": [], "note": "trailing-words"}', id="a line before the report"
+            'stray-words\n{"quizzes": [], "note": "trailing-words"}', id="a line before the report"
         ),
         pytest.param('["stray-words", "trailing-words"]', id="a list"),
     ],
@@ -207,12 +192,12 @@ def test_the_log_keeps_what_a_phase_printed_that_is_no_report(tmp_path: Path, pr
     said.write_text(printed)
     code = "import sys; print(open(sys.argv[1]).read())"
 
-    def ingest_prints(phase: str, argv: list[str], *, seconds: float) -> Ended:
-        if phase != "ingest":
+    def studio_prints(phase: str, argv: list[str], *, seconds: float) -> Ended:
+        if phase != "studio":
             return quiet(phase, argv, seconds=seconds)
         return launch(phase, [sys.executable, "-c", code, str(said)], seconds=30)
 
-    kept = json.dumps(_run(ingest_prints))
+    kept = json.dumps(_run(studio_prints))
     assert "stray-words" in kept
     assert "trailing-words" in kept
 
@@ -220,10 +205,10 @@ def test_the_log_keeps_what_a_phase_printed_that_is_no_report(tmp_path: Path, pr
 @pytest.mark.parametrize(
     "end",
     [
-        pytest.param(ended("ingest", captures=None), id="no list of captures"),
-        pytest.param(ended("ingest", captures="x"), id="a string of captures"),
+        pytest.param(ended("studio", quizzes=None), id="no list of quizzes"),
+        pytest.param(ended("studio", quizzes="x"), id="a string of quizzes"),
         pytest.param(
-            ended("ingest", captures=[capture("needs_human", reason=1)]),
+            ended("studio", quizzes=[quizzed("broke", reason=1)]),
             id="a reason that is no string",
         ),
         pytest.param(ended("pick", written="x"), id="written is a string"),
@@ -276,7 +261,7 @@ def test_an_entry_without_its_check_that_no_review_lists_does_not_stop_the_repor
 
 
 def test_a_report_of_another_shape_is_notified() -> None:
-    assert _run(Launcher(ended("ingest", captures=None)))["notified"] == ANOMALY
+    assert _run(Launcher(ended("studio", quizzes=None)))["notified"] == ANOMALY
 
 
 def test_a_quiet_day_notifies_nothing_and_leaves_nothing() -> None:
@@ -285,14 +270,16 @@ def test_a_quiet_day_notifies_nothing_and_leaves_nothing() -> None:
 
 
 def test_a_failure_is_notified_by_a_fixed_line_and_its_words_go_to_the_log() -> None:
-    kept = _run(Launcher(ended("ingest", captures=[capture("needs_human", reason="its words")])))
+    kept = _run(
+        Launcher(ended("distill", sources=[distilled("not_distilled", reason="its words")]))
+    )
     assert kept["notified"] == ANOMALY
     [found] = kept["findings"]
     assert "its words" in found["text"]
 
 
 def test_a_quiet_ending_is_logged_beside_what_is_notified() -> None:
-    kept = _run(Launcher(ended("ingest", captures=[capture("blocked"), capture("needs_human")])))
+    kept = _run(Launcher(ended("studio", quizzes=[quizzed("retry"), quizzed("broke")])))
     assert [f["notify"] for f in kept["findings"]] == [False, True]
 
 
@@ -314,13 +301,13 @@ def test_a_run_no_model_answered_is_notified_though_each_phase_took_it_for_passi
     last_error: str | None, notified: str | None
 ) -> None:
     calls = [{**CALL, "error": "overloaded"}, {**CALL, "error": last_error}]
-    kept = _run(Launcher(ended("ingest", captures=[capture("retry", calls=calls)])))
+    kept = _run(Launcher(ended("studio", quizzes=[quizzed("retry", calls=calls)])))
     assert kept["notified"] == notified
 
 
 _JUDGED_COUNTS = [
     "blocked_oldest_age_days",
-    "stalled_summaries",
+    "missing_summaries",
     "unrefreshed_repo_oldest_age_days",
     "queued_oldest_age_days",
     "ripe_undistilled",
@@ -341,9 +328,3 @@ def test_a_backlog_is_told_beyond_what_the_distillation_of_the_day_said_of_it() 
     ripe = ended("validate", stats=stats(ripe_undistilled=1))
     kept = _run(Launcher(ended("distill", sources=[distilled("left_ripe")]), ripe))
     assert [f["phase"] for f in kept["findings"]] == ["distill"]
-
-
-def test_the_ingest_starts_sources_for_most_of_its_time_and_ends_before_it_is_cut_off() -> None:
-    # What is left is for the last source started, which a cut-off would leave half made, and
-    # the day's ingest without a report.
-    assert SECONDS["ingest"] / 2 <= START_WITHIN_SECONDS <= SECONDS["ingest"] * 2 / 3

@@ -274,6 +274,7 @@ DIR_BY_TYPE: dict[str, str] = {
 # `DIR_BY_TYPE` so the layout has one home: a second copy of one of these is a
 # second answer to where the vault keeps something, and the two diverge silently.
 QUEUE_DIR = "Queue"  # the ingest inbox, one capture note per URL
+FAILED_DIR = f"{QUEUE_DIR}/Failed"  # the captures an ingest tried in vain, for a person
 REVIEWS_DIR = "Reviews"  # one note a day: the daily run's report and the distillations'
 PDFS_DIR = "PDFs"  # the downloaded file for each PDF source
 # The human's own notes, where `named_notes_dirs` names no other folder. The daily pick takes

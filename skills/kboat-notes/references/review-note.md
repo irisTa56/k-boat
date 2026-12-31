@@ -113,7 +113,7 @@ A `## Reading` part (`kboat.routine.report`) embeds the Feeds, Sources and Kindl
 A run that was stopped or failed itself writes none, so its absence is no sign that no run was started: see the `routine-*.json` logs under `~/.k-boat/logs/`.
 
 - It opens with what needs a person, each a checkbox with the skill that says what to do, and then what was left as designed or to the next run.
-  - Some of the first is not notified, being no failure of the run, though a later run seldom ends it either, such as a blocked source, a page captured again after it was dismissed or distilled, or a repository GitHub no longer shows.
+  - Some of the first is not notified, being no failure of the run, though a later run seldom ends it either, such as a file iCloud evicted, a concept note that does not name its reading, or a repository GitHub no longer shows.
   - A command beside one only takes the same thing again, so the reason has to be cleared first.
     - Beside a notebook that lost its original, it is the command that adds the original back, with nothing to clear first.
   - There is none where nothing is left to take again, or where a second run would hide what the first one found.
@@ -126,6 +126,7 @@ A run that was stopped or failed itself writes none, so its absence is no sign t
     - Any review counts, whichever day's, and one that cannot be read is warned of, since a notebook ticked in it is listed again.
     - The count in the folded phases holds the ticked ones too.
   - Why the daily pick passed a source over, and the interests it read, are in its log alone.
+- What the ingest did is not in it: `kboat-ingest run-scheduled` runs apart from it all day, notifies its own failures, and leaves its reports in the `ingest-*.json` logs in the same folder.
 - A `## Distillation` heading closes it, under which the readings' sections stand.
 - No line of it is a `Source:` line, since kboat-distill knows a reading the note holds already by that.
 - Where the vault does not take it, it is a `routine-*.md` file beside the logs, and the run notifies.

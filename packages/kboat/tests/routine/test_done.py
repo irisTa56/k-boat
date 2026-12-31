@@ -9,7 +9,7 @@ from kboat.lock import vault_lock
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import QUIET, Launcher, broken, capture, distilled, ended, failed, quizzed, repo, stats
+from .world import QUIET, Launcher, broken, distilled, ended, failed, quizzed, stats
 
 TODAY = "2026-12-25"
 EARLIER = "2026-12-20"
@@ -51,7 +51,7 @@ def _day_after(vault: Path) -> str:
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param("- [x] ingest: a\n- [X] ingest: b\n- [-] ingest: c\n", id="all ticked"),
+        pytest.param("- [x] distill: a\n- [X] distill: b\n- [-] distill: c\n", id="all ticked"),
         pytest.param("no box, `- [ ] ` in its words alone\n", id="none"),
     ],
 )
@@ -62,7 +62,7 @@ def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> N
 @pytest.mark.parametrize(
     "line",
     [
-        "- [ ] ingest: b",
+        "- [ ] distill: b",
         "  - [ ] nested",
         "* [ ] mine",
         "-  [ ] two spaces",
@@ -74,7 +74,7 @@ def test_a_review_with_nothing_left_to_tick_is_done(vault: Path, body: str) -> N
     ],
 )
 def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -> None:
-    held = _held(f"- [x] ingest: a\n{line}\n- [x] ingest: c\n")
+    held = _held(f"- [x] distill: a\n{line}\n- [x] distill: c\n")
     assert _after(vault, held) == held
 
 
@@ -120,7 +120,7 @@ def test_a_quiz_that_was_never_made_waits_for_no_one(vault: Path) -> None:
 
 
 def test_a_review_the_reader_took_off_the_list_stays_off(vault: Path) -> None:
-    held = _held("- [ ] ingest: a\n", "done: true\n")
+    held = _held("- [ ] distill: a\n", "done: true\n")
     assert _after(vault, held) == held
 
 
@@ -163,12 +163,12 @@ def test_a_review_that_cannot_be_written_costs_no_other_its_flag(
 def test_a_second_run_with_something_to_check_puts_the_day_back_on_the_list(vault: Path) -> None:
     held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n"
     _review(vault, TODAY).write_text(held, encoding="utf-8")
-    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human")])))
+    _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled")])))
     assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")
 
 
 def test_a_second_run_with_nothing_to_check_leaves_the_day_off_the_list(vault: Path) -> None:
-    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n- [ ] ingest: a\n"
+    held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n\n- [ ] distill: a\n"
     _review(vault, TODAY).write_text(held, encoding="utf-8")
     _run(vault, Launcher())
     assert "\ndone: true\n" in _review(vault, TODAY).read_text(encoding="utf-8")
@@ -219,10 +219,6 @@ _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
 @pytest.mark.parametrize(
     ("end", "told"),
     [
-        (ended("ingest", captures=[capture("blocked")]), "ingest: blocked"),
-        (ended("ingest", captures=[capture("already_blocked")]), "ingest: already_blocked"),
-        (ended("ingest", captures=[capture("already_dismissed")]), "ingest: already_dismissed"),
-        (ended("ingest", captures=[capture("already_distilled")]), "ingest: already_distilled"),
         (
             ended("distill", sources=[distilled("distilled", not_made=[_PROVENANCE])]),
             "distill: Some concept does not say",
@@ -233,7 +229,6 @@ _BOTH = {"slug": "ffffffffffff", "title": "Both ticked"}
         ),
         (ended("doctor", checks=[_EVICTED]), "doctor: evicted_files"),
         (ended("refresh", failed=[failed("no_such_repo")]), "refresh: no_such_repo"),
-        (ended("ingest", repos=[repo("not_a_repository")]), "ingest: not_a_repository"),
     ],
 )
 def test_what_no_run_mends_has_a_box_though_it_notifies_nothing(
@@ -258,17 +253,12 @@ def test_dispositions_that_contradict_have_one_box_between_two_phases(vault: Pat
     assert box.startswith("- [ ] validate: Sources/f.md")
 
 
-def test_a_capture_of_what_is_there_to_read_keeps_no_review_on_the_list(vault: Path) -> None:
-    _run(vault, Launcher(ended("ingest", captures=[capture("already_ingested")])))
-    assert "\ndone: true\n" in _day_after(vault)
-
-
 def test_what_is_left_to_the_next_run_keeps_no_review_on_the_list(vault: Path) -> None:
-    kept = ended("ingest", captures=[capture("retry", capture="kept")])
+    kept = ended("studio", quizzes=[quizzed("retry")])
     _run(vault, Launcher(kept, ended("validate", stats=stats(queued_count=1))))
     note = _review(vault, TODAY).read_text(encoding="utf-8")
     assert "#### Needs a person" not in note
-    assert "\n- ingest: retry" in note
+    assert "\n- studio: retry" in note
     assert "\n- validate: backlog: `queued_count` 1\n" in note
     assert "\ndone: true\n" in _day_after(vault)
 

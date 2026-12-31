@@ -8,6 +8,7 @@ import kboat.schema
 from kboat.schema import (
     BY_TYPE,
     DIR_BY_TYPE,
+    FAILED_DIR,
     FEED,
     KINDLE,
     NOTES_DIR,
@@ -117,6 +118,7 @@ def test_no_module_spells_a_vault_path_of_its_own() -> None:
     declared = {
         *DIR_BY_TYPE.values(),
         QUEUE_DIR,
+        FAILED_DIR,
         REVIEWS_DIR,
         PDFS_DIR,
         questions_file(),

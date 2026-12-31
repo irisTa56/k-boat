@@ -5,13 +5,12 @@ from datetime import date
 
 from kboat.frontmatter import Value
 from kboat.lifecycle.core import Kindle, Source
-from kboat.validate.stats import STALLED_SUMMARY_DAYS, compute_stats
+from kboat.validate.stats import compute_stats
 
 TODAY = date(2026, 6, 15)
 RIPE_FILED = "2026-06-08"  # exactly the cooldown → elapsed
 FRESH_FILED = "2026-06-09"  # one day short
-STALE_ADDED = "2026-06-01"  # exactly STALLED_SUMMARY_DAYS old
-RECENT_ADDED = "2026-06-02"  # one day short
+ADDED = "2026-06-02"
 
 
 def src(slug: str, **over: Value) -> Source:
@@ -27,7 +26,7 @@ def src(slug: str, **over: Value) -> Source:
         "blocked": False,
         "summary": "s",
         "topics": ["t"],
-        "added_date": RECENT_ADDED,
+        "added_date": ADDED,
         "filed_date": None,
         "distilled_in": None,
         "notebooklm_id": "nb-" + slug,
@@ -63,16 +62,11 @@ def capture(year: int, month: int, day: int, hour: int = 12) -> str:
     return f"kboat-queue-{int(made * 1000)}.md"
 
 
-def test_the_stalled_window_is_a_fortnight() -> None:
-    # Stated, not derived from the cooldown: the recovery is cooldown-independent.
-    assert STALLED_SUMMARY_DAYS == 14
-
-
 def test_empty_vault_is_all_zero() -> None:
     assert stats() == {
         "blocked_count": 0,
         "blocked_oldest_age_days": None,
-        "stalled_summaries": 0,
+        "missing_summaries": 0,
         "summary_unrecoverable": 0,
         "ripe_undistilled": 0,
         "ripe_undistilled_kindles": 0,
@@ -195,42 +189,36 @@ class TestBlocked:
         assert out["blocked_oldest_age_days"] == 10
 
 
-class TestStalledSummaries:
-    def test_empty_summary_past_the_window_counts(self) -> None:
-        assert stats(src("a", summary="", added_date=STALE_ADDED))["stalled_summaries"] == 1
+class TestMissingSummaries:
+    def test_empty_summary_counts(self) -> None:
+        assert stats(src("a", summary=""))["missing_summaries"] == 1
 
     def test_empty_topics_alone_counts(self) -> None:
-        assert stats(src("a", topics=[], added_date=STALE_ADDED))["stalled_summaries"] == 1
-
-    def test_inside_the_window_does_not_count(self) -> None:
-        assert stats(src("a", summary="", added_date=RECENT_ADDED))["stalled_summaries"] == 0
+        assert stats(src("a", topics=[]))["missing_summaries"] == 1
 
     def test_no_notebook_leaves_this_count_for_the_other_one(self) -> None:
         # The recovery re-fetches the source guide from the notebook; with the
-        # notebook gone there is nothing to re-fetch, so it is not *stalled* — it
-        # is unrecoverable, and the paired count is where it shows.
-        out = stats(src("a", summary="", notebooklm_id="", added_date=STALE_ADDED))
-        assert out["stalled_summaries"] == 0
+        # notebook gone there is nothing to re-fetch, so it is
+        # unrecoverable, and the paired count is where it shows.
+        out = stats(src("a", summary="", notebooklm_id=""))
+        assert out["missing_summaries"] == 0
         assert out["summary_unrecoverable"] == 1
 
     def test_blocked_source_does_not_count(self) -> None:
-        out = stats(src("a", summary="", blocked=True, notebooklm_id="", added_date=STALE_ADDED))
-        assert out["stalled_summaries"] == 0
+        out = stats(src("a", summary="", blocked=True, notebooklm_id=""))
+        assert out["missing_summaries"] == 0
 
     def test_an_ambiguous_entry_settles_here(self) -> None:
         # The one entry that does not drain on its own: the routine never processes
         # an ambiguous source, so its notebook is never discarded and it stays in
         # the set. The `ambiguous` violation in the same output identifies it.
-        out = stats(src("a", summary="", dismiss=True, keep=True, added_date=STALE_ADDED))
-        assert out["stalled_summaries"] == 1
+        out = stats(src("a", summary="", dismiss=True, keep=True))
+        assert out["missing_summaries"] == 1
 
-    def test_missing_added_date_does_not_count(self) -> None:
-        assert stats(src("a", summary="", added_date=None))["stalled_summaries"] == 0
-
-    def test_an_unreadable_added_date_does_not_count(self) -> None:
-        # No age, so no window to be past. The validator reports the field as
-        # `bad_date` in the same output, which is what keeps the source visible.
-        assert stats(src("a", summary="", added_date="2026/06/01"))["stalled_summaries"] == 0
+    def test_it_counts_from_the_first_day_and_without_a_date(self) -> None:
+        # Nothing fills one in by itself, so there is nothing to wait for.
+        assert stats(src("a", summary="", added_date=TODAY.isoformat()))["missing_summaries"] == 1
+        assert stats(src("a", summary="", added_date=None))["missing_summaries"] == 1
 
 
 class TestRipeUndistilled:
@@ -284,12 +272,10 @@ class TestAwaitingFiledStamp:
 
 class TestSummaryUnrecoverable:
     def test_no_notebook_and_no_summary_counts(self) -> None:
-        # Holds the transient post-ingest-failure case too: a source whose notebook
-        # creation failed keeps its queue file and will be rebuilt next run, but
-        # from a note alone it is indistinguishable from a durable loss, so the
-        # count holds both and the ingest pass's report separates them.
+        # Holds a source whose ingest failed after its note was written too: its
+        # capture was put aside, and from a note alone it is indistinguishable from
+        # one whose notebook is gone, so the count holds both.
         assert stats(src("a", summary="", notebooklm_id=""))["summary_unrecoverable"] == 1
-        # No age gate, unlike the stalled count: there is nothing to wait for.
         assert (
             stats(src("a", summary="", notebooklm_id="", added_date=None))["summary_unrecoverable"]
             == 1
@@ -299,10 +285,10 @@ class TestSummaryUnrecoverable:
         assert stats(src("a", topics=[], notebooklm_id=""))["summary_unrecoverable"] == 1
 
     def test_a_live_notebook_is_still_recoverable_so_does_not_count(self) -> None:
-        # That one is `stalled_summaries`' business: a run can still fix it.
-        out = stats(src("a", summary="", added_date=STALE_ADDED))
+        # That one is `missing_summaries`' business: `kboat-ingest backfill` can still fix it.
+        out = stats(src("a", summary=""))
         assert out["summary_unrecoverable"] == 0
-        assert out["stalled_summaries"] == 1
+        assert out["missing_summaries"] == 1
 
     def test_a_blocked_source_does_not_count(self) -> None:
         # It never ingested, so it has no description to have lost.
@@ -323,13 +309,11 @@ class TestSummaryUnrecoverable:
 
     def test_an_ambiguous_entry_with_no_notebook_falls_out_of_both_counts(self) -> None:
         # The documented hole between the pair: `dismiss` sweeps it out of this
-        # count, and with no notebook left it is not in `stalled_summaries` either.
+        # count, and with no notebook left it is not in `missing_summaries` either.
         # The `ambiguous` violation in the same output is what identifies it.
-        out = stats(
-            src("a", summary="", dismiss=True, keep=True, notebooklm_id="", added_date=STALE_ADDED)
-        )
+        out = stats(src("a", summary="", dismiss=True, keep=True, notebooklm_id=""))
         assert out["summary_unrecoverable"] == 0
-        assert out["stalled_summaries"] == 0
+        assert out["missing_summaries"] == 0
 
     def test_a_described_source_without_a_notebook_does_not_count(self) -> None:
         # The ordinary post-distillation tombstone: notebook gone, summary kept.

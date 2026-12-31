@@ -13,35 +13,6 @@ CALL = {"purpose": "title", "session_id": "s-1", "model": "model-1", "error": No
 LOCKED = {"status": "locked", "holder": {"pid": 1}}
 
 
-def capture(outcome: str, **more: Any) -> dict[str, Any]:
-    return {
-        "path": "Queue/a.md",
-        "url": "https://example.com/a",
-        "slug": "aaaaaaaaaaaa",
-        "outcome": outcome,
-        "reason": None if outcome == "ingested" else f"why {outcome}",
-        "warnings": [],
-        "evidence": {},
-        "capture": "removed",
-        "calls": [CALL],
-        **more,
-    }
-
-
-def repo(outcome: str, **more: Any) -> dict[str, Any]:
-    return capture(outcome, url="https://github.com/o/r", slug="bbbbbbbbbbbb", **more)
-
-
-def filled(outcome: str) -> dict[str, Any]:
-    return {
-        "slug": "cccccccccccc",
-        "title": "Old",
-        "outcome": outcome,
-        "reason": None if outcome == "filled" else f"why {outcome}",
-        "calls": [CALL],
-    }
-
-
 def distilled(outcome: str, **more: Any) -> dict[str, Any]:
     return {
         "slug": "dddddddddddd",
@@ -99,7 +70,6 @@ def failed(reason: str) -> dict[str, str]:
 QUIET: dict[str, dict[str, Any]] = {
     "doctor": {"vault": "/v", "ok": True, "checks": [], "counts": {}},
     "auth": {},
-    "ingest": {"captures": [], "repos": [], "backfill": [], "anomalies": [], "log": "/l/i.json"},
     "refresh": {
         "counts": {"total": 2, "gone": 1, "updated": 2},
         "updated": ["Repos/x.md", "Repos/y.md"],
@@ -156,7 +126,6 @@ QUIET: dict[str, dict[str, Any]] = {
 COMMANDS = {
     "doctor": "kboat-doctor",
     "auth": "notebooklm auth refresh --verify --quiet",
-    "ingest": "kboat-ingest queue",
     "refresh": "kboat-repos refresh",
     "studio": "kboat-studio run",
     "distill": "kboat-distill run",

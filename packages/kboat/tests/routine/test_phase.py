@@ -31,13 +31,13 @@ def _python(code: str) -> list[str]:
 
 def test_a_report_and_an_exit_are_kept() -> None:
     code = "import sys; print('{\"a\": 1}'); print('told', file=sys.stderr); sys.exit(1)"
-    end = launch("ingest", _python(code), seconds=30)
+    end = launch("refresh", _python(code), seconds=30)
     assert (end.exit_code, end.report, end.stderr, end.broke) == (1, {"a": 1}, "told", None)
 
 
 @pytest.mark.parametrize("printed", ["not json", "[1]"])
 def test_a_stdout_that_is_no_report_breaks_the_phase(printed: str) -> None:
-    end = launch("ingest", _python(f"print({printed!r})"), seconds=30)
+    end = launch("refresh", _python(f"print({printed!r})"), seconds=30)
     assert end.report is None
     assert end.broke is not None
 
@@ -49,14 +49,14 @@ def test_a_phase_that_prints_nothing_has_no_report_and_did_not_break() -> None:
 
 def test_a_byte_that_is_no_text_does_not_break_the_run() -> None:
     code = "import sys; sys.stderr.buffer.write(b'told \\xff'); print('{}')"
-    end = launch("ingest", _python(code), seconds=30)
+    end = launch("refresh", _python(code), seconds=30)
     assert (end.exit_code, end.report, end.broke) == (0, {}, None)
     assert end.stderr.startswith("told")
 
 
 def test_the_end_of_a_long_stderr_is_what_is_kept() -> None:
     code = "import sys; sys.stderr.write('first' + 'x' * 100_000 + 'last')"
-    end = launch("ingest", _python(code), seconds=30)
+    end = launch("refresh", _python(code), seconds=30)
     assert end.stderr.endswith("last")
     assert "first" not in end.stderr
 
@@ -64,7 +64,7 @@ def test_the_end_of_a_long_stderr_is_what_is_kept() -> None:
 def test_the_command_kept_is_what_a_person_types_on_any_day() -> None:
     module = argv("doctor", "2026-12-25")[:-1]
     phase = [*module, "json.tool", "--today", "2026-12-25", "--help"]
-    assert launch("ingest", phase, seconds=30).command == "json-tool --help"
+    assert launch("refresh", phase, seconds=30).command == "json-tool --help"
     beside = [str(Path(sys.executable)), "-c", "'a b'"]
     assert (
         launch("auth", beside, seconds=30).command

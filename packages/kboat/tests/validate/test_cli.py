@@ -140,7 +140,7 @@ def test_an_unparseable_note_is_a_violation_but_not_a_stat(
     assert out["stats"] == {
         "blocked_count": 0,
         "blocked_oldest_age_days": None,
-        "stalled_summaries": 0,
+        "missing_summaries": 0,
         "summary_unrecoverable": 0,
         "ripe_undistilled": 0,
         "ripe_undistilled_kindles": 0,
@@ -180,7 +180,7 @@ def test_stats_report_the_backlog(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert stats == {
         "blocked_count": 1,
         "blocked_oldest_age_days": 30,
-        "stalled_summaries": 0,
+        "missing_summaries": 0,
         "summary_unrecoverable": 0,
         "ripe_undistilled": 1,
         "ripe_undistilled_kindles": 0,
@@ -266,7 +266,7 @@ tags: []
 
 
 def test_stats_count_a_ripe_kindle_book(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # Distillation processes books too, so a stalled book has to be visible.
+    # Distillation processes books too, so a missing book has to be visible.
     vault = _vault(tmp_path)
     (vault / "Kindles" / "B00X.md").write_text(RIPE_KINDLE, encoding="utf-8")
     assert main(["--vault", str(vault), "--stats", "--strict", "--today", "2026-06-15"]) == 0
@@ -281,12 +281,12 @@ def test_stats_read_the_summary_gaps_off_disk(
     # The frontmatter-to-count path a real vault exercises: an empty `topics:`
     # list and a blank `notebooklm_id:` have to read as empty through the parser,
     # which is what puts each source in one gap rather than the other.
-    stalled = VALID_SOURCE.replace("topics:\n  - x\n", "topics: []\n")
-    lost = stalled.replace("notebooklm_id: id", "notebooklm_id:")
-    vault = _vault(tmp_path, **{"a.md": stalled, "b.md": lost})
+    missing = VALID_SOURCE.replace("topics:\n  - x\n", "topics: []\n")
+    lost = missing.replace("notebooklm_id: id", "notebooklm_id:")
+    vault = _vault(tmp_path, **{"a.md": missing, "b.md": lost})
     main(["--vault", str(vault), "--stats", "--today", "2026-06-15"])
     out = json.loads(capsys.readouterr().out)
-    assert out["stats"]["stalled_summaries"] == 1
+    assert out["stats"]["missing_summaries"] == 1
     assert out["stats"]["summary_unrecoverable"] == 1
 
 
@@ -407,3 +407,17 @@ def test_a_queue_that_cannot_be_listed_is_a_violation_rather_than_an_empty_queue
     assert exit_code == 1
     unreadable = [v for v in out["violations"] if v["code"] == "unreadable_dir"]
     assert [v["path"] for v in unreadable] == ["Queue"]
+
+
+def test_a_file_in_the_queue_that_is_no_capture_is_a_violation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Ingest leaves such a file where it is, so it waits there until a person is told.
+    vault = _vault(tmp_path)
+    _capture(vault, 2026, 6, 15, 8)
+    (vault / "Queue" / "a note.md").write_text("[A page](https://example.com/a)\n")
+
+    assert main(["--vault", str(vault)]) == 0
+    out = json.loads(capsys.readouterr().out)
+
+    assert [v["path"] for v in out["violations"]] == ["Queue/a note.md"]

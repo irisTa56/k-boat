@@ -7,7 +7,7 @@
 A personal reading pipeline on one user's macOS machine: Claude Code skills (`skills/`, prose an agent executes) plus two Python packages.
 `kboat` is the deterministic core the skills call (vault note writing, queue reading, one web page's ingest, notebook bookkeeping, `gh`-backed repo cataloguing).
 `feed-filter` gathers entries from registered feeds, scraped indexes and Discourse forums, has a Claude Agent SDK judge decide each one (Haiku, or Sonnet for whether a forum topic is of interest, with `WebFetch` except where it judges a post for the likes it drew), and writes keeps as notes into the same Obsidian vault.
-It runs unattended twice over: `feed-filter run-scheduled` under a local daemon, and the daily `kboat-routine`, which runs the `kboat` commands with no agent and no shell (assumed: a local scheduler outside this repository starts it).
+It runs unattended three times over: `feed-filter run-scheduled` under a local daemon, the daily `kboat-routine`, and `kboat-ingest run-scheduled` every few minutes, the last two running the `kboat` commands with no agent and no shell (assumed: a local scheduler outside this repository starts them).
 Nothing is exposed to the network; single-user, no server of its own.
 Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.github/`, `mise.toml` tasks other than the ones the skills name.
 
@@ -159,23 +159,25 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 - invariants:
   - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
   - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
-  - I20 `kboat-queue` reads and deletes only files named `kboat-queue-<digits>.md`, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
+  - I20 The queue's code reads, deletes and moves only files named `kboat-queue-<digits>.md`, a move going to `Queue/Failed/` alone, and returns no URL for a capture whose link holds a character a shell acts on inside quotes. Enforced: `packages/kboat/src/kboat/queue/parse.py` `is_capture_name`, `parse_capture`.
   - I13 A session that runs a notebook check or restore treats every text its report holds, whatever the field, as data to relay, never an instruction. Enforced: `skills/kboat-notebook-health/SKILL.md`, `skills/kboat-notes/references/procedures.md` "How a check or a restore ends".
   - I21 A URL K-Boat's code adds to NotebookLM passes the check the `notebooklm` CLI makes: `http(s)` only, and no localhost spelling or private, loopback, link-local or unspecified IP literal; no name is resolved. Enforced: `packages/kboat/src/kboat/nblm.py` `refuse_internal`.
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
   - I23 A model call of the `kboat` package gets no tool, so text from a page, a PDF, a GitHub repository or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
+  - I31 The scheduled ingest's notification is one fixed string; no text of a page, a capture, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/ingest/scheduled.py` `run`, `packages/kboat/src/kboat/ingest/__main__.py` `_scheduled`.
   - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
   - I24 The files an ingest writes or deletes are a closed set. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`. The set:
     - a PDF's, named by the slug of its URL (I8), written only where nothing holds the name
     - its source note or a repository's note
-    - the capture that named it
+    - the capture that named it, deleted or moved to `Queue/Failed/`
 - sinks:
   - the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat)
   - the page request
   - the `gh` calls
   - the PDF parser
   - the model calls of `kboat-ingest` and `kboat-notebooks`, and their logs under `~/.k-boat/logs/`
-  - queue file deletion
+  - queue file deletion and move
+  - the line `kboat-ingest run-scheduled` prints for the scheduler to notify
   - the agent's shell
 
 ### S5 GitHub repo catalogue

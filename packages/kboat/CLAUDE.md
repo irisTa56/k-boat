@@ -30,7 +30,7 @@ Its **spec** is split (both at the repo-root `skills/`): the shared vault contra
     - It is in two places, and "neither" is decided in both: `kboat.repos.identity` reads the URL, and `gather`'s existence probe asks `gh` about everything the URL rule does not already settle.
 - `kboat.lock` and `kboat.io_utils` are the vault's concurrency and durability floor.
   - Take the lock at a CLI edge, never inside a writer: an `flock` is per open file description, so a nested acquisition waits out its own hold.
-    - `kboat.ingest` takes it around each write instead, since a notebook takes minutes between two of them, so a caller of `ingest_page`, `backfill` or `drain` must not hold it.
+    - `kboat.ingest` takes it around each write instead, since a notebook takes minutes between two of them, so a caller of `ingest_page`, `backfill_all`, `drain` or `kboat.ingest.scheduled` must not hold it.
     - `kboat.distill` takes it only once the model has judged, so a caller of `distil_source`, `distil_book` or `run_phase` must not hold it either.
     - `kboat.studio` takes it around each write too, so a caller of its `run_phase` must not hold it.
     - `kboat.repos.catalogue` does the same, so a caller of `catalogue` must not hold it.

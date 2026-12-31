@@ -60,6 +60,7 @@ Two roots, both read from `mise.local.toml` (the values in `mise.toml` are only 
 ## Environment gotchas
 
 - The ingest queue is a vault folder that `kboat-ingest` drains, filled by the capture bookmarklet.
+  - A capture is tried once, and one that failed goes to `Queue/Failed/`, which no run reads.
   - A capture's title and URL come off the page, so every reader treats them as untrusted text.
 - The daily pick's open-questions backlog is the vault file `KBOAT_QUESTIONS_FILE` names (`Boards/Questions.md` when unset), hand-maintained and read via `kboat-pick`.
 - GitHub repo metadata is fetched with the `gh` CLI (separate auth from NotebookLM; `gh auth status`).
@@ -110,7 +111,10 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 
 Automation:
 
-- `kboat-routine` runs the whole pipeline under one auth refresh, with `kboat-doctor` as its precondition — a vault the precondition could not establish makes every later report a report about a vault that was not there.
+- `kboat-ingest run-scheduled` drains the queue every few minutes, apart from the daily run, which ingests nothing.
+  - The same scheduler starts it, and notifies the one line it may print, or its first failure in a row.
+  - `kboat.ingest.scheduled` owns what it notifies: every ending it does not name as ready to read, or as left for its next start.
+- `kboat-routine` runs the rest of the pipeline under one auth refresh, with `kboat-doctor` as its precondition — a vault the precondition could not establish makes every later report a report about a vault that was not there.
   - No agent takes part: each phase is a console script run as a process of its own, and the skills are for the runs a person asks for.
   - A local scheduler outside this repository starts it daily, and notifies the one line it may print.
   - It has to run locally: the queue, the NotebookLM auth cookies, the vault, and the Basic Memory store are all local-only, so no part of this moves to a cloud runner.

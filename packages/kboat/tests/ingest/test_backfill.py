@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from kboat.frontmatter import parse_frontmatter
-from kboat.ingest.backfill import Backfill, Filled, backfill
+from kboat.ingest.backfill import Backfill, Filled, backfill, backfill_all
 from kboat.judgement import Calls
 from kboat.lifecycle.core import compute_plan
 from kboat.lifecycle.load import load_sources
@@ -192,3 +192,68 @@ def test_the_rest_of_the_note_is_kept(world: World) -> None:
     text = (world.vault / "Sources" / f"{SLUG}.md").read_text()
     assert text.endswith("my words\n")
     assert parse_frontmatter(text)["title"] == "Old"
+
+
+# Every source at once
+
+
+def _fill_all(world: World) -> tuple[dict[str, Any], bool]:
+    return backfill_all(world.vault, today="2026-12-19", nblm=world.nblm, runner=world)
+
+
+def test_every_source_that_lacks_its_description_is_filled(world: World) -> None:
+    world.put_note(notebooklm_id="nb-0")
+    _other_source(world)
+    world.nblm.earlier = {"nb-0": (PAGE,)}
+
+    report, unread = _fill_all(world)
+
+    (done,) = report["backfill"]
+    assert (done["slug"], done["outcome"]) == (SLUG, "filled")
+    assert [c["purpose"] for c in done["calls"]] == ["describe"]
+    assert (report["anomalies"], unread) == ([], False)
+    assert _note(world)["summary"] == "要約です。"
+
+
+def test_a_source_whose_note_names_a_key_twice_is_left_for_a_person(world: World) -> None:
+    world.put_note(notebooklm_id="nb-0")
+    path = world.vault / "Sources" / f"{SLUG}.md"
+    path.write_text(path.read_text().replace("title: Old", "title: Old\ntitle: Older"))
+
+    (done,) = _fill_all(world)[0]["backfill"]
+
+    assert (done["slug"], done["outcome"]) == (SLUG, "needs_human")
+    assert "title" in done["reason"]
+
+
+def test_one_source_that_breaks_costs_only_itself(world: World) -> None:
+    world.put_note(notebooklm_id="nb-0")
+
+    def broken() -> Any:
+        raise RuntimeError("a bug")
+
+    world.nblm.notebooks = broken
+
+    (done,) = _fill_all(world)[0]["backfill"]
+
+    assert done["outcome"] == "needs_human"
+    assert "a bug" in done["reason"]
+
+
+def test_sources_that_cannot_be_read_are_said_to_be(world: World) -> None:
+    (world.vault / "Sources").rmdir()
+
+    report, unread = _fill_all(world)
+
+    assert unread is True
+    assert [a["path"] for a in report["anomalies"]] == ["Sources"]
+
+
+def test_a_source_whose_notebook_is_gone_is_told_from_the_ones_that_stand(world: World) -> None:
+    world.put_note(notebooklm_id="nb-gone")
+    _other_source(world)
+    world.nblm.earlier = {"nb-other": ()}
+
+    report, _ = _fill_all(world)
+
+    assert [(b["slug"], b["outcome"]) for b in report["backfill"]] == [(SLUG, "gone")]

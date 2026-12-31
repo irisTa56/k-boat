@@ -52,9 +52,10 @@ def test_list_reports_unreadable_capture(
     (q / "kboat-queue-2.md").mkdir()
     assert main(["--vault", str(tmp_path), "list"]) == 0
     out = json.loads(capsys.readouterr().out)
-    broken = next(f for f in out["files"] if f["path"].endswith("kboat-queue-2.md"))
-    assert broken["url"] is None and broken["error"]
-    assert out["counts"]["malformed"] == 1
+    # Apart from the captures, since what it holds is unknown rather than malformed.
+    [broken] = out["anomalies"]
+    assert (broken["path"], bool(broken["error"])) == ("Queue/kboat-queue-2.md", True)
+    assert [f["path"] for f in out["files"]] == ["Queue/kboat-queue-1.md"]
 
 
 def test_list_reports_a_capture_that_is_not_utf8(

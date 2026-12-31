@@ -30,7 +30,9 @@ Change the relevant spec first, then this package and its tests — except GitHu
 - `kboat-bookmarklet` — print the queue-capture bookmarklet (Obsidian URI) to paste into a browser bookmark.
 - `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
 - `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.
-  - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, catalogues the GitHub repositories as `kboat-repos add` does, and fills in the description earlier sources lack.
+  - `queue` takes every capture in the queue, several at once, removes the ones a note now stands for, moves the ones that failed to `Queue/Failed/`, and catalogues the GitHub repositories as `kboat-repos add` does.
+  - `run-scheduled` is for a scheduler to start every few minutes: it ends at once on an empty queue, and otherwise refreshes the NotebookLM login, runs `queue`, and prints one fixed line, to notify, where a capture is not ready to read or came with a warning. It exits 1 where the run failed, which `kboat.ingest.__main__` spells out.
+  - `backfill` fills in the description of each source whose notebook stands and whose ingest did not get one.
   - `url <url> [--title <link text>]` takes one, and `--rebuild` gives a source whose note stands without a notebook a new one; a GitHub URL is refused (exit 2) without it.
   - A model is called without tools for the judgments, each checked by code where code can: the title, whether the extracted text holds the article or reads at all, and the `summary` and `topics`.
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
@@ -67,7 +69,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - All three open NotebookLM and write nothing to the vault; the module's docstring has the report's keys and exit codes.
   - `resolve --id <id>…` prints whether each given id is in a `notebooklm list --json` the caller saved to a file (`--notebooks`), beside the counts that tell a notebook gone from a listing fetched under another account; it makes no NotebookLM call.
   - A file that is not a listing is refused (exit 2, empty stdout); a `Sources/` that could not be read exits 1 with the report still printed.
-- `kboat-routine` — the whole daily run, for a scheduler to start.
+- `kboat-routine` — the daily run, which is everything but the ingest, for a scheduler to start.
   - It runs the preconditions, a refresh of the NotebookLM login, and each phase as a process of its own under a time limit, and hands what three of them found of the notebooks to the fourth.
   - A phase that fails leaves the later ones to run; a precondition that does not hold, a login no longer good, or a vault lock that cannot be operated ends the run.
   - The report goes into the day's review note (`kboat-notes` "Review note"), or beside the logs where the vault does not take it. The run then marks the reviews nothing is left to do in as `done` (`kboat-notes` "Checkboxes in the body").

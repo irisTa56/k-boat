@@ -43,7 +43,6 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setattr(cli, "open_notebooklm", opened)
     monkeypatch.setattr(cli, "call_runner", runner)
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
-    monkeypatch.delenv("KBOAT_WRITING_GUIDES", raising=False)
     made = World(tmp_path)
     made.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
     return made

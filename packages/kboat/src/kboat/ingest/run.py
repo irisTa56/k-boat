@@ -38,7 +38,7 @@ from kboat.write import WROTE_A_NOTE, BadInputError, upsert
 
 
 class Outcome(StrEnum):
-    """How one capture ended. The capture itself is kept after the last two alone."""
+    """How one capture ended. No note settles it after the last two alone."""
 
     INGESTED = auto()
     # A note already at the slug settled it, and nothing was fetched or written.
@@ -52,13 +52,13 @@ class Outcome(StrEnum):
     REJECTED = auto()
     # A PDF whose extracted text cannot be used: its file and its notebook are kept.
     UNREADABLE = auto()
-    # A passing failure, which the next run may not meet.
+    # A passing failure, which another try may not meet.
     RETRY = auto()
     # No run clears it.
     NEEDS_HUMAN = auto()
 
 
-# The outcomes after which no note stands for the capture yet, so it is to be kept.
+# The outcomes after which no note stands for the capture yet, so it is not to be removed.
 UNSETTLED = frozenset({Outcome.RETRY, Outcome.NEEDS_HUMAN})
 
 
@@ -288,6 +288,10 @@ class _Run:
         fill = self._fill_pdf if identity["source_type"] == "pdf" else self._fill_page
         source_id, unusable = fill(notebook_id, identity)
         fields: dict[str, Any] = {"notebooklm_id": notebook_id}
+        if identity["source_type"] == "web_page" and not self.rebuild:
+            # Shown for today from the moment it can be read and asked about; the next daily
+            # pick clears it. A pick is never a PDF (`kboat.validate`).
+            fields["picked"] = True
         try:
             guide = self.nblm.guide(notebook_id, source_id)
             described = describe(self.calls, identity["title"], guide)

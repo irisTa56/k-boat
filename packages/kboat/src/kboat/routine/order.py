@@ -3,21 +3,17 @@
 import os
 import sys
 
-from kboat.ingest.run import Outcome as Captured
 from kboat.lock import UNAVAILABLE
-from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.studio.phase import Outcome as Quizzed
 from kboat.write import WriteStatus
 
 from .phase import CHECK, MODULE, Ended
 
 # The phases in order, with how many seconds each may take before it is cut off. Each is far
-# past what one takes, since a phase that is cut off leaves its work to the next day. The ingest
-# of a long queue could take longer, so it stops starting more before it.
+# past what one takes, since a phase that is cut off leaves its work to the next day.
 SECONDS = {
     "doctor": 300,
     "auth": 300,
-    "ingest": 3600,
     "refresh": 1800,
     "studio": 1800,
     "distill": 4 * 3600,
@@ -41,8 +37,6 @@ def argv(phase: str, today: str) -> list[str]:
             # Beside this interpreter, whatever the PATH holds.
             cli = os.path.join(os.path.dirname(sys.executable), "notebooklm")
             return [cli, "auth", "refresh", "--verify", "--quiet"]
-        case "ingest":
-            return module("ingest", "queue", *dated)
         case "refresh":
             return module("repos", "refresh", *dated)
         case "studio":
@@ -71,8 +65,7 @@ def stops(end: Ended) -> bool:
     if UNAVAILABLE in ((end.report.get("written") or {}).get("error") or ""):
         return True
     # The reason of any other outcome may be a page's own words.
-    failed = (Captured.NEEDS_HUMAN, Catalogued.NEEDS_HUMAN, Quizzed.BROKE)
-    entries = [e for key in ("captures", "repos", "quizzes") for e in end.report.get(key, ())]
     return any(
-        e.get("outcome") in failed and UNAVAILABLE in (e.get("reason") or "") for e in entries
+        e.get("outcome") == Quizzed.BROKE and UNAVAILABLE in (e.get("reason") or "")
+        for e in end.report.get("quizzes", ())
     )

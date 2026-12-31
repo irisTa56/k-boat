@@ -23,19 +23,16 @@ from .world import (
     QUIET,
     Launcher,
     broken,
-    capture,
     checked,
     distilled,
     ended,
-    filled,
     phases_of,
     quizzed,
-    repo,
     stats,
 )
 
 TODAY = "2026-12-25"
-ORDER = ["doctor", "auth", "ingest", "refresh", "studio", "distill"]
+ORDER = ["doctor", "auth", "refresh", "studio", "distill"]
 ORDER += ["pick", "notebooks", "validate"]
 
 
@@ -68,10 +65,13 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
 
 
 def test_only_what_a_person_acts_on_stands_unfolded_above_the_distillation(vault: Path) -> None:
-    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human"), capture("ingested")])))
+    _run(
+        vault,
+        Launcher(ended("distill", sources=[distilled("not_distilled"), distilled("distilled")])),
+    )
     run = _note(vault).partition("\n## Distillation")[0].partition("\n## Run ")[2]
     unfolded = [line for line in run.splitlines()[1:] if line and not line.startswith("> ")]
-    assert any("why needs_human" in line for line in unfolded)
+    assert any("why not_distilled" in line for line in unfolded)
     assert not any(
         line.startswith(tuple(f"- {phase}: done" for phase in SECONDS)) for line in unfolded
     )
@@ -88,7 +88,7 @@ def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Pat
     )
     _run(vault, launch)
     lines = phases_of(_note(vault)).splitlines()
-    for told in ("ingest: done", "pick: ran past its limit", "validate: exited 1"):
+    for told in ("refresh: done", "pick: ran past its limit", "validate: exited 1"):
         assert [line for line in lines if line.startswith(f"- {told} in 1 s")], told
 
 
@@ -100,7 +100,7 @@ def test_each_phase_is_said_to_be_done_to_have_exited_or_how_it_broke(vault: Pat
         (
             broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x"),
             ANOMALY,
-            4,
+            3,
         ),
     ],
 )
@@ -146,22 +146,14 @@ def _every_place(text: str) -> list[Any]:
     """A report for each place a phase's text reaches the note, holding `text` there."""
     return [
         pytest.param(
-            ended("ingest", captures=[capture("needs_human", reason=text)]), id="a finding"
+            ended("distill", sources=[distilled("not_distilled", reason=text)]), id="a finding"
         ),
         pytest.param(
             Ended("pick", "kboat-pick run", 1, None, "", text, 1.0), id="how a phase ended"
         ),
-        pytest.param(ended("ingest", captures=[capture(text)]), id="a counted outcome"),
+        pytest.param(ended("studio", quizzes=[quizzed(text)]), id="a counted outcome"),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", evidence={"title": text})]),
-            id="a note's title",
-        ),
-        pytest.param(
-            ended(
-                "ingest",
-                captures=[capture("ingested", evidence={"article": {"reason": text}})],
-            ),
-            id="why a note's text is its article",
+            ended("distill", sources=[distilled("distilled", title=text)]), id="a note's title"
         ),
         pytest.param(_adopted(was=text), id="a name before a rename"),
         pytest.param(_adopted(now=text), id="a name after a rename"),
@@ -182,15 +174,15 @@ def _every_place(text: str) -> list[Any]:
             id="a violation",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", calls=[CALL | {"error": text}])]),
+            ended("distill", sources=[distilled("distilled", calls=[CALL | {"error": text}])]),
             id="a model call's error",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("retry", slug="", url=text, warnings=["w"])]),
+            ended("notebooks", sources=[checked("healthy", slug=text, warnings=["w"])]),
             id="what a warning is about",
         ),
         pytest.param(
-            ended("ingest", captures=[capture("ingested", warnings=[text])]), id="a warning"
+            ended("distill", sources=[distilled("distilled", warnings=[text])]), id="a warning"
         ),
     ]
 
@@ -234,7 +226,7 @@ def test_a_report_waits_for_a_held_vault_and_then_is_kept_with_the_logs(vault: P
 
 
 def test_the_note_names_each_model_call_by_its_session(vault: Path) -> None:
-    _run(vault, Launcher(ended("ingest", captures=[capture("ingested")])))
+    _run(vault, Launcher(ended("distill", sources=[distilled("distilled")])))
     assert "`s-1`" in _note(vault)
     assert "model-1" in _note(vault)
 
@@ -244,12 +236,7 @@ def test_every_kind_of_entry_has_its_model_calls_in_the_note(vault: Path) -> Non
         return [CALL | {"session_id": session}]
 
     launch = Launcher(
-        ended(
-            "ingest",
-            captures=[capture("ingested", calls=by("of-a-capture"))],
-            repos=[repo("created", calls=by("of-a-repo"))],
-            backfill=[filled("filled") | {"calls": by("of-a-backfill")}],
-        ),
+        ended("studio", quizzes=[quizzed("due", calls=by("of-a-quiz"))]),
         ended(
             "distill",
             sources=[distilled("distilled", calls=by("of-a-reading"))],
@@ -261,8 +248,7 @@ def test_every_kind_of_entry_has_its_model_calls_in_the_note(vault: Path) -> Non
     _run(vault, launch)
     note = _note(vault)
     sessions = [
-        *("of-a-capture", "of-a-repo", "of-a-backfill", "of-a-reading", "of-a-book"),
-        "of-the-pick",
+        *("of-a-quiz", "of-a-reading", "of-a-book", "of-the-pick"),
     ]
     assert [s for s in sessions if f"`{s}`" not in note] == []
 
@@ -271,26 +257,18 @@ def test_what_was_done_is_linked_to_its_note(vault: Path) -> None:
     pick = {"slug": "f" * 12, "title": "Pick", "reason": "short"}
     launch = Launcher(
         ended(
-            "ingest",
-            captures=[capture("ingested"), capture("needs_human", slug="1" * 12)],
-            repos=[
-                repo("created"),
-                repo("updated") | {"slug": "3" * 12},
-                repo("needs_human") | {"slug": "2" * 12},
-            ],
+            "distill",
+            sources=[distilled("distilled")],
+            books=[distilled("distilled", slug="B0ABCDEFGH")],
         ),
-        ended("distill", books=[distilled("distilled", slug="B0ABCDEFGH")]),
         ended("pick", picks=[pick], written=QUIET["pick"]["written"] | {"picked": ["f" * 12]}),
         ended("notebooks", sources=[checked("healthy")]),
     )
     _run(vault, launch)
     note = _note(vault)
-    for link in ("Sources/aaaaaaaaaaaa", "Repos/bbbbbbbbbbbb", "Kindles/B0ABCDEFGH"):
+    for link in ("Sources/dddddddddddd", "Kindles/B0ABCDEFGH"):
         assert f"[[{link}]]" in note
-    assert f"[[Repos/{'3' * 12}]]" in note
     assert f"[[Sources/{'f' * 12}]] Pick: short" in note
-    assert f"[[Sources/{'1' * 12}]]" not in note
-    assert f"[[Repos/{'2' * 12}]]" not in note
     assert "[[Sources/eeeeeeeeeeee]]" not in note
     assert "nothing picked" not in note
 
@@ -300,7 +278,7 @@ def test_what_was_done_is_linked_to_its_note(vault: Path) -> None:
     [
         # Read by the note, a first call that was answered having satisfied the count
         pytest.param(
-            ended("ingest", captures=[capture("ingested", warnings=None)]),
+            ended("distill", sources=[distilled("distilled", warnings=None)]),
             id="note: no list of warnings",
         ),
         pytest.param(ended("pick", calls=[CALL, {}]), id="note: a later call without keys"),
@@ -361,7 +339,9 @@ def test_the_copy_kept_with_the_logs_says_why_the_vault_refused_the_report(
 
 def test_the_kept_copy_tells_of_the_refusal_beside_what_the_phases_left(vault: Path) -> None:
     _no_reviews(vault)
-    launch = Launcher(ended("ingest", captures=[capture("needs_human", reason="a page's words")]))
+    launch = Launcher(
+        ended("distill", sources=[distilled("not_distilled", reason="a page's words")])
+    )
     assert _run(vault, launch) == ANOMALY
     [kept] = (vault.parent / "logs").glob("routine-*.md")
     section = _needs_a_person(kept.read_text(encoding="utf-8"))
@@ -594,7 +574,7 @@ def test_the_commands_are_run_from_the_checkout_wherever_the_run_was_started(
 ) -> None:
     checkout = next(p for p in Path(kboat.__file__).resolve().parents if (p / "uv.lock").is_file())
     monkeypatch.chdir(tmp_path)
-    _run(vault, Launcher(ended("ingest", captures=[capture("needs_human")])))
+    _run(vault, Launcher(ended("distill", sources=[distilled("not_distilled")])))
     [told] = [line for line in _note(vault).splitlines() if "Run a command from" in line]
     assert f"`{checkout}`" in told
 
@@ -603,18 +583,15 @@ def test_the_commands_are_run_from_the_checkout_wherever_the_run_was_started(
 
 
 def test_the_note_lists_an_entry_s_warnings(vault: Path) -> None:
-    entry = capture("ingested", warnings=["the title was guessed"])
-    unnamed = capture("retry", slug="", warnings=["the page was slow"])
-    _run(vault, Launcher(ended("ingest", captures=[entry, unnamed])))
+    entry = distilled("distilled", warnings=["the title was guessed"])
+    _run(vault, Launcher(ended("distill", sources=[entry])))
     _, heading, warned = _note(vault).partition("#### Warnings\n")
     assert heading
-    lines = warned.splitlines()
-    assert "- [ ] ingest: aaaaaaaaaaaa: the title was guessed" in lines
-    assert "- [ ] ingest: https://example.com/a: the page was slow" in lines
+    assert "- [ ] distill: dddddddddddd: the title was guessed" in warned.splitlines()
 
 
 def test_the_note_lists_an_ending_that_is_quiet(vault: Path) -> None:
-    assert _run(vault, Launcher(ended("ingest", captures=[capture("retry")]))) is None
+    assert _run(vault, Launcher(ended("studio", quizzes=[quizzed("retry")]))) is None
     _, heading, left = _note(vault).partition("#### Left as designed, or to the next run\n")
     assert heading
     assert "why retry" in left.partition("Phases (")[0]
@@ -624,9 +601,13 @@ def _unfolded(note: str) -> list[str]:
     return [line for line in note.splitlines() if not line.startswith("> ")]
 
 
-def test_the_model_calls_are_folded_apart_from_the_phases(vault: Path) -> None:
+def test_the_model_calls_are_folded_apart_from_the_phases(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Obsidian takes a callout right under another for more of that one."""
-    _run(vault, Launcher(ended("ingest", captures=[capture("ingested")])))
+    # Unset, it is warned of, and the warnings then stand between the two callouts.
+    monkeypatch.setenv("KBOAT_WRITING_GUIDES", "~/guide.md")
+    _run(vault, Launcher(ended("distill", sources=[distilled("distilled")])))
     note = _note(vault)
     assert "#### Warnings" not in note
     assert "\n\n> [!info]- Phases (" in note
@@ -735,11 +716,7 @@ def test_the_note_lists_the_warnings_of_every_kind_of_entry(vault: Path) -> None
         return [f"warned of the {kind}"]
 
     ends = [
-        ended(
-            "ingest",
-            captures=[capture("ingested", warnings=warned("capture"))],
-            repos=[repo("created", warnings=warned("repository"))],
-        ),
+        ended("studio", quizzes=[quizzed("due", warnings=warned("quiz"))]),
         ended(
             "distill",
             sources=[distilled("distilled", warnings=warned("source"))],
@@ -750,7 +727,7 @@ def test_the_note_lists_the_warnings_of_every_kind_of_entry(vault: Path) -> None
     _run(vault, Launcher(*ends))
     _, _, after = _note(vault).partition("#### Warnings\n")
     listing = after.partition("\n> [!info]")[0]
-    for kind in ("capture", "repository", "source", "book", "look"):
+    for kind in ("quiz", "source", "book", "look"):
         assert f"warned of the {kind}" in listing
 
 
@@ -818,16 +795,6 @@ def test_the_note_says_why_each_concept_note_was_written(vault: Path) -> None:
     assert "\n    - created: Made: no note covers it\n" in phases
     assert "\n    - appended to: Grown: adds a limit\n" in phases
     assert "\n- validate: " in phases
-
-
-def test_the_note_says_why_a_page_was_taken_for_its_article(vault: Path) -> None:
-    article = {"is_article": True, "quote": "q", "reason": "consecutive prose"}
-    page = capture("ingested", evidence={"article": article})
-    pdf = capture("ingested", slug="999999999999", url="https://example.com/p.pdf")
-    _run(vault, Launcher(ended("ingest", captures=[page, pdf])))
-    note = _note(vault)
-    assert "999999999999" in note
-    assert "consecutive prose" in note
 
 
 # A review note the report cannot go into
@@ -903,10 +870,10 @@ def _asks(vault: Path, *ends: Ended) -> str:
 def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
     vault: Path,
 ) -> None:
-    captures = [capture("needs_human"), capture("retry", slug="999999999999")]
-    section = _asks(vault, ended("ingest", captures=captures))
-    assert '\n  - see `kboat-notes`, "How an ingest ends"\n' in section
-    assert "\n```sh\nkboat-ingest queue\n```\n" in section
+    quiz = ended("studio", quizzes=[quizzed("retry")])
+    section = _asks(vault, quiz, ended("distill", sources=[distilled("not_distilled")]))
+    assert '\n  - see `kboat-distill`, "Step 2: report"\n' in section
+    assert "\n```sh\nkboat-distill source dddddddddddd\n```\n" in section
     assert "It only takes the same thing again" in section
     _, _, left = _note(vault).partition("#### Left as designed, or to the next run\n")
     left = re.split("\n(?:#### |> )", left)[0]
@@ -915,7 +882,7 @@ def test_a_finding_that_is_notified_says_what_to_read_and_what_takes_it_again(
 
 
 def test_the_note_says_nothing_of_commands_where_it_has_none(vault: Path) -> None:
-    section = _asks(vault, ended("ingest", captures=[capture("rejected")]))
+    section = _asks(vault, ended("validate", stats=stats(blocked_oldest_age_days=30)))
     assert section
     assert "Run a command from" not in section
     assert "same thing again" not in section
@@ -950,10 +917,10 @@ def test_a_restore_beside_another_command_leaves_that_one_taking_the_same_thing_
 ) -> None:
     section = _asks(
         vault,
-        ended("ingest", captures=[capture("needs_human")]),
+        ended("distill", sources=[distilled("not_distilled")]),
         ended("notebooks", sources=[checked("lost")]),
     )
-    assert "\n```sh\nkboat-ingest queue\n```\n" in section
+    assert "\n```sh\nkboat-distill source dddddddddddd\n```\n" in section
     assert "\n```sh\nkboat-notebooks restore eeeeeeeeeeee\n```\n" in section
     said = _said_of_commands(section)
     assert "same thing again" in said
@@ -1008,7 +975,7 @@ def test_a_list_of_unreferenced_notebooks_that_was_not_made_is_said_to_be_none(
 @pytest.mark.parametrize(
     ("outcome", "first"),
     [
-        ("needs_human", "#### Needs a person"),
+        ("unread", "#### Needs a person"),
         ("retry", "#### Left as designed, or to the next run"),
     ],
 )
@@ -1016,12 +983,12 @@ def test_what_needs_a_person_stands_first_under_the_run_s_heading(
     vault: Path, outcome: str, first: str
 ) -> None:
     # With something for each of the other parts to hold.
-    entry = capture(outcome, warnings=["a warning"])
-    quiet = capture("retry", slug="999999999999")
-    stop = broken("refresh", stderr="vault lock unavailable: cannot take the vault lock: x")
+    entry = quizzed(outcome, warnings=["a warning"])
+    quiet = quizzed("retry", slug="888888888888")
+    stop = broken("distill", stderr="vault lock unavailable: cannot take the vault lock: x")
     # A run that stops is always notified, so only the notified one does.
-    stops = [stop] if outcome == "needs_human" else []
-    _run(vault, Launcher(ended("ingest", captures=[entry, quiet]), *stops))
+    stops = [stop] if outcome == "unread" else []
+    _run(vault, Launcher(ended("studio", quizzes=[entry, quiet]), *stops))
     _, _, under = _note(vault).partition("## Run ")
     assert next(line for line in under.splitlines()[1:] if line) == first
 

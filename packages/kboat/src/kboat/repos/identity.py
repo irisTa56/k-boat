@@ -56,8 +56,8 @@ _REPO_RE = re.compile(
 # Listing one also saves both `gh` calls per capture per run, and settles the
 # route without `gh` having to answer at all: an unlisted one meeting a rate
 # limit gets a status the probe abstains on, and one meeting an outage gets no
-# status at all, so either way the verdict falls back to the retryable one that
-# keeps the capture — the stall, for as long as that lasts.
+# status at all, so either way the verdict falls back to the retryable one, and the
+# capture is put aside.
 #
 # These are the common reserved top-level paths.
 _RESERVED_OWNERS = frozenset(

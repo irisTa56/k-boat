@@ -93,5 +93,6 @@ PDFs are never picked: a pick is for choosing the next web read, while anything 
 An in-progress web page is excluded from the candidate set (the `!reading` term above), not just from the result, for that same reason: it already shows in the Today view whatever `picked` says, so spending one of the two slots on it would surface nothing new, and keeping both slots on unstarted reads keeps the pick a pull toward what to start next rather than a nudge to grow the in-progress pile.
 So the candidate set is the Web inbox minus its in-progress reads, a strict subset of what the Web view shows.
 Each run first resets `picked` to `false` on every source, then sets it `true` on the new choices, so yesterday's spotlight never lingers.
+That takes the flag off the web pages an ingest set it on as well: until then it says that a capture can be read, whatever the reader's interests.
 
 The result is read in the Today view of the [Sources Base](bases.md#sources-base), not in your notes — web picks and started reads side by side, which works on mobile where the project CLIs do not.

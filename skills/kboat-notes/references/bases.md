@@ -12,7 +12,7 @@ The Repo Base section's prose and its block also name different view sets, which
 
 A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives eight views over all sources:
 
-- **Today** — the daily-pick shortlist plus what you are mid-read
+- **Today** — the day's picks, the web pages ingested since they were made, and what you are mid-read
 - three to-read inboxes: **Web**, **All**, and **PDF**
 - **Shelf** — the read-later sources
 - **Holding** — every filed source
@@ -20,8 +20,8 @@ A single standalone Base in the vault's `Bases/` folder, `Sources.base`, gives e
 - **DLQ** — sources ingest could not complete
 
 The **Today** view is listed first so it is the default Obsidian opens (a Base shows its first view on open, as the [Kindle Base](#kindle-base) notes).
-The Today view is where a day's reading of sources starts, mobile included, and what the [day's review](review-note.md#the-reading-lists) shows of this Base: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
-Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the two picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).
+The Today view is where a day's reading of sources starts, mobile included, and what the [day's review](review-note.md#the-reading-lists) shows of this Base: it filters `distill != true && keep != true && dismiss != true && blocked != true` and then `picked == true || reading == true`, so it shows the day's at-most-two web picks (set by the daily-pick step, see [Daily pick](daily-pick.md#daily-pick)) and the web pages ingested since that step ran, next to every source you have started (`reading`) but not yet filed, whatever its `source_type`.
+Both halves are plain booleans, staying within the filter rules below; it carries `summary` so the picks are legible at a glance, and sorts by `added_date` newest-first like the other inboxes (`picked` is hidden, so it is not a stable sort key).
 The to-read inboxes filter `distill != true && keep != true && dismiss != true && blocked != true` — readable, undispositioned sources only (a blocked source has no content to read, so it belongs in the DLQ, not the inbox).
 The All inbox adds no type filter, so it is exhaustive over that set: every readable, undispositioned source appears whatever its `source_type`.
 The Web and PDF inboxes (`source_type ==`) are focused subsets, since web pages and PDFs are read differently — a URL versus Obsidian's PDF++.

@@ -115,14 +115,18 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
 
 
 @pytest.fixture(autouse=True)
-def vault_names_at_their_defaults() -> Iterator[None]:
-    """Keep the names the reader gives notes and folders, which mise may set, out of every test."""
+def no_choice_of_the_reader_is_set() -> Iterator[None]:
+    """Unset the settings below, which mise may set as the reader chose, in every test.
+
+    A test that depends on one then fails on every machine or on none, CI's included.
+    """
     with pytest.MonkeyPatch.context() as mp:
         for name in (
             "KBOAT_QUESTIONS_FILE",
             "KBOAT_NOTES_DIRS",
             "KBOAT_NOTES_SKIP_PROPERTIES",
             "KBOAT_LATEST_REVIEW_NAME",
+            "KBOAT_WRITING_GUIDES",
         ):
             mp.delenv(name, raising=False)
         yield

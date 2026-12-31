@@ -20,6 +20,7 @@ import socket
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -113,6 +114,8 @@ class Notebook:
     id: str
     title: str
     owned: bool
+    # None where the account does not say.
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -277,7 +280,7 @@ class NotebookLM:
     def notebooks(self) -> tuple[Notebook, ...]:
         """Every notebook the account lists."""
         return tuple(
-            Notebook(nb.id, display_text(nb.title or ""), nb.is_owner)
+            Notebook(nb.id, display_text(nb.title or ""), nb.is_owner, nb.created_at)
             for nb in self._portal.call(self._client.notebooks.list)
         )
 

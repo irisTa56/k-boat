@@ -10,10 +10,9 @@ a `locked` record rather than racing a run that already has it; a `--dry-run`
 writes nothing, so it takes no lock and reads a vault another run is writing.
 
 Alongside the cooldown work sets it emits `needs_summary`: sources with a live
-notebook but an empty `summary`/`topics`, the recovery set the ingest pass
-retries (re-fetch the source guide while the notebook still exists). It is a
-read-only listing, no writes being tied to it; `kboat-ingest queue` works the same
-set out for itself.
+notebook but an empty `summary`/`topics`, the set `kboat-ingest backfill` fills in
+(re-fetch the source guide while the notebook still exists). It is a read-only
+listing, no writes being tied to it; that command works the same set out for itself.
 
 It also scans `Kindles/*.md` and emits the ripe Kindle set under
 `kindles.ripe`. Kindle notes have no cooldown and no notebook, so the tool makes

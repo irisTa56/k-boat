@@ -8,7 +8,7 @@ import pytest
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 
-from .world import LOCKED, Launcher, broken, capture, distilled, ended, filled, phases_of
+from .world import LOCKED, Launcher, broken, checked, distilled, ended, phases_of
 
 TODAY = "2026-12-25"
 
@@ -47,9 +47,7 @@ def test_a_run_of_percent_signs_in_a_title_hides_nothing_of_the_note(
     vault: Path, many: int
 ) -> None:
     title = f"before {'%' * many} wrote-this"
-    _run(
-        vault, Launcher(ended("ingest", captures=[capture("ingested", evidence={"title": title})]))
-    )
+    _run(vault, Launcher(ended("distill", sources=[distilled("distilled", title=title)])))
     note = _note(vault)
     assert "wrote-this" in note
     assert "%%" not in note
@@ -60,25 +58,16 @@ def test_a_run_of_percent_signs_in_a_title_hides_nothing_of_the_note(
     [
         pytest.param(
             ended(
-                "ingest",
-                captures=[
-                    capture(
-                        "needs_human",
-                        url=f"https://example.com/{'a' * 600}",
-                        reason="the-reason-given",
-                    )
-                ],
+                "distill",
+                sources=[distilled("not_distilled", title="t" * 600, reason="the-reason-given")],
             ),
-            id="a long URL",
+            id="a long title",
         ),
         pytest.param(
             ended(
-                "ingest",
-                backfill=[
-                    filled("needs_human") | {"title": "t" * 600, "reason": "the-reason-given"}
-                ],
+                "notebooks", sources=[checked("lost", title="t" * 600, reason="the-reason-given")]
             ),
-            id="a long title",
+            id="a long title before a notebook's state",
         ),
     ],
 )
@@ -91,15 +80,15 @@ def test_the_reason_of_a_finding_is_read_however_long_its_name_is(vault: Path, e
     "end",
     [
         pytest.param(
-            broken("ingest", stderr=f"{'x' * 300}\n{'y' * 300}\nError: the-end-of-it"),
+            broken("refresh", stderr=f"{'x' * 300}\n{'y' * 300}\nError: the-end-of-it"),
             id="no report",
         ),
         pytest.param(
             Ended(
-                "ingest",
-                "kboat-ingest queue",
+                "refresh",
+                "kboat-repos refresh",
                 1,
-                ended("ingest").report,
+                ended("refresh").report,
                 f"{'x' * 300}\n{'y' * 300}\nError: the-end-of-it",
                 None,
                 1.0,
@@ -114,8 +103,8 @@ def test_the_last_line_a_failed_phase_wrote_to_stderr_is_read(vault: Path, end: 
 
 
 def test_a_huge_title_leaves_every_line_bounded_and_the_reason_read(vault: Path) -> None:
-    entry = filled("needs_human") | {"title": "t" * 100_000, "reason": "the-reason-given"}
-    _run(vault, Launcher(ended("ingest", backfill=[entry])))
+    entry = distilled("not_distilled", title="t" * 100_000, reason="the-reason-given")
+    _run(vault, Launcher(ended("distill", sources=[entry])))
     note = _note(vault)
     assert max(map(len, note.splitlines())) < 3000
     assert "the-reason-given" in note
@@ -145,13 +134,6 @@ def test_the_dismissed_notebooks_are_counted_by_what_became_of_them(
         if not _counted_as(lines, state.replace("_", " "), count)
     }
     assert untold == {}
-
-
-def test_a_backfill_that_filled_nothing_is_not_called_a_fill(vault: Path) -> None:
-    _run(vault, Launcher(ended("ingest", backfill=[filled("retry"), filled("retry")])))
-    lines = _phase_lines(_note(vault), "ingest")
-    assert _counted_as(lines, "retry", 2)
-    assert [line for line in lines if re.search(r"\bfilled\b", line)] == []
 
 
 def test_the_detail_of_a_violation_is_read_and_stays_in_its_line(vault: Path) -> None:
@@ -195,7 +177,7 @@ def test_a_run_keeps_what_the_day_s_note_already_held(vault: Path, body: str) ->
     assert note.endswith(kept)
 
 
-@pytest.mark.parametrize("phase", ["distill", "ingest", "pick"])
+@pytest.mark.parametrize("phase", ["distill", "refresh", "pick"])
 def test_a_phase_refused_the_vault_lock_is_left_to_the_next_run(vault: Path, phase: str) -> None:
     command = ended(phase).command
     end = Ended(phase, command, 1, dict(LOCKED), "", None, 1.0)
@@ -219,7 +201,7 @@ def test_a_command_stays_on_one_line_whatever_its_argument_holds(vault: Path) ->
 )
 def test_a_call_s_line_names_nothing_it_does_not_have(vault: Path, session_id: str | None) -> None:
     call = {"purpose": "title", "session_id": session_id, "model": None, "error": "timed out"}
-    _run(vault, Launcher(ended("ingest", captures=[capture("ingested", calls=[call])])))
+    _run(vault, Launcher(ended("distill", sources=[distilled("distilled", calls=[call])])))
     _, _, listed = _note(vault).partition("Model calls (1)\n")
     line = listed.splitlines()[0]
     assert "title" in line
@@ -235,9 +217,9 @@ def _phase_line(note: str, phase: str) -> str:
 
 
 def test_a_phase_that_could_not_write_its_log_is_said_to_have_none_written(vault: Path) -> None:
-    _run(vault, Launcher(ended("ingest", log=None)))
+    _run(vault, Launcher(ended("distill", log=None)))
     note = _note(vault)
-    assert "- [ ] ingest: log not written" in note.splitlines()
-    assert "log" not in _phase_line(note, "ingest")
+    assert "- [ ] distill: log not written" in note.splitlines()
+    assert "log" not in _phase_line(note, "distill")
     # The refresh's report has no `log` key, so it has no log to speak of.
     assert not re.search(r"\blog\b|not written", _phase_line(note, "refresh"))

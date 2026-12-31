@@ -246,26 +246,6 @@ def _why(reason: object) -> str:
     return f": {_text(reason)}" if reason else ""
 
 
-def _ingest(report: dict[str, Any]) -> list[str]:
-    captures, repos = report["captures"], report["repos"]
-    return [
-        *_counted("captures", captures),
-        *(
-            _note("source", e["slug"], e["evidence"].get("title") or e["url"])
-            + _why((e["evidence"].get("article") or {}).get("reason"))
-            for e in captures
-            if e["outcome"] == "ingested"
-        ),
-        *_counted("repositories", repos),
-        *(
-            _note("repo", e["slug"], e["url"])
-            for e in repos
-            if e["outcome"] in ("created", "updated")
-        ),
-        *_counted("old notes without a summary", report["backfill"]),
-    ]
-
-
 def _refresh(report: dict[str, Any]) -> list[str]:
     counts = report["counts"]
     told = f"{counts['updated']} of {counts['total']} refreshed, {counts['gone']} ticked `gone`"
@@ -337,7 +317,6 @@ def _validate(report: dict[str, Any]) -> list[str]:
 
 
 _DETAILS = {
-    "ingest": _ingest,
     "refresh": _refresh,
     "studio": _studio,
     "distill": _distill,

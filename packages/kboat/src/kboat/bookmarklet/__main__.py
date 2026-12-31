@@ -3,7 +3,7 @@
 Print the installable `javascript:` bookmarklet that files the current browser page
 into the vault's `Queue/` folder — the capture front-end for `kboat-ingest`. Paste the
 printed line into a new browser bookmark's URL; clicking it on any page drops a
-`Queue/*.md` note that the routine drains.
+`Queue/*.md` note that `kboat-ingest` drains.
 
 The write itself is delegated to Obsidian via the `obsidian://new` URI scheme, so the
 bookmarklet needs no filesystem access and works on every desktop browser (and on

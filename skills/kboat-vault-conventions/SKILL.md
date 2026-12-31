@@ -16,7 +16,8 @@ The mechanical schema of every type is code-authoritative in `kboat.schema` (the
 ## Vault preconditions
 
 The vault is one shared directory on an iCloud-synced volume, so before an unattended run reads or writes anything it has to establish that the vault is there and that its contents can be read.
-The one write made without that is `kboat-routine`'s own report, which says that the check failed, and goes to the logs folder where the vault does not take it.
+`kboat-routine` writes only its own report without that, which says that the check failed, and goes to the logs folder where the vault does not take it.
+`kboat-ingest run-scheduled` makes no such check, since it starts every few minutes: it ends as a failure where `Queue/`, or a folder a capture is ingested into, cannot be read, before it takes up any capture.
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.
@@ -35,7 +36,7 @@ So a command that reads an input in the set holds it to the same rule rather tha
     - `kboat-queue list`
     - `kboat-repos refresh` and `backfill`
     - `kboat-note migrate-slugs` and `list`
-    - `kboat-ingest` (`queue`, and `url` in its report's `reason`)
+    - `kboat-ingest` (`queue`, which then tries no capture, `backfill`, and `url` in its report's `reason`)
     - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`)
     - `kboat-studio run`
     - `kboat-notebooks`
@@ -129,6 +130,7 @@ When a field changes, update the owning spec's table and `kboat.schema` together
 - any cross-field rules the schema defines
 - `parse_error`
 - `repeated_key` (below)
+- `not_a_capture`, against a file directly in `Queue/` that the capture bookmarklet did not name, which no run takes
 - `unreadable_dir`, against a note directory the OS refused to list
 
 That last is a violation like any other, so it enters `violations`, `counts.total` and `counts.by_code`; what it leaves alone is `checked` and the stats, which keep their own meanings — `checked` counts the notes the pass could list and the stats the ones it could read, a note that would not parse being in the first and not the second.
@@ -175,7 +177,7 @@ The rest of the contract is in [references/write-contract.md](references/write-c
 
 ## Durability and the vault lock
 
-More than one writer runs against the vault, all on one Mac: the daily K-Boat routine, a feed-filter or forum run, and a human running a `kboat-*` command or editing in Obsidian.
+More than one writer runs against the vault, all on one Mac: the daily K-Boat routine, the ingest that runs every few minutes, a feed-filter or forum run, and a human running a `kboat-*` command or editing in Obsidian.
 Two mechanics keep the writers that go through the tools from losing each other's work; both live in the `kboat` library, so both cover exactly those writes and [What is outside](references/durability.md#what-is-outside) names the rest.
 Both also take the **vault root as a precondition**: a tool creates the folders inside it, never the vault itself, so a mis-typed `--vault` or a misresolved `$OBSIDIAN_VAULT_PATH` is reported rather than grown into a second, empty vault that Obsidian never reads.
 

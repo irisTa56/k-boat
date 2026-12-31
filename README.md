@@ -31,6 +31,7 @@ K-Boat's deterministic mechanical core is the [`kboat`](packages/kboat/) package
 The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 
 - `Queue/` — the ingest inbox: one `Queue/*.md` capture per URL (a `[title](url)` link), filled by the capture bookmarklet and drained by `kboat-ingest`.
+  - `Queue/Failed/` — the captures that could not be ingested; move one back into `Queue/` to have it tried again.
 - `Sources/` — one note per source (a web page or a PDF), tracking its 1:1 notebook and reading state.
   - `Sources/QuizErrors/` — one note per question of a quiz that may be wrong, linked from the day's review until you mark it `done`, and deleted with the quiz.
 - `Kindles/` — one note per Kindle book, named by ASIN; no notebook, with reading highlights in the body.
@@ -52,7 +53,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - Keep it out of the folders of your own notes above, where the pick would read it as a recent note too; the other notes in the folder you keep it in are yours alone, and K-Boat reads none of them.
 - `Bases/` — the standalone Bases, one `.base` file each:
   - `Sources.base`:
-    - a Today view of the day's picks and what you are mid-read, shown by default;
+    - a Today view of the day's picks, the web pages ingested since they were made, and what you are mid-read, shown by default;
     - to-read views — all-unread, plus web and PDF subsets;
     - a Shelf view of the read-later sources;
     - a Holding view of every filed source and its lifecycle state;
@@ -109,7 +110,7 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 - `kboat-note` — schema-driven create-or-update of a note from a JSON record.
 - `kboat-bookmarklet` — prints the queue-capture bookmarklet to paste into a browser.
 - `kboat-queue` — lists the `Queue/` captures as `{url, title}`, and deletes one.
-- `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement:
+- `kboat-ingest` — ingests the queue's captures, unattended (`run-scheduled`) or by hand (`queue`), or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement:
   - the title
   - whether the text is the article or reads at all
   - the summary and topics
@@ -117,21 +118,27 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 - `kboat-studio` — has NotebookLM make a quiz and an infographic for each source marked `distill`, has a model look for errors in the quizzes, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.
-- `kboat-routine` — the whole daily run: every phase one after another, the day's report, and at most one line to notify.
+- `kboat-routine` — the daily run: every phase one after another, the day's report, and at most one line to notify.
 - `kboat-notebooks` — checks that source notebooks still hold their originals, adds a lost one back where asked to, and reads the vault's stored notebook ids against a saved NotebookLM listing.
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.
 
-The daily run is one command, `kboat-routine`, for a local scheduler to start.
+Two commands are for a local scheduler to start: `kboat-ingest run-scheduled` every few minutes, and `kboat-routine` once a day.
+
+`kboat-ingest run-scheduled` ingests what waits in `Queue/`, and ends at once where nothing does.
+A web page it ingested shows in the Today view of the Sources Base until the next daily pick.
+Each capture is tried once: it prints one fixed line for the scheduler to notify where one is not ready to read or came with a warning, and one that could not be ingested is moved to `Queue/Failed/`.
+Where it cannot take up the queue at all, as with a login that no longer works, it exits 1 and leaves the captures for its next start.
+
+`kboat-routine` is the rest of the pipeline.
 It runs `kboat-doctor` as a precondition and refreshes the NotebookLM login, then runs these in order:
 
-1. the queue's ingest
-2. the repo refresh
-3. the quizzes
-4. the distillation
-5. the daily pick
-6. the check of the notebooks
-7. `kboat-validate --stats`
+1. the repo refresh
+2. the quizzes
+3. the distillation
+4. the daily pick
+5. the check of the notebooks
+6. `kboat-validate --stats`
 
 Its report goes into the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
 A login that cannot be refreshed stops the run before any phase, and so does a failed precondition: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.

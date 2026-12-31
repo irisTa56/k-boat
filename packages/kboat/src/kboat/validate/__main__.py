@@ -9,7 +9,8 @@ writes. Exit 0 by default (report-only, for the routine's run summary); with
 report. They describe how the backlog is moving rather than whether a note is
 well-formed, so they never change the exit code — `--strict` still keys on
 violations alone. The queue's counts come from a listing of `Queue/`, whose
-captures are not schema'd notes and are not validated.
+captures are not schema'd notes: one is validated by its name alone, since no run
+takes a file of another.
 """
 
 import argparse
@@ -24,6 +25,8 @@ from kboat.cli import add_today_argument, add_vault_argument, vault_path
 from kboat.frontmatter import NOTE_READ_ERRORS, Value, parse_frontmatter
 from kboat.io_utils import list_note_dir
 from kboat.lifecycle.core import Kindle, Source
+from kboat.queue.captures import NOT_A_CAPTURE_NAME
+from kboat.queue.parse import is_capture_name
 from kboat.repos.refresh import is_gone
 from kboat.schema import DIR_BY_TYPE, QUEUE_DIR
 
@@ -101,6 +104,12 @@ def _validate_vault(vault: Path) -> tuple[dict[str, int], list[Violation], _Back
         violations.append(Violation(QUEUE_DIR, "_dir", "unreadable_dir", str(exc)))
     else:
         backlog.captures = [path.name for path in found]
+        # No run takes one, and none says so.
+        violations += [
+            Violation(f"{QUEUE_DIR}/{path.name}", "_name", "not_a_capture", NOT_A_CAPTURE_NAME)
+            for path in found
+            if not is_capture_name(path.name)
+        ]
     return checked, violations, backlog
 
 

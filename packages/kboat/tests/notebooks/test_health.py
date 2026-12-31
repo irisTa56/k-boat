@@ -6,15 +6,17 @@ a temporary directory. Each ending is told by what it leaves in the notebook.
 
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from notebooklm.types import Notebook as Listed
 
 from kboat.nblm import (
     Guide,
     Held,
-    Notebook,
     NotebookLM,
     NotebookLMError,
     RefusedUrlError,
@@ -45,6 +47,11 @@ class Account(NotebookLM):
     def __init__(self, **notebooks: list[Held]) -> None:
         self.holding = {k.replace("_", "-"): v for k, v in notebooks.items()}
         self.shared: set[str] = set()
+        # When each notebook was made, where not long ago; None where the account does not say.
+        self.created: dict[str, datetime | None] = {}
+        # The library's listing is what is faked, so `NotebookLM.notebooks` reads it.
+        self._client: Any = SimpleNamespace(notebooks=SimpleNamespace(list=self._listed))
+        self._portal: Any = SimpleNamespace(call=lambda function, *args: function(*args))
         self.failing: set[str] = set()
         # What an add puts in the notebook, before NotebookLM has typed it or after.
         self.lands: list[Held] = []
@@ -62,9 +69,18 @@ class Account(NotebookLM):
         if operation in self.failing:
             raise NotebookLMError(f"{operation} refused")
 
-    def notebooks(self) -> tuple[Notebook, ...]:
+    def _listed(self) -> list[Listed]:
         self._do("notebooks")
-        return tuple(Notebook(i, f"{i} title", i not in self.shared) for i in self.holding)
+        long_ago = datetime.now(UTC) - timedelta(days=30)
+        return [
+            Listed(
+                id=i,
+                title=f"{i} title",
+                is_owner=i not in self.shared,
+                created_at=self.created.get(i, long_ago),
+            )
+            for i in self.holding
+        ]
 
     def sources(self, notebook_id: str) -> tuple[Held, ...]:
         self.on_listing()
@@ -216,6 +232,24 @@ def test_a_notebook_no_note_names_is_listed_and_left(vault: Path) -> None:
     assert report["unreferenced"] == [{"id": "nb-x", "title": "nb-x title"}]
     assert report["counts"] == {"stored_ids": 1, "resolved_ids": 1}
     assert set(account.holding) == {"nb-a", "nb-x", "nb-shared"}
+
+
+@pytest.mark.parametrize(
+    ("age", "listed"),
+    [(timedelta(minutes=5), False), (timedelta(days=3), True), (None, True)],
+    ids=["minutes-old", "days-old", "undated"],
+)
+def test_an_unnamed_notebook_is_listed_unless_it_was_just_made(
+    vault: Path, age: timedelta | None, listed: bool
+) -> None:
+    """An ingest makes its notebook before the note holds its id."""
+    _note(vault, "a", "nb-a")
+    account = Account(nb_a=[PAGE], nb_x=[])
+    account.created["nb-x"] = None if age is None else datetime.now(UTC) - age
+
+    report = _health(vault, account)
+
+    assert [n["id"] for n in report["unreferenced"]] == (["nb-x"] if listed else [])
 
 
 def test_no_list_of_unnamed_notebooks_is_made_with_no_id_to_check_the_account_by(

@@ -6,7 +6,9 @@ step that can act on it.
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from datetime import date
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import Any
@@ -14,19 +16,24 @@ from typing import Any
 from kboat.ingest.judgement import describe
 from kboat.io_utils import file_present
 from kboat.judgement import Calls
-from kboat.lifecycle.core import Source
+from kboat.lifecycle.core import Source, compute_plan
+from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError, vault_lock
+from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMError
 from kboat.notebooks.original import Identity, State, look
+from kboat.run_report import broke
 from kboat.schema import SOURCE
 from kboat.write import WROTE_A_NOTE, BadInputError, upsert
+
+_WORKERS = 4
 
 
 class Filled(StrEnum):
     """How one source's backfill ended."""
 
     FILLED = auto()
-    # Nothing durable is wrong; the next run tries again.
+    # Nothing durable is wrong; the same command may well fill it later.
     RETRY = auto()
     # The notebook stands and holds nothing that could be the original.
     LOST = auto()
@@ -104,3 +111,35 @@ def backfill(
     if result["status"] not in WROTE_A_NOTE:
         return ended(Filled.NEEDS_HUMAN, f"the note was not written: {result}")
     return ended(Filled.FILLED, None)
+
+
+def backfill_all(
+    vault: Path, *, today: str, nblm: NotebookLM, runner: Runner
+) -> tuple[dict[str, Any], bool]:
+    """Fill every source that lacks its description, and return the report and whether
+    `Sources/` could not be read.
+
+    The report's `backfill` holds one entry for each such source: how it ended, as
+    `Backfill` holds it, and its `calls`. The caller must not hold the vault lock.
+    """
+    sources, anomalies, unread = load_sources(vault)
+    plan = compute_plan(sources, date.fromisoformat(today))
+    stored = {s.notebooklm_id for s in sources if s.notebooklm_id}
+
+    def fill(source: Source) -> dict[str, Any]:
+        calls = Calls(runner)
+        try:
+            done = backfill(source, vault=vault, today=today, nblm=nblm, calls=calls, stored=stored)
+        except Exception as exc:  # noqa: BLE001
+            # The other sources are none the worse for it.
+            done = Backfill(source.slug, source.title, Filled.NEEDS_HUMAN, broke(exc))
+        return {**asdict(done), "calls": calls.records}
+
+    with ThreadPoolExecutor(_WORKERS) as pool:
+        filled = list(pool.map(fill, plan.needs_summary))
+    for source, held_from in plan.held:
+        if held_from == "needs_summary":
+            reason = f"the note names a key twice: {', '.join(source.repeated_keys)}"
+            held = Backfill(source.slug, source.title, Filled.NEEDS_HUMAN, reason)
+            filled.append({**asdict(held), "calls": []})
+    return {"backfill": filled, "anomalies": anomalies}, unread

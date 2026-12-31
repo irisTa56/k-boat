@@ -16,7 +16,7 @@ from kboat.routine.verdict import judge
 
 from ..distill import world as reading
 from ..fake_runner import FakeRunner
-from .world import Launcher, capture, distilled, ended
+from .world import Launcher, distilled, ended
 
 TODAY = "2026-12-25"
 REFUSAL = str(VaultLockedError({"pid": 1, "started": "2026-12-25T06:00:00", "path": "/v/lock"}))
@@ -98,10 +98,10 @@ def test_a_run_that_is_stopped_logs_that_nothing_was_notified(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
-    launcher = Launcher(ended("ingest", captures=[capture("needs_human")]))
+    launcher = Launcher(ended("distill", sources=[distilled("not_distilled")]))
 
     def stopped(phase: str, argv: list[str], *, seconds: float) -> Ended:
-        if phase == "distill":
+        if phase == "pick":
             raise SystemExit(143)
         return launcher(phase, argv, seconds=seconds)
 
@@ -111,9 +111,9 @@ def test_a_run_that_is_stopped_logs_that_nothing_was_notified(
     [log] = (tmp_path / "logs").glob("routine-*.json")
     kept: dict[str, Any] = json.loads(log.read_text(encoding="utf-8"))
     assert [(f["phase"], f["notify"]) for f in kept["findings"]] == [
-        ("ingest", True),
-        # The one the run was stopped in.
         ("distill", True),
+        # The one the run was stopped in.
+        ("pick", True),
     ]
     assert kept["notified"] is None
 
@@ -134,7 +134,7 @@ def test_a_run_stopped_while_waiting_for_the_vault_logs_that_nothing_was_notifie
 
     monkeypatch.setattr("kboat.routine.run.vault_lock", waiting)
     with pytest.raises(type(stop)):
-        run(tmp_path, TODAY, Launcher(ended("ingest", captures=[capture("needs_human")])))
+        run(tmp_path, TODAY, Launcher(ended("distill", sources=[distilled("not_distilled")])))
 
     assert _log_of(tmp_path)["notified"] is None
 
@@ -146,7 +146,7 @@ def test_a_run_that_ends_logs_the_line_it_notified(
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
     if taken:
         (tmp_path / "Reviews").mkdir()
-    launcher = Launcher(ended("ingest", captures=[capture("needs_human")]))
+    launcher = Launcher(ended("distill", sources=[distilled("not_distilled")]))
 
     told = run(tmp_path, TODAY, launcher, wait_s=0.01, retry_s=0)
 
