@@ -64,7 +64,7 @@ def test_a_quiet_day_runs_every_phase_once_in_order_and_notifies_nothing(vault: 
     assert _run(vault, launch) is None
     assert launch.phases == ORDER
     note = _note(vault)
-    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\ndone: false\n---\n\n## Run ")
+    assert note.startswith(f"---\ntype: review\ndate: {TODAY}\ndone: false\n---\n\n## Reading\n")
     assert "#### Needs a person" not in note
     assert "nothing picked" in note
     for unsaid in ("Not run:", "no list of unreferenced notebooks", "backlog:"):
@@ -1047,7 +1047,7 @@ def test_the_quizzes_that_wait_for_the_reader_stand_above_the_run(vault: Path) -
     url = "https://notebooklm.google.com/notebook/nb-9?artifactId=quiz-"
     drop = "drop this quiz and its remaining rounds"
     _, _, body = _note(vault).partition("\n---\n\n")
-    assert body.partition("## Run ")[0] == (
+    assert body.partition("## Reading\n")[0] == (
         "## Quizzes\n\n"
         f"### [Quizzed]({url}9) — Round 2\n\n- [ ] {drop} `quiz-9`\n\n"
         f"### [New \\[one\\]]({url}8) — Round 1\n\n- [ ] {drop} `quiz-8`\n\n"

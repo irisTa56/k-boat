@@ -27,6 +27,17 @@ from .phase import Ended
 from .verdict import LOGIN, RESTORE, Finding, each_entry, model_calls
 
 DISTILLATION_HEADING = "## Distillation"
+_READING_HEADING = "## Reading"
+# Each shows the first view of its Base, since it names none.
+_READING = f"""{_READING_HEADING}
+
+![[Feeds.base]]
+
+![[Sources.base]]
+
+![[Kindles.base]]
+"""
+_RUN = re.compile(r"^## Run ", re.MULTILINE)
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
@@ -106,16 +117,19 @@ def _folded(title: str, lines: Sequence[str]) -> list[str]:
 
 
 def put(vault: Path, today: str, report: str) -> None:
-    """Put `report` above all else in the day's review note, made where there is none.
+    """Put `report` above all else in the day's review note, made where there is none, with
+    the lists to read from right above its run.
 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
     path, held = opened(vault, today)
     head, body = _split(undone(held) if _waits(report) else held)
+    reading, body = _reading(body)
+    at = ran.start() if (ran := _RUN.search(report)) else 0
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
-    atomic_write_text(path, f"{head}\n{report}\n{heading}{body}")
+    atomic_write_text(path, f"{head}\n{report[:at]}{reading}\n{report[at:]}\n{heading}{body}")
 
 
 def settle(vault: Path, today: str) -> None:
@@ -147,6 +161,19 @@ def _split(note: str) -> tuple[str, str]:
         at = lines.index("---", 1) + 1
         return "\n".join(lines[:at]) + "\n", "\n".join(lines[at:]).lstrip("\n")
     return "", note
+
+
+def _reading(body: str) -> tuple[str, str]:
+    """The part of `body` with the lists to read from, whatever its reader made of it, or a
+    new one where there is none, and the rest."""
+    lines = body.split("\n")
+    if _READING_HEADING not in lines:
+        return _READING, body
+    start = lines.index(_READING_HEADING)
+    below = range(start + 1, len(lines))
+    end = next((n for n in below if lines[n].startswith(("# ", "## "))), len(lines))
+    part = "\n".join(lines[start:end]).rstrip("\n") + "\n"
+    return part, "\n".join(lines[:start] + lines[end:])
 
 
 def _text(value: object) -> str:

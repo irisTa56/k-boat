@@ -189,7 +189,7 @@ def test_a_run_keeps_what_the_day_s_note_already_held(vault: Path, body: str) ->
     (vault / "Reviews" / f"{TODAY}.md").write_text(f"{_FRONT}\n{body}", encoding="utf-8")
     _run(vault, Launcher())
     note = _note(vault)
-    assert note.startswith(f"{_FRONT}\n## Run ")
+    assert note.startswith(f"{_FRONT}\n## Reading\n")
     # Under the new run, each line as it was, but for the heading the two may share.
     kept = body.removeprefix("## Distillation\n\n")
     assert note.endswith(kept)
