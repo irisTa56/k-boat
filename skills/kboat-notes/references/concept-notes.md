@@ -57,6 +57,7 @@ A writer with no reading to name therefore adds no claim; the two that name one 
 `## Observations` and `## Relations` each appear exactly once, in that order, and no heading in a note repeats another's text, whatever the two headings' levels.
 They are anchors, not just structure: every writer positions its inserts relative to them, and Basic Memory finds a section by its heading text at any level and refuses an insert against a name it finds twice or not at all.
 A `###` heading also contains no `/` and does not end in `[<number>]`, since Basic Memory reads the first as a path separator and the second as an occurrence index, so in either case the heading's own text no longer names it.
+Nor does it open with a bracketed category, as in `[limit] What it costs`, or hold a word that starts with `#`: Basic Memory indexes such a heading as an observation, a claim no reading made.
 
 **The shape record.**
 `kboat-concept shape '<file_path>'` reads the concept note at `<file_path>`, the path relative to the knowledge root that Basic Memory's `bm_read` returns, and prints `{"shape": "flat"|"grouped"}` — the one key a writer through Basic Memory branches on (kboat-distill's accretion policy, "Writing by hand through Basic Memory").

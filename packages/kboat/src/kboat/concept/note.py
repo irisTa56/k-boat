@@ -46,6 +46,8 @@ _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
 #: Basic Memory reads what starts so as an observation, in a paragraph as in a list item.
 _OBSERVATION_RE = re.compile(r"\[[^\[\]]*\]\s")
+#: It reads any text holding a word that starts with `#` as one too.
+_HASH_WORD_RE = re.compile(r"(?<!\S)#")
 _TAG_RE = re.compile(TAG)
 
 
@@ -349,8 +351,8 @@ def _heading_text(block: list[str]) -> str:
 
 
 def _group(heading: str, lines: Sequence[str]) -> list[str]:
-    """A reading group. Basic Memory reads `/` in a heading's name as a path, and `[<n>]`
-    at its end as an occurrence index."""
+    """A reading group. Basic Memory reads `/` in a heading's name as a path, `[<n>]` at its
+    end as an occurrence index, and an opening `[<category>]` or a `#` word as an observation."""
     if not heading or heading != _one_line(heading):
         raise FormatError(f"a group needs a heading of one line: {heading!r}")
     line = f"### {heading}"
@@ -358,6 +360,8 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a heading with a `#` mark of its own at an end: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
+    if _OBSERVATION_RE.match(heading) or _HASH_WORD_RE.search(heading):
+        raise FormatError(f"a heading Basic Memory would read as an observation: {heading!r}")
     check_shown(heading)
     return [line, "", *lines, ""]
 

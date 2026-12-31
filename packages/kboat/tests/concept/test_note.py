@@ -406,6 +406,21 @@ def test_a_group_heading_an_anchor_could_not_name_is_refused(heading: str) -> No
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
 
 
+@pytest.mark.parametrize(
+    "heading", ["[limit] What it costs", "What #paging costs", "Why # opens one"]
+)
+def test_a_group_heading_that_reads_as_an_observation_is_refused(heading: str) -> None:
+    with pytest.raises(FormatError, match="observation"):
+        accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+    with pytest.raises(FormatError, match="observation"):
+        accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
+
+
+@pytest.mark.parametrize("heading", ["What `[limit]` marks", "Cost [limit] by page", "`#paging`"])
+def test_a_group_heading_that_only_resembles_an_observation_is_written(heading: str) -> None:
+    assert f"\n### {heading}\n" in accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+
+
 @pytest.mark.parametrize("heading", ["Interop with C#", "F# と C#"])
 def test_a_group_heading_that_ends_in_a_hash_reads_back_as_given(heading: str) -> None:
     grown = accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
