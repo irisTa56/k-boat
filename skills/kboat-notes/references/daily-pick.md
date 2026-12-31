@@ -35,7 +35,11 @@ Rank the active web inbox (`!reading && !distill && !keep && !dismiss && !blocke
 This stage is local and bounds the cost: the act-early recognition reads only `summary`/`topics` too, and only the shortlist is ever fetched.
 If nothing clears any tier — no act-early candidate and nothing on-interest — the pick is empty and no body is fetched.
 
-- **Tier 0 — act-early (time-sensitive, theme-independent).** Candidates whose value is perishable or front-loaded — acting on them sooner brings the benefit sooner — regardless of your current interests: security advisories and vulnerabilities, releases and new features of tools or products, best-practice or tooling write-ups worth adopting now.
+- **Tier 0 — act-early (time-sensitive, theme-independent).** Candidates whose value is perishable or front-loaded — acting on them sooner brings the benefit sooner — regardless of your current interests.
+  - These are candidates of three kinds:
+    - security advisories and vulnerabilities
+    - releases and new features of tools or products
+    - best-practice or tooling write-ups worth adopting now
   - Recognised from `summary`/`topics` alone, so detection stays local, except that a candidate whose body a past run read and recorded `act_early: no` is not Tier 0 (see what a body read leaves behind, under Stage 2 below).
   - Unlike the relevance tiers this needs no interest match: an act-early candidate leads the shortlist and may take a pick slot ahead of a better interest match — the one booster that beats relevance, and the one case the pick surfaces an off-interest read.
   - Order act-early candidates newest-`added_date` first (a fresher advisory or release is likelier still current); they fill the day's slots ahead of interest picks — up to both, if two qualify — and the interest tiers fill whatever remains.

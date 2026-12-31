@@ -96,9 +96,9 @@ There is nothing destructive to gate, so the state is minimal:
   - It stops advancing on a note the refresh fails on, and on a note ticked `gone`, which the refresh skips.
 - A repository GitHub no longer shows this account is reported by the refresh as `no_such_repo` on every run, and the note is kept until a human settles it one of three ways:
   - tick `gone` to keep the note
+    - A note ticked `gone` whose repository is captured again, and which GitHub shows again, is written with `gone: false` and refreshed from then on.
   - restore the access if the repository should still be visible
   - delete the note
-  - A note ticked `gone` whose repository is captured again, and which GitHub shows again, is written with `gone: false` and refreshed from then on.
 - Refresh **preserves** the judged layer (`role`/`domain`/`summary`) and the `## Notes` body.
 - **Renames/transfers/case are adopted automatically.**
   - When `gh` resolves a different canonical `owner/repo` than the note holds, refresh updates `url`/`title` and renames the file to the new canonical slug (carrying the judgement layer and body across).

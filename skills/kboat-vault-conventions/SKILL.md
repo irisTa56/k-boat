@@ -130,8 +130,8 @@ Stats never affect the exit code — they describe how the backlog is moving, no
 
 `repeated_key` is reported against a key that more than one top-level line names, counting a line that names it in a shape the reader cannot decode (`"picked": x`, `picked : x`).
 The reader takes the last of those lines while a human editing the note sees the first, and nothing in the note says which was meant.
-So the in-place rewriters (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second.
-Each command they are behind reports that note as not written, and it stays so on every run until a human repairs it:
+So the in-place rewriters (`kboat.frontmatter.set_field` / `set_fields`) behind the commands below refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second.
+Each of these commands reports that note as not written, and it stays so on every run until a human repairs it:
 
 - `kboat-lifecycle`
 - `kboat-distill run`

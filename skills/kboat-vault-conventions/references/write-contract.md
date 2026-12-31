@@ -8,8 +8,14 @@ Who owns the write, and the CLIs over it, are in [The write contract](../SKILL.m
 From a `{slug, fields, body?}` record, `upsert` guarantees:
 
 - The note is written at `<type-dir>/<slug>.md` (the directory is `DIR_BY_TYPE[type]`) in the schema's canonical field order, YAML quoting and empty-value rendering handled.
-  - The slug names one file inside that directory and nothing else, so a record whose slug is not a filename — blank, opening with a dot, or carrying edge whitespace, a control character, or one of the `/ \ : * ? " < > |` [the naming section](../SKILL.md#naming) forbids — is refused and written nowhere.
+  - The slug names one file inside that directory and nothing else, so a record whose slug is not a filename is refused and written nowhere.
     - Every slug a member writes is a URL hash, an ASIN, or a name it chose itself, so the rule costs a real one nothing and keeps an assembled record from reaching outside its type's folder.
+    - A slug is not a filename where it is one of these:
+      - blank
+      - opening with a dot
+      - carrying edge whitespace
+      - carrying a control character
+      - carrying one of the `/ \ : * ? " < > |` [the naming section](../SKILL.md#naming) forbids
   - A field name outside the property-key grammar — ASCII letters, digits and `_`, never opening with a digit, which `snake_case` already satisfies — is refused the same way, and the whole record with it.
     - A wrong *value* is kept as a quoted scalar and reported by `kboat-validate`; a name has no such fallback, since quoting it puts the property outside what the reader can decode and so beyond both the next write and the validator.
     - A property a human hand-added under a name of their own is a different matter — the write carries it back untouched (below).

@@ -91,11 +91,10 @@ The forum kind extends the existing abstractions — `SiteConfig.kind == "forum"
 
 New modules:
 
-- `discourse.py` — what is Discourse's own:
+- `discourse.py` — what is Discourse's own, over the reused `fetch`/`parse_feed` primitives that all HTTP and RSS goes through:
   - URL derivation (`latest_feed_url`, `top_feed_url`, `topic_json_url`)
   - topic-id extraction (`topic_id_from_url`)
   - JSON parsing (`parse_topic` → `ForumTopic` + `list[ForumPost]`, reading `post_stream.posts` and taking each post's like count from `actions_summary id==2`)
-  - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
 - `forum_store.py` — the post-grain dedupe authority in its own two tables.
   - `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`
   - `judged_topics` / `seen_posts`, reading a window's verdicts back for a replay
@@ -172,7 +171,10 @@ The scheduled run is `run-scheduled`, which no skill drives: it reports a scrape
   - an article site: discover → pick cluster → `add-site`;
   - a Discourse forum: confirm the instance → infer `--forum-subject` → `add-forum`.
 - `kboat-feed-run` — a manual article run: `run-articles` (gather → haiku keep/drop → write) → self-heal → run summary.
-- `kboat-manage-feed-sites` — ad-hoc pause/resume via `disable-site`/`enable-site`, on/off status from `list-sites`, and the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command).
+- `kboat-manage-feed-sites` — for sites already registered:
+  - ad-hoc pause/resume via `disable-site`/`enable-site`
+  - on/off status from `list-sites`
+  - the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command)
 - `kboat-forum-run` — a manual forum run: `run-forum` (gather → Rule-A (Sonnet) / Rule-B (haiku) judgment → write → poll advance) → run summary.
   - Rule A is on the stronger model because the cross-domain call (native subject excluded, ecosystem tooling is not cross-domain) proved too subtle for haiku in practice.
 
@@ -267,6 +269,8 @@ The user-facing narrative of the observable behavior is README's "Failure and se
       - The last of those is deliberate: the admission already reported the site reachable, so a chronically raising Rule-B gather is surfaced every run through `unexpected_error` instead.
     - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered twice, a few seconds apart, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
   - `cmd_new_entries` mirrors this for article sites, which fetch a single feed/index: it increments when `gathered.error is not None` and resets otherwise, and a `zero_links` scrape (a pattern that matched nothing, not an outage) does **not** increment — the flag itself rather than this counter surfaces the site.
-  - At `site_health.PERSISTENT_FAILURE_RUNS` the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways: `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do), and both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all.
+  - At `site_health.PERSISTENT_FAILURE_RUNS` the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways:
+    - `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do)
+    - both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all
   - The CLI never auto-disables — a persistent failure is as often a recoverable migration (the elixirforum subdomain move) as a dead site, so termination stays a human decision.
   - This write is **operational telemetry, outside the never-lost dedupe authority**: it touches no `seen`/`forum_post_seen`/`forum_watch`/`completed_polls` state, so a crash after it costs at most one extra increment on a failure that would recur anyway — never a lost post.

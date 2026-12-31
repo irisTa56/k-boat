@@ -87,16 +87,16 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - a vault root that is missing or cannot be looked up
     - a lock directory that cannot be created or used
     - a filesystem that will not take an `flock`
-  - What is common to all of the commands is that shape, not the wording:
-    - `vault lock unavailable: …` from the report-shaped CLIs:
+  - That shape is common to every command, and the wording on stderr is not:
+    - The report-shaped CLIs name it `vault lock unavailable: …`:
       - `kboat-lifecycle`
       - `kboat-distill run`
       - `kboat-queue remove`
       - `kboat-repos refresh`
       - `kboat-repos backfill --apply`
       - `kboat-note migrate-slugs --apply`
-    - folded into its `write failed: …` by `kboat-note write`
-    - folded into its `error: …` by feed-filter
+    - `kboat-note write` folds it into its `write failed: …`.
+    - feed-filter folds it into its `error: …`.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
   - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Each of these leaves doctor reporting `ok` while every write fails:
     - a lock directory that cannot be created
@@ -114,7 +114,12 @@ The unit these mechanics protect is one tool invocation writing one file's conte
 - **A change that spans two files.** Each write is atomic on its own; a pair of them is not.
   - `kboat-repos refresh` adopting a rename writes the new note and then unlinks the old one, so a crash in between leaves both — reported by the next run's `kboat-validate` as two notes for one repo, for a human to merge.
   - `kboat-note migrate-slugs --apply` moves a source's PDF and then the note, ordered so that a crash between them leaves the note where the next scan looks for it, which is what lets a re-run finish the pair rather than lose track of the half that moved.
-- **Anything attached to a note's inode rather than its contents.** The atomic write renames a new file over the old one, so a rewrite preserves the note's permissions and nothing else: extended attributes, ACLs, a per-file `com.apple.macl` grant and the creation date all belong to the replaced inode, and a Finder tag on a note the routine rewrites daily will not last.
+- **Anything attached to a note's inode rather than its contents.** The atomic write renames a new file over the old one, so a rewrite preserves the note's permissions and nothing else.
+  - These all belong to the replaced inode, so a Finder tag on a note the routine rewrites daily will not last:
+    - extended attributes
+    - ACLs
+    - a per-file `com.apple.macl` grant
+    - the creation date
   - A stray `<name>.md.<random>.tmp` is the same story from the other side — the cleanup runs on an exception, not on a `SIGKILL`, and no scanner globs it because they all read `*.md`.
 - **A note saved in Obsidian while a run is writing.** Obsidian holds no lock and writes its own way, and `kboat-lifecycle`, `kboat-distill` and `kboat-pick run` rewrite a whole note, so a hand-edit saved in the same moment loses one side or the other.
   - The remedy is not a mechanism: do not hand-edit notes during a run, and the daily routine runs while nobody is at the keyboard.

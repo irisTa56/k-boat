@@ -48,7 +48,7 @@ Two roots, both read from `mise.local.toml` (the values in `mise.toml` are only 
 - Write a value K-Boat did not compose into a command as one single-quoted word, each `'` in it written `'\''`: a URL, title, name, subject or pattern taken from a page, a capture, a discovery record, NotebookLM, or the user's message.
   - Inside double quotes or bare, the shell still runs a `$(…)` or a backtick in it.
   - `kboat-queue` refuses a capture URL holding a character the shell acts on inside quotes, but nothing can refuse a title for its characters, and values from the other sources reach the command unchecked.
-- Where the session's environment is missing or stale, prefix each call with `eval "$(mise env)" &&`, since nothing carries between Bash calls. The signs of that are:
+- Where the session's environment is missing or stale, prefix each call with `eval "$(mise env)" &&`, since nothing carries between Bash calls. The environment is missing or stale where one of these holds:
   - a bare CLI fails with `command not found`
   - `OBSIDIAN_VAULT_PATH` is unset
   - `mise.toml` or `mise.local.toml` changed since the hook last ran

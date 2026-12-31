@@ -74,14 +74,11 @@ If neither browser is usable, or the wall stands in both, ask the user for the t
 
 **Write the note** per kboat-notes [Procedure: create or update a Kindle note](../kboat-notes/references/procedures.md#procedure-create-or-update-a-kindle-note): `Kindles/<ASIN>.md`.
 
-- Give it these fields:
+- The tool sets the checkboxes, `distilled_in` and `added_date` when it creates the note, and a value given in the record replaces what the note holds, so the record's `fields` carry only:
   - `type: kindle`
   - the extracted fields
   - `reading_link` = the reader URL (directly under `title`)
   - `store_link` = the product-page link `https://www.amazon.co.jp/dp/<ASIN>`
-  - `added_date` = today
-  - `reading`, `finished`, and `distill` start `false`
-  - `distilled_in` empty
 - Leave the body empty.
 - There is no `isbn` field (a Kindle page shows the ASIN, not an ISBN).
 
