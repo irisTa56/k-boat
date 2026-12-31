@@ -29,6 +29,8 @@ def test_a_page_becomes_a_note_with_its_own_notebook(world: World) -> None:
     assert note["summary"] == "要約です。"
     assert note["topics"] == ["Gleam"]
     assert note["blocked"] is False
+    # So the Today view shows it until the next daily pick.
+    assert note["picked"] is True
     assert world.nblm.made == {"nb-1": "A post"}
     assert done.evidence["article"] == {"is_article": True, "quote": PROSE, "reason": "prose"}
 
@@ -395,6 +397,8 @@ def test_a_pdf_becomes_a_note_its_file_and_a_notebook_holding_it(world: World) -
     assert (note["source_type"], note["url"]) == ("pdf", URL)
     assert note["reading_link"] == f"[[{SLUG}.pdf]]"
     assert (note["notebooklm_id"], note["summary"]) == ("nb-1", "要約です。")
+    # The schema's rule is that only a web page is picked.
+    assert note["picked"] is False
     assert world.file.read_bytes() == PDF
     assert world.nblm.uploaded == [PDF]
     assert len(world.requests) == 1
@@ -543,6 +547,7 @@ def test_a_rebuild_takes_a_distilled_source_and_asks_the_site_nothing(world: Wor
     note = world.note()
     assert note is not None
     assert (note["title"], note["notebooklm_id"]) == ("My title", "nb-1")
+    assert not note.get("picked")
     assert str(note["distilled_in"]) == "[[Reviews/2026-12-01]]"
 
 

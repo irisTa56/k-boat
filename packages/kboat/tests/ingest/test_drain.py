@@ -212,15 +212,20 @@ def test_what_is_not_a_capture_is_an_anomaly_left_unread(queue: World) -> None:
     assert [a["path"] for a in report["anomalies"]] == ["Queue/mine.md"]
 
 
-def test_a_queue_that_cannot_be_read_still_lets_the_backfill_run(world: World) -> None:
-    world.put_note(notebooklm_id="nb-0")
-    world.nblm.earlier = {"nb-0": (Held("s", "web_page", URL, "Old"),)}
-
+def test_a_queue_that_cannot_be_read_is_no_empty_one(world: World) -> None:
     report = _drain(world)
 
     assert report["unread"] is True
     assert [a["path"] for a in report["anomalies"]] == ["Queue"]
-    assert [b["outcome"] for b in report["backfill"]] == ["filled"]
+
+
+def test_an_earlier_source_without_its_description_is_left_as_it_is(queue: World) -> None:
+    queue.put_note(notebooklm_id="nb-0")
+    queue.nblm.earlier = {"nb-0": (Held("s", "web_page", URL, "Old"),)}
+    before = queue.note()
+
+    assert _drain(queue) == {"captures": [], "repos": [], "anomalies": [], "unread": False}
+    assert queue.note() == before
 
 
 # GitHub
@@ -317,14 +322,11 @@ def test_a_repository_gh_could_not_describe_puts_its_capture_aside(
 
 def test_nothing_is_started_past_the_time_limit(queue: World) -> None:
     path = _capture(queue, 1, URL)
-    queue.put_note(url="https://example.com/else", notebooklm_id="nb-0")
-    queue.nblm.earlier = {"nb-0": (Held("s", "web_page", URL, "Old"),)}
 
     report = _drain(queue, seconds=0)
 
     assert _outcomes(report) == [("retry", "kept")]
     assert "time" in report["captures"][0]["reason"]
-    assert [b["outcome"] for b in report["backfill"]] == ["retry"]
     assert path.exists()
     assert queue.requests == []
 
@@ -337,29 +339,6 @@ def test_no_repository_is_catalogued_past_the_time_limit(queue: World) -> None:
     assert _outcomes(report) == [("retry", "kept")]
     assert report["repos"] == []
     assert path.exists()
-
-
-# The backfill
-
-
-def test_a_source_whose_note_names_a_key_twice_is_left_for_a_person(queue: World) -> None:
-    queue.put_note(notebooklm_id="nb-0")
-    path = queue.vault / "Sources" / f"{SLUG}.md"
-    path.write_text(path.read_text().replace("title: Old", "title: Old\ntitle: Older"))
-
-    (done,) = _drain(queue)["backfill"]
-
-    assert (done["slug"], done["outcome"]) == (SLUG, "needs_human")
-    assert "title" in done["reason"]
-
-
-def test_a_backfill_reports_its_calls(queue: World) -> None:
-    queue.put_note(notebooklm_id="nb-0")
-    queue.nblm.earlier = {"nb-0": (Held("s", "web_page", URL, "Old"),)}
-
-    (done,) = _drain(queue)["backfill"]
-
-    assert [c["purpose"] for c in done["calls"]] == ["describe"]
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

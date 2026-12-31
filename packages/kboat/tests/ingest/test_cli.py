@@ -124,7 +124,7 @@ def test_a_url_no_parser_can_take_is_refused_as_a_usage_error(
     assert given == []
 
 
-@pytest.mark.parametrize("command", [["url", URL], ["queue"]])
+@pytest.mark.parametrize("command", [["url", URL], ["queue"], ["backfill"]])
 def test_an_unusable_login_reports_nothing_ingested(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -185,7 +185,6 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     made = {
         "captures": [{"path": "Queue/a.md", "outcome": "needs_human", "calls": [call]}],
         "repos": [{"path": "Queue/b.md", "outcome": "created", "calls": [call]}],
-        "backfill": [{"slug": "s", "outcome": "filled", "calls": [call]}],
         "anomalies": [],
     }
     given: list[dict[str, Any]] = []
@@ -205,7 +204,6 @@ def test_the_queue_report_keeps_its_calls_short_and_the_log_whole(
     assert report == {
         "captures": [{**made["captures"][0], "calls": short}],
         "repos": [{**made["repos"][0], "calls": short}],
-        "backfill": [{**made["backfill"][0], "calls": short}],
         "anomalies": [],
         "log": str(log),
     }
@@ -221,3 +219,24 @@ def test_a_source_read_off_github_can_be_rebuilt(
 
     assert _run("https://github.com/a/b/blob/main/x.md", "--rebuild") == 0
     assert len(given) == 1
+
+
+@pytest.mark.parametrize("unread", [False, True])
+def test_the_backfill_reports_as_the_queue_does(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    logs: Path,
+    unread: bool,
+) -> None:
+    call = {"purpose": "describe", "session_id": "s-1", "model": "m-1", "error": None}
+    entry = {"slug": "s", "outcome": "filled"}
+    made = {"backfill": [{**entry, "calls": [{**call, "cost_usd": 0.1}]}], "anomalies": []}
+    monkeypatch.setattr(cli, "backfill_all", lambda _vault, **_kw: (made, unread))
+
+    assert cli.main(["backfill", "--vault", "/vault"]) == int(unread)
+
+    report = json.loads(capsys.readouterr().out)
+    (log,) = logs.iterdir()
+    expected = {"backfill": [{**entry, "calls": [call]}], "anomalies": [], "log": str(log)}
+    assert report == expected
+    assert json.loads(log.read_text()) == made

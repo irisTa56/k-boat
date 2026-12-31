@@ -288,6 +288,10 @@ class _Run:
         fill = self._fill_pdf if identity["source_type"] == "pdf" else self._fill_page
         source_id, unusable = fill(notebook_id, identity)
         fields: dict[str, Any] = {"notebooklm_id": notebook_id}
+        if identity["source_type"] == "web_page" and not self.rebuild:
+            # Shown for today from the moment it can be read and asked about; the next daily
+            # pick clears it. A pick is never a PDF (`kboat.validate`).
+            fields["picked"] = True
         try:
             guide = self.nblm.guide(notebook_id, source_id)
             described = describe(self.calls, identity["title"], guide)

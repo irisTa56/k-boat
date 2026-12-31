@@ -29,6 +29,11 @@ def short(entry: dict[str, Any]) -> dict[str, Any]:
     return {**entry, "calls": calls}
 
 
+def broke(exc: Exception) -> str:
+    """The `reason` of a unit that ended in an error its code does not know."""
+    return f"an unexpected error: {type(exc).__name__}: {exc}"
+
+
 def log_dir() -> Path:
     """Where the logs are kept."""
     override = os.environ.get("KBOAT_LOG_DIR")

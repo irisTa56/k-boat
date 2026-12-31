@@ -1,11 +1,11 @@
-"""Drain the vault's queue, then backfill the sources whose description is missing.
+"""Drain the vault's queue.
 
 Several captures are worked at once, and those of one page in turn, since the later one's
-de-dup has to read the note the earlier one writes. A capture is removed once a note
-stands for it and at no other time.
+de-dup has to read the note the earlier one writes. Each is tried once: it is removed
+where a note then stands for it, and put aside for a person where none does.
 
 Nothing is started once the time limit has passed: the command this runs in is cut off
-at a fixed time, and what is left waits in the queue or on its note for the next run.
+at a fixed time, and what is left waits in the queue for the next run.
 """
 
 import time
@@ -19,11 +19,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from kboat.ingest.backfill import Backfill, Filled, backfill
 from kboat.ingest.run import UNSETTLED, Ingest, Outcome, ingest_page
 from kboat.judgement import Calls
-from kboat.lifecycle.core import Source, compute_plan
-from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError
 from kboat.model_call import Runner
 from kboat.naming import note_slug
@@ -32,6 +29,7 @@ from kboat.queue.captures import list_captures, put_aside, remove_capture
 from kboat.repos.catalogue import CATALOGUED, Catalogued, catalogue
 from kboat.repos.catalogue import Outcome as Ending
 from kboat.repos.gather import Verdict
+from kboat.run_report import broke
 from kboat.schema import QUEUE_DIR
 
 _WORKERS = 4
@@ -66,18 +64,20 @@ def drain(
     gather: Callable[..., dict[str, Any]],
     seconds: float,
 ) -> tuple[dict[str, Any], bool]:
-    """The run's report, and whether a folder it reads could not be read.
+    """The run's report, and whether the queue could not be read.
 
     `gather` is `kboat.repos.gather.gather`. Nothing is started later than `seconds` from
     now. The caller must not hold the vault lock, which this takes for each write.
 
     The report's `captures` holds one entry for each capture but a repository's, in the
     queue's order: its `path`, how its ingest ended, its `calls`, and what became of the
-    `capture`, `removed`, `absent` or `kept`. A repository's is in `repos` instead, with
-    the same keys but for how its cataloguing ended.
+    `capture`. That is `removed`, or `absent` where it was gone already; `failed` where it
+    was put aside; `kept` where the next run takes it, as it was not started or another run
+    held the vault; and `stuck` where it could not be taken out of the queue. A
+    repository's is in `repos` instead, with the same keys but for how its cataloguing ended.
     """
     until = time.monotonic() + seconds
-    listing, queue_unread = list_captures(vault, QUEUE_DIR)
+    listing, unread = list_captures(vault, QUEUE_DIR)
     captures: dict[str, dict[str, Any]] = {}
     repos: dict[str, dict[str, Any]] = {}
     files: list[dict[str, Any]] = listing["files"]  # ty: ignore[invalid-assignment]
@@ -112,7 +112,7 @@ def drain(
         try:
             done = catalogue(record, vault=vault, today=today, calls=calls)
         except Exception as exc:  # noqa: BLE001
-            done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, _broke(exc))
+            done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, broke(exc))
         kept = settle(path, done.warnings, stands=done.outcome in CATALOGUED)
         repos[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls.records}
 
@@ -133,7 +133,7 @@ def drain(
                 )
             except Exception as exc:  # noqa: BLE001
                 # The other captures are none the worse for it.
-                done = _unstarted(capture.url, Outcome.NEEDS_HUMAN, _broke(exc))
+                done = _unstarted(capture.url, Outcome.NEEDS_HUMAN, broke(exc))
         done.warnings[:0] = capture.warnings
         ended(capture.path, done, calls.records)
 
@@ -174,37 +174,11 @@ def drain(
 
         list(pool.map(in_turn, by_slug.values()))
 
-    # Read only now, so a source this run left without a description is tried again too.
-    sources, unread_notes, sources_unread = load_sources(vault)
-    plan = compute_plan(sources, date.fromisoformat(today))
-    stored = {s.notebooklm_id for s in sources if s.notebooklm_id}
-
-    def fill(source: Source) -> dict[str, Any]:
-        calls = Calls(runner)
-        if time.monotonic() >= until:
-            done = Backfill(source.slug, source.title, Filled.RETRY, _OUT_OF_TIME)
-        else:
-            try:
-                done = backfill(
-                    source, vault=vault, today=today, nblm=nblm, calls=calls, stored=stored
-                )
-            except Exception as exc:  # noqa: BLE001
-                done = Backfill(source.slug, source.title, Filled.NEEDS_HUMAN, _broke(exc))
-        return {**asdict(done), "calls": calls.records}
-
-    with ThreadPoolExecutor(_WORKERS) as pool:
-        filled = list(pool.map(fill, plan.needs_summary))
-    for source, held_from in plan.held:
-        if held_from == "needs_summary":
-            reason = f"the note names a key twice: {', '.join(source.repeated_keys)}"
-            held = Backfill(source.slug, source.title, Filled.NEEDS_HUMAN, reason)
-            filled.append({**asdict(held), "calls": []})
     return {
         "captures": [captures[f["path"]] for f in files if f["path"] in captures],
         "repos": [repos[f["path"]] for f in files if f["path"] in repos],
-        "backfill": filled,
-        "anomalies": [*listing["anomalies"], *unread_notes],  # ty: ignore[not-iterable]
-    }, queue_unread or sources_unread
+        "anomalies": listing["anomalies"],
+    }, unread
 
 
 def _unstarted(url: str, outcome: Outcome, reason: str) -> Ingest:
@@ -213,7 +187,3 @@ def _unstarted(url: str, outcome: Outcome, reason: str) -> Ingest:
 
 def _out_of_time(url: str) -> Ingest:
     return _unstarted(url, Outcome.RETRY, _OUT_OF_TIME)
-
-
-def _broke(exc: Exception) -> str:
-    return f"an unexpected error: {type(exc).__name__}: {exc}"
