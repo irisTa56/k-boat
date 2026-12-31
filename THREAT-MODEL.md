@@ -126,10 +126,10 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I8 A note's slug is one path component: no separator, no leading dot, no unprintable character. Enforced: `packages/kboat/src/kboat/write.py` `filename_slug`.
   - I9 A web note's slug is the hash of its canonical URL, and a record whose slug disagrees with its `url` is refused. Enforced: `packages/kboat/src/kboat/naming.py` `note_slug`, `packages/kboat/src/kboat/write.py` `_slug_mismatch`.
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
-  - I26 What a distillation writes is a closed set. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`. The set:
+  - I26 What a distillation writes is a closed set. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`, `packages/kboat/src/kboat/distill/review.py` `opened`. The set:
     - the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title
     - the tag vocabulary there
-    - the day's review
+    - the day's review, and the names in `Reviews/`: where `KBOAT_LATEST_REVIEW_NAME` is set, an earlier review at that name is renamed to its own `date`, and the day's own is renamed to that name
     - the notes of the sources and books it takes
     - the infographic of a source at `Infographics/<slug>.png`
     - the `filed_date` of any source, by its dispositions
@@ -137,7 +137,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
     - one just stamped `distilled_in` with no quiz
     - a distilled one whose quiz is finished or dropped
     - one dismissed past its cooldown
-  - I30 Of the vault's files the same two delete only a source's notes on its quiz, `Sources/QuizErrors/<slug>-<n>.md`: with its notebook, before its quiz is made again, where another check replaces them, and where the vault refused part of what a check found. Enforced: `packages/kboat/src/kboat/studio/errors.py` `clear_errors`.
+  - I30 Of the vault's files the same two delete only a source's notes on its quiz, `Sources/QuizErrors/<slug>-<n>.md`: with its notebook, before its quiz is made again, where another check replaces them, and where the vault refused part of what a check found. A distillation also replaces a file at the date an earlier review is renamed to, only where that file is empty or holds blanks alone. Enforced: `packages/kboat/src/kboat/studio/errors.py` `clear_errors`, `packages/kboat/src/kboat/distill/review.py` `_at_fixed_name`.
   - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
   - I29 A text a distillation's model writes for a concept note, the tag vocabulary or a review section is refused where, read on its own as CommonMark, it holds `![` outside a code span, whatever the address, since Obsidian requests an image's address as the note opens. This stops the plain notation, not text crafted so that the check reads a code span where the note does not, nor a link the reader has to click. Enforced: `packages/kboat/src/kboat/concept/note.py` `check_shown`.
 - sinks:
