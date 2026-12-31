@@ -5,7 +5,22 @@ This file covers only what is specific to working on the library; the K-Boat pro
 
 ## What this package is
 
-The library surface — its fifteen console scripts and thirteen shared modules (`kboat.frontmatter`, `kboat.schema`, `kboat.canonical`, `kboat.naming`, `kboat.write`, `kboat.io_utils`, `kboat.lock`, `kboat.cli`, `kboat.json_text`, `kboat.model_call`, `kboat.nblm`, `kboat.judgement`, `kboat.run_report`) — is described in [README.md](README.md).
+The library surface is described in [README.md](README.md): its fifteen console scripts, and these thirteen shared modules.
+
+- `kboat.frontmatter`
+- `kboat.schema`
+- `kboat.canonical`
+- `kboat.naming`
+- `kboat.write`
+- `kboat.io_utils`
+- `kboat.lock`
+- `kboat.cli`
+- `kboat.json_text`
+- `kboat.model_call`
+- `kboat.nblm`
+- `kboat.judgement`
+- `kboat.run_report`
+
 Its **spec** is split (both at the repo-root `skills/`): the shared vault contract — naming, the schema/validate/write contract, durability and the vault lock, Base discipline — is the `kboat-vault-conventions` skill, and K-Boat's note-type field semantics and lifecycle are the `kboat-notes` skill.
 
 ## Working on it

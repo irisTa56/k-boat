@@ -1,8 +1,21 @@
 # Source note (`Sources/*.md`)
 
 Frontmatter only, no body.
-Fields are ordered for reading — the URLs you open and the `reading`/`distill`/`keep`/`dismiss` checkboxes first, then the source metadata (including `summary` and `topics`), then the dates, the `distilled_in` link and the `blocked` flag, and finally the notebook coordinates.
-The note **write is owned by `kboat-note write`** (`kboat-note write --type source`), so field order, YAML quoting, the always-present defaults, de-dup, and the `added_date` stamp are guaranteed rather than hand-assembled — the create/update procedures build a `{slug, fields}` record and give it on stdin.
+Fields are ordered for reading:
+
+1. the URLs you open and the `reading`/`distill`/`keep`/`dismiss` checkboxes
+2. the source metadata (including `summary` and `topics`)
+3. the dates, the `distilled_in` link and the `blocked` flag
+4. the notebook coordinates
+
+The note **write is owned by `kboat-note write`** (`kboat-note write --type source`); the create/update procedures build a `{slug, fields}` record and give it on stdin.
+So these are guaranteed rather than hand-assembled:
+
+- field order
+- YAML quoting
+- the always-present defaults
+- de-dup
+- the `added_date` stamp
 
 | Property | Meaning |
 | --- | --- |
@@ -43,7 +56,13 @@ Reading-time questions go to the notebook's `gemini_url`, and because the notebo
 
 The NotebookLM source id is not stored.
 It is a per-notebook attribute resolved on demand in `notebooklm source list`.
-The notebook starts with this one original source, but reading-time dialogue saved back as a NotebookLM note becomes an additional source, so `source list` may return more than one (see [Saved dialogue as extra sources](#saved-dialogue-as-extra-sources) below): the **original** is the source with `type: pdf` (a PDF — saved dialogue is a note, never a PDF), the one matching the note's `url` (a normally-fetched web source), or the one matching the note's `title` (a `url: null` text upload — how a rescued web page is added, see [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source); `source add --title` sets that title, which a text upload keeps).
+The notebook starts with this one original source, but reading-time dialogue saved back as a NotebookLM note becomes an additional source, so `source list` may return more than one (see [Saved dialogue as extra sources](#saved-dialogue-as-extra-sources) below).
+The **original** is one of these:
+
+- the source with `type: pdf` (a PDF — saved dialogue is a note, never a PDF)
+- the one matching the note's `url` (a normally-fetched web source)
+- the one matching the note's `title` (a `url: null` text upload — how a rescued web page is added, see [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source); `source add --title` sets that title, which a text upload keeps)
+
 Every other source is saved dialogue.
 An original that NotebookLM lists as failed to process answers nothing, so `kboat`'s code does not count it as found and reports the notebook as ambiguous.
 A rescued web page keeps its original `url` on the note for identity; it is only its notebook source that has none.
@@ -61,7 +80,12 @@ The whole notebook — original plus any saved dialogue — is discarded last, a
 
 `reading` is an independent checkbox (reading progress) that no lifecycle transition turns on; outside the lifecycle two routine steps read it — it selects the `kboat-notebook-health` sweep's own set and excludes the source from the daily pick's pool.
 The three **dispositions** — `distill`, `keep`, `dismiss` — are what the human sets to finish with a source; `filed_date` and `distilled_in` are what the routine stamps.
-The dispositions share one effect — the source leaves the active inbox the moment any of them is checked (the Base filters on them, not on a date) — and otherwise mean different things: `distill` enters the knowledge graph, `keep` retains the source as a searchable archive with its notebook intact, `dismiss` abandons it.
+The dispositions share one effect — the source leaves the active inbox the moment any of them is checked (the Base filters on them, not on a date) — and otherwise mean different things:
+
+- `distill` enters the knowledge graph
+- `keep` retains the source as a searchable archive with its notebook intact
+- `dismiss` abandons it
+
 `keep` composes with `distill`; `dismiss` is exclusive of both.
 Because `reading` is orthogonal, a part-read source can be kept or distilled without touching `reading`.
 
@@ -122,7 +146,13 @@ This skill remains the **spec**, and the code an implementation of it: when the 
 ## The DLQ (blocked sources)
 
 A source whose content ingest could not get is not dropped.
-Ingest writes the note with `blocked: true`, keeps its `url` (so the URL-hash slug, identity, and provenance survive), leaves `notebooklm_id` empty where it is creating the note, and removes the capture — the note becomes a durable Dead Letter Queue entry instead of a capture that silently re-fails every run.
+The note becomes a durable Dead Letter Queue entry instead of a capture that silently re-fails every run, since ingest:
+
+- writes the note with `blocked: true`
+- keeps its `url` (so the URL-hash slug, identity, and provenance survive)
+- leaves `notebooklm_id` empty where it is creating the note
+- removes the capture
+
 The inbox views exclude `blocked` sources (`blocked != true`), so the to-read list shows only readable items; the DLQ Base view (`blocked == true`) lists them with their slug to copy.
 `kboat-rescue` then supplies the content (usually by driving the real browser through the wall) keyed by that slug, and clears `blocked` — after which the source behaves like any freshly-ingested one, URL intact.
 See [Procedure: record a blocked source (DLQ)](procedures.md#procedure-record-a-blocked-source-dlq) and [Procedure: rescue a blocked source](procedures.md#procedure-rescue-a-blocked-source).

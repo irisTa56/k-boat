@@ -22,7 +22,11 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - the questions file;
   - directory readability;
   - and, as a warning only, files not stored locally — evicted by iCloud, or not yet downloaded.
-- `kboat-note` — `write` (create-or-update one note from a `{slug, fields, body?}` JSON record), `slug` (the slug oracle for one URL), `migrate-slugs` (rename the vault's URL-named notes to the slugs their URLs name), and `list` (one note folder's frontmatter, or one note's by slug, with what it could not read in `anomalies`, for a skill that would otherwise read the files itself; `kboat-vault-conventions` has the contract).
+- `kboat-note` — the note commands:
+  - `write` — create-or-update one note from a `{slug, fields, body?}` JSON record
+  - `slug` — the slug oracle for one URL
+  - `migrate-slugs` — rename the vault's URL-named notes to the slugs their URLs name
+  - `list` — one note folder's frontmatter, or one note's by slug, with what it could not read in `anomalies`, for a skill that would otherwise read the files itself; `kboat-vault-conventions` has the contract
 - `kboat-bookmarklet` — print the queue-capture bookmarklet (Obsidian URI) to paste into a browser bookmark.
 - `kboat-queue` — print the vault's `Queue/` captures as `{path, url, title}` JSON (`list`), and delete one under the vault lock (`remove`).
 - `kboat-ingest` — ingests captured web pages and PDFs: it writes each source note, saves a PDF's file, builds the source's notebook, and records in the DLQ a source whose content cannot be had.
@@ -32,7 +36,12 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
 - `kboat-distill` — distils what was read into the knowledge base.
   - `run` is the whole phase: it keeps the cooldown clock, discards the notebooks of dismissed sources, and takes every ripe source and Kindle book in turn, but for a source whose quiz is still to be made.
-  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note: it reads the notebook, saves its infographic, writes the concept notes and the day's review section, stamps `distilled_in`, and only then discards the notebook, unless the source is `keep` or a quiz still holds it.
+  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note, in this order:
+    1. It reads the notebook.
+    2. It saves its infographic.
+    3. It writes the concept notes and the day's review section.
+    4. It stamps `distilled_in`.
+    5. Only then it discards the notebook, unless the source is `keep` or a quiz still holds it.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
@@ -66,13 +75,24 @@ Change the relevant spec first, then this package and its tests — except GitHu
 ## Shared modules
 
 - `kboat.frontmatter` — read, scoped rewrite, YAML-safe rendering. Reading is a focused scanner rather than a YAML parser, so `parse_entries` hands back each entry's verbatim source alongside its value, for a caller that has to write the note back whole.
-- `kboat.schema` — the code-authoritative mechanical schema (field names, order, kinds, defaults, the always-present booleans, the enums, the derived fields). `kboat-vault-conventions` describes the schema/validate/write contract around it, and `kboat-notes` keeps the K-Boat field semantics; both point here.
+- `kboat.schema` — the code-authoritative mechanical schema. `kboat-vault-conventions` describes the schema/validate/write contract around it, and `kboat-notes` keeps the K-Boat field semantics; both point here. `kboat.schema` declares:
+  - field names and their order
+  - kinds
+  - defaults
+  - the always-present booleans
+  - the enums
+  - the derived fields
 - `kboat.canonical` — URL canonicalization (`canonical_url`, the `CanonicalUrl` NewType, `resolve_link`). One page reached by two links normalizes to one string, which is what both the note slug below and feed-filter's seen-store key on — so a note and the store that gates it cannot disagree about what one page is.
 - `kboat.naming` — `note_slug`, the single slug oracle: the URL-hash of a note's canonical `url`, shared by every URL-named type and exposed to the skills as `kboat-note slug`.
 - `kboat.write` — schema-driven note assembly and create-or-update (`build_note`/`render_field`/`upsert`), the one writer all note types share.
   - An update re-renders only what it changes, so the existing body and any frontmatter the write is not about survive it untouched.
   - A record whose slug is not the one its `url` names is refused rather than written.
-- `kboat.io_utils` — `atomic_write_text` (`atomic_write_bytes` for a file that is not text), the single writer for every durable file these tools write (feed-filter's `sites.toml` too): temp file in the same directory, `fsync`, `os.replace`, then an `fsync` of the parent directory, so a write is both atomic and durable past a power loss.
+- `kboat.io_utils` — `atomic_write_text` (`atomic_write_bytes` for a file that is not text), the single writer for every durable file these tools write (feed-filter's `sites.toml` too).
+  - A write is both atomic and durable past a power loss, by these steps:
+    1. a temp file in the same directory
+    2. `fsync`
+    3. `os.replace`
+    4. an `fsync` of the parent directory
   - A raise means nothing was written.
   - It also answers what is there, and each probe below raises where the vault refuses the read rather than answering "nothing there", which is what `pathlib` would have said.
     - `name_occupied` — anything at that name, a dangling symlink included, takes it.

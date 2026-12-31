@@ -72,14 +72,23 @@ If neither browser is usable, or the wall stands in both, ask the user for the t
 
 ### Step 6: Write the note
 
-**Write the note** per kboat-notes [Procedure: create or update a Kindle note](../kboat-notes/references/procedures.md#procedure-create-or-update-a-kindle-note): `Kindles/<ASIN>.md` with `type: kindle`, the extracted fields, `reading_link` = the reader URL (directly under `title`), `store_link` = the product-page link `https://www.amazon.co.jp/dp/<ASIN>`, `added_date` = today; `reading`, `finished`, and `distill` start `false`; `distilled_in` empty.
+**Write the note** per kboat-notes [Procedure: create or update a Kindle note](../kboat-notes/references/procedures.md#procedure-create-or-update-a-kindle-note): `Kindles/<ASIN>.md`.
 
+- The tool sets the checkboxes, `distilled_in` and `added_date` when it creates the note, and a value given in the record replaces what the note holds, so the record's `fields` carry only:
+  - `type: kindle`
+  - the extracted fields
+  - `reading_link` = the reader URL (directly under `title`)
+  - `store_link` = the product-page link `https://www.amazon.co.jp/dp/<ASIN>`
 - Leave the body empty.
 - There is no `isbn` field (a Kindle page shows the ASIN, not an ISBN).
 
 ### Step 7: Report
 
-State that the book was added (or already present), echo the resolved fields, and remind the user that reading highlights go in the note body, added by hand, that `reading` and `finished` track reading progress (checking `finished` drops the book off the Base reading-list view), and that checking `distill` opts it into the next distillation run.
+State that the book was added (or already present), echo the resolved fields, and remind the user:
+
+- reading highlights go in the note body, added by hand
+- `reading` and `finished` track reading progress (checking `finished` drops the book off the Base reading-list view)
+- checking `distill` opts it into the next distillation run
 
 ## Notes
 

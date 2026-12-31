@@ -7,7 +7,12 @@ Its only lifecycle is: created when its link is ingested from the `Queue/` folde
 A repo note is frontmatter plus a single `## Notes` body section — the one part a human edits (free-form thoughts), preserved across every refresh.
 The `kboat-repos` package does all of it: the mechanics (URL parsing, the slug, `status`, the `gh` fetch, the full-catalogue refresh), and the judgement (role, domain, summary), for which it calls a model when the repository is catalogued.
 
-Fields are ordered for reading — the links you open and the `reading` checkbox first, then the GitHub metadata, then the judged classification and derived `status`, then the routine-managed dates.
+Fields are ordered for reading:
+
+1. the links you open and the `reading` checkbox
+2. the GitHub metadata
+3. the judged classification and derived `status`
+4. the routine-managed dates
 
 | Property | Meaning |
 | --- | --- |
@@ -94,8 +99,11 @@ There is nothing destructive to gate, so the state is minimal:
 - `reading` — informational, set by the human; drives nothing.
 - `refreshed_date` advances each time `kboat-repos refresh` re-fetches the GitHub metadata and recomputes `status`.
   - It stops advancing on a note the refresh fails on, and on a note ticked `gone`, which the refresh skips.
-- A repository GitHub no longer shows this account is reported by the refresh as `no_such_repo` on every run, and the note is kept until a human settles it: tick `gone` to keep the note, restore the access if the repository should still be visible, or delete the note.
-  - A note ticked `gone` whose repository is captured again, and which GitHub shows again, is written with `gone: false` and refreshed from then on.
+- A repository GitHub no longer shows this account is reported by the refresh as `no_such_repo` on every run, and the note is kept until a human settles it one of three ways:
+  - tick `gone` to keep the note
+    - A note ticked `gone` whose repository is captured again, and which GitHub shows again, is written with `gone: false` and refreshed from then on.
+  - restore the access if the repository should still be visible
+  - delete the note
 - Refresh **preserves** the judged layer (`role`/`domain`/`summary`) and the `## Notes` body.
 - **Renames/transfers/case are adopted automatically.**
   - When `gh` resolves a different canonical `owner/repo` than the note holds, refresh updates `url`/`title` and renames the file to the new canonical slug (carrying the judgement layer and body across).

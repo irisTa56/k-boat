@@ -13,25 +13,61 @@ Not shipped: `packages/*/tests/`, `scripts/` (developer and CI tooling), `.githu
 
 ## Principals
 
-- P1 Remote web publisher: every registered feed, scraped site and Discourse forum, the hosts their redirects reach, the pages their entries link to, and any page a judge or a skill session fetches. Controls: status, headers, redirects, the body (XML, HTML, JSON), entry titles, summaries and links. Trusted for: nothing.
+- P1 Remote web publisher.
+  - Who:
+    - every registered feed, scraped site and Discourse forum
+    - the hosts their redirects reach
+    - the pages their entries link to
+    - any page a judge or a skill session fetches
+  - Controls: status, headers, redirects, the body (XML, HTML, JSON), entry titles, summaries and links.
+  - Trusted for: nothing.
 - P2 A captured page: any page the user clicks the capture bookmarklet on. Controls: the `title` and `url` that land in a `Queue/*.md` note, and the content NotebookLM reads from that URL. Trusted for: nothing.
 - P3 A GitHub repository owner: a catalogued repo's README, description and topics, returned through `gh`. Trusted for: nothing.
 - P4 Third-party model services: Google NotebookLM (summaries, topics, answers drawn from P1/P2 content) and Exa search results. Controls: the text they return. Trusted for: availability, not content (assumed).
-- P5 Agents acting for the user: interactive Claude Code sessions executing `skills/`, the feed-filter judges, and the model calls the `kboat` commands make. They read P1 to P4 content and can be steered by it. Trusted for: nothing beyond the commands and writes the skill step names (assumed).
-- P6 The user: `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names, hand edits in the vault and the knowledge base, menu choices in sessions. Trusted.
+- P5 Agents acting for the user. They read P1 to P4 content and can be steered by it.
+  - Who:
+    - interactive Claude Code sessions executing `skills/`
+    - the feed-filter judges
+    - the model calls the `kboat` commands make
+  - Trusted for: nothing beyond the commands and writes the skill step names (assumed).
+- P6 The user. Trusted. Controls:
+  - `sites.toml`, `prompts/selection.md`, `mise.local.toml` and the writing guides it names
+  - hand edits in the vault and the knowledge base
+  - menu choices in sessions
 - P7 Maintainers and the CI of this repository: GitHub Actions and Dependabot. Trusted.
 
 ## Assets
 
-- A1 Secrets on the device: the NotebookLM Google session cookies (`storage_state.json`, assumed under `~/.notebooklm/`), the `gh` token, the Claude Code credentials, keychain-held keys that fnox supplies (`EXA_API_KEY`), the vault's notes, the knowledge base, and any other file the user can read. The owner loses when any of it reaches a party outside the device.
-- A2 The machine: the user's files (the iCloud vault, the Git-managed knowledge base, the home directory), the processes an agent or CLI can start, and the GitHub and Google accounts the stored credentials act as. The owner loses when code runs that the project did not ship, or when files or account state are changed or destroyed without the user asking.
+- A1 Secrets on the device. The owner loses when any of these reaches a party outside the device:
+  - the NotebookLM Google session cookies (`storage_state.json`, assumed under `~/.notebooklm/`)
+  - the `gh` token
+  - the Claude Code credentials
+  - keychain-held keys that fnox supplies (`EXA_API_KEY`)
+  - the vault's notes
+  - the knowledge base
+  - any other file the user can read
+- A2 The machine. The owner loses when code runs that the project did not ship, or when files or account state are changed or destroyed without the user asking. The machine is:
+  - the user's files (the iCloud vault, the Git-managed knowledge base, the home directory)
+  - the processes an agent or CLI can start
+  - the GitHub and Google accounts the stored credentials act as
 
 ## Wanted
 
 Stated by the owners: find what leaks a secret off the device or damages the machine, in that order.
 
-- W1 A secret leaves the device: a credential, note text, or a local file reaches a remote party through anything K-Boat sends or makes an agent send — a judge's `WebFetch` URL, a request feed-filter makes, a NotebookLM source or chat it creates, a `gh` call, a command a skill session runs — because P1 to P4 text steered it. Where: S1, S2, S4, S5, S6. Why: A1.
-- W2 Code runs or the machine is changed: P1 to P4 text makes an agent or a CLI run a command, write or delete a file outside the note or queue file the step names, pass an option-shaped argument to `gh` or `notebooklm`, or act on a GitHub or Google account beyond the step; or an outside pull request gains write access through CI. Where: S3, S4, S5, S6, S7. Why: A2.
+- W1 A secret leaves the device. Where: S1, S2, S4, S5, S6. Why: A1. A credential, note text, or a local file reaches a remote party, because P1 to P4 text steered it, through anything K-Boat sends or makes an agent send:
+  - a judge's `WebFetch` URL
+  - a request feed-filter makes
+  - a NotebookLM source or chat it creates
+  - a `gh` call
+  - a command a skill session runs
+- W2 Code runs or the machine is changed. Where: S3, S4, S5, S6, S7. Why: A2.
+  - P1 to P4 text makes an agent or a CLI do one of these:
+    - run a command
+    - write or delete a file outside the note or queue file the step names
+    - pass an option-shaped argument to `gh` or `notebooklm`
+    - act on a GitHub or Google account beyond the step
+  - An outside pull request gains write access through CI.
 
 ## Not wanted
 
@@ -40,8 +76,12 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 ## Validation
 
-- V1 A finding names the principal (P1 to P4) that controls the input, the exact input (a feed entry, a page title or URL, a README, a NotebookLM answer), and the path from where it enters to the sink, with file and symbol.
-- V2 Where the path runs through an agent (P5), the finding names the skill file and step that hands the text to the agent and the tool or command the agent would use at the sink; a path that needs the agent to ignore an explicit instruction of that step is a lead, not a finding.
+- V1 A finding names:
+  - the principal (P1 to P4) that controls the input
+  - the exact input (a feed entry, a page title or URL, a README, a NotebookLM answer)
+  - the path from where it enters to the sink, with file and symbol
+- V2 Where the path runs through an agent (P5), the finding names the skill file and step that hands the text to the agent and the tool or command the agent would use at the sink.
+  - A path that needs the agent to ignore an explicit instruction of that step is a lead, not a finding.
 - V3 A finding in a package is checked with that member's tests: `mise run qa:py:kboat` or `mise run qa:py:feed-filter`.
 
 ## Surfaces
@@ -54,7 +94,12 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 - invariants:
   - I1 TLS verification stays on, through the OS trust store. Enforced: `packages/feed-filter/src/feed_filter/fetch.py` `build_client`.
   - I2 A browser-rendered body is capped before it is parsed. Enforced: `packages/feed-filter/src/feed_filter/browser.py` `_MAX_BROWSER_BODY_BYTES`.
-  - I3 The article and forum gathers start only from the URLs `sites.toml` registers, a trusted user file; `query-new` instead takes its entries from Exa, so they can name any site. No host check applies after that first URL: redirects, page-declared feed links, browser subresources and the pages a judge fetches can reach any host. Enforced: `packages/feed-filter/src/feed_filter/sites.py` `load_sites`.
+  - I3 The article and forum gathers start only from the URLs `sites.toml` registers, a trusted user file; `query-new` instead takes its entries from Exa, so they can name any site. Enforced: `packages/feed-filter/src/feed_filter/sites.py` `load_sites`.
+    - No host check applies after that first URL, so each of these can reach any host:
+      - redirects
+      - page-declared feed links
+      - browser subresources
+      - the pages a judge fetches
 - sinks: `httpx.Client` requests, Playwright `page.goto`, feed and HTML parsers
 
 ### S2 Feed judge
@@ -73,22 +118,43 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
 
 - paths: `packages/kboat/src/kboat/routine/**`, `packages/kboat/src/kboat/write.py`, `packages/kboat/src/kboat/naming.py`, `packages/kboat/src/kboat/canonical.py`, `packages/kboat/src/kboat/frontmatter.py`, `packages/kboat/src/kboat/schema.py`, `packages/kboat/src/kboat/io_utils.py`, `packages/kboat/src/kboat/lock.py`, `packages/kboat/src/kboat/lifecycle/**`, `packages/kboat/src/kboat/note/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/concept/**`, `packages/kboat/src/kboat/knowledge/**`, `packages/kboat/src/kboat/validate/**`, `packages/kboat/src/kboat/pick/**`, `packages/kboat/src/kboat/distill/**`, `packages/kboat/src/kboat/studio/**`, `packages/feed-filter/src/feed_filter/vault.py`, `packages/feed-filter/src/feed_filter/seen.py`, `packages/feed-filter/src/feed_filter/forum_store.py`, `packages/feed-filter/src/feed_filter/site_health.py`
 - reached by: P1, P2, P3, P4 (field values), P5 (the records it passes)
-- input: titles, URLs, summaries and topics written into frontmatter and note bodies; the claims and titles a model draws from a source's text and its dialogues; a quiz, the record of its answers and an infographic NotebookLM returns, and what a model says is wrong in it
+- input:
+  - titles, URLs, summaries and topics written into frontmatter and note bodies
+  - the claims and titles a model draws from a source's text and its dialogues
+  - a quiz, the record of its answers and an infographic NotebookLM returns, and what a model says is wrong in it
 - invariants:
   - I8 A note's slug is one path component: no separator, no leading dot, no unprintable character. Enforced: `packages/kboat/src/kboat/write.py` `filename_slug`.
   - I9 A web note's slug is the hash of its canonical URL, and a record whose slug disagrees with its `url` is refused. Enforced: `packages/kboat/src/kboat/naming.py` `note_slug`, `packages/kboat/src/kboat/write.py` `_slug_mismatch`.
   - I10 Every mutating write holds the vault lock. Enforced: `packages/kboat/src/kboat/lock.py` `vault_lock`.
-  - I26 A distillation writes only the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title, the tag vocabulary there, the day's review, the notes of the sources and books it takes, the infographic of a source at `Infographics/<slug>.png`, and the `filed_date` of any source, by its dispositions. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`.
-  - I27 A distillation and the Studio phase delete only the notebook a source note names: of a source just stamped `distilled_in` with no quiz, of a distilled one whose quiz is finished or dropped, or of one dismissed past its cooldown. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`.
+  - I26 What a distillation writes is a closed set. Enforced: `packages/kboat/src/kboat/concept/store.py` `create`, `packages/kboat/src/kboat/lifecycle/advance.py` `advance`, `packages/kboat/src/kboat/distill/run.py` `_carry_out`. The set:
+    - the concept notes under `KBOAT_KNOWLEDGE_PATH`, a new one named by a checked title
+    - the tag vocabulary there
+    - the day's review
+    - the notes of the sources and books it takes
+    - the infographic of a source at `Infographics/<slug>.png`
+    - the `filed_date` of any source, by its dispositions
+  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`. The set:
+    - one just stamped `distilled_in` with no quiz
+    - a distilled one whose quiz is finished or dropped
+    - one dismissed past its cooldown
   - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
   - I29 A text a distillation's model writes for a concept note, the tag vocabulary or a review section is refused where, read on its own as CommonMark, it holds `![` outside a code span, whatever the address, since Obsidian requests an image's address as the note opens. This stops the plain notation, not text crafted so that the check reads a code span where the note does not, nor a link the reader has to click. Enforced: `packages/kboat/src/kboat/concept/note.py` `check_shown`.
-- sinks: file writes and deletes under the vault and the knowledge base, the requests Obsidian makes for a note's images as it opens, notebook deletion through `kboat.nblm`, the model calls of `kboat-distill` and `kboat-studio` and their logs under `~/.k-boat/logs/`, the line `kboat-routine` prints for the scheduler to notify
+- sinks:
+  - file writes and deletes under the vault and the knowledge base
+  - the requests Obsidian makes for a note's images as it opens
+  - notebook deletion through `kboat.nblm`
+  - the model calls of `kboat-distill` and `kboat-studio` and their logs under `~/.k-boat/logs/`
+  - the line `kboat-routine` prints for the scheduler to notify
 
 ### S4 Capture queue and ingest
 
 - paths: `packages/kboat/src/kboat/nblm.py`, `packages/kboat/src/kboat/judgement.py`, `packages/kboat/src/kboat/run_report.py`, `packages/kboat/src/kboat/ingest/**`, `packages/kboat/src/kboat/notebooks/**`, `packages/kboat/src/kboat/bookmarklet/**`, `packages/kboat/src/kboat/queue/**`, `skills/kboat-ingest/**`, `skills/kboat-rescue/**`, `skills/kboat-kindle/**`, `skills/kboat-notebook-health/**`
 - reached by: P2, P3 (a queued repository, catalogued through S5), P4, P5
-- input: the capture's title and URL; the page or PDF `kboat-ingest` fetches from that URL; NotebookLM's summaries and answers; pages the rescue browser opens
+- input:
+  - the capture's title and URL
+  - the page or PDF `kboat-ingest` fetches from that URL
+  - NotebookLM's summaries and answers
+  - pages the rescue browser opens
 - invariants:
   - I11 The bookmarklet reads the page title and URL at click time and never interpolates them into the generated script. Enforced: `packages/kboat/src/kboat/bookmarklet/__main__.py` `build_bookmarklet`.
   - I12 An ingest session treats a capture's `url` and `title` as untrusted text and leaves URL validation beyond I20 to the writers. Enforced: `skills/kboat-ingest/SKILL.md`.
@@ -98,8 +164,18 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
   - I22 The page `kboat-ingest` fetches from this machine passes I21's check before the first request and before each redirect's. Enforced: `packages/kboat/src/kboat/ingest/page.py` `build_client`.
   - I23 A model call of the `kboat` package gets no tool, so text from a page, a PDF, a GitHub repository or NotebookLM can sway only its answer, which is read through a JSON schema. Enforced: `packages/kboat/src/kboat/judgement.py` `Calls.ask`, `packages/kboat/src/kboat/model_call.py` `SdkRunner.converse`.
   - I25 A notebook restore deletes only a source it added itself, and never a saved dialogue or a notebook. Enforced: `packages/kboat/src/kboat/notebooks/restore.py` `_Run.undo`, `_Run._is_ours`.
-  - I24 The only files an ingest writes or deletes are a PDF's, named by the slug of its URL (I8), its source note or a repository's note, and the capture that named it, and it writes a PDF only where nothing holds the name. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`.
-- sinks: the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat), the page request, the `gh` calls, the PDF parser, the model calls of `kboat-ingest` and `kboat-notebooks`, their logs under `~/.k-boat/logs/`, queue file deletion, the agent's shell
+  - I24 The files an ingest writes or deletes are a closed set. Enforced: `packages/kboat/src/kboat/ingest/run.py` `_save`, `packages/kboat/src/kboat/ingest/drain.py`. The set:
+    - a PDF's, named by the slug of its URL (I8), written only where nothing holds the name
+    - its source note or a repository's note
+    - the capture that named it
+- sinks:
+  - the `notebooklm` CLI and `kboat.nblm` (notebook and source creation, file upload, chat)
+  - the page request
+  - the `gh` calls
+  - the PDF parser
+  - the model calls of `kboat-ingest` and `kboat-notebooks`, and their logs under `~/.k-boat/logs/`
+  - queue file deletion
+  - the agent's shell
 
 ### S5 GitHub repo catalogue
 

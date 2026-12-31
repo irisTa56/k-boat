@@ -10,7 +10,10 @@ They group by who clears them, which is what a reader triaging a dry run needs, 
 
 - **A human merges the two**: an existing note or PDF at a target name, or a slug two notes both want.
 - **A human repairs the note**: a `reading_link` that names the note's PDF in a shape the tool cannot rewrite, which would dangle if the pair moved.
-- **The vault is what needs looking at**: a target name it refuses to let the pass read at all, a source's PDF it cannot look for because `PDFs/` is absent, not a directory, or refused, or a name held by something that is not a note — a dangling symlink being the one that occurs, which nothing frees on its own.
+- **The vault is what needs looking at**, for one of these:
+  - a target name it refuses to let the pass read at all
+  - a source's PDF it cannot look for because `PDFs/` is absent, not a directory, or refused
+  - a name held by something that is not a note — a dangling symlink being the one that occurs, which nothing frees on its own
 
 A note the pass could not read at all is not a row but a `skipped` entry, and a note directory it could not read — absent, not a directory, or refused, the entry saying which — is one too, reported under the directory's own name, because "nothing to migrate" and "nothing I could see" are the same JSON otherwise, and this report is what an `--apply` is approved from.
 The counts keep the two apart: `unreadable_dirs` counts the directories and `skipped` counts only the notes, so `counts.skipped` is deliberately smaller than the `skipped` array when a directory is in it.

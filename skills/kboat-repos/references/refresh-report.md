@@ -42,7 +42,10 @@ One of them needs a human, three are settled by the next run, and two are notes 
   - The next run tries again.
   - One that fails on every run stops advancing the note's `refreshed_date`, and the backlog stats' unrefreshed-repo age is what raises the hand (kboat-notes "Backlog stats").
 - `no_such_repo` — `gh` did not answer for that repo, and GitHub then answered that it shows this account no repository there: deleted, made private, or no longer visible to this account, and nothing in the 404 says which.
-  - No later run refreshes the note, and nothing in a routine run changes it, so relay it as a human's decision among three: tick the note's `gone` to keep it, which stops the refresh and the age below from reaching it; restore the access if the repository should still be visible (`gh auth status`); or delete the note.
+  - No later run refreshes the note, and nothing in a routine run changes it, so relay it as a human's decision among three:
+    - tick the note's `gone` to keep it, which stops the refresh and the age below from reaching it
+    - restore the access if the repository should still be visible (`gh auth status`)
+    - delete the note
   - Do not raise the hand for one entry: its `refreshed_date` stops advancing, and the unrefreshed-repo age does that if the choice is left unmade.
   - Never say the repository was deleted: the answer says only that this account is shown none.
 - `payload` — `gh` answered with something unusable, the same class as `gather`'s `defect-payload`.

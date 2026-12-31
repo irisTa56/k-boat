@@ -1,7 +1,15 @@
 # Schema authority and validation
 
 Each note type's reference carries a schema *table* describing what its fields mean and when each is set.
-The **mechanical** schema — field names, order, kinds, defaults, always-present booleans, enum domains — is code-authoritative in `kboat.schema` (`SOURCE` / `KINDLE` / `REPO`), and the doc-table sync gate (`test_doc_schema_sync.py`) plus the generic `kboat-validate` mechanism are the shared `kboat-vault-conventions` skill's [Schema authority and validation](../../kboat-vault-conventions/SKILL.md#schema-authority-and-validation).
+The **mechanical** schema is code-authoritative in `kboat.schema` (`SOURCE` / `KINDLE` / `REPO`):
+
+- field names and their order
+- kinds
+- defaults
+- always-present booleans
+- enum domains
+
+The doc-table sync gate (`test_doc_schema_sync.py`) plus the generic `kboat-validate` mechanism are the shared `kboat-vault-conventions` skill's [Schema authority and validation](../../kboat-vault-conventions/SKILL.md#schema-authority-and-validation).
 When a field changes, update this skill's table and `kboat.schema` together, per that gate.
 
 ## Cross-field rules

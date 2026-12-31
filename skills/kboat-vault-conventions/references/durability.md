@@ -6,7 +6,13 @@ Who the writers are, and the vault-root precondition both mechanics share, are i
 ## Atomic writes
 
 **Every write the tools make is durable and atomic.**
-Content goes to a sibling temp file in the same directory, is flushed and `fsync`ed, is renamed into place with `os.replace`, and the parent directory is `fsync`ed after the rename.
+The steps are:
+
+1. Content goes to a sibling temp file in the same directory.
+2. The file is flushed and `fsync`ed.
+3. It is renamed into place with `os.replace`.
+4. The parent directory is `fsync`ed.
+
 The rename is one atomic syscall, so a crash mid-write never leaves a truncated note behind and the iCloud daemon never picks up a half-written one; the two `fsync`s carry that past a process crash to a power loss, which would otherwise find the rename recorded with the content still in the page cache.
 Every write the library makes goes through `kboat.io_utils.atomic_write_text` — the schema-driven note writer, the in-place frontmatter rewrites, and feed-filter's own config write alike.
 A raise from it always means nothing was written, which is what lets every caller report a failure or leave an entry for the next run; the directory `fsync` runs after the rename has landed, so its own failure is swallowed rather than allowed to contradict that.
@@ -47,7 +53,18 @@ A lock directory on a network filesystem would need that re-checked, since `floc
 
 ## How a writer takes it
 
-- **A read-only command takes no lock**, so a query neither blocks nor is blocked — `kboat-lifecycle --dry-run`, `kboat-repos refresh --dry-run`, `kboat-repos backfill --dry-run`, `kboat-note migrate-slugs --dry-run`, `kboat-note list`, `kboat-notebooks`, `kboat-pick run --dry-run`, `kboat-queue list`, `kboat-distill source` and `book` with `--dry-run`, and `kboat-validate` all read a vault another run is writing.
+- **A read-only command takes no lock**, so a query neither blocks nor is blocked.
+  - These all read a vault another run is writing:
+    - `kboat-lifecycle --dry-run`
+    - `kboat-repos refresh --dry-run`
+    - `kboat-repos backfill --dry-run`
+    - `kboat-note migrate-slugs --dry-run`
+    - `kboat-note list`
+    - `kboat-notebooks`
+    - `kboat-pick run --dry-run`
+    - `kboat-queue list`
+    - `kboat-distill source` and `book` with `--dry-run`
+    - `kboat-validate`
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
     - Holding the lock first would be circular, and a pre-flight check that refused whenever a run was in progress would be useless exactly when it is wanted.
@@ -72,12 +89,25 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - `kboat-studio run` prints its own report too, with a refusal as the outcome `not_made`, since the quiz has been asked for by then, or as `retry` where the completed rounds were being written, and a lock that cannot be taken as `broke`.
     - What stops the hold after it deleted a notebook is told in `notebook`'s `reason`, and the note still names the notebook.
 - **A lock that cannot be taken at all is not a refusal.**
-  - A vault root that is missing or cannot be looked up, a lock directory that cannot be created or used, or a filesystem that will not take an `flock` is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for.
-  - The report-shaped CLIs (`kboat-lifecycle`, `kboat-distill run`, `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`, `kboat-note migrate-slugs --apply`) name it `vault lock unavailable: …`; `kboat-note write` folds it into its `write failed: …`, and feed-filter into its `error: …`.
-    - What is common to all of them is the shape, not the wording.
+  - Each of these is reported on stderr with **no** `locked` record and an **empty stdout**, because there is no holder and nothing to come back for:
+    - a vault root that is missing or cannot be looked up
+    - a lock directory that cannot be created or used
+    - a filesystem that will not take an `flock`
+  - The commands below share that shape, and each words the line on stderr its own way:
+    - The report-shaped CLIs name it `vault lock unavailable: …`:
+      - `kboat-lifecycle`
+      - `kboat-distill run`
+      - `kboat-queue remove`
+      - `kboat-repos refresh`
+      - `kboat-repos backfill --apply`
+      - `kboat-note migrate-slugs --apply`
+    - `kboat-note write` folds it into its `write failed: …`.
+    - feed-filter folds it into its `error: …`.
   - Do not parse stdout, and do not retry: unlike a refusal this does not clear itself, so report it as needing a human and stop.
-  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory, so one that cannot be created, a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one), or one on a filesystem refusing `flock` leaves doctor reporting `ok` while every write fails.
-    - Read the stderr line rather than assuming a green doctor means the lock is fine.
+  - `kboat-doctor` diagnoses one of its causes and not the rest: its `vault_root` check covers a missing root, but nothing there inspects the lock directory. Read the stderr line rather than assuming a green doctor means the lock is fine, since each of these leaves doctor reporting `ok` while every write fails:
+    - a lock directory that cannot be created
+    - a lock file that is a directory or *any* symlink (the open is `O_NOFOLLOW`, so a live one fails as surely as a dangling one)
+    - a lock directory on a filesystem refusing `flock`
   - How an unattended run raises it belongs to `kboat.routine.verdict` for the daily run, not here.
 
 ## What is outside
@@ -89,7 +119,12 @@ The unit these mechanics protect is one tool invocation writing one file's conte
 - **A change that spans two files.** Each write is atomic on its own; a pair of them is not.
   - `kboat-repos refresh` adopting a rename writes the new note and then unlinks the old one, so a crash in between leaves both — reported by the next run's `kboat-validate` as two notes for one repo, for a human to merge.
   - `kboat-note migrate-slugs --apply` moves a source's PDF and then the note, ordered so that a crash between them leaves the note where the next scan looks for it, which is what lets a re-run finish the pair rather than lose track of the half that moved.
-- **Anything attached to a note's inode rather than its contents.** The atomic write renames a new file over the old one, so a rewrite preserves the note's permissions and nothing else: extended attributes, ACLs, a per-file `com.apple.macl` grant and the creation date all belong to the replaced inode, and a Finder tag on a note the routine rewrites daily will not last.
+- **Anything attached to a note's inode rather than its contents.** The atomic write renames a new file over the old one, so a rewrite preserves the note's permissions and nothing else.
+  - These all belong to the replaced inode, so a Finder tag on a note the routine rewrites daily will not last:
+    - extended attributes
+    - ACLs
+    - a per-file `com.apple.macl` grant
+    - the creation date
   - A stray `<name>.md.<random>.tmp` is the same story from the other side — the cleanup runs on an exception, not on a `SIGKILL`, and no scanner globs it because they all read `*.md`.
 - **A note saved in Obsidian while a run is writing.** Obsidian holds no lock and writes its own way, and `kboat-lifecycle`, `kboat-distill` and `kboat-pick run` rewrite a whole note, so a hand-edit saved in the same moment loses one side or the other.
   - The remedy is not a mechanism: do not hand-edit notes during a run, and the daily routine runs while nobody is at the keyboard.

@@ -35,7 +35,9 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Repos/` — one note per GitHub repository, named by a URL hash; no notebook, a metadata catalogue entry.
 - `PDFs/` — the downloaded file for each PDF source, read in Obsidian and uploaded to its notebook.
 - `Infographics/` — the infographic of each distilled source that has one, shown in its review.
-- `Reviews/` — one note per date, never two: the quizzes that are due, the report of the day's `kboat-routine` run, and a section for each reading distilled that day. What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
+- `Reviews/` — one note per date, never two.
+  - It holds the quizzes that are due, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
+  - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
 - `Notes/`, or the folders `KBOAT_NOTES_DIRS` names — your own notes, date-named daily notes and topic notes alike, which K-Boat only reads.
   - Only the notes directly in each folder are read, so a subfolder is left out unless it is named too.
@@ -71,8 +73,18 @@ The knowledge root (`KBOAT_KNOWLEDGE_PATH`) holds the distilled concept notes as
 
 The detailed conventions and procedures live in skills, so they are documented once and reused by every entry point.
 
-- [`kboat-vault-conventions`](skills/kboat-vault-conventions/SKILL.md) — the shared vault mechanics every writer follows: URL-hash naming, the `kboat.schema` / `kboat-validate` contract, the `kboat.write.upsert` write contract, durability and the vault lock, and Base-authoring discipline. Both K-Boat and the feed-filter member defer to it.
-- [`kboat-notes`](skills/kboat-notes/SKILL.md) — K-Boat's note types and their lifecycle: source-, Kindle-, and repo-note frontmatter, the lifecycle state machines, the Sources, Kindle, Repos, and Reviews Bases, where concept notes live, and what a concept note's `## Observations` looks like once more than one reading has fed it. Defers to `kboat-vault-conventions` for the shared mechanics.
+- [`kboat-vault-conventions`](skills/kboat-vault-conventions/SKILL.md) — the shared vault mechanics every writer follows, which both K-Boat and the feed-filter member defer to:
+  - URL-hash naming
+  - the `kboat.schema` / `kboat-validate` contract
+  - the `kboat.write.upsert` write contract
+  - durability and the vault lock
+  - Base-authoring discipline
+- [`kboat-notes`](skills/kboat-notes/SKILL.md) — K-Boat's note types and their lifecycle, deferring to `kboat-vault-conventions` for the shared mechanics. It covers:
+  - source-, Kindle-, and repo-note frontmatter
+  - the lifecycle state machines
+  - the Sources, Kindle, Repos, and Reviews Bases
+  - where concept notes live
+  - what a concept note's `## Observations` looks like once more than one reading has fed it
 - [`kboat-ingest`](skills/kboat-ingest/SKILL.md) — queue ingestion: draining the vault's `Queue/` folder (one `Queue/*.md` capture per URL, filled by the capture bookmarklet that `kboat-bookmarklet` prints) into source notes, each with its own 1:1 notebook; a GitHub repository's own URL becomes a `Repos/` note instead, as `kboat-repos add` makes one, while a link deeper into a repository (an issue, a release, a file) stays a source.
 - [`kboat-kindle`](skills/kboat-kindle/SKILL.md) — add a Kindle book from its `read.amazon` URL: it reads the metadata off the Amazon page through a real browser — the desktop app's built-in one, or your own Chrome — and writes the `Kindles/<ASIN>.md` note.
 - [`kboat-repos`](skills/kboat-repos/SKILL.md) — catalogue a GitHub repository (and refresh the catalogue): `kboat-repos add` fetches its metadata via `gh`, has a model judge role/domain/summary, and writes the `Repos/<slug>.md` note.
@@ -94,7 +106,10 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 - `kboat-note` — schema-driven create-or-update of a note from a JSON record.
 - `kboat-bookmarklet` — prints the queue-capture bookmarklet to paste into a browser.
 - `kboat-queue` — lists the `Queue/` captures as `{url, title}`, and deletes one.
-- `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement: the title, whether the text is the article or reads at all, and the summary and topics.
+- `kboat-ingest` — ingests the queue's captures, or one URL, a web page or a PDF, each into its note and its own notebook, asking a model only for what takes judgement:
+  - the title
+  - whether the text is the article or reads at all
+  - the summary and topics
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook unless a quiz still holds it.
 - `kboat-studio` — has NotebookLM make a quiz and an infographic for each source marked `distill`, has a model look for errors in the quizzes, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
@@ -104,7 +119,17 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
 
 The package's quality gate (ruff, `ty`, pytest, plus a per-file coverage floor) runs in pre-commit; invoke it with `mise run qa:py`, and autofix with `mise run fmt:py`.
 
-The daily run is one command, `kboat-routine`, for a local scheduler to start: it runs `kboat-doctor` as a precondition, then the queue's ingest, the repo refresh, the quizzes, the distillation, the daily pick, the check of the notebooks, and `kboat-validate --stats`.
+The daily run is one command, `kboat-routine`, for a local scheduler to start.
+It runs `kboat-doctor` as a precondition, then these in order:
+
+1. the queue's ingest
+2. the repo refresh
+3. the quizzes
+4. the distillation
+5. the daily pick
+6. the check of the notebooks
+7. `kboat-validate --stats`
+
 Its report goes to the top of the day's `Reviews/` note, naming for each failure the skill that says what to do and the command that takes it again, and it prints one fixed line for the scheduler to notify where something needs you.
 A failed precondition stops the run before any phase: a vault that is absent, unwritable, unreadable, or only half-synced would make every later report a report about a vault that was not there.
 

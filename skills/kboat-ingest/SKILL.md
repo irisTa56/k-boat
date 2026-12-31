@@ -27,7 +27,12 @@ A run stops starting new sources after a limit of its own, and leaves the rest t
 It ingests every capture, a GitHub repository into its `Repos/` note, removes each one a note now stands for, and then fills in `summary` and `topics` for earlier sources whose notebook stands and whose description is missing.
 It prints a JSON report:
 
-- `captures` — each capture but a repository's: its `path`, `url`, `slug` and `outcome`, `reason` and `warnings`, the `evidence` each decision rested on, its model `calls` by session id and `model`, and what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`).
+- `captures` — each capture but a repository's:
+  - its `path`, `url` and `slug`
+  - its `outcome`, `reason` and `warnings`
+  - the `evidence` each decision rested on
+  - its model `calls` by session id and `model`
+  - what became of the `capture` (`removed`, `absent` where it was already gone, or `kept`)
 - `repos` — each GitHub repository: its `path` and `capture` as above, and the other keys `kboat-repos` "Procedure: catalogue a repo" names but `log`, which is where each `outcome` is explained.
 - `backfill` — each earlier source it tried to describe: its `slug`, `title`, `outcome`, `reason` and `calls`.
 - `anomalies` — what could not be read, as `{path, error}`.
@@ -54,7 +59,14 @@ End the run with a summary covering:
   - Name a `needs_human` as needing a human.
 - **Each `repos` entry that did not end `created` or `updated`**, by URL, with its `outcome` and its `reason`.
   - Its capture is kept, so the next run takes a `retry` again; name a `needs_human` as needing a human.
-- **Each `warnings` entry**, with the source or repository it is about: a title that fell back to the link's text, a description not captured, a type outside the schema's two, a persona not set, a notebook that could not be deleted, a repository classified without its README, a `gone` tick cleared.
+- **Each `warnings` entry**, with the source or repository it is about, for example:
+  - a title that fell back to the link's text
+  - a description not captured
+  - a type outside the schema's two
+  - a persona not set
+  - a notebook that could not be deleted
+  - a repository classified without its README
+  - a `gone` tick cleared
 - **Each capture whose GitHub URL `gh` shows no repository at**, which is a `warnings` entry too.
   - It was read as a page, which is what a capture of one of GitHub's own content pages wanted and not what a capture of a repository wanted, and nothing in `gh`'s answer separates them.
   - Name `gh auth status` as a next look beside the URL, since a credential no longer shown this account's private repositories answers the same way.

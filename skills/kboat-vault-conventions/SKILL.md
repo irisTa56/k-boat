@@ -29,7 +29,16 @@ So a command that reads an input in the set holds it to the same rule rather tha
 - A required folder that is **absent, not a directory, or refused** makes the command that reads it exit 1, and so does a questions file the daily pick cannot read — absent, not a file, refused, or not UTF-8, each of which loses the whole backlog.
   - It still prints its JSON report, naming the path and which of these it met in the entry the report already keeps for what it could not read, and it still processes and reports whatever else it could read.
   - It does so the first time, with no threshold, since none of these clears itself.
-  - The commands are `kboat-lifecycle`, `kboat-pick run`, `kboat-queue list`, `kboat-repos refresh` and `backfill`, `kboat-note migrate-slugs` and `list`, `kboat-ingest` (`queue`, and `url` in its report's `reason`), `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`), `kboat-studio run`, and `kboat-notebooks`; the skill that reads each one names the entry and says what to do with the rest of the report.
+  - The skill that reads each command names the entry and says what to do with the rest of the report. The commands are:
+    - `kboat-lifecycle`
+    - `kboat-pick run`
+    - `kboat-queue list`
+    - `kboat-repos refresh` and `backfill`
+    - `kboat-note migrate-slugs` and `list`
+    - `kboat-ingest` (`queue`, and `url` in its report's `reason`)
+    - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`)
+    - `kboat-studio run`
+    - `kboat-notebooks`
 - A reader tells that exit from the vault lock's two by what is on stdout: the lock's are a `{"status": "locked", …}` record and an empty stdout ("Durability and the vault lock"), and this one is the command's own report.
   - `kboat-pick run` is the exception: it prints its report whichever stopped it, and its `written` holds the lock's refusal.
     - For this exit its `stopped` says why where the input went unread before the pick was judged, and `written`'s `anomalies` where `Sources/` went unread only by the time `picked` was set.
@@ -38,7 +47,12 @@ So a command that reads an input in the set holds it to the same rule rather tha
 
 The set is what a run cannot proceed without, not everything the vault holds.
 An input a phase degrades over by design is deliberately out — the human's own notes, in `Notes/` or the folders `KBOAT_NOTES_DIRS` names, are the daily pick's ambient signal and it ranks without them, so their absence is not a precondition failure, whereas the questions file, one of [the checks](references/preconditions.md#the-checks), is the deliberate signal the pick is steered by.
-So the notes scan in `kboat-pick run` says nothing about an absent `Notes/` where `KBOAT_NOTES_DIRS` names no folder, and reports as an anomaly, without failing, a folder the variable names that is absent or not a directory, a refused folder, and a note in the look-back window it could not read.
+So the notes scan in `kboat-pick run` says nothing about an absent `Notes/` where `KBOAT_NOTES_DIRS` names no folder, and reports as an anomaly, without failing:
+
+- a folder the variable names that is absent or not a directory
+- a refused folder
+- a note in the look-back window it could not read
+
 A folder the reader named was there to be read, so silence would hide that it moved or was mistyped.
 
 The checks one by one, each with why it is drawn where it is, and the JSON report `kboat-doctor` prints are in [references/preconditions.md](references/preconditions.md).
@@ -52,7 +66,16 @@ Ask for it rather than hashing by hand: `kboat-note slug '<url>'` prints `{url, 
 The same recipe (`kboat.naming.note_slug`) runs over the note's own `url` field whatever the note type, so one page cannot come to occupy two slugs — and the write contract recomputes it to verify a record before writing anything (below).
 
 Hashing the canonical form is what makes the slug an answer about a *page* rather than about one link to it.
-`kboat.canonical.canonical_url` lowercases the scheme and host, drops default ports and the fragment, strips tracking parameters, sorts the query, upper-cases percent-encodings, collapses duplicate path slashes, and normalizes the trailing slash.
+`kboat.canonical.canonical_url` does all of these:
+
+- lowercases the scheme and host
+- drops default ports and the fragment
+- strips tracking parameters
+- sorts the query
+- upper-cases percent-encodings
+- collapses duplicate path slashes
+- normalizes the trailing slash
+
 So `…/post/`, `…/post?utm_source=x`, and `…/post#intro` all name one note.
 Because the canonical form is a function of the URL and the URL is the note's immutable identity, the hash is stable: the file is never renamed and the readable title lives only in the `title` property, surfaced by the Base.
 
@@ -84,7 +107,14 @@ For a note named from a human-derived string rather than a hash, ASIN, or date, 
 
 ## Schema authority and validation
 
-Each note type's **mechanical** schema — the exact field names, their order, kinds, defaults, which fields are always-present booleans (the Base-filter invariant below), and the enum domains — is code-authoritative in `kboat.schema` as a `NoteSchema`, the single declaration both the note writers and the validator read.
+Each note type's **mechanical** schema is code-authoritative in `kboat.schema` as a `NoteSchema`, the single declaration both the note writers and the validator read:
+
+- the exact field names and their order
+- kinds
+- defaults
+- which fields are always-present booleans (the Base-filter invariant below)
+- the enum domains
+
 The field tuple order there *is* the canonical frontmatter order.
 
 The owning member's spec restates each type's field list as a `| Property | Meaning |` table for human semantics.
@@ -92,7 +122,14 @@ That restatement drifts, so `packages/kboat/tests/test_doc_schema_sync.py` (run 
 The per-field prose (defaults, kinds, enums) is woven into the `Meaning` cells and is *not* machine-checked, so keep it accurate by hand.
 When a field changes, update the owning spec's table and `kboat.schema` together.
 
-`kboat-validate` checks every vault note against its schema and prints the violations as JSON: per-field (`missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `bad_review_link` / `not_list` / `not_int` / `not_str`), plus any cross-field rules the schema defines, `parse_error`, `repeated_key` (below), and `unreadable_dir` against a note directory the OS refused to list.
+`kboat-validate` checks every vault note against its schema and prints the violations as JSON:
+
+- per-field: `missing_field`, `empty_required`, `not_bool` / `bad_enum` / `bad_date` / `bad_review_link` / `not_list` / `not_int` / `not_str`
+- any cross-field rules the schema defines
+- `parse_error`
+- `repeated_key` (below)
+- `unreadable_dir`, against a note directory the OS refused to list
+
 That last is a violation like any other, so it enters `violations`, `counts.total` and `counts.by_code`; what it leaves alone is `checked` and the stats, which keep their own meanings — `checked` counts the notes the pass could list and the stats the ones it could read, a note that would not parse being in the first and not the second.
 What it adds is that a vault read in part stops reporting as a clean one, which is the reading a short backlog otherwise invites.
 
@@ -102,7 +139,15 @@ Stats never affect the exit code — they describe how the backlog is moving, no
 
 `repeated_key` is reported against a key that more than one top-level line names, counting a line that names it in a shape the reader cannot decode (`"picked": x`, `picked : x`).
 The reader takes the last of those lines while a human editing the note sees the first, and nothing in the note says which was meant.
-So the in-place rewriters behind `kboat-lifecycle`, `kboat-distill run`, `kboat-pick run`, `kboat-repos refresh` and `kboat-note migrate-slugs` (`kboat.frontmatter.set_field` / `set_fields`) refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second; each command reports that note as not written, and it stays so on every run until a human repairs it.
+So the in-place rewriters (`kboat.frontmatter.set_field` / `set_fields`) behind the commands below refuse to write such a key, and one named only on a line the reader cannot decode, rather than pick a line or add a second.
+Each of these commands reports that note as not written, and it stays so on every run until a human repairs it:
+
+- `kboat-lifecycle`
+- `kboat-distill run`
+- `kboat-pick run`
+- `kboat-repos refresh`
+- `kboat-note migrate-slugs`
+
 The note writer refuses the whole note instead, whichever key repeats ("The write contract" below).
 The repair for `repeated_key` is deleting the line not meant; for the lone undecodable line, which `kboat-validate` shows as a `missing_field` ("The write contract" below), it is rewriting that line as a plain `key: value`.
 

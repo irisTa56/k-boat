@@ -8,7 +8,13 @@ Identity is the Amazon **ASIN**, taken from the Kindle reader URL `https://read.
 The note is named `Kindles/<ASIN>.md` — the ASIN is the stable id, so (as with a source's URL hash) the file is never renamed and the readable title lives in the `title` property, surfaced by the [Kindle Base](bases.md#kindle-base) via a `title_link` formula.
 De-dup is by the ASIN filename: a note `kboat-note list --type kindle --slug <ASIN>` returns is the same book ([Procedure: create or update a Kindle note](procedures.md#procedure-create-or-update-a-kindle-note), step 2).
 
-Fields are ordered for reading — `title` then the reader link, then the rest of the metadata, then the `reading`/`finished`/`distill` checkboxes, the `distilled_in` link and the date the book was added.
+Fields are ordered for reading:
+
+1. `title`
+2. the reader link
+3. the rest of the metadata
+4. the `reading`/`finished`/`distill` checkboxes, the `distilled_in` link and the date the book was added
+
 The note **write is owned by `kboat-note write`** (`kboat-note write --type kindle`); the create/update procedure builds a `{slug, fields, body?}` record (slug = the ASIN) and gives it on stdin, and an update that omits `body` preserves the highlights.
 
 | Property | Meaning |

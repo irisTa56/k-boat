@@ -8,8 +8,14 @@ Who owns the write, and the CLIs over it, are in [The write contract](../SKILL.m
 From a `{slug, fields, body?}` record, `upsert` guarantees:
 
 - The note is written at `<type-dir>/<slug>.md` (the directory is `DIR_BY_TYPE[type]`) in the schema's canonical field order, YAML quoting and empty-value rendering handled.
-  - The slug names one file inside that directory and nothing else, so a record whose slug is not a filename — blank, opening with a dot, or carrying edge whitespace, a control character, or one of the `/ \ : * ? " < > |` [the naming section](../SKILL.md#naming) forbids — is refused and written nowhere.
+  - The slug names one file inside that directory and nothing else, so a record whose slug is not a filename is refused and written nowhere.
     - Every slug a member writes is a URL hash, an ASIN, or a name it chose itself, so the rule costs a real one nothing and keeps an assembled record from reaching outside its type's folder.
+    - A slug is not a filename where it is one of these:
+      - blank
+      - opening with a dot
+      - carrying edge whitespace
+      - carrying a control character
+      - carrying one of the `/ \ : * ? " < > |` [the naming section](../SKILL.md#naming) forbids
   - A field name outside the property-key grammar — ASCII letters, digits and `_`, never opening with a digit, which `snake_case` already satisfies — is refused the same way, and the whole record with it.
     - A wrong *value* is kept as a quoted scalar and reported by `kboat-validate`; a name has no such fallback, since quoting it puts the property outside what the reader can decode and so beyond both the next write and the validator.
     - A property a human hand-added under a name of their own is a different matter — the write carries it back untouched (below).
@@ -95,13 +101,21 @@ An evicted file needs none of this: it keeps its name ([the eviction check](prec
 **A skill step that reads frontmatter from a note folder, or from one note by slug, does it through `kboat-note list`, never a glob, `ls`, or a direct read.**
 A glob reads a folder the OS refused to list as empty, and a direct read leaves each step to tell a refusal from an absence by itself; the command reports each of those instead of answering around it.
 `kboat-note list --type <type>` prints `{notes, anomalies, counts}`, each note a `{slug, path, frontmatter}` from the folder `DIR_BY_TYPE` names, read through `list_note_dir`.
-Its `anomalies` are `{path, error}` entries: one per note that could not be read or parsed, one per field a listed note holds in a shape the frontmatter reader does not model (the note is listed without it) or names on more than one line (the note is listed with the last), which are the fields `kboat-validate` reports as `missing_field` and `repeated_key`, and one under the folder's own name where the folder is absent, not a directory, or refused, which also exits 1 ([Vault preconditions](../SKILL.md#vault-preconditions)).
+Its `anomalies` are `{path, error}` entries:
+
+- one per note that could not be read or parsed
+- one per field a listed note holds in a shape the frontmatter reader does not model (the note is listed without it), which `kboat-validate` reports as `missing_field`
+- one per field a listed note names on more than one line (the note is listed with the last), which `kboat-validate` reports as `repeated_key`
+- one under the folder's own name where the folder is absent, not a directory, or refused, which also exits 1 ([Vault preconditions](../SKILL.md#vault-preconditions))
+
+Options narrow what it answers:
 
 - `--slug <slug>` answers that one name as the writer resolves it, as "A name is asked about through `kboat.io_utils`" gives: a note, an anomaly for whatever else holds the name, or neither where the name is free.
   - Where no listed name is exactly `<slug>.md`, it asks the volume through `name_occupied`, so on one that folds case, as APFS does by default, the note it names is the one the write would merge into.
 - `--field <name>` (repeatable) cuts each note's `frontmatter`, and its unreadable-field entries, to those fields.
 - `--flagged <name>` (repeatable) keeps only the notes whose boolean field is `true`, and a note it drops reports an unreadable field only where that is the flag.
-- Neither drops a note that could not be read, since nothing shows it to fail them.
+
+Neither `--field` nor `--flagged` drops a note that could not be read, since nothing shows it to fail them.
 
 The step names every anomaly beside its answer.
 Where the folder could not be read, it says so in place of the answer, because the set is then empty and an empty set is what a folder with nothing in it looks like.

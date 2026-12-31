@@ -7,7 +7,11 @@ Read this when a change touches more than one module or the Python ↔ skills co
 ## The split: deterministic Python vs. LLM
 
 Everything verifiable and cheap is plain Python — fetching, feed/scrape parsing, discovery, URL canonicalization, the seen-store, and the vault writer.
-The LLM owns only the genuinely fuzzy judgments, among them picking what to register from discovery's candidates (at site registration, and again when a scrape site self-heals), authoring the descriptions `query-new` searches on (ad hoc — no skill drives it yet), and per-page keep/drop at run time.
+The LLM owns only the genuinely fuzzy judgments, among them:
+
+- picking what to register from discovery's candidates (at site registration, and again when a scrape site self-heals)
+- authoring the descriptions `query-new` searches on (ad hoc — no skill drives it yet)
+- per-page keep/drop at run time
 
 A single `feed-filter <subcommand>` CLI emitting JSON on stdout is the **only** contract between the Python core and the Claude Code skills.
 Skills never reach into Python internals.
@@ -21,7 +25,10 @@ Same-host sites are serialized within one worker, and the seen-store filter stay
 
 Pure primitives:
 
-- `config.py` — what the environment sets: the env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`, `FEED_FILTER_LOG_DIR`), plus `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`, and the Exa key.
+- `config.py` — what the environment sets:
+  - the env-overridable paths (`FEED_FILTER_DB`, `FEED_FILTER_SITES`, `FEED_FILTER_SELECTION`, `FEED_FILTER_LOG_DIR`)
+  - `vault_path()`, the `Feeds/`-note vault root read from `OBSIDIAN_VAULT_PATH`
+  - the Exa key
 - `kboat.canonical` (in the `kboat` package, not this one) — URL canonicalization.
   - **Always dedupe on `canonical_url`, never the raw URL.**
   - It lives there because the vault's note slug is the hash of the same canonical form, so a second copy would let a `Feeds/` note and the seen-store that gates it disagree about what one page is.
@@ -84,9 +91,13 @@ The forum kind extends the existing abstractions — `SiteConfig.kind == "forum"
 
 New modules:
 
-- `discourse.py` — URL derivation (`latest_feed_url`, `top_feed_url`, `topic_json_url`), topic-id extraction (`topic_id_from_url`), and JSON parsing (`parse_topic` → `ForumTopic` + `list[ForumPost]`, reading `post_stream.posts` and taking each post's like count from `actions_summary id==2`).
-  - All HTTP and RSS goes through the reused `fetch`/`parse_feed` primitives.
-- `forum_store.py` — the post-grain dedupe authority in its own two tables: `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`, and `judged_topics` / `seen_posts` reading a window's verdicts back for a replay.
+- `discourse.py` — what is Discourse's own, over the reused `fetch`/`parse_feed` primitives that all HTTP and RSS goes through:
+  - URL derivation (`latest_feed_url`, `top_feed_url`, `topic_json_url`)
+  - topic-id extraction (`topic_id_from_url`)
+  - JSON parsing (`parse_topic` → `ForumTopic` + `list[ForumPost]`, reading `post_stream.posts` and taking each post's like count from `actions_summary id==2`)
+- `forum_store.py` — the post-grain dedupe authority in its own two tables.
+  - `admit_topic` / `set_op_verdict` / `is_post_seen` / `record_post` / `due_topics` / `finalize_poll` / `last_like_count`
+  - `judged_topics` / `seen_posts`, reading a window's verdicts back for a replay
 - `forum_pipeline.py` — `admit_from_feeds` (RSS ingestion + Rule-A candidate emission + the `zero_links` zero-admission signal) and `gather_forum` (due-topic Rule-B candidate assembly + `polled_topics` finalize worklist).
 - `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with what that run decided.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
@@ -160,7 +171,10 @@ The scheduled run is `run-scheduled`, which no skill drives: it reports a scrape
   - an article site: discover → pick cluster → `add-site`;
   - a Discourse forum: confirm the instance → infer `--forum-subject` → `add-forum`.
 - `kboat-feed-run` — a manual article run: `run-articles` (gather → haiku keep/drop → write) → self-heal → run summary.
-- `kboat-manage-feed-sites` — ad-hoc pause/resume via `disable-site`/`enable-site`, on/off status from `list-sites`, and the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command).
+- `kboat-manage-feed-sites` — for sites already registered:
+  - ad-hoc pause/resume via `disable-site`/`enable-site`
+  - on/off status from `list-sites`
+  - the fix for a site that moved (a hand-edit of the one URL field in `sites.toml`, plus a `resnapshot-site` for a **scrape** site whose article URLs changed — the feed path has no such command)
 - `kboat-forum-run` — a manual forum run: `run-forum` (gather → Rule-A (Sonnet) / Rule-B (haiku) judgment → write → poll advance) → run summary.
   - Rule A is on the stronger model because the cross-domain call (native subject excluded, ecosystem tooling is not cross-domain) proved too subtle for haiku in practice.
 
@@ -169,7 +183,12 @@ The scheduled run is `run-scheduled`, which no skill drives: it reports a scrape
 These are the rules a multi-module change must preserve, each named with where it is enforced.
 The user-facing narrative of the observable behavior is README's "Failure and self-heal behavior" — keep the two in sync.
 
-- **Never-lost over never-duplicated.** `article_run` writes the note *then* records seen, recording only on success (`judged_run.guarded_write`); `write_feed_note` raises `VaultError` on a write the writer refused, `VaultLockedError` when the vault lock's wait expires, `VaultLockUnavailableError` when that lock cannot be operated at all, and lets an `OSError` from the atomic write propagate (`vault.py`), so a failed write is never recorded as seen.
+- **Never-lost over never-duplicated.** `article_run` writes the note *then* records seen, recording only on success (`judged_run.guarded_write`).
+  - A failed write is never recorded as seen, since `write_feed_note` (`vault.py`) raises:
+    - `VaultError` on a write the writer refused
+    - `VaultLockedError` when the vault lock's wait expires
+    - `VaultLockUnavailableError` when that lock cannot be operated at all
+    - the atomic write's own `OSError`, which it lets propagate
   - `VaultLockedError` and `VaultRepeatedKeyError` are the two that do not recur for the run as a whole — the holder finishes, and a repeated key concerns one note — so `run-articles` and `run-forum` record each as the entry's `outcome` and carry on rather than stopping (`judged_run.guarded_write`).
   - A judging error still writes the note (title or URL fallback) before recording.
   - The only duplicate window is a crash in the gap between write and record — and the hash-named upsert makes even that re-run write idempotent, so nothing duplicates.
@@ -250,6 +269,8 @@ The user-facing narrative of the observable behavior is README's "Failure and se
       - The last of those is deliberate: the admission already reported the site reachable, so a chronically raising Rule-B gather is surfaced every run through `unexpected_error` instead.
     - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered twice, a few seconds apart, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
   - `cmd_new_entries` mirrors this for article sites, which fetch a single feed/index: it increments when `gathered.error is not None` and resets otherwise, and a `zero_links` scrape (a pattern that matched nothing, not an outage) does **not** increment — the flag itself rather than this counter surfaces the site.
-  - At `site_health.PERSISTENT_FAILURE_RUNS` the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways: `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do), and both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all.
+  - At `site_health.PERSISTENT_FAILURE_RUNS` the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways:
+    - `run-scheduled` notifies it (`scheduled.notification` owns which outcomes do)
+    - both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all
   - The CLI never auto-disables — a persistent failure is as often a recoverable migration (the elixirforum subdomain move) as a dead site, so termination stays a human decision.
   - This write is **operational telemetry, outside the never-lost dedupe authority**: it touches no `seen`/`forum_post_seen`/`forum_watch`/`completed_polls` state, so a crash after it costs at most one extra increment on a failure that would recur anyway — never a lost post.

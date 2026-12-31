@@ -18,7 +18,14 @@ A session or a run acts on those files as they stand, so a copy that has stopped
 Carry a pointer and whatever you add, and name the owner where the pointer sits rather than expecting the reader to find it in an index.
 Treat a copy you find as a defect, not as something to keep in sync.
 
-A copy stands only where its reader has to act on the values and will not be opening the owner — a step that executes a precondition, a procedure that branches, a table the schema is checked against, a `description` the harness matches, an invariant put where a local edit would trip over it.
+A copy stands only where its reader has to act on the values and will not be opening the owner, for example:
+
+- a step that executes a precondition
+- a procedure that branches
+- a table the schema is checked against
+- a `description` the harness matches
+- an invariant put where a local edit would trip over it
+
 Carry only what that reader acts on, leave the reason to the owner, and take a sweep obligation in place of the ban.
 When the fact itself changes, the owner is edited first and the copy after it, never the other way round — the copy is derived from the owner, so writing it first ships a copy of something not yet settled.
 That order opens an interval where the owner has moved and the copy has not, and in it the runtime reader is still on the old rule; an out-of-repo copy stays in that interval until the human applies the draft, so say so where you hand the draft over.
@@ -28,7 +35,13 @@ Those originate where they sit because nothing else has a reader for them, and m
 
 ## The value-set sweep
 
-Adding, dropping, or renaming a value in a set this project commits to — whether a tool emits it or the project declares it for itself — means reconciling, in the same change, every site where the set is named back: one that branches on it, enumerates it, names a single value of it, or counts it.
+Adding, dropping, or renaming a value in a set this project commits to — whether a tool emits it or the project declares it for itself — means reconciling, in the same change, every site where the set is named back:
+
+- one that branches on it
+- one that enumerates it
+- one that names a single value of it
+- one that counts it
+
 Sweep each such file whole rather than the places you remember.
 
 Changing the response a value is owed does the same, and so does writing or editing a list that enumerates the set.

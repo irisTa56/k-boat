@@ -7,7 +7,15 @@ description: Catalogue a GitHub repository into the K-Boat vault, and refresh th
 
 A GitHub repository is a parallel K-Boat kind (`type: repo`): a tagged, searchable bookmark in `Repos/`, with no NotebookLM notebook and no distillation.
 This skill owns the two repo operations — cataloguing one repo, and refreshing the whole catalogue's metadata.
-It defers to **kboat-notes** for the schema, naming, vocabulary, and transitions, and to the **kboat-repos package** (`kboat-repos`) for the work itself (URL parsing, slug, `status`, the `gh` fetch, the classification by a model, the note write, the full-catalogue refresh).
+It defers to **kboat-notes** for the schema, naming, vocabulary, and transitions, and to the **kboat-repos package** (`kboat-repos`) for the work itself:
+
+- URL parsing
+- the slug
+- `status`
+- the `gh` fetch
+- the classification by a model
+- the note write
+- the full-catalogue refresh
 
 ## Prerequisites
 
@@ -90,7 +98,11 @@ Two rules over the whole report, ahead of any per-entry reason. **Escalate** whe
 - more than one note failed for the same reason that no later run clears (`payload`, `note`, `no_such_repo`).
 
 Several notes failing the same way is not a heavier version of one note failing; it is a common cause.
-A `gh` upgrade the fetch cannot survive gives every repo the same non-zero exit; a credential that stops being shown an organisation's private repositories gives each of them `no_such_repo`; a field added to the refresh without the catalogue being migrated gives every un-migrated note a `note` failure — and a repo catalogued that same day carries the new field and refreshes cleanly, so "updated nothing" alone would not notice.
+
+- A `gh` upgrade the fetch cannot survive gives every repo the same non-zero exit.
+- A credential that stops being shown an organisation's private repositories gives each of them `no_such_repo`.
+- A field added to the refresh without the catalogue being migrated gives every un-migrated note a `note` failure — and a repo catalogued that same day carries the new field and refreshes cleanly, so "updated nothing" alone would not notice.
+
 Left to the per-entry classes each reads as an ordinary day, and the catalogue stops refreshing for good with nothing said.
 
 ## Errors
@@ -100,6 +112,9 @@ Detect and report; do not work around.
 - `add` printed an `outcome` other than `created` or `updated` — see "Procedure: catalogue a repo".
 - `refresh` printed a `locked` record in place of its usual output — another run held the vault (kboat-vault-conventions "Durability and the vault lock").
   - It changed nothing: report it without escalating, since the next routine run refreshes the catalogue, and one run by hand can be run again once the holding run has finished.
-- `refresh` `failed` entries (one note this run did not refresh — see "Procedure: refresh the catalogue" step 2 for the six `reason` values, for the one that is escalated — `payload` — and for the whole-report rule that outranks them all), `rename_collisions` (a rename blocked because the slug is spoken for — see step 2 for the three `reason` values and which of them needs a human), and `adopted` (renames healed) — surface them; never delete.
+- From `refresh`, surface these; never delete:
+  - `failed` entries (one note this run did not refresh) — "Procedure: refresh the catalogue" step 2 has the six `reason` values, the one that is escalated (`payload`), and the whole-report rule that outranks them all
+  - `rename_collisions` (a rename blocked because the slug is spoken for) — step 2 has the three `reason` values and which of them needs a human
+  - `adopted` (renames healed)
 - `gh` not authenticated.
   - Stop and report rather than producing empty records.

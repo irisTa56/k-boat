@@ -105,15 +105,17 @@ If a CAPTCHA / "Human Verification" / sign-in page appears and does not clear by
 If the page is **gone** instead of walled — a 404, a removed or retracted article — there is nothing to pull through and no re-run will change that: report what you saw, and take the abandoned ending in step 6 if the user agrees to give it up.
 
 - **PDF**: save it to `<vault>/PDFs/<slug>.pdf`, only where Scope's check found no file there that verifies.
-  - **Preferred capture, in either browser — same-origin in-page fetch.** Once the browser has cleared the wall, its cookies (e.g. Cloudflare's `cf_clearance`) carry the clearance, so the most reliable way to get the bytes is to let the page fetch them: navigate the tab to a same-origin HTML page on the host, then run in-page JavaScript (`javascript_tool`) that does `fetch("<pdfUrl>", {credentials:"include"})`, checks the first bytes are `%PDF-`, and triggers a download via an `<a download="<slug>.pdf">` of the blob.
-    - The same-origin page is the article's own HTML page: for an ACM `/doi/pdf/<doi>` PDF, the abstract `/doi/<doi>`; for a Springer `/content/pdf/<doi>.pdf`, the article `/article/<doi>`.
-    - Loading that page is often the whole clearance: in the built-in browser, Springer's challenge passed on it with nothing asked of the user.
-    - Both browsers write the file to `~/Downloads`; move it into the vault.
-    - The file may take a moment to appear, so poll briefly rather than concluding failure on the first miss.
-      - Look with `find ~/Downloads -maxdepth 1 -newermt "-3 minutes" -name '<slug>*'`, not `ls ~/Downloads | grep`: the rtk hook rewrites `ls`'s output, and the listing can miss a file that is there.
-    - In Chrome, two more things to expect:
-      - Do **not** try to click the inline PDF viewer's download button — its controls live in a closed shadow DOM and are not reachable.
-      - Chrome may raise a **"download multiple files" permission popup** the user must approve (the JS download counts as an automatic download); the built-in browser saved the file with no prompt.
+  - **Preferred capture, in either browser — same-origin in-page fetch.** Once the browser has cleared the wall, its cookies (e.g. Cloudflare's `cf_clearance`) carry the clearance, so the most reliable way to get the bytes is to let the page fetch them.
+    1. Navigate the tab to a same-origin HTML page on the host.
+       - The same-origin page is the article's own HTML page: for an ACM `/doi/pdf/<doi>` PDF, the abstract `/doi/<doi>`; for a Springer `/content/pdf/<doi>.pdf`, the article `/article/<doi>`.
+       - Loading that page is often the whole clearance: in the built-in browser, Springer's challenge passed on it with nothing asked of the user.
+    2. Run in-page JavaScript (`javascript_tool`) that does `fetch("<pdfUrl>", {credentials:"include"})`, checks the first bytes are `%PDF-`, and triggers a download via an `<a download="<slug>.pdf">` of the blob.
+       - Both browsers write the file to `~/Downloads`; move it into the vault.
+       - The file may take a moment to appear, so poll briefly rather than concluding failure on the first miss.
+         - Look with `find ~/Downloads -maxdepth 1 -newermt "-3 minutes" -name '<slug>*'`, not `ls ~/Downloads | grep`: the rtk hook rewrites `ls`'s output, and the listing can miss a file that is there.
+       - In Chrome, two more things to expect:
+         - Do **not** try to click the inline PDF viewer's download button — its controls live in a closed shadow DOM and are not reachable.
+         - Chrome may raise a **"download multiple files" permission popup** the user must approve (the JS download counts as an automatic download); the built-in browser saved the file with no prompt.
   - After moving it, **verify the saved file starts with `%PDF-`** and is non-trivial in size.
   - If it is not a real PDF (still a challenge), the wall still stands: from the built-in browser, go on to Chrome per step 2; from Chrome, report and stop — leave `blocked: true`.
 - **Web page**: capture the rendered article text (`get_page_text` / `read_page`, which both browsers have) once the real article is on screen, and write it to a temp file.
@@ -126,10 +128,17 @@ If neither browser in step 2 is usable, or none that is gets past the wall, ask 
 
 ### Step 5: Finish ingestion
 
-**Finish ingestion** per kboat-notes [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source): `create` (read `.notebook.id`) → set chat persona → add the source, reading the returned source id from the `--json` output → `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`, branching on `.status` and **not** the exit code (which merges `not_found` and `error`, whose handling is opposite) → verify extraction (`fulltext <source_id> --notebook <id> -o <tmpfile> --force`) → capture `summary`/`topics` (kboat-notes [capture summary and topics](../kboat-notes/references/procedures.md#procedure-capture-summary-and-topics)).
+**Finish ingestion** per kboat-notes [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source):
+
+1. `create` (read `.notebook.id`).
+2. Set the chat persona.
+3. Add the source, reading the returned source id from the `--json` output.
+4. Run `notebooklm --quiet source wait <source_id> --notebook <id> --timeout 90 --json 2>/dev/null`, branching on `.status` and **not** the exit code (which merges `not_found` and `error`, whose handling is opposite).
+5. Verify extraction (`fulltext <source_id> --notebook <id> -o <tmpfile> --force`).
+6. Capture `summary`/`topics` (kboat-notes [capture summary and topics](../kboat-notes/references/procedures.md#procedure-capture-summary-and-topics)).
 
 A `not_found` or `timeout` is a non-verdict, so re-run the wait once — in a fresh Bash call, or two 90s waits blow the 120s budget — rather than discard a human-assisted capture.
-Any status but `ready` surviving that is the notebook-not-built ending in step 6.
+Any status but `ready` surviving that is the notebook-not-built ending in Step 6: Report.
 kboat-notes owns the full status policy.
 The add differs by branch:
 
