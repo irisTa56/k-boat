@@ -36,12 +36,13 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - The report prints as JSON and is kept with each call's answer under `~/.k-boat/logs/` or `$KBOAT_LOG_DIR`; the module's docstring has its keys and exit codes.
 - `kboat-distill` — distils what was read into the knowledge base.
   - `run` is the whole phase: it keeps the cooldown clock, discards the notebooks of dismissed sources, and takes every ripe source and Kindle book in turn, but for a source whose quiz is still to be made.
-  - `source <slug>` takes one ripe source, and `book <asin>` one ripe Kindle book from the body of its note, in this order:
+  - `source <slug>` takes one ripe source, in this order:
     1. It reads the notebook.
     2. It saves its infographic.
     3. It writes the concept notes and the day's review section.
     4. It stamps `distilled_in`.
     5. Only then it discards the notebook, unless the source is `keep` or a quiz still holds it.
+  - `book <asin>` takes one ripe Kindle book from the body of its note, since a book has no notebook, and so no infographic: it writes the concept notes and the review section, then stamps `distilled_in`.
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
