@@ -256,7 +256,7 @@ views:
 
 A standalone Base in `Bases/`, `Repos.base`, over `type == "repo"`, with an **All** catalogue plus focused **By role** / **By domain** style views.
 Titles show through a `title_link` formula because the file is hash-named, and a `url_link` formula makes the GitHub URL clickable.
-Every filter is a plain boolean or an `==` over an always-present property (`role`, `status`, `archived`) — never a date-emptiness test, the same rule the Sources Base follows.
+Every filter is a plain boolean or an `==` over an always-present property (`role`, `status`, `archived`), per the [Base-authoring discipline](../../kboat-vault-conventions/SKILL.md#base-authoring-discipline).
 
 ```yaml
 filters:

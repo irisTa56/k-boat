@@ -64,7 +64,7 @@ A feed note has no destructive routine action and no cooldown, so its lifecycle 
 ## Feeds Base
 
 A standalone Base in the vault's `Bases/` folder, `Feeds.base`, over `type == "feed"`, gives the human four table views of the triage queue.
-Every filter is a plain boolean over an always-present property, per the Base-authoring discipline in `kboat-vault-conventions` — never a `!=` over a possibly-missing property, never a date-emptiness test.
+Every filter is a plain boolean over an always-present property, per the [Base-authoring discipline](../kboat-vault-conventions/SKILL.md#base-authoring-discipline).
 
 The column set is driven by the triage motion: read the summary, open the page when it looks worth it, tick a checkbox.
 Every step has to be reachable without scrolling sideways, so a view carries only what that motion needs — the card, and the three checkboxes.
