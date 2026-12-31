@@ -28,7 +28,7 @@ from kboat.lock import VaultLockedError
 from kboat.model_call import Runner
 from kboat.naming import note_slug
 from kboat.nblm import NotebookLM
-from kboat.queue.captures import list_captures, remove_capture
+from kboat.queue.captures import list_captures, put_aside, remove_capture
 from kboat.repos.catalogue import CATALOGUED, Catalogued, catalogue
 from kboat.repos.catalogue import Outcome as Ending
 from kboat.repos.gather import Verdict
@@ -95,7 +95,7 @@ def drain(
         if not github:
             return _Capture(path, url, slug, title)
         if time.monotonic() >= until:
-            return _unstarted(url, Outcome.RETRY, _OUT_OF_TIME)
+            return _out_of_time(url)
         record = gather(url, today=date.fromisoformat(today))
         if record["status"] in (Verdict.OK, Verdict.ERROR_META, Verdict.DEFECT_PAYLOAD):
             add_repo(path, record)
@@ -113,13 +113,13 @@ def drain(
             done = catalogue(record, vault=vault, today=today, calls=calls)
         except Exception as exc:  # noqa: BLE001
             done = Catalogued(record["url"], record["slug"], Ending.NEEDS_HUMAN, _broke(exc))
-        kept = settle(path, done.warnings, settled=done.outcome in CATALOGUED)
+        kept = settle(path, done.warnings, stands=done.outcome in CATALOGUED)
         repos[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls.records}
 
     def ingest(capture: _Capture) -> None:
         calls = Calls(runner)
         if time.monotonic() >= until:
-            done = _unstarted(capture.url, Outcome.RETRY, _OUT_OF_TIME)
+            done = _out_of_time(capture.url)
         else:
             try:
                 done = ingest_page(
@@ -138,18 +138,27 @@ def drain(
         ended(capture.path, done, calls.records)
 
     def ended(path: str, done: Ingest, calls: list[dict[str, Any]]) -> None:
-        kept = settle(path, done.warnings, settled=done.outcome not in UNSETTLED)
+        if done.reason == _OUT_OF_TIME:
+            kept: object = "kept"
+        else:
+            kept = settle(path, done.warnings, stands=done.outcome not in UNSETTLED)
         captures[path] = {"path": path, **asdict(done), "capture": kept, "calls": calls}
 
-    def settle(path: str, warnings: list[str], *, settled: bool) -> object:
-        """Remove a capture a note stands for, and say what became of it."""
-        if not settled:
-            return "kept"
+    def settle(path: str, warnings: list[str], *, stands: bool) -> object:
+        """Take a tried capture out of the queue, and say what became of it: it is removed
+        where a note stands for it, and put aside where none does."""
         try:
-            return remove_capture(vault, path)["status"]
-        except (VaultLockedError, OSError) as exc:
-            warnings.append(f"the capture could not be removed: {exc}")
+            if stands:
+                return remove_capture(vault, path)["status"]
+            put_aside(vault, path)
+        except VaultLockedError as exc:
+            warnings.append(f"the capture is still in the queue: {exc}")
             return "kept"
+        except OSError as exc:
+            done = "removed" if stands else "put aside"
+            warnings.append(f"the capture could not be {done}: {exc}")
+            return "stuck"
+        return "failed"
 
     with ThreadPoolExecutor(_WORKERS) as pool:
         by_slug: dict[str, list[_Capture]] = {}
@@ -200,6 +209,10 @@ def drain(
 
 def _unstarted(url: str, outcome: Outcome, reason: str) -> Ingest:
     return Ingest(url, "", outcome, reason)
+
+
+def _out_of_time(url: str) -> Ingest:
+    return _unstarted(url, Outcome.RETRY, _OUT_OF_TIME)
 
 
 def _broke(exc: Exception) -> str:

@@ -58,6 +58,11 @@ def _outcomes(report: dict[str, Any]) -> list[tuple[str, str]]:
     return [(i["outcome"], i["capture"]) for i in report["captures"]]
 
 
+def _failed(world: World, path: Path) -> bool:
+    """Whether the capture was put aside, where the next run does not take it."""
+    return (world.vault / "Queue" / "Failed" / path.name).exists()
+
+
 def test_every_capture_is_ingested_and_removed(queue: World) -> None:
     paths = [_capture(queue, n, f"https://example.com/{n}") for n in range(6)]
 
@@ -117,9 +122,10 @@ def test_a_capture_is_removed_only_where_a_note_settles_it(
     report = _drain(queue)
 
     settled = status is WaitStatus.ERROR
-    expected = ("blocked", "removed") if settled else ("retry", "kept")
+    expected = ("blocked", "removed") if settled else ("retry", "failed")
     assert _outcomes(report) == [expected]
-    assert path.exists() is not settled
+    assert not path.exists()
+    assert _failed(queue, path) is not settled
 
 
 def test_a_capture_that_could_not_be_removed_says_so(queue: World) -> None:
@@ -136,8 +142,32 @@ def test_a_capture_that_could_not_be_removed_says_so(queue: World) -> None:
 
     (done,) = _drain(queue)["captures"]
 
-    assert (done["outcome"], done["capture"]) == ("ingested", "kept")
+    assert (done["outcome"], done["capture"]) == ("ingested", "stuck")
     assert any("capture" in w for w in done["warnings"])
+
+
+def test_a_capture_put_aside_is_tried_again_only_once_put_back(queue: World) -> None:
+    path = _capture(queue, 1, URL)
+    queue.nblm.failing = {"create_notebook"}
+    _drain(queue)
+    queue.nblm.failing = set()
+
+    assert _drain(queue)["captures"] == []
+
+    (queue.vault / "Queue" / "Failed" / path.name).rename(path)
+    assert _outcomes(_drain(queue)) == [("ingested", "removed")]
+
+
+def test_a_failed_capture_that_could_not_be_put_aside_says_so(queue: World) -> None:
+    path = _capture(queue, 1, URL)
+    (queue.vault / "Queue" / "Failed").write_text("a file where the folder should be")
+    queue.nblm.failing = {"create_notebook"}
+
+    (done,) = _drain(queue)["captures"]
+
+    assert (done["outcome"], done["capture"]) == ("retry", "stuck")
+    assert any("put aside" in w for w in done["warnings"])
+    assert path.exists()
 
 
 def test_one_capture_that_breaks_costs_only_itself(queue: World) -> None:
@@ -154,9 +184,9 @@ def test_one_capture_that_breaks_costs_only_itself(queue: World) -> None:
 
     report = _drain(queue)
 
-    assert _outcomes(report) == [("needs_human", "kept"), ("ingested", "removed")]
+    assert _outcomes(report) == [("needs_human", "failed"), ("ingested", "removed")]
     assert "a bug" in report["captures"][0]["reason"]
-    assert broken.exists()
+    assert _failed(queue, broken)
 
 
 @pytest.mark.parametrize(
@@ -168,9 +198,9 @@ def test_a_capture_with_no_usable_url_is_left_for_a_person(queue: World, body: s
 
     report = _drain(queue)
 
-    assert _outcomes(report) == [("needs_human", "kept")]
+    assert _outcomes(report) == [("needs_human", "failed")]
     assert report["captures"][0]["reason"]
-    assert path.exists()
+    assert _failed(queue, path)
 
 
 def test_what_is_not_a_capture_is_an_anomaly_left_unread(queue: World) -> None:
@@ -229,14 +259,14 @@ def test_a_repository_is_catalogued_and_its_capture_removed(queue: World) -> Non
     assert (queue.vault / "Repos" / f"{note_slug(REPO)}.md").exists()
 
 
-def test_a_repository_the_model_did_not_judge_keeps_its_capture(queue: World) -> None:
+def test_a_repository_the_model_did_not_judge_puts_its_capture_aside(queue: World) -> None:
     path = _capture(queue, 1, REPO)
     queue.answers["classify_repo"] = "overloaded"
 
     (done,) = _drain(queue, gathered=GATHERED)["repos"]
 
-    assert (done["outcome"], done["capture"]) == ("retry", "kept")
-    assert path.exists()
+    assert (done["outcome"], done["capture"]) == ("retry", "failed")
+    assert _failed(queue, path)
 
 
 def test_a_repository_that_breaks_the_code_stops_no_other_capture(queue: World) -> None:
@@ -245,7 +275,7 @@ def test_a_repository_that_breaks_the_code_stops_no_other_capture(queue: World) 
 
     report = _drain(queue, gathered={**GATHERED, "fields": None})
 
-    assert [(r["outcome"], r["capture"]) for r in report["repos"]] == [("needs_human", "kept")]
+    assert [(r["outcome"], r["capture"]) for r in report["repos"]] == [("needs_human", "failed")]
     assert _outcomes(report) == [("ingested", "removed")]
 
 
@@ -267,7 +297,7 @@ def test_a_github_link_that_is_no_repository_is_a_source(queue: World, verdict: 
     ("verdict", "outcome"),
     [(Verdict.ERROR_META, "retry"), (Verdict.DEFECT_PAYLOAD, "needs_human")],
 )
-def test_a_repository_gh_could_not_describe_keeps_its_capture(
+def test_a_repository_gh_could_not_describe_puts_its_capture_aside(
     queue: World, verdict: Verdict, outcome: str
 ) -> None:
     path = _capture(queue, 1, "https://www.github.com/a/b")
@@ -277,9 +307,9 @@ def test_a_repository_gh_could_not_describe_keeps_its_capture(
     )
 
     (done,) = report["repos"]
-    assert (done["outcome"], done["capture"]) == (outcome, "kept")
+    assert (done["outcome"], done["capture"]) == (outcome, "failed")
     assert "HTTP 502" in done["reason"]
-    assert path.exists()
+    assert _failed(queue, path)
 
 
 # The time limit

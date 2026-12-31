@@ -1,10 +1,11 @@
-"""Read the vault's queue folder, and delete a capture from it."""
+"""Read the vault's queue folder, and take a capture out of it."""
 
 from pathlib import Path
 
 from kboat.cli import scan_required_dir
 from kboat.frontmatter import PLAIN_READ_ERRORS
 from kboat.lock import vault_lock
+from kboat.schema import FAILED_DIR
 
 from .parse import is_capture_name, parse_capture
 
@@ -55,3 +56,17 @@ def remove_capture(vault: Path, rel: str) -> dict[str, object]:
         else:
             status = "removed"
     return {"path": rel, "status": status}
+
+
+def put_aside(vault: Path, rel: str) -> None:
+    """Move one capture into the queue's folder for failed ones, under the vault lock.
+
+    Nothing reads that folder, so the capture is tried again only once a person moves it
+    back. One of its name already there is an earlier copy of the same capture, whose name
+    is the moment it was made, and is replaced.
+    """
+    capture = vault / rel
+    with vault_lock(vault):
+        aside = vault / FAILED_DIR
+        aside.mkdir(exist_ok=True)
+        capture.replace(aside / capture.name)
