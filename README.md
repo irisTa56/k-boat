@@ -53,7 +53,7 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
   - Keep it out of the folders of your own notes above, where the pick would read it as a recent note too; the other notes in the folder you keep it in are yours alone, and K-Boat reads none of them.
 - `Bases/` — the standalone Bases, one `.base` file each:
   - `Sources.base`:
-    - a Today view of the day's picks and what you are mid-read, shown by default;
+    - a Today view of the day's picks, the web pages ingested since they were made, and what you are mid-read, shown by default;
     - to-read views — all-unread, plus web and PDF subsets;
     - a Shelf view of the read-later sources;
     - a Holding view of every filed source and its lifecycle state;
