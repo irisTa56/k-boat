@@ -1,6 +1,7 @@
 """Shared fixtures and helpers for the `kboat` suite."""
 
 import fcntl
+import gc
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -27,6 +28,17 @@ def _names_under(root: Path) -> frozenset[str]:
 _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
+@pytest.fixture(autouse=True, scope="session")
+def collect_garbage_within_the_last_test() -> Iterator[None]:
+    """Have a handle leaked into a reference cycle fail the last test.
+
+    Pytest collects what is left once the session is over too, but a `pytest-xdist`
+    worker loses a failure that comes that late, and the run passes.
+    """
+    yield
+    gc.collect()
+
+
 @pytest.fixture(autouse=True)
 def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Keep every vault lock a test takes, and every log it writes, out of the real home.
@@ -43,7 +55,8 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
         mp.setenv("KBOAT_LOG_DIR", str(tmp_path_factory.mktemp("logs")))
         yield
     assert _names_under(_REAL_LOCK_ROOT) == _REAL_LOCK_NAMES, (
-        f"a test created something under {_REAL_LOCK_ROOT}"
+        f"something was created under {_REAL_LOCK_ROOT} since the suite started, by this test, "
+        "an earlier one, or one in another `pytest-xdist` worker"
     )
 
 
