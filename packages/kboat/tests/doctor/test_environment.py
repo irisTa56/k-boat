@@ -1,18 +1,22 @@
-"""The `environment` check, with uv faked except in the one test that runs it."""
+"""The `environment` check and the sync that repairs what it finds, with uv faked except in
+the tests that run it."""
 
 import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from kboat.doctor import core
-from kboat.doctor.core import Status, check_environment
+from kboat.doctor.core import Status, check_environment, sync_command
 
 OUTDATED = "error: The environment is outdated; run `uv sync` to update the environment"
 
-# Taken before the doctor fixtures replace it, for the one test that runs uv.
+# Taken before the doctor fixtures replace it, for the tests that run uv.
 REAL_RUN = subprocess.run
+
+PYTHON = f"{sys.version_info[0]}.{sys.version_info[1]}"
 
 Uv = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -122,3 +126,45 @@ def test_every_invocation_is_bounded_and_asks_about_this_checkout(
     assert {"--no-dev", "--offline"} <= set(args)
     assert kwargs["cwd"] == root
     assert kwargs["timeout"]
+
+
+def _project(root: Path, requires_python: str) -> Path:
+    """A project named as this one's package, with an environment, and a file in that which
+    is gone once uv makes the environment anew."""
+    root.mkdir()
+    (root / "pyproject.toml").write_text(
+        f'[project]\nname = "kboat"\nversion = "0"\nrequires-python = "{requires_python}"\n'
+    )
+    REAL_RUN(
+        ["uv", "venv", "--quiet", "--offline", "--no-project", "--python", sys.executable, ".venv"],
+        cwd=root,
+        check=True,
+    )
+    kept = root / ".venv" / "kept"
+    kept.touch()
+    return kept
+
+
+def test_the_sync_makes_an_environment_that_the_check_finds_in_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = _project(tmp_path / "project", f"=={PYTHON}.*")
+    ran = REAL_RUN(sync_command(tmp_path / "project"), capture_output=True, text=True, check=False)
+    assert ran.returncode == 0, ran.stderr
+    assert kept.exists()
+    monkeypatch.setattr(subprocess, "run", REAL_RUN)
+    monkeypatch.setattr(core, "checkout", lambda: tmp_path / "project")
+    assert check_environment().status == Status.OK
+
+
+def test_the_sync_makes_no_environment_anew_for_another_python(tmp_path: Path) -> None:
+    """One made anew would hold kboat's packages alone, and none of the other members'."""
+    kept = _project(tmp_path / "project", f"<{PYTHON}")
+    ran = REAL_RUN(sync_command(tmp_path / "project"), capture_output=True, text=True, check=False)
+    assert ran.returncode != 0
+    assert kept.exists()
+
+
+def test_the_sync_touches_no_more_than_the_check_asks_about() -> None:
+    """Without either, it would take out the dev tools, or wait on the network."""
+    assert {"--inexact", "--no-dev", "--offline", "--no-active"} <= set(sync_command(Path("/c")))
