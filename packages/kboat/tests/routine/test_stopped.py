@@ -61,7 +61,7 @@ try:
     at_work.with_suffix(".part").write_text(str(os.getpid()))
     at_work.with_suffix(".part").rename(at_work)
     time.sleep(60)
-finally:
+except KeyboardInterrupt:
     asked.write_text("asked")
     time.sleep(CLEANING)
     cleaned.write_text("cleaned up")

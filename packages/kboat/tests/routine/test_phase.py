@@ -201,8 +201,8 @@ def test_a_process_that_left_the_phase_s_group_does_not_hold_the_run(
     assert end.printed == "said \u00e9\n"
 
 
-# Says in one file that it is at work, and in another that it cleaned up after itself,
-# which takes it a moment.
+# Says in one file that it is at work, and in another that it cleaned up after itself, which
+# takes it a moment and which it does only where it is asked to end.
 _TIDY = """\
 import sys, time
 from pathlib import Path
@@ -210,7 +210,7 @@ from pathlib import Path
 try:
     Path(sys.argv[1]).write_text("at work")
     time.sleep(60)
-finally:
+except KeyboardInterrupt:
     time.sleep(0.2)
     Path(sys.argv[2]).write_text("cleaned up")
 """
