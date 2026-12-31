@@ -60,11 +60,11 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
     - Anything else at the name — a directory, a symlink leading nowhere — is no run's to free, so write nothing there either and report it for a human.
     - What a caller does instead is its procedure's to say.
 - `Infographics/` — the infographic of each distilled source that has one, named `<slug>.png` ([The infographic](references/studio.md#the-infographic)).
-- `Reviews/` — one `YYYY-MM-DD.md` per date, for the reader to look through; what it holds is [Review note](references/review-note.md#review-note-reviewsmd)'s to say.
+- `Reviews/` — one `YYYY-MM-DD.md` per date, the day's own under [a fixed name](references/review-note.md#a-fixed-name-for-the-days-note) where one is set, for the reader to look through; what it holds is [Review note](references/review-note.md#review-note-reviewsmd)'s to say.
   - So a day's note is no sign that anything was distilled; a section under its `## Distillation` heading is.
   - A distillation run by hand that distilled nothing writes no file, and no date ever gets a second one — what a later run the same day adds to the file it finds is kboat-distill "Review report".
   - Covers both source and Kindle distillation.
-  - Its frontmatter is one field, `done`.
+  - Its frontmatter is `done`, and `date` in one written under a fixed name.
 - `Bases/Sources.base` — a standalone Base listing sources still to read (see [Sources Base](references/bases.md#sources-base)).
 - `Kindles/` — one `type: kindle` note per Kindle book, named by ASIN.
   - No notebook; read on a Kindle and distilled from highlights pasted into the note body. See [Kindle note](references/kindle-note.md#kindle-note-kindlesmd).
@@ -85,7 +85,7 @@ What is specific to K-Boat notes:
 
 - A source note is `Sources/<slug>.md` and a repo note `Repos/<slug>.md`, both named by `kboat-note slug` over the note's own `url` — the queued URL for a source, the constructed canonical GitHub URL for a repo (see [Naming and de-dup](references/repo-note.md#naming-and-de-dup)).
   - Because that `url` is immutable the file is never renamed, and the create procedure de-dups by reading the existing note's `url`, never by filename alone.
-- A Kindle note is named by its ASIN (`Kindles/<ASIN>.md`) and a review report by its date (`Reviews/YYYY-MM-DD.md`) — the non-hash exceptions.
+- A Kindle note is named by its ASIN (`Kindles/<ASIN>.md`) and a review report by its date (`Reviews/YYYY-MM-DD.md`), once its day is over where the day's own has a fixed name — the non-hash exceptions.
 
 ## References
 

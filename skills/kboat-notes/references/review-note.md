@@ -1,6 +1,6 @@
 # Review note (`Reviews/*.md`)
 
-A review report (`Reviews/YYYY-MM-DD.md`, written by the daily run and by kboat-distill) is a plain Markdown document, not a schema'd note: it sits outside `kboat.schema`, so `kboat-note` never writes it and `kboat-validate` never checks it.
+A review report (`Reviews/YYYY-MM-DD.md`, or [a fixed name](#a-fixed-name-for-the-days-note) while it is the day's own, written by the daily run and by kboat-distill) is a plain Markdown document, not a schema'd note: it sits outside `kboat.schema`, so `kboat-note` never writes it and `kboat-validate` never checks it.
 It is the one note to open each day, and holds, from the top:
 
 - the quizzes to answer ([The quizzes](#the-quizzes));
@@ -23,6 +23,26 @@ done: false
   - What hides a note by a property does not see the checkboxes in its body, so the daily run sets it from them ([Checkboxes in the body](#checkboxes-in-the-body)).
   - The reader may tick it too, for a day they want off the list with boxes left unticked, and it stays ticked until something new is added to that note.
   - It is written with the file, since the daily run sets only a `done` that is there.
+- `date` — the day the note is of, only in one written under a fixed name, which does not say it.
+
+## A fixed name for the day's note
+
+`KBOAT_REVIEW_NAME` names the day's own note, without its `.md`, so that something that opens one fixed file, such as a plugin's folder note, opens the review of the day.
+With `Reviews` the day's note is `Reviews/Reviews.md`; unset, it has its date from the start.
+
+- The first write of a day, whether the daily run's or a distillation's, renames the note an earlier day left there to `Reviews/<its date>.md`, and then starts a new one.
+- A link to a review always names the date, so one to the day's own leads nowhere until that rename.
+  - Clicking it in Obsidian before then makes an empty note of that name, which stands in the way of the rename.
+- A day has one note: where `Reviews/<today>.md` is there already and the fixed name does not hold the day, as when the name is set partway through a day, that note is written to until the day ends.
+- Nothing at the fixed name is renamed or written over where one of these holds, and the day's note then has its date for a name, so that no report or distillation waits for a person:
+  - `Reviews/<its date>.md` is taken;
+  - it has no `date`, or one that is no day or a later day;
+  - it cannot be read, or is no file;
+  - `KBOAT_REVIEW_NAME` is itself a path, a name ending in `.md`, or a date.
+- Each daily run says so among what needs a person, and notifies it, until it is put right:
+  - for a name that is taken, move what is worth keeping out of the note that has it, and delete that note;
+  - for a `date`, write the day the note is of, or give the note its date for a name.
+- Before unsetting or changing the variable, rename the note at the fixed name to its date by hand, since nothing looks for it there afterwards.
 
 ## Checkboxes in the body
 
@@ -32,10 +52,11 @@ A quiz to answer has none, since its grades alone say that it was.
 - Ticking one is the reader's own mark that it is dealt with, and does nothing else.
 - One box is the exception, and says in its text what it is for: the one that silences a notebook no note references ([The run's report](#the-runs-report)).
 - Each `kboat-routine` run whose preconditions hold and that writes its report then sets `done: true` on every review of another day with no unticked box left, one that never had a box included.
+  - A review's day is its name, or its `date` where its name is no date.
   - So the day's own review stays on the list whatever it holds, and an older one leaves it at the next run after its last box is ticked.
   - Every task item counts, one the reader wrote included.
   - `done` cleared by hand is set again by the next run where no box is unticked.
-  - A review that cannot be read or written, or has no `done`, is left as it is.
+  - A review that cannot be read or written, or has no `done`, is left as it is, and so is one at the fixed name whose `date` is no day, or a later one.
 - What adds an unticked box to a review the reader has set `done`, a later run or distillation of the same day, sets it back to `false`.
   - A box the reader adds or unticks there does not, so they clear `done` themselves.
 

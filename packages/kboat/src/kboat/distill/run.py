@@ -412,9 +412,10 @@ def _carry_out(
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
             section = _section(material, extraction, plan, written)
             section.infographic = infographic
-            if append(vault, today, section):
+            review, twice = append(vault, today, section)
+            if twice:
                 report["warnings"].append("the day's review already held a section of this reading")
-            report["review"] = {"path": f"{REVIEWS_DIR}/{today}.md", "text": section.text}
+            report["review"] = {"path": f"{REVIEWS_DIR}/{review.name}", "text": section.text}
             if unfinished:
                 report["reason"] = f"not every claim was written: {unfinished}"
                 return False

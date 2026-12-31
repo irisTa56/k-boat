@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from kboat.distill.review import stuck
 from kboat.doctor.core import checkout
 from kboat.io_utils import atomic_write_text
 from kboat.lock import VaultLockedError, vault_lock
@@ -19,7 +20,7 @@ from kboat.studio.review import section
 from .order import SECONDS, argv, stops
 from .phase import Ended, by_hand
 from .report import compose, put, read_ticks, settle
-from .verdict import Finding, findings, line, refused
+from .verdict import Finding, findings, line, misnamed, refused
 
 # How long after a failed refresh of the login it is tried once more, since the command
 # itself does not try again after a passing failure of the network.
@@ -56,6 +57,8 @@ def run(
         _log(today, ends, findings(ends), None)
         raise
     found = findings(ends)
+    if (why := stuck(vault, today)) is not None:
+        found.append(misnamed(why))
     # The log's path stands in the report, so it is written first, and again once what is
     # notified is settled: a run stopped while it waits for the vault notifies nothing.
     log = _log(today, ends, found, None)
@@ -165,7 +168,8 @@ def _write(
     """Put the report in the vault, and say why it is not there where it is not.
 
     The reviews with nothing left to tick are marked too, but in a vault whose preconditions
-    do not hold, which takes the report and no other write.
+    do not hold, which takes the report and no other write but the renaming that makes room
+    for it.
     """
     try:
         with vault_lock(vault, wait_s=wait_s):

@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from kboat.distill.review import as_shown, opened, ticked, undone
-from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
+from kboat.frontmatter import FrontmatterError, is_iso_date, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
-from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
+from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR, review_name
 from kboat.studio.review import HEADING, section
 
 from .order import locked
@@ -124,7 +124,8 @@ def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]] 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
-    path, held = opened(vault, today)
+    day = opened(vault, today)
+    held = day.held
     head, body = _split(undone(held) if _waits(report) else held)
     listed = _QUIZZES.search(body)
     asked = "\n".join(section(quizzes)) if quizzes is not None else listed[0] if listed else ""
@@ -140,7 +141,7 @@ def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]] 
         top = f"{top}\n\n{_READING}".strip("\n")
     # So that a reading distilled later, whose section goes last, is not under the run.
     heading = "" if DISTILLATION_HEADING in body.splitlines() else f"{DISTILLATION_HEADING}\n\n"
-    atomic_write_text(path, f"{head}\n{top}\n\n{report}\n{heading}{body}")
+    day.write(f"{head}\n{top}\n\n{report}\n{heading}{body}")
 
 
 def settle(vault: Path, today: str) -> None:
@@ -151,11 +152,16 @@ def settle(vault: Path, today: str) -> None:
     caller holds the vault lock.
     """
     for path in list_note_dir(vault / REVIEWS_DIR, required=True):
-        if path.stem == today:
-            continue
         try:
             note = path.read_text(encoding="utf-8")
-            if parse_frontmatter(note).get("done") is False and not _waits(note):
+            held = parse_frontmatter(note)
+            day = path.stem if is_iso_date(path.stem) else held.get("date")
+            if day == today:
+                continue
+            if path.stem == review_name() and not (is_iso_date(day) and day < today):
+                # The report asks the reader to say which day it is of.
+                continue
+            if held.get("done") is False and not _waits(note):
                 atomic_write_text(path, set_field(note, "done", "true"))
         except (OSError, UnicodeDecodeError, FrontmatterError) as exc:
             sys.stderr.write(f"{REVIEWS_DIR}/{path.name}: `done` not set: {exc}\n")

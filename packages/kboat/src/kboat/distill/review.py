@@ -7,15 +7,22 @@ but for the `done` flag, which a section with something to check clears.
 """
 
 import errno
+import os
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from kboat.concept.note import Reading, as_text
-from kboat.frontmatter import FrontmatterError, set_field
+from kboat.frontmatter import (
+    NOTE_READ_ERRORS,
+    FrontmatterError,
+    is_iso_date,
+    parse_frontmatter,
+    set_field,
+)
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
-from kboat.schema import REVIEWS_DIR
+from kboat.schema import REVIEWS_DIR, review_name
 
 _OPEN = "（"  # noqa: RUF001
 PROVENANCE_ONLY = "provenance only"
@@ -97,19 +104,94 @@ def as_shown(text: str) -> str:
     return re.sub(r"(?<=%)%|\$", r"\\\g<0>", as_text(text))
 
 
-def opened(vault: Path, today: str) -> tuple[Path, str]:
-    """Where the day's review note is, and what it holds, or what a new one would.
+class _StuckError(Exception):
+    """What stands at the fixed name can neither be written to nor renamed."""
+
+
+@dataclass(frozen=True)
+class Day:
+    """The day's review note: where it is, and what it holds, or what a new one would."""
+
+    path: Path
+    held: str
+    # An earlier day's review that still has the fixed name, and the path its date gives it.
+    earlier: tuple[Path, Path] | None = None
+    # Why the note could not have the fixed name the reader set.
+    stuck: str | None = None
+
+    def write(self, text: str) -> None:
+        """Put `text` in the note, once an earlier day's has left the fixed name. The caller
+        holds the vault lock, and has since `opened`."""
+        if self.earlier is not None:
+            # The write below flushes the folder that holds both names.
+            os.replace(*self.earlier)
+        atomic_write_text(self.path, text)
+
+
+def opened(vault: Path, today: str) -> Day:
+    """The day's review note, under the fixed name where one is set and free for it. Nothing is
+    written or renamed until `Day.write`.
 
     Raises `OSError` or `UnicodeDecodeError` where no writer may put it.
     """
-    path = vault / REVIEWS_DIR / f"{today}.md"
+    folder = vault / REVIEWS_DIR
     # The atomic writer would make a folder the vault lacks.
-    list_note_dir(path.parent, required=True)
-    if file_present(path):
-        return path, path.read_text(encoding="utf-8")
-    if name_occupied(path):
-        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(path))
-    return path, "---\ndone: false\n---\n"
+    list_note_dir(folder, required=True)
+    dated = folder / f"{today}.md"
+    day = Day(dated, "---\ndone: false\n---\n")
+    if (name := review_name()) is not None:
+        try:
+            held, earlier = _at_fixed_name(folder, name, today)
+        except _StuckError as exc:
+            day = replace(day, stuck=str(exc))
+        else:
+            if held is not None:
+                return Day(folder / f"{name}.md", held)
+            new = f"---\ndate: {today}\ndone: false\n---\n"
+            day = Day(folder / f"{name}.md", new, earlier)
+    # Where it is there, the day began in it: the name was set, or was free, only later.
+    if file_present(dated):
+        return replace(day, path=dated, held=dated.read_text(encoding="utf-8"))
+    if name_occupied(dated):
+        raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(dated))
+    return day
+
+
+def _at_fixed_name(
+    folder: Path, name: str, today: str
+) -> tuple[str | None, tuple[Path, Path] | None]:
+    """What the note at the fixed name holds, where it is of `today`, or else the renaming that
+    frees the name, if it takes one."""
+    if Path(name).name != name or name.endswith(".md") or is_iso_date(name):
+        raise _StuckError(f"`KBOAT_REVIEW_NAME` is no name for the day's review: {name}")
+    path = folder / f"{name}.md"
+    shown = f"{REVIEWS_DIR}/{path.name}"
+    try:
+        if not file_present(path):
+            if name_occupied(path):
+                raise _StuckError(f"{shown} is held by something that is not a note")
+            return None, None
+        held = path.read_text(encoding="utf-8")
+        day = parse_frontmatter(held).get("date")
+    except NOTE_READ_ERRORS as exc:
+        raise _StuckError(f"{shown} could not be read: {exc}") from exc
+    if day == today:
+        return held, None
+    if not is_iso_date(day) or day > today:
+        raise _StuckError(f"{shown} has no `date` of today or of a day before it")
+    target = folder / f"{day}.md"
+    if name_occupied(target):
+        raise _StuckError(f"{shown} is of {day}, but {REVIEWS_DIR}/{target.name} is taken")
+    return None, (path, target)
+
+
+def stuck(vault: Path, today: str) -> str | None:
+    """Why the day's review cannot have the fixed name the reader set, if it cannot."""
+    try:
+        return opened(vault, today).stuck
+    except OSError, UnicodeDecodeError:
+        # Whoever writes the review meets the same, and tells it.
+        return None
 
 
 def undone(note: str) -> str:
@@ -142,14 +224,15 @@ def ticked(vault: Path, line: re.Pattern[str]) -> tuple[frozenset[str], list[dic
     return frozenset(found), unread
 
 
-def append(vault: Path, today: str, section: Section) -> bool:
+def append(vault: Path, today: str, section: Section) -> tuple[Path, bool]:
     """Add `section` to the day's review note, made where there is none.
 
-    Returns whether the note already held a section of the same reading. Raises `OSError`
+    Returns the note, and whether it already held a section of the same reading. Raises `OSError`
     or `UnicodeDecodeError` where it was not added. The caller holds the vault lock.
     """
-    path, held = opened(vault, today)
+    day = opened(vault, today)
+    held = day.held
     twice = _source_line(section.reading) in held.splitlines()
     held = undone(held) if section.to_check else held
-    atomic_write_text(path, f"{held.rstrip()}\n\n{section.text}")
-    return twice
+    day.write(f"{held.rstrip()}\n\n{section.text}")
+    return day.path, twice

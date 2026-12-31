@@ -24,7 +24,7 @@ from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR, REVIEWS_DIR, question
 # The directories a run cannot be walked past: every schema-backed type's own
 # directory (so declaring a type requires its folder) plus the two that hold
 # files with no schema. Both of those earn their place: `Queue` is the ingest
-# inbox a run drains, and `Reviews` holds the dated report the distill pass
+# inbox a run drains, and `Reviews` holds the day's report the distill pass
 # *appends* to.
 NOTE_DIRS: tuple[str, ...] = (*sorted(set(DIR_BY_TYPE.values())), QUEUE_DIR, REVIEWS_DIR)
 

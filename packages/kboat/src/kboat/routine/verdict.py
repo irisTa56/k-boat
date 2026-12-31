@@ -115,6 +115,7 @@ _AN_INGEST = '`kboat-notes`, "How an ingest ends"'
 _A_CHECK = '`kboat-notes`, "How a check or a restore ends"'
 _A_DISCARD = '`kboat-notes`, "Procedure: discard a source\'s notebook"'
 _A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
+_FIXED_NAME = '`kboat-notes`, "A fixed name for the day\'s note"'
 _BACKLOG = '`kboat-notes`, "Backlog stats"'
 _MODEL_CALLS = '`kboat-notes`, "Environment"'
 
@@ -286,6 +287,12 @@ def refused(why: str) -> Finding:
     """That the vault did not take the day's report."""
     text = f"the report is not in the vault: {why}"
     return Finding("report", text, notify=True, see=_SEE["doctor"])
+
+
+def misnamed(why: str) -> Finding:
+    """That the day's review could not have the fixed name the reader set."""
+    text = f"the day's review has its date for a name: {why}"
+    return Finding("report", text, notify=True, see=_FIXED_NAME)
 
 
 def line(found: Sequence[Finding]) -> str | None:
