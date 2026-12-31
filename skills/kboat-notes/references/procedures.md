@@ -49,7 +49,7 @@ Two cases of `retry` leave it in `Queue/` instead, for the next run: it was not 
 - `unreadable` — a PDF reached `ready` and its extracted text is empty or garbled.
   - The note, the file and the notebook are all kept.
     - The notebook stays because this verdict is **ours**, and it is the only place the text it was made on can be read: an image-only scan looks perfect in Obsidian.
-    - It is among the `missing_summaries` the daily run notifies, and the guide may never supply them, which a reactivation or a `dismiss` ends by discarding the notebook.
+    - Where its guide gave no `summary` and `topics`, it is among the `missing_summaries` the daily run notifies, and the guide may never supply them, which a reactivation or a `dismiss` ends by discarding the notebook.
   - It is not a DLQ case either, since fetching the same file again would extract to nothing again.
   - What helps is a **text-bearing** copy: the human replaces `PDFs/<slug>.pdf` with it and reactivates the source.
   - Say in the same breath that `distill` is not the way to ask for that: set on this source it goes ripe and aborts every run, distillation re-checking this very extraction.
