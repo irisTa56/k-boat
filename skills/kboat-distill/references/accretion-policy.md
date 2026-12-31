@@ -22,8 +22,11 @@ A distillation is unattended, so nobody approves a note before it is written: ev
   - A `#dialogue` claim is not source-grounded, and it came from the reading-time dialogue's speed-first model (Gemini Flash), so it is to be *upgraded* by a more capable one and not merely gated: repair what the fast model got wrong instead of discarding it, while still refusing the genuinely unverifiable.
   - Verify each claim against the source and what you know, then take one of three actions:
     - **Holds as stated** — accret it, tagged by grounding: `#grounded` if the source supports it, else `#dialogue`.
-    - **Wrong but fixable** — when the fast model erred on a point you can confidently fix, from the source or from knowledge you are sure of, accret the *corrected* claim: preserve the reader's original point, change only what was wrong, tag it by grounding just as above (`#grounded` if the source now supports it, else `#dialogue`), and log it under `corrected from dialogue:` so the human can audit the intervention.
-      - Never invent a correction you cannot ground — that is the "state your limits" line, not a licence to rewrite freely.
+    - **Wrong but fixable** — when the fast model erred on a point you can confidently fix, from the source or from knowledge you are sure of, accret the *corrected* claim. Never invent a correction you cannot ground — that is the "state your limits" line, not a licence to rewrite freely. Accreting one means to:
+      - preserve the reader's original point
+      - change only what was wrong
+      - tag it by grounding just as above (`#grounded` if the source now supports it, else `#dialogue`)
+      - log it under `corrected from dialogue:` so the human can audit the intervention
     - **Neither confirmable nor confidently fixable** — drop it and log it as an uncreated candidate.
 - **Capture the reader's interest, not only the dialogue's facts.** The questions the reader raised, the claims they doubted, and what they found surprising mark what mattered to *them*, a signal the source text alone does not carry.
   - Let it weigh in which claims are drawn, so that the distillation reflects the reader's line of inquiry instead of flattening it into source facts.

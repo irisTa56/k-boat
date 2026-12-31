@@ -36,7 +36,7 @@ This stage is local and bounds the cost: the act-early recognition reads only `s
 If nothing clears any tier — no act-early candidate and nothing on-interest — the pick is empty and no body is fetched.
 
 - **Tier 0 — act-early (time-sensitive, theme-independent).** Candidates whose value is perishable or front-loaded — acting on them sooner brings the benefit sooner — regardless of your current interests.
-  - These are candidates of three kinds:
+  - Such candidates include:
     - security advisories and vulnerabilities
     - releases and new features of tools or products
     - best-practice or tooling write-ups worth adopting now
@@ -49,7 +49,14 @@ If nothing clears any tier — no act-early candidate and nothing on-interest �
   - This is the deliberate relaxation: the pick should not stay empty when a genuinely on-topic read is sitting in the inbox.
 
 **Stage 2 — body-read final judgment (NotebookLM).**
-For the shortlist only, read the actual content: find each candidate's original source in its notebook (see [One notebook per source](source-note.md#one-notebook-per-source-11)), fetch its extract, and search it for the body as the article check does ([Procedure: verify a source in its notebook](procedures.md#procedure-verify-a-source-in-its-notebook)), and re-judge genuine relevance from the body rather than the summary — a candidate the summary suggested answers a question but the body does not is demoted or dropped; one that truly delivers is confirmed.
+For the shortlist only, read the actual content of each candidate:
+
+1. Find its original source in its notebook (see [One notebook per source](source-note.md#one-notebook-per-source-11)).
+2. Fetch the source's extract.
+3. Search the extract for the body as the article check does ([Procedure: verify a source in its notebook](procedures.md#procedure-verify-a-source-in-its-notebook)).
+4. Re-judge genuine relevance from the body rather than the summary.
+   - A candidate the summary suggested answers a question but the body does not is demoted or dropped; one that truly delivers is confirmed.
+
 The body also gives each candidate's length, used by the long-read tie-breaker below: the body's character count, not the extract's, which page chrome can make several times as long.
 Then pick at most two from the body-refined ranking, applying the two diversification preferences.
 

@@ -35,7 +35,13 @@ Those originate where they sit because nothing else has a reader for them, and m
 
 ## The value-set sweep
 
-Adding, dropping, or renaming a value in a set this project commits to — whether a tool emits it or the project declares it for itself — means reconciling, in the same change, every site where the set is named back: one that branches on it, enumerates it, names a single value of it, or counts it.
+Adding, dropping, or renaming a value in a set this project commits to — whether a tool emits it or the project declares it for itself — means reconciling, in the same change, every site where the set is named back:
+
+- one that branches on it
+- one that enumerates it
+- one that names a single value of it
+- one that counts it
+
 Sweep each such file whole rather than the places you remember.
 
 Changing the response a value is owed does the same, and so does writing or editing a list that enumerates the set.

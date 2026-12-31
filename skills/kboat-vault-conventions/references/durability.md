@@ -6,7 +6,13 @@ Who the writers are, and the vault-root precondition both mechanics share, are i
 ## Atomic writes
 
 **Every write the tools make is durable and atomic.**
-Content goes to a sibling temp file in the same directory, is flushed and `fsync`ed, is renamed into place with `os.replace`, and the parent directory is `fsync`ed after the rename.
+The steps are:
+
+1. Content goes to a sibling temp file in the same directory.
+2. The file is flushed and `fsync`ed.
+3. It is renamed into place with `os.replace`.
+4. The parent directory is `fsync`ed.
+
 The rename is one atomic syscall, so a crash mid-write never leaves a truncated note behind and the iCloud daemon never picks up a half-written one; the two `fsync`s carry that past a process crash to a power loss, which would otherwise find the rename recorded with the content still in the page cache.
 Every write the library makes goes through `kboat.io_utils.atomic_write_text` — the schema-driven note writer, the in-place frontmatter rewrites, and feed-filter's own config write alike.
 A raise from it always means nothing was written, which is what lets every caller report a failure or leave an entry for the next run; the directory `fsync` runs after the rename has landed, so its own failure is swallowed rather than allowed to contradict that.

@@ -82,7 +82,11 @@ With `--dry-run` either writes nothing, and its `log` holds the text of each not
 End with a run summary:
 
 - the `lifecycle` `counts`, and each `ambiguous` source, which the routine never processes and names every day until the reader settles it;
-- each discard, and each source and book by title, with its `outcome`, the notes created and appended to with the `why` of each, its `warnings`, and what became of the notebook;
+- each discard, and each source and book by title, with:
+  - its `outcome`
+  - the notes created and appended to with the `why` of each
+  - its `warnings`
+  - what became of the notebook
 - the session ids of the `calls`, each `model` that answered them, and the `log`.
 
 Name apart what each of these leaves to someone:

@@ -33,7 +33,12 @@ A capful of entries, some judged from the fetched page, can outlast a foreground
   - `log` names the file the same report was written to.
   - `stopped` is `null` for a pass that ran to the end; otherwise it says why the pass stopped early: a write failure that will recur, several judgments failing in a row, or every judgment of a pass too small for that failing.
     - Either way every entry not yet written was left unseen, so the next run gathers it again.
-  - Each item of `entries` carries the entry's `site_id` and `url`, its `outcome`, the judge's `verdict` (`null` where judging failed), the judging `error`, and `write`, which is set only for the two outcomes below that name it.
+  - Each item of `entries` carries:
+    - the entry's `site_id` and `url`
+    - its `outcome`
+    - the judge's `verdict` (`null` where judging failed)
+    - the judging `error`
+    - `write`, which is set only for the two outcomes below that name it
   - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.
   - Each `sites` entry is `{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}`.
     - `consecutive_failures` is a durable per-site count of consecutive runs whose gather errored, reset to 0 the moment a run succeeds; `persistent` is the CLI's verdict that this count crossed the escalation threshold.

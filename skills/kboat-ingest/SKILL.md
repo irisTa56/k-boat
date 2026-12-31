@@ -59,7 +59,7 @@ End the run with a summary covering:
   - Name a `needs_human` as needing a human.
 - **Each `repos` entry that did not end `created` or `updated`**, by URL, with its `outcome` and its `reason`.
   - Its capture is kept, so the next run takes a `retry` again; name a `needs_human` as needing a human.
-- **Each `warnings` entry**, with the source or repository it is about:
+- **Each `warnings` entry**, with the source or repository it is about, for example:
   - a title that fell back to the link's text
   - a description not captured
   - a type outside the schema's two

@@ -1,7 +1,13 @@
 # Writing the scrape pattern by hand
 
 `article_url_pattern` is a Python regex, `re.search`ed against the **path** of each same-host link on the index page.
-That path is canonicalized first: scheme, host, query and fragment are stripped, duplicate slashes collapse, percent-escapes are upper-cased, and the trailing slash is dropped from everything but the root.
+That path is canonicalized first:
+
+- scheme, host, query and fragment are stripped
+- duplicate slashes collapse
+- percent-escapes are upper-cased
+- the trailing slash is dropped from everything but the root
+
 So a pattern written against the whole URL matches nothing, and neither does one that requires a trailing slash — however the site writes its permalinks, the regex never sees one.
 Where the article's identity is in the query rather than the path — `?p=123`, `index.php?post=<slug>` — no pattern reaches it: the query is stripped, so every article canonicalizes to the same path and one entry stands for all of them.
 That site cannot be scraped by pattern at all, so report it back rather than registering it; `snapshotted` comes back non-zero and `zero_links` never fires, so nothing later would tell you.

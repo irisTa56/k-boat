@@ -66,7 +66,16 @@ Ask for it rather than hashing by hand: `kboat-note slug '<url>'` prints `{url, 
 The same recipe (`kboat.naming.note_slug`) runs over the note's own `url` field whatever the note type, so one page cannot come to occupy two slugs — and the write contract recomputes it to verify a record before writing anything (below).
 
 Hashing the canonical form is what makes the slug an answer about a *page* rather than about one link to it.
-`kboat.canonical.canonical_url` lowercases the scheme and host, drops default ports and the fragment, strips tracking parameters, sorts the query, upper-cases percent-encodings, collapses duplicate path slashes, and normalizes the trailing slash.
+`kboat.canonical.canonical_url` does all of these:
+
+- lowercases the scheme and host
+- drops default ports and the fragment
+- strips tracking parameters
+- sorts the query
+- upper-cases percent-encodings
+- collapses duplicate path slashes
+- normalizes the trailing slash
+
 So `…/post/`, `…/post?utm_source=x`, and `…/post#intro` all name one note.
 Because the canonical form is a function of the URL and the URL is the note's immutable identity, the hash is stable: the file is never renamed and the readable title lives only in the `title` property, surfaced by the Base.
 

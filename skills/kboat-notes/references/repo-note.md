@@ -7,7 +7,12 @@ Its only lifecycle is: created when its link is ingested from the `Queue/` folde
 A repo note is frontmatter plus a single `## Notes` body section — the one part a human edits (free-form thoughts), preserved across every refresh.
 The `kboat-repos` package does all of it: the mechanics (URL parsing, the slug, `status`, the `gh` fetch, the full-catalogue refresh), and the judgement (role, domain, summary), for which it calls a model when the repository is catalogued.
 
-Fields are ordered for reading — the links you open and the `reading` checkbox first, then the GitHub metadata, then the judged classification and derived `status`, then the routine-managed dates.
+Fields are ordered for reading:
+
+1. the links you open and the `reading` checkbox
+2. the GitHub metadata
+3. the judged classification and derived `status`
+4. the routine-managed dates
 
 | Property | Meaning |
 | --- | --- |
