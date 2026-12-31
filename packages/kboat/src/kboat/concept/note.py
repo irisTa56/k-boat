@@ -46,6 +46,8 @@ _LOCATOR_RE = re.compile(r"https?://[^\s<>]+|ASIN:[A-Z0-9]+")
 _GROUNDING_RE = re.compile(r"#(?:grounded|dialogue)\b")
 #: Basic Memory reads what starts so as an observation, in a paragraph as in a list item.
 _OBSERVATION_RE = re.compile(r"\[[^\[\]]*\]\s")
+#: It reads any text holding a word that starts with `#` as one too.
+_HASH_WORD_RE = re.compile(r"(?<!\S)#")
 _TAG_RE = re.compile(TAG)
 
 
@@ -59,6 +61,11 @@ class FormatError(ValueError):
 
 def _one_line(text: str) -> str:
     return " ".join(text.split())
+
+
+def read_as_observation(text: str) -> bool:
+    """Whether Basic Memory would index `text`, a paragraph's or a heading's, as a claim."""
+    return bool(_OBSERVATION_RE.match(text) or _HASH_WORD_RE.search(text))
 
 
 def as_text(title: str) -> str:
@@ -330,8 +337,10 @@ def _opening(text: str) -> list[str]:
     prose = paragraphs("\n".join(lines))
     if not prose:
         raise FormatError("the opening prose is not paragraphs alone")
-    if any(_OBSERVATION_RE.match(p) or _GROUNDING_RE.search(p) for p in prose):
-        raise FormatError("the opening prose holds a claim or a grounding tag")
+    if any(read_as_observation(p) or _GROUNDING_RE.search(p) for p in prose):
+        raise FormatError(
+            "the opening prose holds a claim, a grounding tag or a word that starts with `#`"
+        )
     for paragraph in prose:
         check_shown(paragraph)
     return ["", *lines, ""]
@@ -349,8 +358,8 @@ def _heading_text(block: list[str]) -> str:
 
 
 def _group(heading: str, lines: Sequence[str]) -> list[str]:
-    """A reading group. Basic Memory reads `/` in a heading's name as a path, and `[<n>]`
-    at its end as an occurrence index."""
+    """A reading group. Basic Memory reads `/` in a heading's name as a path, `[<n>]` at its
+    end as an occurrence index, and an opening `[<category>]` or a `#` word as an observation."""
     if not heading or heading != _one_line(heading):
         raise FormatError(f"a group needs a heading of one line: {heading!r}")
     line = f"### {heading}"
@@ -358,6 +367,11 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a heading with a `#` mark of its own at an end: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
+    if read_as_observation(heading):
+        raise FormatError(
+            "a heading that opens with `[...]` or holds a word that starts with `#`, "
+            f"which Basic Memory reads as an observation: {heading!r}"
+        )
     check_shown(heading)
     return [line, "", *lines, ""]
 

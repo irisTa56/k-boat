@@ -114,6 +114,22 @@ def test_a_tag_the_vocabulary_does_not_admit_is_refused(tag: str, family: str, r
         add_tag(NOTE, tag, family, reason, TODAY)
 
 
+@pytest.mark.parametrize("family", ["[web] Browsers", "The #web", "Languages (`a # b`)"])
+def test_a_new_family_that_reads_as_an_observation_is_refused(family: str) -> None:
+    with pytest.raises(FormatError, match="observation"):
+        add_tag(NOTE, "dns", family, "why", TODAY)
+
+
+def test_a_tag_joins_a_family_headed_by_hand_as_an_observation_reads() -> None:
+    text = NOTE.replace("### GPU and kernels", "### The #gpu family")
+    assert "- gpu, cuda, triton\n" in add_tag(text, "triton", "The #gpu family", "why", TODAY)
+
+
+@pytest.mark.parametrize("family", ["C# and .NET", "`#include` and headers"])
+def test_a_new_family_that_only_resembles_an_observation_is_opened(family: str) -> None:
+    assert f"\n### {family}\n\n- dns\n" in add_tag(NOTE, "dns", family, "why", TODAY)
+
+
 def test_a_reason_that_shows_html_in_a_code_span_is_accepted() -> None:
     grown = add_tag(NOTE, "dns", "Naming", "Notes on `Vec<T>`", TODAY)
     assert " — Notes on `Vec<T>` #meta\n" in grown

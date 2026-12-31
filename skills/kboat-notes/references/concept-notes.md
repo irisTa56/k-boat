@@ -6,7 +6,7 @@ What `## Observations` looks like once more than one reading has fed a note is K
 One point of `memory-notes`' structure does not apply here: a note's content opens with its prose, under no `# <title>` heading.
 The frontmatter `title` already stands as the note's level-1 heading — Markdown linters such as rumdl [count it as one under MD025](https://rumdl.dev/md025/) — so a body `# <title>` is a second one, and a linter's fix for it demotes every heading below, `## Observations` included.
 That prose is the note's current account of the concept rather than any one reading's claim, and carries no provenance, so a later reading may revise it to take in what its `#grounded` claims added, provided it then states nothing `## Observations` does not hold — that section is where each point's reading and grounding are named, and the prose carries no tag to say a point was never read from a source.
-So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded` or `#dialogue`: a claim there would be credited to the first provenance line below it, the oldest reading's.
+So it is paragraphs alone, none starting with a bracketed category as an observation does and none holding `#grounded`, `#dialogue` or any other word that starts with `#`, which makes Basic Memory read the paragraph as an observation even where the word follows a space inside a code span: a claim there would be credited to the first provenance line below it, the oldest reading's.
 Each sentence of that prose takes a line of its own, so that every note opens in one shape.
 In that prose, a claim's line and a heading, write `Vec<T>` in a code span: outside one, Markdown reads `<T>` as an HTML tag, and the note shows only `Vec`, or takes the `<std::string>` of `vector<std::string>` for a link and drops its brackets.
 In those same places, write `![` only in a code span, as in `vec![1]`, and add no image or embed: Obsidian requests an image's address as the note opens, and text the note was distilled from can have chosen that address.
@@ -26,6 +26,7 @@ Tag each distilled observation by grounding — `#grounded` for claims the sourc
 A claim can also reach the base with no source read at all, from an `ask-kboat` answer the reader chose to keep — [Dialogue records](#dialogue-records) below.
 A note's frontmatter facet tags (the categorisation tags, lower-case words joined by `-`, distinct from the per-observation grounding tags above) come from a controlled vocabulary that lives in the knowledge base itself, as the `meta/Tag vocabulary` note (`memory://k-boat-knowledge/meta/tag-vocabulary`), listing the canonical tags and the variant-to-canonical aliases to avoid.
 It is data, not skill config — the right tags depend on what the base accumulates — so kboat-distill reads it when tagging: reuse a canonical tag where one fits, and mint a new one only when none does, recording it in that note in the same change.
+A family opened there is a `###` heading too, so its name keeps the rule [Reading groups](#reading-groups) gives for a heading Basic Memory would index as an observation.
 
 These notes are plain Markdown and degrade gracefully: the `## Observations` lines (`- [category] content #tag`) and the in-root relation wikilinks read as ordinary bullets and working links in Obsidian or Foam, so the knowledge stays browsable even without the Basic Memory runtime, which is only the search layer.
 
@@ -57,6 +58,7 @@ A writer with no reading to name therefore adds no claim; the two that name one 
 `## Observations` and `## Relations` each appear exactly once, in that order, and no heading in a note repeats another's text, whatever the two headings' levels.
 They are anchors, not just structure: every writer positions its inserts relative to them, and Basic Memory finds a section by its heading text at any level and refuses an insert against a name it finds twice or not at all.
 A `###` heading also contains no `/` and does not end in `[<number>]`, since Basic Memory reads the first as a path separator and the second as an occurrence index, so in either case the heading's own text no longer names it.
+Nor does it open with a bracketed category, as in `[limit] What it costs`, or hold a word that starts with `#`, one after a space inside a code span included: Basic Memory indexes such a heading as an observation, a claim no reading made.
 
 **The shape record.**
 `kboat-concept shape '<file_path>'` reads the concept note at `<file_path>`, the path relative to the knowledge root that Basic Memory's `bm_read` returns, and prints `{"shape": "flat"|"grouped"}` — the one key a writer through Basic Memory branches on (kboat-distill's accretion policy, "Writing by hand through Basic Memory").
