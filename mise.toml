@@ -143,6 +143,9 @@ run = "shfmt -i 2 -bn -w scripts/*.sh"
 # pytest), so each of its calls names the group. `qa:py`/`fmt:py` aggregate them
 # by glob, so adding a package means adding its two leaf tasks — no central list.
 
+# Two processes, because this suite is what a commit waits for; more than two gain
+# little. Asked for here and not in the package's pytest config, so that a run of
+# a few tests by hand does not wait for workers to start.
 [tasks."qa:py:kboat"]
 description = "Lint, type-check, and test the kboat package"
 dir = "packages/kboat"
@@ -150,7 +153,7 @@ run = """
 uv run --group dev ruff check
 uv run --group dev ruff format --check
 uv run --group dev ty check
-uv run --group dev pytest
+uv run --group dev pytest -n 2
 uv run --group dev python ../../scripts/coverage_floor.py coverage.json
 """
 
