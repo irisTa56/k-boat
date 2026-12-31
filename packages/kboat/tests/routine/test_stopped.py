@@ -215,6 +215,8 @@ def test_a_hangup_has_the_phase_clean_up_and_end(start: Callable[..., _Routine])
     assert not routine.phase_alive()
 
 
+# Slow, since the phase's clean-up below has to outlast a run that is ended at once.
+@pytest.mark.slow
 @pytest.mark.parametrize("signum", _ASKING, ids=lambda s: s.name.lower())
 def test_a_second_signal_does_not_cut_the_phase_s_grace_short(
     start: Callable[..., _Routine], signum: signal.Signals
