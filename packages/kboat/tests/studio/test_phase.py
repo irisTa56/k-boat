@@ -260,7 +260,25 @@ def test_no_quiz_is_made_from_a_notebook_that_lost_its_original(
 
     assert (entry["outcome"], "quiz" in studio.asked) == ("not_made", False)
     assert entry["reason"]
+    assert entry["notebook"] == {"state": "lost", "reason": entry["reason"]}
     assert "quiz_id" not in held(world)
+
+
+def test_a_lost_original_the_quiz_is_kept_from_by_is_notified(world: World, studio: Studio) -> None:
+    studio.holding["nb"] = []
+
+    [found] = notified_by_the_daily_run(phase(world, studio))
+
+    assert found.command == f"kboat-notebooks restore {SLUG}"
+
+
+def test_a_look_that_failed_is_no_loss(world: World, studio: Studio) -> None:
+    studio.failing.add("sources")
+
+    done = phase(world, studio)
+
+    assert only(done)["notebook"] is None
+    assert notified_by_the_daily_run(done) == []
 
 
 def test_a_quiz_stands_where_the_persona_was_refused(world: World, studio: Studio) -> None:
@@ -748,28 +766,33 @@ def test_the_day_of_the_check_goes_with_the_notebook(world: World, studio: Studi
 
 
 @pytest.mark.parametrize(
-    "page",
+    ("page", "state"),
     [
-        pytest.param([], id="gone"),
+        pytest.param([], "lost", id="gone"),
         pytest.param(
             [Held("page", "web_page", URL, "How paging works", failed=True)],
+            "ambiguous",
             id="failed to process",
         ),
     ],
 )
 def test_a_quiz_made_before_is_not_checked_without_its_original(
-    world: World, studio: Studio, page: list[Held]
+    world: World, studio: Studio, page: list[Held], state: str
 ) -> None:
     dialogues = [h for h in studio.holding["nb"] if h.kind == "gemini_chat"]
     studio.holding["nb"] = [*page, *dialogues]
     studio.answered()
     runner = FakeRunner(faults())
 
-    entry = only(phase(world, studio, runner, quiz_id="quiz-1"))
+    done = phase(world, studio, runner, quiz_id="quiz-1")
 
+    entry = only(done)
     assert runner.calls == []
+    assert entry["outcome"] == "due"
     assert entry["check"]["state"] == "not_checked"
     assert entry["check"]["reason"]
+    assert entry["notebook"]["state"] == state
+    assert len(notified_by_the_daily_run(done)) == 1
 
 
 def test_a_quiz_the_reader_is_not_offered_is_not_checked(world: World, studio: Studio) -> None:

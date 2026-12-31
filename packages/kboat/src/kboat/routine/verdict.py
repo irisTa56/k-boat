@@ -33,13 +33,16 @@ from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.repos.refresh import Reason
 from kboat.studio.phase import Outcome as Quizzed
 
-from .order import LOST, locked
+from .order import locked
 from .phase import Ended
 
 # The two lines a run may notify. The first signs in again, once a refresh of the login no
 # longer does.
 LOGIN = "mise run nblm:login"
 ANOMALY = "anomaly — check run summary"
+
+# The states of a notebook that does not show its original.
+_LOST = tuple(s.name.lower() for s in (State.LOST, State.AMBIGUOUS, State.GONE))
 
 # Each set holds the endings that are quiet. The rest of a set's values are notified.
 _CAPTURE = frozenset(
@@ -106,7 +109,7 @@ _SEE = {
     "validate": '`kboat-notes`, "Schema authority and validation"',
 }
 _AN_INGEST = '`kboat-notes`, "How an ingest ends"'
-_A_CHECK = '`kboat-notes`, "How a check ends"'
+_A_CHECK = '`kboat-notes`, "How a check or a restore ends"'
 _A_DISCARD = '`kboat-notes`, "Procedure: discard a source\'s notebook"'
 _A_REPO = '`kboat-repos`, "Procedure: catalogue a repo"'
 _BACKLOG = '`kboat-notes`, "Backlog stats"'
@@ -143,11 +146,9 @@ class Finding:
     see: str = ""
     # Whether this is why the phase exited nonzero.
     explains_exit: bool = False
-    # The slug of the source this is about, where what the health phase left in its notebook
-    # would mislead the command.
-    source: str | None = None
-    # Whether it is about that source's notebook alone, so that a later look settles it.
-    notebook: bool = False
+    # The slug of the source whose notebook alone this is about, which other phases may have
+    # looked into too.
+    notebook: str | None = None
     # Whether it waits for a person though it is not worth a notification, as no run mends it.
     waits: bool = False
 
@@ -192,20 +193,21 @@ def _judged(end: Ended) -> list[Finding]:
 
 
 def settled(findings: Iterable[Finding], health: Ended | None) -> list[Finding]:
-    """`findings` without what the earlier phases met of a notebook that the health phase
-    has since looked into, whose own finding says how that ended, and without a command
-    that what a restore left behind would mislead."""
+    """`findings` with each notebook told of once: as the health phase found it, which
+    looked last, or else as the first phase to meet it did."""
     entries = (health.report or {}).get("sources", ()) if health is not None else ()
     # A look that did not get through settles nothing.
-    looked = {e.get("slug") for e in entries if e.get("outcome") != Checked.RETRY}
-    # Whatever looks again would take what a restore left for the original.
-    left = {e.get("slug") for e in entries if e.get("left")}
-    again = health.command if health is not None and left else None
-    return [
-        replace(f, command=None) if f.source in left or f.command == again else f
-        for f in findings
-        if not (f.notebook and f.source in looked)
-    ]
+    looked = {e["slug"] for e in entries if e["outcome"] in (Checked.HEALTHY, *_LOST)}
+    told: set[str] = set()
+    kept: list[Finding] = []
+    for finding in findings:
+        slug = finding.notebook
+        if slug is not None:
+            if slug in told or (slug in looked and finding.phase != "notebooks"):
+                continue
+            told.add(slug)
+        kept.append(finding)
+    return kept
 
 
 def judge_backlog(validated: Ended | None, distilled: Ended | None) -> list[Finding]:
@@ -346,9 +348,8 @@ def _ingest(report: dict[str, Any], again: str) -> Iterable[Finding]:
         for found in _ended("ingest", entry, _REPO, again):
             yield replace(found, see=_A_REPO)
     for entry in report["backfill"]:
-        if entry["outcome"] in LOST:
-            for found in _checked("ingest", entry, _BACKFILL):
-                yield replace(found, source=entry["slug"], notebook=True)
+        if entry["outcome"] in _LOST:
+            yield _notebook("ingest", entry, entry["outcome"], entry["reason"])
         else:
             # Any other failure is the note's, which a look into the notebook does not settle.
             yield from _ended("ingest", entry, _BACKFILL, again)
@@ -425,7 +426,7 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
             for found in _ended("distill", entry, _READING, this):
                 # The next run takes what another one kept from the vault or the knowledge base.
                 notify = found.notify and not held
-                yield replace(found, text=found.text + why, notify=notify, source=entry["slug"])
+                yield replace(found, text=found.text + why, notify=notify)
             if notebook is not None and _wants_a_look(notebook):
                 yield _notebook("distill", entry, notebook["state"], notebook["reason"])
             for note in entry["not_made"]:
@@ -443,7 +444,7 @@ def _distill(report: dict[str, Any], again: str) -> Iterable[Finding]:
 
 
 def _wants_a_look(notebook: dict[str, Any]) -> bool:
-    """Whether a notebook was left as no later run will find and mend it."""
+    """Whether a notebook was left as no later run will mend it."""
     state = notebook["state"]
     # A look that did not get through says nothing of the notebook, and the reading's own
     # outcome tells that it was not distilled.
@@ -492,17 +493,11 @@ def _notebooks(report: dict[str, Any], again: str) -> Iterable[Finding]:
         text = f"no notebook was looked into: {report['stopped']}"
         yield Finding("notebooks", text, True, again)
     for entry in report["sources"]:
-        # A loss is told even where it is mended or will be: what the reader asked of the
-        # notebook meanwhile was answered without the original.
-        lost = "lost" in entry["evidence"]
-        quiet = frozenset() if lost else _NOTEBOOK
-        # What a restore left carries the note's URL, so another check takes it for the
-        # original and tells of no loss.
-        for left in entry["left"]:
-            text = f"still in the notebook of {_named(entry)}, to delete by hand: {left}"
-            yield Finding("notebooks", text, notify=True, see=_A_CHECK)
-        for found in _checked("notebooks", entry, quiet):
-            yield replace(found, command=None) if entry["left"] else found
+        if entry["outcome"] in _LOST:
+            yield _notebook("notebooks", entry, entry["outcome"], entry["reason"])
+            continue
+        for found in _ended("notebooks", entry, _NOTEBOOK, _check(entry["slug"])):
+            yield replace(found, see=_A_CHECK)
     yield from _anomalies("notebooks", report["anomalies"], again)
 
 
@@ -512,16 +507,8 @@ def _validate(report: dict[str, Any], again: str) -> Iterable[Finding]:
     return ()
 
 
-def _checked(phase: str, entry: dict[str, Any], quiet: frozenset[str]) -> Iterable[Finding]:
-    """The finding of one look into a notebook."""
-    # A restore leaves nothing to look into again.
-    again = None if entry["outcome"] == Checked.RESTORED else _check(entry["slug"])
-    for found in _ended(phase, entry, quiet, again):
-        yield replace(found, see=_A_CHECK)
-
-
 def _notebook(phase: str, entry: dict[str, Any], state: str, reason: str | None) -> Finding:
-    """What a phase that was there for the reading met of its notebook."""
+    """What a phase met of a source's notebook."""
     text = f"the notebook of {_named(entry)}: {state}"
     if reason is not None:
         text = f"{text}: {reason}"
@@ -529,7 +516,10 @@ def _notebook(phase: str, entry: dict[str, Any], state: str, reason: str | None)
         # A check asks after the original, which a source distilled no longer needs.
         return Finding(phase, f"{text} (to clean up by hand)", notify=True, see=_A_DISCARD)
     slug = entry["slug"]
-    return Finding(phase, text, True, _check(slug), see=_A_CHECK, source=slug, notebook=True)
+    # Nothing can be added back to a notebook in the other states, until a person sees to it.
+    lost = state == State.LOST.name.lower()
+    command = shlex.join(["kboat-notebooks", "restore", slug]) if lost else _check(slug)
+    return Finding(phase, text, True, command, see=_A_CHECK, notebook=slug)
 
 
 def _check(slug: str) -> str:

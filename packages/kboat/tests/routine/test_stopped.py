@@ -1,5 +1,4 @@
-"""What is left of a run that is stopped part way, of what a phase that could not look still
-named, and of where a phase takes its code from."""
+"""What is left of a run that is stopped part way, and where a phase takes its code from."""
 
 import contextlib
 import json
@@ -14,10 +13,9 @@ from pathlib import Path
 import pytest
 
 from kboat.routine.order import argv
-from kboat.routine.phase import Ended, launch
-from kboat.routine.run import run
+from kboat.routine.phase import launch
 
-from .world import QUIET, Launcher, distilled, ended, filled
+from .world import QUIET
 
 TODAY = "2026-12-25"
 # Longer than a phase that ends when asked takes to, however busy the machine.
@@ -250,75 +248,6 @@ def test_a_second_signal_still_ends_a_phase_that_ignores_them(
     assert not routine.phase_alive()
 
 
-def _health(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended) -> list[str]:
-    """The health phase's command after a phase ended as `end`."""
-    monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
-    launcher = Launcher(end)
-    run(tmp_path, TODAY, launcher, wait_s=0, retry_s=0)
-    return dict(launcher.launched)["notebooks"]
-
-
-_FLAGS = {"ingest": "--backfill", "distill": "--distill", "pick": "--pick"}
-_UNREAD = {"slug": "s", "outcome": "not_read", "why": "it could not be looked into"}
-
-
-_LOST = {"state": "lost", "reason": "empty"}
-_NAMED = {"slug": "ffffffffffff", "state": "gone", "reason": "why"}
-
-
-@pytest.mark.parametrize(
-    ("end", "slug"),
-    [
-        pytest.param(
-            ended(
-                "distill",
-                1,
-                stopped="why",
-                sources=[distilled("not_distilled", notebook=_LOST)],
-            ),
-            "dddddddddddd",
-            id="distill stopped",
-        ),
-        pytest.param(
-            ended(
-                "distill",
-                sources=[
-                    distilled("not_distilled", notebook=_LOST),
-                    distilled("not_distilled", slug="abababababab", notebook=None),
-                ],
-            ),
-            "dddddddddddd",
-            id="distill beside one never looked at",
-        ),
-        pytest.param(
-            ended("pick", 1, stopped="why", notebooks=[_NAMED]),
-            "ffffffffffff",
-            id="pick stopped",
-        ),
-        pytest.param(
-            ended("pick", notebooklm="why", notebooks=[_NAMED]),
-            "ffffffffffff",
-            id="pick without NotebookLM",
-        ),
-        pytest.param(
-            ended("ingest", backfill=[filled("lost"), filled("retry")]),
-            "cccccccccccc",
-            id="ingest beside one to retry",
-        ),
-        pytest.param(
-            ended("pick", reads=[_UNREAD], notebooks=[_NAMED]),
-            "ffffffffffff",
-            id="pick beside a read not looked into",
-        ),
-    ],
-)
-def test_what_a_phase_that_could_not_look_into_all_did_name_is_still_passed_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: Ended, slug: str
-) -> None:
-    command = _health(tmp_path, monkeypatch, end)
-    assert command[command.index(_FLAGS[end.phase]) + 1] == slug
-
-
 def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -331,7 +260,7 @@ def test_a_phase_takes_no_code_from_the_directory_the_run_started_in(
     (tmp_path / "stray" / "json.py").write_text(f"open({str(ran)!r}, 'w').write('ran')\n")
     monkeypatch.chdir(tmp_path / "stray")
 
-    end = launch("doctor", argv("doctor", TODAY, {}), seconds=30)
+    end = launch("doctor", argv("doctor", TODAY), seconds=30)
 
     assert not ran.exists()
     assert end.command == "kboat-doctor"

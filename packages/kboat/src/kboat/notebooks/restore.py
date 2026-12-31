@@ -30,9 +30,14 @@ _UNSETTLED = "unknown"
 
 
 class Outcome(StrEnum):
-    """How the check of one source's notebook ended."""
+    """How a look into one source's notebook ended, or a restore of its original.
+
+    A look alone ends in no other than healthy, lost, retry, ambiguous, gone or needs_human,
+    and a restore never in lost."""
 
     HEALTHY = auto()
+    # The notebook stands, and nothing in it could be the original.
+    LOST = auto()
     # The original was gone, and is back.
     RESTORED = auto()
     # A passing failure, which the next run may not meet.
@@ -72,7 +77,7 @@ class _StoppedError(Exception):
         self.reason = reason
 
 
-def restore(
+def add_back(
     slug: str,
     source: Identity,
     notebook_id: str,

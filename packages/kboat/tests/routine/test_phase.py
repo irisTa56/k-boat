@@ -52,7 +52,7 @@ def test_the_end_of_a_long_stderr_is_what_is_kept() -> None:
 
 
 def test_the_command_kept_is_what_a_person_types_on_any_day() -> None:
-    module = argv("doctor", "2026-12-25", {})[:-1]
+    module = argv("doctor", "2026-12-25")[:-1]
     phase = [*module, "json.tool", "--today", "2026-12-25", "--help"]
     assert launch("ingest", phase, seconds=30).command == "json-tool --help"
     beside = [str(Path(sys.executable)), "-c", "'a b'"]

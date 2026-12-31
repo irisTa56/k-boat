@@ -8,8 +8,9 @@ quiz it offers, once for each. Its report:
 - `stopped`, why NotebookLM was not opened, or null;
 - `quizzes`, one for each source with a quiz or to get one, with its `slug`, `title`,
   `notebooklm_id`, `quiz_id`, `outcome` (one of `kboat.studio.phase.Outcome`), `reason`,
-  `round`, `warnings`, `notebook` (`{state, reason}`, or null where the quiz still holds
-  it), `check` and `calls`, each model call's `purpose`, `session_id`, `model` and `error`;
+  `round`, `warnings`, `notebook` (`{state, reason}`: what became of it once the quiz no
+  longer held it, or `lost`, `ambiguous` or `gone` where it does not show the original; null
+  otherwise), `check` and `calls`, each model call's `purpose`, `session_id`, `model` and `error`;
   - `check` is null where this run made none, since it was not asked to, or the quiz is not
     offered or was checked before, and else has its `state` (one of
     `kboat.studio.check.State`), the `reason` it was not made and the `faults` found, each by

@@ -39,6 +39,7 @@ def given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict[str, Any
     monkeypatch.setattr(cli, "open_notebooklm", opened)
     monkeypatch.setattr(cli, "health", run)
     monkeypatch.setattr(cli, "check", run)
+    monkeypatch.setattr(cli, "restore", run)
     return runs
 
 
@@ -46,19 +47,10 @@ def _run(*args: str) -> int:
     return cli.main(["--vault", "/vault", *args])
 
 
-def test_what_each_phase_named_is_passed_on_apart_from_what_was_not_said(
-    given: list[dict[str, Any]],
-) -> None:
-    assert _run("health", "--backfill", "3a50ff8a2bd4, b", "--pick", "none") == 0
-
-    assert given[0]["reported"] == {"backfill": ["3a50ff8a2bd4", "b"], "distill": None, "pick": []}
-    assert given[0]["args"] == (Path("/vault"),)
-
-
 def test_the_report_names_each_session_and_the_log_holding_the_rest(
     given: list[dict[str, Any]], capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    _run("health")
+    _run("restore", "a")
 
     report = json.loads(capsys.readouterr().out)
     (log,) = (tmp_path / "logs").iterdir()
@@ -76,24 +68,25 @@ def test_one_source_is_named_by_its_slug_or_its_url(
     (tmp_path / "text").write_text("記事")
 
     _run("check", "3a50ff8a2bd4")
-    _run("check", url, "--text", str(tmp_path / "text"))
+    _run("check", url)
+    _run("restore", "3a50ff8a2bd4")
+    _run("restore", url, "--text", str(tmp_path / "text"))
 
-    assert [(g["args"][1], g["text"]) for g in given] == [
-        ("3a50ff8a2bd4", None),
-        (note_slug(url), "記事"),
-    ]
+    slug = note_slug(url)
+    assert [g["args"][1] for g in given] == ["3a50ff8a2bd4", slug, "3a50ff8a2bd4", slug]
+    assert [g.get("text") for g in given] == [None, None, None, "記事"]
 
 
 @pytest.mark.parametrize(
     "args",
     [
-        ["health", "--pick", ""],
-        ["health", "--pick", "a,,b"],
-        ["health", "--pick", "../Queue/x"],
         ["check", "../Queue/x"],
         ["check", "http://[oops"],
-        ["check", "a", "--text", "/no/such/file"],
-        ["check", "a", "--text", "/dev/null"],
+        ["restore", "../Queue/x"],
+        ["restore", "a", "--text", "/no/such/file"],
+        ["restore", "a", "--text", "/dev/null"],
+        # A check adds nothing, so a text given to one was meant for a restore.
+        ["check", "a", "--text", "/etc/hosts"],
     ],
 )
 def test_an_argument_that_names_nothing_is_a_usage_error(
@@ -106,7 +99,7 @@ def test_an_argument_that_names_nothing_is_a_usage_error(
     assert given == []
 
 
-@pytest.mark.parametrize("command", [["health"], ["check", "a"]])
+@pytest.mark.parametrize("command", [["health"], ["check", "a"], ["restore", "a"]])
 def test_a_stopped_run_exits_1_with_its_report(
     given: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
@@ -122,7 +115,7 @@ def test_a_stopped_run_exits_1_with_its_report(
     assert json.loads(capsys.readouterr().out)["stopped"] == "why"
 
 
-@pytest.mark.parametrize("command", [["health"], ["check", "a"]])
+@pytest.mark.parametrize("command", [["health"], ["check", "a"], ["restore", "a"]])
 def test_an_unusable_login_exits_1_with_no_report(
     given: list[dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,

@@ -106,8 +106,10 @@ The keys of `kboat-studio run`'s report are in its module's docstring (`kboat.st
 - **`not_made` with a `quiz_id`** — the quiz failed, and so did having another made, for the `reason` given. The next run tries again; where the reason stays the same, clear it or drop the quiz.
 - **`awaiting_quiz`, of the distillation** — the source is ripe and has no quiz, for the `reason` this phase gives.
   - Where that is `retry` or `not_made` for something passing, the next run asks for the quiz again.
-  - Where the notebook does not show the original, `kboat-notebooks check <slug>` puts it back or says why it cannot ([Procedure: restore a source's original into its notebook](procedures.md#procedure-restore-a-sources-original-into-its-notebook)).
+  - Where the notebook does not show the original, that has an entry of its own, the next.
   - Where no quiz can be made of it at all, `kboat-distill source <slug>` distils it without one, for good: it discards the notebook unless the source is `keep`.
+- **A `notebook` whose `state` is `lost`, `ambiguous` or `gone`** — the notebook does not show the original, which kept the quiz from being made or checked.
+  - [How a check or a restore ends](procedures.md#how-a-check-or-a-restore-ends) says what each is owed. Once the original is back, the next run makes the quiz or checks it.
 - **`broke`** — clear what `reason` names before anything runs again: a quiz may have been made whose id the note did not take, and each further run leaves one more in the notebook.
   - Where the reason cannot be cleared, drop the quiz the report lists, if it lists one.
   - A quiz left over that way holds nothing, and can be deleted in the notebook.

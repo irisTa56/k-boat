@@ -36,12 +36,12 @@ WHAT = "The right answer is the second choice."
 
 def daily_args() -> list[str]:
     """What the daily run gives the command, after the module's name."""
-    return order.argv("studio", TODAY, {})[len(MODULE) + 1 :]
+    return order.argv("studio", TODAY)[len(MODULE) + 1 :]
 
 
 def typed_args() -> list[str]:
     """What a person gives the command as the review shows it, after the script's name."""
-    return shlex.split(by_hand(order.argv("studio", TODAY, {})))[1:]
+    return shlex.split(by_hand(order.argv("studio", TODAY)))[1:]
 
 
 def run_finding_a_fault(world: World, args: list[str], monkeypatch: pytest.MonkeyPatch) -> int:

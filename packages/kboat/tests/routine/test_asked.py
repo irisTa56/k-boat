@@ -26,6 +26,7 @@ from .world import (
     ended,
     failed,
     filled,
+    quizzed,
     repo,
     stats,
 )
@@ -46,10 +47,12 @@ def _check(slug: str) -> str:
     return f"kboat-notebooks check {slug}"
 
 
-_BACKFILL_CHECK = _check("cccccccccccc")
-_DISTILL_CHECK = _check("dddddddddddd")
-_HEALTH_CHECK = _check("eeeeeeeeeeee")
-_PICK_CHECK = _check("ffffffffffff")
+def _mend(slug: str, state: str) -> str:
+    """What is offered for a notebook in `state`: only a lost original can be added back."""
+    return f"kboat-notebooks restore {slug}" if state == "lost" else _check(slug)
+
+
+_LOSSES = ("lost", "ambiguous", "gone")
 _DISTIL = "kboat-distill source dddddddddddd"
 _UNREAD = [{"path": "Notes/x.md", "error": "refused"}]
 _COLLISION = {
@@ -80,6 +83,11 @@ def _book(state: str | None) -> Ended:
     return ended("distill", books=[entry])
 
 
+def _quiz(state: str, **more: Any) -> Ended:
+    notebook = {"state": state, "reason": "doubted"}
+    return ended("studio", quizzes=[quizzed("not_made", notebook=notebook, **more)])
+
+
 def _backlog(**changed: int) -> Ended:
     return ended("validate", stats=stats(**changed))
 
@@ -92,25 +100,17 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     "capture unreadable": ([ended("ingest", captures=[capture("unreadable")])], [None]),
     "repository": ([ended("ingest", repos=[repo("needs_human")])], [QUEUE]),
     **{
-        f"backfill {o}": ([ended("ingest", backfill=[filled(o)])], [_BACKFILL_CHECK])
-        for o in ("lost", "ambiguous", "gone")
+        f"backfill {o}": ([ended("ingest", backfill=[filled(o)])], [_mend("c" * 12, o)])
+        for o in _LOSSES
     },
     "backfill needs_human": ([ended("ingest", backfill=[filled("needs_human")])], [QUEUE]),
     # Looks into a notebook
+    **{f"health {o}": ([_health(o)], [_mend("e" * 12, o)]) for o in (*_LOSSES, "needs_human")},
+    **{f"quiz, notebook {s}": ([_quiz(s)], [_mend("9" * 12, s)]) for s in _LOSSES},
+    **{f"pick {s}": ([_picked(s)], [_mend("f" * 12, s)]) for s in _LOSSES},
     **{
-        f"health {o}": ([_health(o)], [_HEALTH_CHECK])
-        for o in ("walled", "mismatch", "ambiguous", "gone", "needs_human", "file_unusable", "lost")
-    },
-    "health retry of a loss": ([_health("retry", evidence={"lost": "empty"})], [_HEALTH_CHECK]),
-    "health restored": ([_health("restored")], [None]),
-    "health leftover": (
-        [_health("retry", left=["src-1: refused"], evidence={"lost": "empty"})],
-        [None, None],
-    ),
-    **{f"pick {s}": ([_picked(s)], [_PICK_CHECK]) for s in ("lost", "ambiguous", "gone")},
-    **{
-        f"distilled, notebook {s}": ([_reading("distilled", s)], [_DISTILL_CHECK])
-        for s in ("lost", "ambiguous", "gone")
+        f"distilled, notebook {s}": ([_reading("distilled", s)], [_mend("d" * 12, s)])
+        for s in _LOSSES
     },
     **{
         f"distilled, notebook {s}": ([_reading("distilled", s, "delete failed")], [None])
@@ -118,20 +118,16 @@ DAYS: dict[str, tuple[list[Ended], list[str | None]]] = {
     },
     "distilled, notebook lost for no reason": (
         [_reading("distilled", "lost", None)],
-        [_DISTILL_CHECK],
+        [_mend("d" * 12, "lost")],
     ),
     # Readings
     "source": ([_reading("not_distilled", None)], [_DISTIL]),
     **{
-        f"source, notebook {s}": ([_reading("not_distilled", s)], [_DISTIL, _DISTILL_CHECK])
-        for s in ("lost", "ambiguous", "gone")
-    },
-    **{
-        f"source, then health {o}": (
-            [_reading("not_distilled", "gone"), _health(o, slug="d" * 12)],
-            [_DISTIL, command],
+        f"source, notebook {s}": (
+            [_reading("not_distilled", s)],
+            [_DISTIL, _mend("d" * 12, s)],
         )
-        for o, command in (("restored", None), ("walled", _DISTILL_CHECK))
+        for s in _LOSSES
     },
     "book": ([_book(None)], [f"kboat-distill book {BOOK}"]),
     **{
@@ -289,7 +285,7 @@ def test_each_finding_says_where_to_read_what_to_do_and_what_takes_it_again(
             assert section in _headings(skill), finding
 
 
-_A_CHECK = ("kboat-notes", "How a check ends")
+_A_CHECK = ("kboat-notes", "How a check or a restore ends")
 _AN_INGEST = ("kboat-notes", "How an ingest ends")
 
 
@@ -301,8 +297,9 @@ _AN_INGEST = ("kboat-notes", "How an ingest ends")
         ("backlog repositories", ("kboat-repos", None)),
         ("backlog ripe sources", ("kboat-distill", None)),
         ("backlog ripe books", ("kboat-distill", None)),
-        ("health walled", _A_CHECK),
-        ("health restored", _A_CHECK),
+        ("health lost", _A_CHECK),
+        ("health needs_human", _A_CHECK),
+        ("quiz, notebook lost", _A_CHECK),
         ("pick lost", _A_CHECK),
         ("distilled, notebook gone", _A_CHECK),
         ("backfill gone", _A_CHECK),
@@ -436,12 +433,6 @@ def test_a_capture_to_be_retried_is_taken_again_by_the_queue(tmp_path: Path) -> 
     assert (finding["notify"], finding["command"]) == (False, QUEUE)
 
 
-def test_each_source_a_restore_could_not_take_out_is_named(tmp_path: Path) -> None:
-    left = ["src-left-1: not deleted: refused", "src-left-2: still listed after its deletion"]
-    asked = _asked(tmp_path, ended("notebooks", sources=[checked("retry", left=left)]))
-    assert [each for each in left if not any(each in f["text"] for f in asked)] == []
-
-
 def test_a_pick_of_a_note_that_is_gone_is_named_by_its_slug(tmp_path: Path) -> None:
     [finding] = _asked(tmp_path, *DAYS["pick of a note that is gone"][0])
     assert "ffffffffffff" in finding["text"]
@@ -537,36 +528,56 @@ def test_a_dismissed_notebook_is_told_only_with_a_reason_and_not_notified(
     assert all("123456789abc" in f["text"] and str(reason) in f["text"] for f in found)
 
 
-# A notebook the health phase of the same run went on to look into
+# A notebook more than one phase of the run looked into
 
 # The slug each earlier phase reports a lost notebook under.
-_DOUBTED = {"ingest": "cccccccccccc", "distill": "dddddddddddd", "pick": "ffffffffffff"}
+_DOUBTED = {
+    "ingest": "cccccccccccc",
+    "studio": "999999999999",
+    "distill": "dddddddddddd",
+    "pick": "ffffffffffff",
+}
 
 
 def _lost_in(phase: str) -> Ended:
     """`phase` ending with a notebook it found lost."""
     return {
         "ingest": ended("ingest", backfill=[filled("lost")]),
+        "studio": _quiz("lost"),
         "distill": _reading("not_distilled", "lost"),
         "pick": _picked("lost"),
     }[phase]
 
 
+@pytest.mark.parametrize("state", ["healthy", *_LOSSES])
 @pytest.mark.parametrize("phase", _DOUBTED)
-def test_a_notebook_the_health_phase_restored_is_left_to_its_finding_alone(
-    tmp_path: Path, phase: str
+def test_a_notebook_the_health_phase_looked_into_later_is_told_as_that_found_it(
+    tmp_path: Path, phase: str, state: str
 ) -> None:
-    looked = _health("restored", slug=_DOUBTED[phase], evidence={"lost": "empty"})
-    asked = _asked(tmp_path, _lost_in(phase), looked)
-    # A distillation's own ending is no finding about the notebook, so it stays.
-    assert [f["phase"] for f in asked] == [
-        *(["distill"] if phase == "distill" else []),
-        "notebooks",
-    ]
-    assert _check(_DOUBTED[phase]) not in [f["command"] for f in asked]
+    slug = _DOUBTED[phase]
+    asked = _asked(tmp_path, _lost_in(phase), _health(state, slug=slug))
+    told = [(f["phase"], f["command"]) for f in asked if "the notebook of" in f["text"]]
+    assert told == ([] if state == "healthy" else [("notebooks", _mend(slug, state))])
 
 
-@pytest.mark.parametrize("health", ["no entry", "broken", "retry"])
+def test_a_notebook_several_phases_found_lost_is_told_once(tmp_path: Path) -> None:
+    slug = "d" * 12
+    quiz = _quiz("lost", slug=slug)
+    backfill = ended("ingest", backfill=[filled("lost") | {"slug": slug}])
+    asked = _asked(tmp_path, backfill, quiz, _reading("not_distilled", "lost"))
+    assert [f["command"] for f in asked] == [_mend(slug, "lost"), _DISTIL]
+
+
+@pytest.mark.parametrize("found", ["ingest", "studio", "distill", "pick", "notebooks"])
+def test_a_lost_original_is_told_in_the_same_words_by_every_phase(
+    tmp_path: Path, found: str
+) -> None:
+    end = _health("lost") if found == "notebooks" else _lost_in(found)
+    [told] = [f["text"] for f in _asked(tmp_path, end) if f["command"] != _DISTIL]
+    assert re.fullmatch(r"the notebook of .+: lost: (doubted|why.*)", told)
+
+
+@pytest.mark.parametrize("health", ["no entry", "broken", "retry", "needs_human"])
 @pytest.mark.parametrize("phase", _DOUBTED)
 def test_a_lost_notebook_the_health_phase_did_not_settle_keeps_its_finding(
     tmp_path: Path, phase: str, health: str
@@ -576,24 +587,12 @@ def test_a_lost_notebook_the_health_phase_did_not_settle_keeps_its_finding(
         "no entry": ended("notebooks"),
         "broken": broken("notebooks"),
         "retry": _health("retry", slug=slug),
+        "needs_human": _health("needs_human", slug=slug),
     }[health]
     asked = _asked(tmp_path, _lost_in(phase), after)
-    [kept] = [f for f in asked if f["command"] == _check(slug)]
+    [kept] = [f for f in asked if f["command"] == _mend(slug, "lost")]
     assert kept["phase"] == phase
     assert "doubted" in kept["text"] or "why" in kept["text"]
-
-
-@pytest.mark.parametrize("phase", _DOUBTED)
-def test_nothing_is_offered_for_a_source_a_restore_left_something_in(
-    tmp_path: Path, phase: str
-) -> None:
-    # A later look would take what was left for the original, and hide the loss.
-    after = _health(
-        "retry", slug=_DOUBTED[phase], left=["src-1: refused"], evidence={"lost": "empty"}
-    )
-    asked = _asked(tmp_path, _lost_in(phase), after)
-    assert {f["phase"] for f in asked} == {phase, "notebooks"}
-    assert [f["command"] for f in asked if f["command"] is not None] == []
 
 
 def test_a_notebook_the_pick_gave_no_reason_for_is_told_with_nothing_after_its_state(
@@ -655,36 +654,3 @@ def test_a_reading_refused_beside_another_distillation_is_told_and_not_notified(
     assert report["outcome"] == "not_distilled"
     [finding] = _found(tmp_path, ended("distill", 0, **{kind: [report]}))
     assert not finding["notify"]
-
-
-# A source a restore left something in, and the health phase's own command
-
-_OVERLOADED = [{**CALL, "error": "overloaded"}]
-_STOPPED = "no notebook listed"
-# What else the health phase reports, and how the finding about it reads.
-_HEALTH_OF_ITS_OWN: dict[str, tuple[dict[str, Any], str]] = {
-    "model calls": ({}, "model calls"),
-    "anomaly": ({"anomalies": _UNREAD}, _UNREAD[0]["path"]),
-    "stopped": ({"stopped": _STOPPED}, _STOPPED),
-}
-
-
-@pytest.mark.parametrize("left", [[], ["src-1: refused"]], ids=["nothing left", "left"])
-@pytest.mark.parametrize("case", _HEALTH_OF_ITS_OWN)
-def test_the_health_phase_is_offered_again_only_where_no_restore_left_anything(
-    tmp_path: Path, case: str, left: list[str]
-) -> None:
-    # Running it again would take what was left for the original, and hide the loss.
-    changed, part = _HEALTH_OF_ITS_OWN[case]
-    calls = _OVERLOADED if case == "model calls" else []
-    # What was left stands on another source than the one that made the calls.
-    sources = [checked("retry", calls=calls), checked("retry", slug="a" * 12, left=left)]
-    health = ended("notebooks", int(case == "stopped"), sources=sources, **changed)
-
-    found = _found(tmp_path, health)
-
-    [finding] = [f for f in found if part in f["text"]]
-    if left:
-        assert [f["text"] for f in found if f["command"] == health.command] == []
-    else:
-        assert finding["command"] == health.command

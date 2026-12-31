@@ -26,7 +26,6 @@ from .world import (
     checked,
     distilled,
     ended,
-    filled,
     quizzed,
     repo,
     stats,
@@ -164,32 +163,6 @@ def test_a_login_that_works_the_second_time_lets_the_run_go_on() -> None:
     assert _run(refused_once)["not_run"] == []
 
 
-@pytest.mark.parametrize("state", ["lost", "ambiguous", "gone"])
-def test_the_health_phase_is_told_what_the_earlier_ones_found(state: str) -> None:
-    lost = {"state": state, "reason": "empty"}
-    launcher = Launcher(
-        ended("ingest", backfill=[filled(state), filled("filled"), filled("retry")]),
-        ended("distill", sources=[distilled("not_distilled", notebook=lost)]),
-        ended("pick", notebooks=[{"slug": "ffffffffffff", "state": "gone", "reason": "why"}]),
-    )
-    _run(launcher)
-    argv = dict(launcher.launched)["notebooks"]
-    assert argv[-6:] == [
-        *("--backfill", "cccccccccccc", "--distill", "dddddddddddd", "--pick", "ffffffffffff")
-    ]
-
-
-def test_a_phase_that_named_no_notebook_has_its_flag_left_out() -> None:
-    launcher = Launcher(
-        ended("ingest", backfill=[filled("filled"), filled("retry")]),
-        ended("distill", sources=[distilled("not_distilled", notebook=None)]),
-        broken("pick"),
-    )
-    kept = {e["phase"]: e for e in _run(launcher)["phases"]}
-    assert dict(launcher.launched)["notebooks"][-1] == "health"
-    assert kept["distill"]["report"] is not None
-
-
 def test_a_failure_for_a_person_that_is_not_of_the_lock_does_not_end_the_run() -> None:
     launcher = Launcher(
         ended("ingest", captures=[capture("needs_human")], repos=[repo("needs_human")])
@@ -254,9 +227,6 @@ def test_the_log_keeps_what_a_phase_printed_that_is_no_report(tmp_path: Path, pr
             id="a reason that is no string",
         ),
         pytest.param(ended("pick", written="x"), id="written is a string"),
-        pytest.param(
-            ended("ingest", backfill=[filled("lost") | {"slug": None}]), id="a slug that is none"
-        ),
         pytest.param(ended("distill", sources=[{}]), id="a reading without keys"),
         # Read by the backlog
         pytest.param(ended("distill", sources=None), id="no list of readings"),
@@ -277,7 +247,7 @@ def test_the_log_keeps_what_a_phase_printed_that_is_no_report(tmp_path: Path, pr
         pytest.param(ended("notebooks", sources="x"), id="a string of looks"),
         pytest.param(ended("notebooks", sources=None), id="no list of looks"),
         pytest.param(
-            ended("notebooks", sources=[checked("walled", slug=[])]), id="an unhashable slug"
+            ended("notebooks", sources=[checked("lost", slug=[])]), id="an unhashable slug"
         ),
         # Read by the count of model calls
         pytest.param(ended("validate", calls="x"), id="a string for a list of calls"),

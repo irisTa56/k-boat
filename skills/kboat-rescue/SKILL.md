@@ -1,6 +1,6 @@
 ---
 name: kboat-rescue
-description: 'Work a blocked (DLQ) K-Boat source to one of its two exits: pull a bot-protected PDF or walled page through the real browser and finish ingesting it, or abandon one whose content cannot be had. It also handles the one browser errand that is not a rescue — putting a walled article back into a notebook whose original vanished, which notebook-health reports but cannot do unattended. Use when the user wants to complete a source ingest left blocked ("the Medium article is walled", "fetch <slug>"), or to give one up ("that URL is dead"). Interactive and Mac-only: it drives the Claude Code desktop app''s built-in browser first and the user''s Chrome where a wall needs their logins, and may ask for a CAPTCHA or a sign-in.'
+description: 'Work a blocked (DLQ) K-Boat source to one of its two exits: pull a bot-protected PDF or walled page through the real browser and finish ingesting it, or abandon one whose content cannot be had. It also adds the original back into a notebook that lost it, which the daily run and kboat-notebook-health report and never do themselves, keeping the dialogue saved there. Use when the user wants to complete a source ingest left blocked ("the Medium article is walled", "fetch <slug>"), to give one up ("that URL is dead"), or to have a source restored after NotebookLM dropped it. Interactive and Mac-only: it drives the Claude Code desktop app''s built-in browser first and the user''s Chrome where a wall needs their logins, and may ask for a CAPTCHA or a sign-in.'
 ---
 
 # K-Boat rescue (DLQ → ingested, or given up)
@@ -11,8 +11,10 @@ An entry can also still hold a notebook, the state the `blocked_has_notebook` ro
 This skill completes one: it obtains the content through a real browser — where a JavaScript bot challenge can pass and a human can solve a CAPTCHA or sign in — builds the 1:1 notebook, and clears `blocked`, keeping the same note and `url`.
 
 It also carries the DLQ's **other** exit, for the entry no rescue can complete: a `url` that now 404s, a page that is gone, or one the user simply decides not to chase.
-Nothing else drains those (kboat-notes [Procedure: abandon a blocked source](../kboat-notes/references/procedures.md#procedure-abandon-a-blocked-source) says what that costs the entry and why it matters).
+Nothing else drains those entries (kboat-notes [Procedure: abandon a blocked source](../kboat-notes/references/procedures.md#procedure-abandon-a-blocked-source) says what that costs the entry and why it matters).
 Abandoning is the user's decision — this skill inspects and offers, never writes it off on its own — and it lands the source as an ordinary dismissed tombstone rather than in a state of its own.
+
+It also adds the original back into a notebook that lost it, which is outside the DLQ (step 1).
 
 Follow kboat-notes for the schema and [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source) (or [Procedure: abandon a blocked source](../kboat-notes/references/procedures.md#procedure-abandon-a-blocked-source) for the give-up branch); this skill adds the browser mechanics.
 It is **interactive and Mac-only** — it needs the user present and one of the two browsers step 2 names: the Claude Code desktop app's built-in browser, or their Chrome connected through Claude in Chrome.
@@ -42,14 +44,20 @@ Name every `anomalies` entry beside the list: this listing is the only enumerati
 
 Either way, an exit 1 means `Sources/` could not be read, the entry under `Sources` saying how: say so in place of the answer, which would otherwise read as an empty DLQ or a slug no note holds.
 
-**A third invocation is not a rescue at all**, and it is the one case where a source that is *not* `blocked` belongs here: a web source whose notebook lost its original, whose `url` has since gone walled, and which the routine's notebook-health step therefore reported it could not restore.
-What it needs is the browsers this skill drives, not the DLQ — and since a walled `url` is usually a sign-in wall, expect step 2's order to end at Chrome.
-Pick the browser as step 2 below does and capture the article into a temp file as step 3 does, then run `kboat-notebooks check <slug> --text <file>` in place of step 5, with the Bash tool's `timeout` at its maximum of `600000`.
-It adds the text into the notebook the note already names, checks it, and takes it out again unless it is the article; kboat-notes [How a check ends](../kboat-notes/references/procedures.md#how-a-check-ends) says what each `outcome` is owed, and nothing is written to the note.
-Where it ends `walled`, the capture was still not the article; where the original has come back meanwhile, it ends `healthy` and adds nothing.
-Do not set `blocked` to bring the source into this skill's usual path — that reaches no rescue, and the gate below is what would send it back.
+**A notebook that lost its original** is the third opening, for a source that need not be `blocked`: the daily run or `kboat-notebook-health` reported it `lost`, or the user names it.
+Run `kboat-notebooks restore <slug>` with the Bash tool's `timeout` at its maximum of `600000`, and take its `outcome` as kboat-notes [How a check or a restore ends](../kboat-notes/references/procedures.md#how-a-check-or-a-restore-ends) says.
+The note's own notebook takes the original back and the note is not written, so steps 5 and 6 do not apply.
+Two outcomes are for the browsers of step 2:
 
-**Read `notebooklm_id` before going further on either of the first two openings** — not on the third, whose source carries one by definition and whose whole errand is to put content back into the notebook that id names, never calling `create` at all.
+- `walled` — capture the article as step 3 or 4 does for a web page, and run `kboat-notebooks restore <slug> --text <file>`, with the same `timeout`.
+  - A walled `url` is usually a sign-in wall, so expect step 2's order to end at Chrome.
+  - Where that ends `walled` too, the capture was not the article.
+- `file_unusable` — where Scope's check finds no PDF that verifies, save one as step 3 or 4 does, and run the same command again.
+  - A file that verifies and still could not be read is the user's to replace, as that section says.
+
+Do not set `blocked` to bring the source into the usual path, which is for one whose content was never had.
+
+**Read `notebooklm_id` before going further on either of the first two openings** — not on the third, whose errand is the notebook that id names.
 On those two, an entry that still carries one is not missing its content and is not this skill's to rescue — kboat-notes [Procedure: rescue a blocked source](../kboat-notes/references/procedures.md#procedure-rescue-a-blocked-source) step 1 owns that gate and where such a source goes instead.
 It has to be read here, not at step 5 where this skill points at that procedure: by then the browser fetch has run and step 5's `create` has built the notebook whose id would overwrite the stored one.
 That is why the no-argument listing shows the field: an entry carrying one is visible before the user picks it.

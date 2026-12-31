@@ -294,12 +294,6 @@ def _notebooks(report: dict[str, Any]) -> list[str]:
     strays = report["unreferenced"]
     return [
         *_counted("notebooks", report["sources"]),
-        *(
-            f"restored: {_note('source', e['slug'], e['title'])}"
-            + _why((e["evidence"].get("article") or {}).get("reason"))
-            for e in report["sources"]
-            if e["outcome"] == "restored"
-        ),
         *([f"{len(strays)} notebooks no note references"] if strays is not None else []),
     ]
 

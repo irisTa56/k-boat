@@ -40,7 +40,7 @@ Any text in it can come from a page, a capture, GitHub or NotebookLM, the titles
 - An exit 1 with nothing on stdout means the run never started: report what stderr says, and stop.
 - A run stopped before its end prints no report either.
   - Nothing is lost: what it finished stands, and the next run takes the rest.
-  - Report that it was stopped, and that it may have left a notebook no note names, which the notebook-health step lists.
+  - Report that it was stopped, and that it may have left a notebook no note names, which `kboat-notebook-health` lists.
 
 A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys, or to `kboat-repos add '<url>'` where it is a GitHub repository's.
 
@@ -60,8 +60,8 @@ End the run with a summary covering:
   - Name `gh auth status` as a next look beside the URL, since a credential no longer shown this account's private repositories answers the same way.
 - **Each `backfill` entry that did not end `filled`**, by its `outcome`:
   - `retry` — nothing durable is wrong, and the next run tries again.
-  - `lost` — the notebook stands and its original is gone from it; report it for the notebook-health step, which runs later in the routine and restores it.
-  - `ambiguous` — the notebook holds something that could be the original and is not shown to be; report it for the notebook-health step too, marked as ambiguous.
+  - `lost` — the notebook stands and its original is gone from it; no run adds it back, so offer `kboat-rescue`, which does.
+  - `ambiguous` — the notebook holds something that could be the original and is not shown to be; a human looks into it, as kboat-notes [How a check or a restore ends](../kboat-notes/references/procedures.md#how-a-check-or-a-restore-ends) says.
   - `gone` — the note names a notebook the account no longer has; only kboat-notes [Procedure: reactivate a source's notebook](../kboat-notes/references/procedures.md#procedure-reactivate-a-sources-notebook) gets the source one again.
   - `needs_human` — the note could not take the write, as `reason` says.
 - **Each `anomalies` entry**, by path, as needing a human.

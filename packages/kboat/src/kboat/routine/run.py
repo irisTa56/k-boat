@@ -16,7 +16,7 @@ from kboat.lock import VaultLockedError, vault_lock
 from kboat.run_report import log_dir, write_log
 from kboat.studio.review import checked, note_checks
 
-from .order import SECONDS, argv, reported, stops
+from .order import SECONDS, argv, stops
 from .phase import Ended, by_hand
 from .report import compose, put, read_ticks, settle
 from .verdict import Finding, findings, line, refused
@@ -110,7 +110,7 @@ def _log(
 def _phases(today: str, launch: Launch, retry_s: float, ends: dict[str, Ended]) -> None:
     """Put into `ends` how each phase ended, up to the last or to the one that ends the run."""
     for phase, seconds in SECONDS.items():
-        command = argv(phase, today, ends)
+        command = argv(phase, today)
         began = time.monotonic()
         try:
             end = launch(phase, command, seconds=seconds)
@@ -140,7 +140,6 @@ def _misshapen(end: Ended) -> str | None:
     try:
         stops(end)
         ends = {end.phase: end}
-        reported(ends)
         _checked([end])
         compose([end], findings(ends), [], at="", log=None, checkout=Path())
         # JSON may spell half of a surrogate pair, which no file takes.
