@@ -11,16 +11,12 @@ import pytest
 
 import kboat
 from kboat import lock
-from kboat.frontmatter import parse_frontmatter
 from kboat.lock import vault_lock
-from kboat.routine import run as routine_run
 from kboat.routine.order import SECONDS
 from kboat.routine.phase import Ended
 from kboat.routine.run import run
 from kboat.routine.verdict import ANOMALY, LOGIN
-from kboat.studio.quiz import dropped
 
-from ..distill.world import SLUG, source
 from .world import (
     CALL,
     LOCKED,
@@ -1045,13 +1041,14 @@ def test_the_quizzes_that_wait_for_the_reader_stand_above_the_run(vault: Path) -
     ]
     _run(vault, Launcher(ended("studio", quizzes=entries)))
     url = "https://notebooklm.google.com/notebook/nb-9?artifactId=quiz-"
-    drop = "drop this quiz and its remaining rounds"
+    note = "([[Sources/999999999999|source note]])"
     _, _, body = _note(vault).partition("\n---\n\n")
     assert body.partition("## Reading\n")[0] == (
         "## Quizzes\n\n"
-        f"### [Quizzed]({url}9) — Round 2\n\n- [ ] {drop} `quiz-9`\n\n"
-        f"### [New \\[one\\]]({url}8) — Round 1\n\n- [ ] {drop} `quiz-8`\n\n"
-        f"### [Quizzed]({url}7)\n\n- its answers could not be read\n- [ ] {drop} `quiz-7`\n\n"
+        "To drop a quiz and its remaining rounds, tick `quiz_dropped` in its source note.\n\n"
+        f"- [Quizzed]({url}9) — Round 2 {note}\n"
+        f"- [New \\[one\\]]({url}8) — Round 1 {note}\n"
+        f"- [Quizzed]({url}7) {note}\n  - its answers could not be read\n\n"
     )
 
 
@@ -1060,8 +1057,7 @@ def test_a_quiz_that_failed_and_was_not_made_again_can_be_dropped(vault: Path) -
     unmade = quizzed("not_made", quiz_id=None, round=None, title="Unmade")
     _run(vault, Launcher(ended("studio", quizzes=[failed_again, unmade])))
     part = _quizzes(_note(vault))
-    assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
-    assert "### [Failed](" in part
+    assert "- [Failed](" in part
     assert "Unmade" not in part
 
 
@@ -1071,8 +1067,7 @@ def test_a_quiz_met_by_an_unforeseen_error_can_be_dropped(vault: Path) -> None:
     unmade = quizzed("broke", quiz_id=None, round=None, title="Unmade")
     _run(vault, Launcher(ended("studio", quizzes=[met, unmade])))
     part = _quizzes(_note(vault))
-    assert "- [ ] drop this quiz and its remaining rounds `quiz-9`" in part
-    assert "### [Broken](" in part
+    assert "- [Broken](" in part
     assert "failed" not in part
     assert "Unmade" not in part
 
@@ -1090,42 +1085,21 @@ def test_a_notebook_discarded_once_its_quiz_was_done_is_told_under_the_phase(vau
     assert "  - quizzes: 1 finished" in lines
 
 
-def test_a_box_ticked_in_the_report_drops_the_quiz(vault: Path) -> None:
-    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due")])))
-    path = vault / "Reviews" / f"{TODAY}.md"
-    text = path.read_text(encoding="utf-8")
-    assert dropped(vault)[0] == frozenset()
-    path.write_text(text.replace("- [ ] drop", "- [x] drop"), encoding="utf-8")
-    assert dropped(vault)[0] == {"quiz-9"}
-
-
 def _check(state: str, *faults: tuple[int, str, str], reason: str | None = None) -> dict[str, Any]:
     found = [{"question": n, "asks": asks, "what": what} for n, asks, what in faults]
     return {"state": state, "reason": reason, "faults": found}
 
 
-def test_each_question_at_fault_has_a_box_and_why_folded_right_below_it(vault: Path) -> None:
-    check = _check(
-        "faulty",
-        (4, "What does ![it](u) hold?", "Mappings, ![not](u) pages."),
-        (7, "Why four?", "Because of history."),
-        (4, "What does ![it](u) hold?", "Two are right, not one."),
+def test_a_question_that_may_be_wrong_is_linked_and_not_told(vault: Path) -> None:
+    check = _check("faulty", (4, "What does it hold?", "Mappings, not pages."))
+    entry = quizzed("due", check=check, open_errors=[4, 10])
+    _run(vault, Launcher(ended("studio", quizzes=[entry])))
+    _, _, below = _quizzes(_note(vault)).partition("|source note]])\n")
+    errors = "[[Sources/QuizErrors/999999999999-"
+    assert below.rstrip("\n") == (
+        f"  - may be wrong: {errors}4|Question 4]]\n  - may be wrong: {errors}10|Question 10]]"
     )
-    _run(vault, Launcher(ended("studio", quizzes=[quizzed("made", round=1, check=check)])))
-    way_out = (
-        "> Where the answer the quiz accepts is the wrong one, hide the question in the quiz, "
-        "and it no longer counts.\n"
-    )
-    _, _, after = _quizzes(_note(vault)).partition("remaining rounds `quiz-9`\n\n")
-    assert after.rstrip("\n") + "\n" == (
-        "#### Question 4\n\n- [ ] may be wrong: What does !\\[it](u) hold?\n\n"
-        "> [!warning]- Why (gives the answer away)\n"
-        "> - Mappings, !\\[not](u) pages.\n> - Two are right, not one.\n>\n"
-        f"{way_out}\n"
-        "#### Question 7\n\n- [ ] may be wrong: Why four?\n\n"
-        "> [!warning]- Why (gives the answer away)\n> - Because of history.\n>\n"
-        f"{way_out}"
-    )
+    assert "Mappings" not in _note(vault)
 
 
 def test_a_quiz_not_checked_says_why_and_one_found_sound_says_nothing(vault: Path) -> None:
@@ -1135,79 +1109,8 @@ def test_a_quiz_not_checked_says_why_and_one_found_sound_says_nothing(vault: Pat
         quizzed("due", quiz_id="quiz-7"),
     ]
     _run(vault, Launcher(ended("studio", quizzes=entries)))
-    drop = "- [ ] drop this quiz and its remaining rounds"
-    part = _quizzes(_note(vault))
-    assert f"{drop} `quiz-9`\n- not checked for errors yet: '!\\[x](u)' has no text\n\n" in part
-    assert f"{drop} `quiz-8`\n\n" in part
-    assert "Question" not in part
-
-
-def _checked_date(vault: Path) -> object:
-    note = vault / "Sources" / f"{SLUG}.md"
-    return parse_frontmatter(note.read_text(encoding="utf-8")).get("quiz_checked_date")
-
-
-@pytest.fixture
-def quizzed_source(vault: Path) -> Path:
-    note = vault / "Sources" / f"{SLUG}.md"
-    note.parent.mkdir()
-    note.write_text(source(quiz_id="quiz-9"), encoding="utf-8")
-    return note
-
-
-@pytest.mark.usefixtures("quizzed_source")
-@pytest.mark.parametrize(
-    ("check", "day"),
-    [
-        (_check("sound"), TODAY),
-        (_check("faulty", (1, "Why?", "Because.")), TODAY),
-        (_check("not_checked", reason="overloaded"), None),
-        (None, None),
-    ],
-)
-def test_a_check_is_noted_on_the_source_once_the_review_tells_of_it(
-    vault: Path, check: dict[str, Any] | None, day: str | None
-) -> None:
-    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due", slug=SLUG, check=check)])))
-    assert _checked_date(vault) == day
-
-
-@pytest.mark.usefixtures("quizzed_source")
-def test_a_check_no_review_tells_of_is_not_noted(vault: Path) -> None:
-    entry = quizzed("due", slug=SLUG, check=_check("faulty", (1, "Why?", "Because.")))
-    with vault_lock(vault):
-        _run(vault, Launcher(ended("studio", quizzes=[entry])))
-    assert _checked_date(vault) is None
-
-
-def test_a_check_is_not_noted_where_the_vault_took_no_review(
-    vault: Path, quizzed_source: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def refuse(*_: object) -> None:
-        raise OSError("the disk fell over")
-
-    monkeypatch.setattr(routine_run, "put", refuse)
-    before = quizzed_source.read_text(encoding="utf-8")
-    entry = quizzed("due", slug=SLUG, check=_check("faulty", (1, "Why?", "Because.")))
-    _run(vault, Launcher(ended("studio", quizzes=[entry])))
-    assert quizzed_source.read_text(encoding="utf-8") == before
-
-
-def test_a_check_on_a_note_that_cannot_be_read_costs_the_report_and_the_other_checks_nothing(
-    vault: Path, quizzed_source: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    unread = quizzed_source.with_name("bad000000000.md")
-    unread.write_bytes(b"---\ntype: source\ntitle: \xff\n---\n")
-    entries = [quizzed("due", slug=s, check=_check("sound")) for s in (unread.stem, SLUG)]
-    assert _run(vault, Launcher(ended("studio", quizzes=entries))) is None
-    assert "bad000000000: `quiz_checked_date` not set" in capsys.readouterr().err
-    assert _checked_date(vault) == TODAY
-
-
-def test_a_check_the_note_would_not_take_costs_the_report_nothing(
-    vault: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    entry = quizzed("due", check=_check("sound"))
-    assert _run(vault, Launcher(ended("studio", quizzes=[entry]))) is None
-    assert "## Quizzes" in _note(vault)
-    assert "999999999999: `quiz_checked_date` not set" in capsys.readouterr().err
+    lines = _quizzes(_note(vault)).splitlines()
+    [at] = [n for n, line in enumerate(lines) if "quiz-9" in line]
+    assert lines[at + 1] == "  - not checked for errors yet: '!\\[x](u)' has no text"
+    assert "quiz-8" in lines[at + 2]
+    assert "quiz-7" in lines[at + 3]

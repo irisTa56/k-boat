@@ -10,16 +10,20 @@ quiz it offers, once for each. Its report:
   `notebooklm_id`, `quiz_id`, `outcome` (one of `kboat.studio.phase.Outcome`), `reason`,
   `round`, `warnings`, `notebook` (`{state, reason}`: what became of it once the quiz no
   longer held it, or `lost`, `ambiguous` or `gone` where it does not show the original; null
-  otherwise), `check` and `calls`, each model call's `purpose`, `session_id`, `model` and `error`;
+  otherwise), `check`, `open_errors` and `calls`, each model call's `purpose`, `session_id`,
+  `model` and `error`;
   - `check` is null where this run made none, since it was not asked to, or the quiz is not
     offered or was checked before, and else has its `state` (one of
     `kboat.studio.check.State`), the `reason` it was not made and the `faults` found, each by
-    `question` number with what it `asks` and `what` is wrong;
+    `question` number with what it `asks` and `what` is wrong, which are kept with a check
+    whose findings the vault did not take, told as one not made;
+  - `open_errors` is the numbers of the questions with a note that says what may be wrong and
+    that the reader has not marked `done`;
 - `anomalies`, what of the vault could not be read;
 - `log`, the file holding the same report with each call whole (`kboat.run_report`).
 
 It exits 0 with its report, whatever became of each quiz, and 1 with it where `stopped` says
-why, or where the sources or the reviews could not be listed. The vault lock is taken around
+why, or where the sources could not be listed. The vault lock is taken around
 each write.
 """
 
@@ -46,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument(
         "--check",
         action="store_true",
-        help="Look for errors in each quiz, for the review `kboat-routine` writes. What is "
+        help="Look for errors in each quiz, as `kboat-routine` does. What is "
         "found gives answers away.",
     )
     args = parser.parse_args(argv)

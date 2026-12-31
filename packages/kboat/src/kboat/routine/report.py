@@ -19,8 +19,7 @@ from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.schema import DIR_BY_TYPE, REVIEWS_DIR
-from kboat.studio.quiz import DROP
-from kboat.studio.review import HEADING, merged, section
+from kboat.studio.review import HEADING, section
 
 from .order import locked
 from .phase import Ended
@@ -40,14 +39,14 @@ _READING = f"""{_READING_HEADING}
 # What stands below the quizzes and the lists: the newest run, or the readings where the
 # reader took the runs out.
 _BELOW = re.compile(rf"^(?:## Run |{DISTILLATION_HEADING}$)", re.MULTILINE)
+_QUIZZES = re.compile(rf"^{HEADING}$.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 # How much of one text is shown from each of its ends; the log holds the whole.
 _SHOWN_CHARS = 400
 # How the report lists a notebook no note references, after its checkbox. `read_ticks` finds
 # by it, in the reviews already written, the ones the reader ticked.
 _STRAY = "notebooks: no note references the notebook"
-# A box that waits for the reader. The one that drops a quiz does not: a quiz they go on with
-# leaves it unticked.
-_UNTICKED = re.compile(rf"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] (?!{DROP})")
+# A box that waits for the reader.
+_UNTICKED = re.compile(r"[\s>]*(?:[-*+]|\d+[.)])\s+\[ \] ")
 _TICKED = re.compile(rf"\s*[-*+] \[\S\] {_STRAY} `([^`]+)`")
 
 
@@ -117,22 +116,26 @@ def _folded(title: str, lines: Sequence[str]) -> list[str]:
     return [f"> [!info]- {title}", *(f"> {line}" for line in held), ""]
 
 
-def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]]) -> None:
+def put(vault: Path, today: str, report: str, quizzes: Sequence[dict[str, Any]] | None) -> None:
     """Put `report` above the day's earlier runs in its review note, made where there is none,
-    below the `quizzes` to answer and the lists to read from, which the note holds once.
+    below the `quizzes` to answer and the lists to read from, which the note holds once. Where
+    `quizzes` is None, the ones the note lists stay.
 
     Raises `OSError` or `UnicodeDecodeError` where it was not. The caller holds the vault
     lock.
     """
     path, held = opened(vault, today)
-    asked = "\n".join(section(quizzes))
-    head, body = _split(undone(held) if _waits(f"{asked}\n{report}") else held)
+    head, body = _split(undone(held) if _waits(report) else held)
+    listed = _QUIZZES.search(body)
+    asked = "\n".join(section(quizzes)) if quizzes is not None else listed[0] if listed else ""
+    body = _QUIZZES.sub("", body)
     if below := _BELOW.search(body):
         at = below.start()
     else:
         # The reader took both out, or no run has written to the note yet.
-        at = len(body) if {HEADING, _READING_HEADING} & {*body.splitlines()} else 0
-    top, body = merged(body[:at], quizzes).strip("\n"), body[at:]
+        at = len(body) if _READING_HEADING in body.splitlines() else 0
+    above, body = body[:at], body[at:]
+    top = "\n\n".join(part for t in (asked, above) if (part := t.strip("\n")))
     if _READING_HEADING not in top.splitlines():
         top = f"{top}\n\n{_READING}".strip("\n")
     # So that a reading distilled later, whose section goes last, is not under the run.

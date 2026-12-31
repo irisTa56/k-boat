@@ -20,7 +20,7 @@ from typing import Any
 # What starts a module as its console script would. `-P`, since `-m` alone imports from the
 # working directory first, whatever lies there.
 MODULE = [sys.executable, "-P", "-m"]
-# Asks the studio phase for the checks of its quizzes, which only the day's review tells of.
+# Asks the studio phase to check its quizzes, which prints what gives answers away.
 CHECK = "--check"
 
 # How long what is cut off has to clean up before it is killed. Taking back a source it had

@@ -17,6 +17,7 @@ from typing import Any
 import httpx
 
 from kboat.distill.run import NO_QUIZ, discard_reviewed, stamp
+from kboat.frontmatter import NOTE_READ_ERRORS
 from kboat.lifecycle.core import Source
 from kboat.lifecycle.load import load_sources
 from kboat.lock import VaultLockedError, vault_lock
@@ -24,10 +25,12 @@ from kboat.model_call import Runner
 from kboat.nblm import NotebookLM, NotebookLMError, NotebookLMUnavailableError, passes
 from kboat.notebooks.original import Identity, State, look
 from kboat.notebooks.restore import broke
-from kboat.schema import REVIEWS_DIR, SOURCE
+from kboat.schema import SOURCE
+from kboat.write import BadInputError
 
 from .check import Checking, QuizFailedError
-from .quiz import dropped
+from .check import State as Checked
+from .errors import clear_errors, open_errors, write_errors
 from .record import UnreadRecordError, read
 from .rounds import standing
 
@@ -86,14 +89,11 @@ def run_phase(
     if not reviewed:
         return report, unread
     stored = frozenset(s.notebooklm_id for s in sources if s.notebooklm_id)
-    unwanted, unread_reviews = dropped(vault)
-    anomalies += unread_reviews
-    unread = unread or any(a["path"] == REVIEWS_DIR for a in unread_reviews)
     try:
         with open_nblm() as nblm:
             checking = Checking(nblm, runner, clock, sleep, started=clock()) if runner else None
             for source in reviewed:
-                entries.append(_one(vault, nblm, source, today, unwanted, stored))
+                entries.append(_one(vault, nblm, source, today, stored))
             # Once all are asked for, since NotebookLM makes them while the first is checked.
             for source, entry in zip(reviewed, entries, strict=True):
                 if checking and _to_check(source, entry):
@@ -105,9 +105,16 @@ def run_phase(
                         first = source.quiz_id is None
                         outcome = Outcome.RETRY if first else Outcome.NOT_MADE
                         entry |= {"outcome": outcome, "reason": str(exc), "round": None}
+                    else:
+                        _note_check(vault, source, entry, today)
     except NotebookLMUnavailableError as exc:
         report["stopped"] = f"NotebookLM could not be opened: {exc}"
         return report, True
+    for entry in entries:
+        try:
+            entry["open_errors"] = open_errors(vault, entry["slug"])
+        except OSError as exc:
+            entry["warnings"].append(f"the notes on its errors could not be listed: {exc}")
     return report, unread
 
 
@@ -131,11 +138,28 @@ def new_entry(
         # What this run's look for errors came to, if it made one, and the model calls it took.
         "check": None,
         "calls": [],
+        # The questions that may be wrong and that the reader has not dealt with.
+        "open_errors": [],
     }
 
 
+def _note_check(vault: Path, source: Source, entry: dict[str, Any], today: str) -> None:
+    """Put what the check of the quiz found in the vault, and then the day on the source's
+    note. Where the vault takes either not, the quiz counts as not checked."""
+    check = entry["check"]
+    if check["state"] == Checked.NOT_CHECKED:
+        return
+    try:
+        with vault_lock(vault):
+            write_errors(vault, source.slug, source.title, check["faults"])
+            stamp(vault, SOURCE, source.slug, {"quiz_checked_date": today}, today)
+    except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
+        why = f"what the check found could not be noted: {exc}"
+        entry["check"] = check | {"state": Checked.NOT_CHECKED, "reason": why}
+
+
 def _to_check(source: Source, entry: dict[str, Any]) -> bool:
-    """Whether the quiz is offered and no review says yet what a check of it found."""
+    """Whether the quiz is offered and was not checked yet."""
     outcome = entry["outcome"]
     # The day on the note is that of the quiz before this one, where another was just made.
     return outcome == Outcome.MADE or (outcome in OFFERED and source.quiz_checked_date is None)
@@ -157,12 +181,11 @@ def _one(
     nblm: NotebookLM,
     source: Source,
     today: str,
-    unwanted: AbstractSet[str],
     stored: AbstractSet[str],
 ) -> dict[str, Any]:
     entry = new_entry(source.slug, source.title, source.notebooklm_id, source.quiz_id)
     try:
-        if source.quiz_id in unwanted:
+        if source.quiz_id is not None and source.quiz_dropped:
             entry["outcome"] = Outcome.DROPPED
         elif source.quiz_id is None or _failed(vault, nblm, source, today, entry):
             _make(vault, nblm, source, today, stored, entry)
@@ -209,6 +232,8 @@ def _make(
         quiz_id = nblm.make_quiz(notebook_id)
         with vault_lock(vault):
             stamp(vault, SOURCE, source.slug, NO_QUIZ | {"quiz_id": quiz_id}, today)
+            # The id first, since without it the next run would have yet another quiz made.
+            clear_errors(vault, source.slug)
     except (NotebookLMError, VaultLockedError) as exc:
         passing = isinstance(exc, VaultLockedError) or passes(exc)
         entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}

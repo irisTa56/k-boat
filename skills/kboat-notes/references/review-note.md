@@ -30,12 +30,10 @@ A `- [ ]` marks each line that waits for the reader, so a line without a box is 
 A quiz to answer has none, since its grades alone say that it was.
 
 - Ticking one is the reader's own mark that it is dealt with, and does nothing else.
-- Two boxes are the exception, and each says in its text what it is for:
-  - one that drops a quiz ([Offering a quiz](studio.md#offering-a-quiz));
-  - one that silences a notebook no note references ([The run's report](#the-runs-report)).
+- One box is the exception, and says in its text what it is for: the one that silences a notebook no note references ([The run's report](#the-runs-report)).
 - Each `kboat-routine` run whose preconditions hold and that writes its report then sets `done: true` on every review of another day with no unticked box left, one that never had a box included.
   - So the day's own review stays on the list whatever it holds, and an older one leaves it at the next run after its last box is ticked.
-  - Every task item counts, one the reader wrote included, but for the box that drops a quiz, since a quiz the reader goes on with leaves it unticked.
+  - Every task item counts, one the reader wrote included.
   - `done` cleared by hand is set again by the next run where no box is unticked.
   - A review that cannot be read or written, or has no `done`, is left as it is.
 - What adds an unticked box to a review the reader has set `done`, a later run or distillation of the same day, sets it back to `false`.
@@ -43,20 +41,24 @@ A quiz to answer has none, since its grades alone say that it was.
 
 ## The quizzes
 
-A `## Quizzes` part (`kboat.studio.review`) opens the note, above the reading lists, on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)).
+A `## Quizzes` part (`kboat.studio.review`) opens the note, above the reading lists, on a day with a quiz to list ([Offering a quiz](studio.md#offering-a-quiz)):
 
-- Each has a level-three heading with its title, linked so that it opens the quiz itself, and its round, since a notebook can hold several of one name.
-- Under it stands the box that drops it.
-- On the day of its check for errors ([Checking the quiz for errors](studio.md#checking-the-quiz-for-errors)), each question that may be wrong follows under a level-four heading with its number.
-  - A checkbox gives the question's text, to be known before answering, since the quiz numbers its questions anew once one is hidden.
-  - What is wrong with it is folded in a callout right below, since that gives the answer away.
+```markdown
+## Quizzes
+
+To drop a quiz and its remaining rounds, tick `quiz_dropped` in its source note.
+
+- [<title>](<the quiz>) — Round 1 ([[Sources/<slug>|source note]])
+  - may be wrong: [[Sources/QuizErrors/<slug>-5|Question 5]]
+```
+
+- The title opens the quiz itself, since a notebook can hold several of one name.
+- Under it stands each question that may be wrong and that the reader has not marked `done` ([A question that may be wrong](studio.md#a-question-that-may-be-wrong)).
+  - It is a link and not an embed, since what is wrong gives the answer away.
 - One that could not be checked has a line that says why.
-- One that is listed only so that it can be dropped has no round in its heading, and a line that says what became of it; why is among what the run's report says needs a person.
-- A note holds one part, and each quiz once in it, known by the id in the box that drops it. A later run of the day brings the part up to date:
-  - A quiz it lists that the part holds has its round and what is said of its state written anew, and what another check found added below the box. All else there stays, the ticks included.
-  - One the part does not hold goes to its top.
-  - One that failed and had another made in its place says so.
-  - One it no longer lists for another reason, such as one answered since, stays as it was, so that what was found in it is still told.
+- One that is listed only so that it can be dropped has no round, and a line that says what became of it; why is among what the run's report says needs a person.
+- The part holds nothing of its own, neither a box nor what was found, so a later run of the day writes it anew, and takes it out where no quiz is to be listed any more.
+  - A run that did not come to look into the quizzes leaves it as it stands.
 
 ## The reading lists
 

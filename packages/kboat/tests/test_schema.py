@@ -58,11 +58,13 @@ def test_no_duplicate_field_names() -> None:
 
 
 def test_booleans_are_never_empty_ok() -> None:
-    # The always-present-boolean invariant: a BOOL must carry a real value.
+    # The always-present-boolean invariant: a BOOL must carry a real value. The one a note may
+    # lack until its quiz is made is no Base's to filter on.
     for schema in _ALL:
         for f in schema.fields:
             if f.kind is Kind.BOOL:
-                assert not f.empty_ok and f.present, f"{schema.type}.{f.name}"
+                assert not f.empty_ok, f"{schema.type}.{f.name}"
+                assert f.present or f.name == "quiz_dropped", f"{schema.type}.{f.name}"
 
 
 def test_build_note_emits_schema_field_order() -> None:

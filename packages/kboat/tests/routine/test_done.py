@@ -91,12 +91,11 @@ def test_a_quiz_to_answer_keeps_no_review_on_the_list_past_its_day(vault: Path) 
     assert "\ndone: true\n" in _day_after(vault)
 
 
-def test_an_older_review_that_says_a_question_may_be_wrong_stays_on_the_list(vault: Path) -> None:
-    """No later run says it anew."""
-    fault = {"question": 1, "asks": "Why?", "what": "Because."}
-    check = {"state": "faulty", "reason": None, "faults": [fault]}
-    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due", check=check)])))
-    assert "\ndone: false\n" in _day_after(vault)
+def test_a_question_that_may_be_wrong_keeps_no_review_on_the_list_past_its_day(vault: Path) -> None:
+    """Each review that lists the quiz links to it until it is done with."""
+    _run(vault, Launcher(ended("studio", quizzes=[quizzed("due", open_errors=[1])])))
+    assert "Question 1" in _review(vault, TODAY).read_text(encoding="utf-8")
+    assert "\ndone: true\n" in _day_after(vault)
 
 
 def test_a_quiz_that_failed_and_was_not_made_again_waits_for_a_person(vault: Path) -> None:

@@ -133,7 +133,7 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
     - the notes of the sources and books it takes
     - the infographic of a source at `Infographics/<slug>.png`
     - the `filed_date` of any source, by its dispositions
-  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`. The set:
+  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources, and of the vault's files only that source's `Sources/QuizErrors/<slug>-<n>.md` (`packages/kboat/src/kboat/studio/errors.py` `clear_errors`). Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`. The set:
     - one just stamped `distilled_in` with no quiz
     - a distilled one whose quiz is finished or dropped
     - one dismissed past its cooldown
