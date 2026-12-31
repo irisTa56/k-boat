@@ -38,19 +38,19 @@ _CHECK = (
 it from the article and from the dialogues the reader had about it, and it is graded by the answers \
 it gives. You did not make it.
 
-A question is at fault where a reader who knows the subject would be graded wrong for a right \
-answer, or would learn something false:
+Read each question as its reader will, taking its text, its options, its rationales and its hint \
+together for what they mean. It is at fault only where, read so, one of these follows:
 
-- the answer it takes for right is wrong, or one it takes for wrong is right;
-- it asks for one answer where more than one is right, or for all of them and leaves a right one \
-out;
-- what it states in passing, a rationale or a hint included, is false;
-- it takes for the article's what the article does not say, or says otherwise.
+- a reader who understands the article gives another answer than the one it accepts;
+- a reader who believes what it says learns something false.
+
+The fault may lie in an answer taken for right or for wrong, in a right one left out, in a rationale \
+or a hint, or in what is put down to the article. A sentence that an exception can be found to is no \
+fault where the rest of the question shows what is meant, and that is true.
 
 Hold it to the article first, and then to what is known beside it: an article or a dialogue can be \
 wrong itself, and a question that repeats that is at fault too. Say which of the two shows the fault.
-Wording, difficulty, a simplification that misleads no one, and an answer that is right though the \
-article does not give it are no faults.
+Wording, difficulty, and an answer that is right though the article does not give it are no faults.
 
 Work through every question. Give in `faults` each that is at fault, by its `question` number, with \
 `what` in one or two sentences: what is wrong, and what is right instead. Write `what` in the \
