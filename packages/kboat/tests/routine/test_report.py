@@ -601,8 +601,12 @@ def _unfolded(note: str) -> list[str]:
     return [line for line in note.splitlines() if not line.startswith("> ")]
 
 
-def test_the_model_calls_are_folded_apart_from_the_phases(vault: Path) -> None:
+def test_the_model_calls_are_folded_apart_from_the_phases(
+    vault: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Obsidian takes a callout right under another for more of that one."""
+    # Unset, it is warned of, and the warnings then stand between the two callouts.
+    monkeypatch.setenv("KBOAT_WRITING_GUIDES", "~/guide.md")
     _run(vault, Launcher(ended("distill", sources=[distilled("distilled")])))
     note = _note(vault)
     assert "#### Warnings" not in note
