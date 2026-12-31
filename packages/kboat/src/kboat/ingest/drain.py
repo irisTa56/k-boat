@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from kboat.cli import scan_required_dir
 from kboat.ingest.run import UNSETTLED, Ingest, Outcome, ingest_page
 from kboat.judgement import Calls
 from kboat.lock import HELD, VaultLockedError
@@ -30,9 +31,11 @@ from kboat.repos.catalogue import CATALOGUED, Catalogued, catalogue
 from kboat.repos.catalogue import Outcome as Ending
 from kboat.repos.gather import Verdict
 from kboat.run_report import broke
-from kboat.schema import QUEUE_DIR
+from kboat.schema import DIR_BY_TYPE, PDFS_DIR, QUEUE_DIR
 
 _WORKERS = 4
+# The folders a capture is ingested into.
+_WRITTEN_DIRS = (DIR_BY_TYPE["source"], DIR_BY_TYPE["repo"], PDFS_DIR)
 _OUT_OF_TIME = "not started: the run's time limit had passed"
 
 
@@ -64,7 +67,9 @@ def drain(
     gather: Callable[..., dict[str, Any]],
     seconds: float,
 ) -> tuple[dict[str, Any], bool]:
-    """The run's report, and whether the queue could not be read.
+    """The run's report, and whether the queue could not be taken up: it, or a folder a
+    capture is ingested into, could not be read. No capture is tried then, since each would
+    fail for what is wrong with the vault and be put aside.
 
     `gather` is `kboat.repos.gather.gather`. Nothing is started later than `seconds` from
     now. The caller must not hold the vault lock, which this takes for each write.
@@ -81,6 +86,10 @@ def drain(
     captures: dict[str, dict[str, Any]] = {}
     repos: dict[str, dict[str, Any]] = {}
     files: list[dict[str, Any]] = listing["files"]  # ty: ignore[invalid-assignment]
+    anomalies: list[dict[str, str]] = listing["anomalies"]  # ty: ignore[invalid-assignment]
+    unusable = [a for d in _WRITTEN_DIRS for a in scan_required_dir(vault, d)[1]]
+    if unread or unusable:
+        return {"captures": [], "repos": [], "anomalies": [*anomalies, *unusable]}, True
 
     def routed(entry: dict[str, Any]) -> _Capture | Ingest | None:
         """The capture to ingest, or how it ended already; None for a repository, which is
@@ -176,8 +185,8 @@ def drain(
     return {
         "captures": [captures[f["path"]] for f in files if f["path"] in captures],
         "repos": [repos[f["path"]] for f in files if f["path"] in repos],
-        "anomalies": listing["anomalies"],
-    }, unread
+        "anomalies": anomalies,
+    }, False
 
 
 def _is_put_off(done: Ingest | Catalogued) -> bool:

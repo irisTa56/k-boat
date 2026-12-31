@@ -17,7 +17,7 @@ The mechanical schema of every type is code-authoritative in `kboat.schema` (the
 
 The vault is one shared directory on an iCloud-synced volume, so before an unattended run reads or writes anything it has to establish that the vault is there and that its contents can be read.
 `kboat-routine` writes only its own report without that, which says that the check failed, and goes to the logs folder where the vault does not take it.
-`kboat-ingest run-scheduled` makes no such check, since it starts every few minutes: it ends as a failure where `Queue/` cannot be read, before it writes anything.
+`kboat-ingest run-scheduled` makes no such check, since it starts every few minutes: it ends as a failure where `Queue/`, or a folder a capture is ingested into, cannot be read, before it takes up any capture.
 `kboat-doctor` (in the `kboat` library) is that check: it prints every check as JSON on stdout with diagnostics on stderr, and exits 0 when nothing failed, 1 when anything did.
 It is read-only apart from one probe file it creates and removes again.
 The root, folder, readability, and eviction checks are vault-wide: they assert the shared vault is present and readable, and say whether it is fully local, `Feeds/` included, because a member's folder missing or unreadable means the vault is, whoever reads it.
@@ -36,7 +36,7 @@ So a command that reads an input in the set holds it to the same rule rather tha
     - `kboat-queue list`
     - `kboat-repos refresh` and `backfill`
     - `kboat-note migrate-slugs` and `list`
-    - `kboat-ingest` (`queue`, and `url` in its report's `reason`)
+    - `kboat-ingest` (`queue`, which then tries no capture, `backfill`, and `url` in its report's `reason`)
     - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, and `source` and `book` in `reason`)
     - `kboat-studio run`
     - `kboat-notebooks`

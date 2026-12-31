@@ -93,7 +93,8 @@ def _failed(end: Ended) -> bool:
 
 
 def _why(end: Ended) -> str:
-    return f"{end.command}: {end.broke or f'exited {end.exit_code}'}\n{end.stderr}"
+    unread = (end.report or {}).get("anomalies", "")
+    return f"{end.command}: {end.broke or f'exited {end.exit_code}'}\n{unread}\n{end.stderr}"
 
 
 def _all_ready(report: dict[str, Any]) -> bool:

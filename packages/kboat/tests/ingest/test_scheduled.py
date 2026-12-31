@@ -299,3 +299,13 @@ def test_a_repository_left_to_the_next_run_is_not_notified(
     kept = _report(repos=[_entry("retry", capture="kept")])
     code, line, _ = _run(monkeypatch, capsys, waiting, _ended("ingest", 0, kept))
     assert (code, line) == (0, "")
+
+
+def test_a_folder_that_could_not_be_read_is_named_where_the_run_fails(
+    monkeypatch, capsys, waiting: Path
+) -> None:
+    unread = _report(anomalies=[{"path": "Sources", "error": "absent"}])
+    launcher = _Launcher(_ended("ingest", 1, unread))
+    monkeypatch.setattr(scheduled, "launch", launcher)
+    assert main(["run-scheduled", "--vault", str(waiting)]) == 1
+    assert "Sources" in capsys.readouterr().err

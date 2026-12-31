@@ -24,6 +24,7 @@ from .world import SLUG, URL, WALL, World
 @pytest.fixture
 def queue(world: World) -> World:
     (world.vault / "Queue").mkdir()
+    (world.vault / "Repos").mkdir()
     return world
 
 
@@ -37,6 +38,7 @@ def _drain(
     world: World, *, seconds: float = 300, gathered: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     def gather(url: str, **_kw: Any) -> dict[str, Any]:
+        world.requests.append(url)
         assert gathered is not None, f"gather was asked about {url}"
         return gathered
 
@@ -248,11 +250,48 @@ def test_what_is_not_a_capture_is_an_anomaly_left_unread(queue: World) -> None:
     assert [a["path"] for a in report["anomalies"]] == ["Queue/mine.md"]
 
 
-def test_a_queue_that_cannot_be_read_is_no_empty_one(world: World) -> None:
-    report = _drain(world)
+def test_a_queue_that_cannot_be_read_is_no_empty_one(queue: World) -> None:
+    (queue.vault / "Queue").rmdir()
+
+    report = _drain(queue)
 
     assert report["unread"] is True
     assert [a["path"] for a in report["anomalies"]] == ["Queue"]
+
+
+@contextmanager
+def _unwritable(folder: Path, condition: str) -> Generator[None]:
+    """The folder, empty until now, as one no note or file can be written into."""
+    if condition == "refused":
+        folder.chmod(0o000)
+        try:
+            yield
+        finally:
+            folder.chmod(0o755)
+        return
+    folder.rmdir()
+    if condition == "a file":
+        folder.write_text("a file where the folder should be")
+    yield
+
+
+@pytest.mark.parametrize("condition", ["absent", "a file", "refused"])
+@pytest.mark.parametrize("folder", ["Sources", "Repos", "PDFs"])
+def test_a_folder_an_ingest_writes_into_being_unusable_leaves_the_queue_as_it_is(
+    queue: World, folder: str, condition: str
+) -> None:
+    paths = [_capture(queue, 1, URL), _capture(queue, 2, REPO)]
+
+    with _unwritable(queue.vault / folder, condition):
+        report = _drain(queue, gathered=GATHERED)
+
+    assert [p.exists() for p in paths] == [True, True]
+    assert queue.requests == []
+    assert (queue.nblm.made, queue.nblm.deleted) == ({}, [])
+    if condition == "absent":
+        assert not (queue.vault / folder).exists()
+    assert folder in [a["path"] for a in report["anomalies"]]
+    assert report["unread"] is True
 
 
 def test_an_earlier_source_without_its_description_is_left_as_it_is(queue: World) -> None:
@@ -403,6 +442,29 @@ def test_a_capture_whose_note_a_held_vault_refused_stays_queued(
     assert "lock" in json.dumps(done)
     assert done["capture"] == "kept"
     assert path.exists()
+
+
+@pytest.mark.parametrize(
+    ("failing", "outcome"),
+    [
+        pytest.param(set(), "ingested", id="to be removed"),
+        pytest.param({"create_notebook"}, "retry", id="to be put aside"),
+    ],
+)
+def test_a_capture_file_a_held_vault_refused_to_take_out_stays_queued(
+    queue: World, monkeypatch: pytest.MonkeyPatch, failing: set[str], outcome: str
+) -> None:
+    path = _capture(queue, 1, URL)
+    queue.nblm.failing = failing
+    # The capture file's write alone is refused: the vault was free for the note's.
+    monkeypatch.setattr("kboat.queue.captures.vault_lock", _held_elsewhere)
+
+    report = _drain(queue)
+
+    assert _outcomes(report) == [(outcome, "kept")]
+    assert any("lock" in w for w in report["captures"][0]["warnings"])
+    assert path.exists()
+    assert not _failed(queue, path)
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

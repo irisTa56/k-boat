@@ -26,11 +26,11 @@ folder for failed ones, which no run reads. Its report:
   `capture` (`kboat.ingest.drain.drain`);
 - `repos`, each GitHub repository, with the keys `kboat-repos add` prints but `log`, and
   its `path` and `capture` as above;
-- `anomalies`, what could not be read in the queue;
+- `anomalies`, what could not be read in the vault;
 - `log`, as above.
 
-It exits 1 where the queue could not be read, and 0 otherwise, whatever became of each
-capture.
+It exits 1 with every capture left as it is where the queue, or a folder a capture is
+ingested into, could not be read, and 0 otherwise, whatever became of each capture.
 
 `backfill` describes the sources whose notebook stands and whose `summary` or `topics` an
 ingest did not get. Its report:
