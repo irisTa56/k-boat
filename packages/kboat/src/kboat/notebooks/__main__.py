@@ -11,8 +11,8 @@ changes anything there.
     account lists (`resolved_ids`);
   - `sources`, each with its `slug`, `title`, `notebooklm_id`, `outcome` (one of
     `kboat.notebooks.restore.Outcome`), `reason` and `warnings`;
-  - `unreferenced`, the owned notebooks no note references, or null where none of the
-    vault's ids resolved to compare with;
+  - `unreferenced`, the owned notebooks no note references but those made within the last
+    hour, or null where none of the vault's ids resolved to compare with;
   - `anomalies`, what could not be read;
   - `log`, the file holding the same report.
 - `check <slug or url>` does it for one source, whatever its dispositions, and prints the

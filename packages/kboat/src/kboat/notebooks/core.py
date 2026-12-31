@@ -8,6 +8,7 @@ stored notebook id").
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from kboat.frontmatter import Value
 from kboat.nblm import Notebook
@@ -57,6 +58,11 @@ def parse_listing(payload: object) -> list[Notebook]:
     return notebooks
 
 
+# How long a notebook may stand before a note names it: no less than a queue run may take,
+# since an ingest makes the notebook first.
+UNNAMED_FOR = timedelta(hours=1)
+
+
 def in_sweep_set(fm: dict[str, Value]) -> bool:
     """`kboat-notebook-health`'s own set: a source the reader has opened that
     nothing else watches — not in the DLQ, not dismissed, not awaiting distillation."""
@@ -75,9 +81,10 @@ def counts(sources: Sequence[Source], notebooks: Sequence[Notebook]) -> dict[str
 
 
 def unreferenced(
-    sources: Sequence[Source], notebooks: Sequence[Notebook]
+    sources: Sequence[Source], notebooks: Sequence[Notebook], *, listed_at: datetime
 ) -> list[dict[str, str]] | None:
-    """The account's own notebooks no note names.
+    """The account's own notebooks no note names, but for one made shortly before
+    `listed_at`, which an ingest still under way may be about to name.
 
     None where no stored id resolves: under another account every notebook listed is one
     no note names, and a vault holding no id gives the listing nothing to be checked
@@ -87,7 +94,11 @@ def unreferenced(
         return None
     referenced = {s.notebook_id for s in sources}
     return [
-        {"id": nb.id, "title": nb.title} for nb in notebooks if nb.owned and nb.id not in referenced
+        {"id": nb.id, "title": nb.title}
+        for nb in notebooks
+        if nb.owned
+        and nb.id not in referenced
+        and (nb.created_at is None or listed_at - nb.created_at > UNNAMED_FOR)
     ]
 
 

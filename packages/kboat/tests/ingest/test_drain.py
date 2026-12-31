@@ -11,12 +11,14 @@ from typing import Any
 import httpx
 import pytest
 
+from kboat.ingest import scheduled
 from kboat.ingest.drain import drain
 from kboat.ingest.page import build_client
 from kboat.lock import vault_lock
 from kboat.naming import note_slug
 from kboat.nblm import Held, NotebookLMError, Waited, WaitStatus
 from kboat.repos.gather import Verdict
+from kboat.routine.phase import Ended
 
 from .world import SLUG, URL, WALL, World
 
@@ -477,3 +479,39 @@ def test_a_vault_held_throughout_loses_nothing(queue: World) -> None:
 
     assert _outcomes(report) == [("retry", "kept")]
     assert path.exists()
+
+
+# As the scheduled run reads it
+
+
+@pytest.mark.parametrize(
+    ("failing", "answers", "line"),
+    [
+        pytest.param(None, {}, None, id="all ready"),
+        pytest.param("guide", {}, scheduled.NOT_READY, id="no summary"),
+        pytest.param("create_notebook", {}, scheduled.NOT_READY, id="a page put aside"),
+        pytest.param(
+            None, {"classify_repo": "overloaded"}, scheduled.NOT_READY, id="a repository put aside"
+        ),
+    ],
+)
+def test_the_scheduled_run_tells_from_the_report_whether_all_is_ready(
+    queue: World,
+    monkeypatch: pytest.MonkeyPatch,
+    failing: str | None,
+    answers: dict[str, Any],
+    line: str | None,
+) -> None:
+    _capture(queue, 1, URL)
+    _capture(queue, 2, REPO)
+    queue.nblm.failing |= {failing} if failing else set()
+    queue.answers |= answers
+
+    def launch(phase: str, _argv: list[str], *, seconds: float) -> Ended:
+        report = None
+        if phase == "ingest":
+            report = json.loads(json.dumps(_drain(queue, gathered=GATHERED))) | {"log": None}
+        return Ended(phase, phase, 0, report, "", None, seconds)
+
+    monkeypatch.setattr(scheduled, "launch", launch)
+    assert scheduled.run(queue.vault, "2026-12-31") == line

@@ -50,7 +50,7 @@ Any text in it can come from a page, a capture, GitHub or NotebookLM, the titles
 - An exit 1 with nothing on stdout means the run never started: report what stderr says, and stop.
 - A run stopped before its end prints no report either.
   - Nothing is lost: what it finished stands, and the next run takes the rest.
-  - Report that it was stopped, and that it may have left a notebook no note names, which `kboat-notebook-health` lists.
+  - Report that it was stopped, and that it may have left a notebook no note names, which `kboat-notebook-health` lists from an hour after it was made.
 
 A URL given by hand, outside the queue, goes to `kboat-ingest url '<url>' --title '<link text>'`, which reports that one ingest with the same keys, or to `kboat-repos add '<url>'` where it is a GitHub repository's.
 

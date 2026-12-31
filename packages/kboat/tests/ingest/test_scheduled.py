@@ -13,6 +13,7 @@ import pytest
 from kboat.ingest import scheduled
 from kboat.ingest.__main__ import START_WITHIN_SECONDS, main
 from kboat.ingest.run import Outcome
+from kboat.notebooks.core import UNNAMED_FOR
 from kboat.repos.catalogue import CATALOGUED
 from kboat.repos.catalogue import Outcome as Catalogued
 from kboat.routine.phase import _STOPS, Ended
@@ -309,3 +310,7 @@ def test_a_folder_that_could_not_be_read_is_named_where_the_run_fails(
     monkeypatch.setattr(scheduled, "launch", launcher)
     assert main(["run-scheduled", "--vault", str(waiting)]) == 1
     assert "Sources" in capsys.readouterr().err
+
+
+def test_a_notebook_an_ingest_is_still_to_name_is_not_listed_as_nobodys() -> None:
+    assert UNNAMED_FOR.total_seconds() >= scheduled._QUEUE_SECONDS

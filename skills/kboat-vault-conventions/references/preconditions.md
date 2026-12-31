@@ -38,7 +38,8 @@ What the check is for, and the rule a command reading the same set holds itself 
   - The pair splits by what a refusal actually costs rather than by which directory it is in, because a doctor failure stops the whole routine.
     - A note directory **fails** however it is unreadable: its listing is a phase's input.
     - An asset directory that is unlistable but still **traversable** only warns.
-      - No phase lists `PDFs/` — ingest writes one path and the slug migration probes one by name — so nothing is affected, and a failure would stop the routine over it.
+      - No phase of the routine lists `PDFs/`, and the slug migration probes one path in it by name, so nothing there is affected, and a failure would stop the routine over it.
+      - `kboat-ingest queue`, which is no phase, does list it, and takes up no capture where it cannot.
     - The **asset directory itself** failing to be traversable is the exception, because there every access by name fails: ingest cannot write a source's PDF, and the slug migration cannot tell where one is, so it moves no source at all.
     - A directory *below* it warns whatever its mode: the probes name `PDFs/<slug>.pdf` at the top level, so nothing there is affected, and failing would stop the whole routine over a folder no phase reads.
   - The scan is recursive and the failure deliberately wider than a phase's input: a subfolder under a note directory is one nothing lists, and it fails all the same, because what the check establishes is that the vault can be read rather than that today's phases happened to reach everything in it.

@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +77,7 @@ class _Run:
         self.nblm = nblm
         self.anomalies: list[dict[str, str]] = []
         self.notebooks: tuple[Notebook, ...] = ()
+        self.listed_at = datetime.now(UTC)
         self.sources: list[Source] = []
         # Every notebook id the vault's sources name.
         self.stored: frozenset[str] = frozenset()
@@ -159,7 +161,7 @@ def health(vault: Path, *, nblm: NotebookLM) -> tuple[dict[str, Any], bool]:
             done = [d for d, _ in pool.map(lambda slug: run.look(slug, Checked), slugs)]
     report = run.report(done) | {
         "stopped": stopped,
-        "unreferenced": unreferenced(run.sources, run.notebooks),
+        "unreferenced": unreferenced(run.sources, run.notebooks, listed_at=run.listed_at),
     }
     return report, stopped is not None
 
