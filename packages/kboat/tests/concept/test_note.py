@@ -89,6 +89,10 @@ CLAIMS_IN_PROSE = [
     "Lead.\n\n- - [limit] sneaked in",
     # Basic Memory reads a paragraph opening with a category as an observation too.
     "Lead.\n\n[limit] sneaked in",
+    # And one holding a word that starts with `#`.
+    "Lead with #paging in it.",
+    "Lead.\n#paging follows.",
+    "Why # opens one.",
 ]
 
 #: Text a page shows with a piece missing, Markdown reading the piece as HTML.

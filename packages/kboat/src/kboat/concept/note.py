@@ -63,6 +63,11 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def _read_as_observation(text: str) -> bool:
+    """Whether Basic Memory would index `text`, a paragraph's or a heading's, as a claim."""
+    return bool(_OBSERVATION_RE.match(text) or _HASH_WORD_RE.search(text))
+
+
 def as_text(title: str) -> str:
     """A page's title on one line, with what Markdown would read in it escaped."""
     return _TITLE_MARKUP_RE.sub(r"\\\g<0>", _one_line(title))
@@ -332,8 +337,10 @@ def _opening(text: str) -> list[str]:
     prose = paragraphs("\n".join(lines))
     if not prose:
         raise FormatError("the opening prose is not paragraphs alone")
-    if any(_OBSERVATION_RE.match(p) or _GROUNDING_RE.search(p) for p in prose):
-        raise FormatError("the opening prose holds a claim or a grounding tag")
+    if any(_read_as_observation(p) or _GROUNDING_RE.search(p) for p in prose):
+        raise FormatError(
+            "the opening prose holds a claim, a grounding tag or a word that starts with `#`"
+        )
     for paragraph in prose:
         check_shown(paragraph)
     return ["", *lines, ""]
@@ -360,7 +367,7 @@ def _group(heading: str, lines: Sequence[str]) -> list[str]:
         raise FormatError(f"a heading with a `#` mark of its own at an end: {heading!r}")
     if "/" in heading or re.search(r"\[\d+\]$", heading):
         raise FormatError(f"a heading an anchor could not name: {heading!r}")
-    if _OBSERVATION_RE.match(heading) or _HASH_WORD_RE.search(heading):
+    if _read_as_observation(heading):
         raise FormatError(f"a heading Basic Memory would read as an observation: {heading!r}")
     check_shown(heading)
     return [line, "", *lines, ""]
