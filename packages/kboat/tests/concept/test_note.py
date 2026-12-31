@@ -89,6 +89,10 @@ CLAIMS_IN_PROSE = [
     "Lead.\n\n- - [limit] sneaked in",
     # Basic Memory reads a paragraph opening with a category as an observation too.
     "Lead.\n\n[limit] sneaked in",
+    # And one holding a word that starts with `#`.
+    "Lead with #paging in it.",
+    "Lead.\n#paging follows.",
+    "Why # opens one.",
 ]
 
 #: Text a page shows with a piece missing, Markdown reading the piece as HTML.
@@ -404,6 +408,22 @@ def test_a_note_in_no_shape_the_format_admits_is_refused(text: str) -> None:
 def test_a_group_heading_an_anchor_could_not_name_is_refused(heading: str) -> None:
     with pytest.raises(FormatError):
         accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["[limit] What it costs", "What #paging costs", "Why # opens one", "Why `a # b` differs"],
+)
+def test_a_group_heading_that_reads_as_an_observation_is_refused(heading: str) -> None:
+    with pytest.raises(FormatError, match="observation"):
+        accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
+    with pytest.raises(FormatError, match="observation"):
+        accrete(FLAT, SECOND, claims=[NEW], heading="Second", earlier_heading=heading)
+
+
+@pytest.mark.parametrize("heading", ["What `[limit]` marks", "Cost [limit] by page", "`#paging`"])
+def test_a_group_heading_that_only_resembles_an_observation_is_written(heading: str) -> None:
+    assert f"\n### {heading}\n" in accrete(GROUPED, THIRD, claims=[NEW], heading=heading)
 
 
 @pytest.mark.parametrize("heading", ["Interop with C#", "F# と C#"])
