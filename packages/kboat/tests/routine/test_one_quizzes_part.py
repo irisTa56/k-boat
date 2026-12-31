@@ -76,6 +76,12 @@ def test_a_run_that_looked_into_no_quiz_leaves_the_part(vault: Path, second: End
     assert _part(_after(vault, second)) == part
 
 
+def test_a_run_that_could_not_list_the_sources_leaves_the_part(vault: Path) -> None:
+    part = _part(_after(vault, _listing(quizzed("due"))))
+    unread = [{"path": "Sources", "error": "could not be listed"}]
+    assert _part(_after(vault, ended("studio", 1, anomalies=unread))) == part
+
+
 def test_the_part_comes_back_to_the_top(vault: Path) -> None:
     held = _after(vault, _listing(quizzed("due")))
     part = f"## Quizzes\n\n{_part(held)}\n"

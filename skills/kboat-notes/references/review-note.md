@@ -58,7 +58,7 @@ To drop a quiz and its remaining rounds, tick `quiz_dropped` in its source note.
 - One that could not be checked has a line that says why.
 - One that is listed only so that it can be dropped has no round, and a line that says what became of it; why is among what the run's report says needs a person.
 - The part holds nothing of its own, neither a box nor what was found, so a later run of the day writes it anew, and takes it out where no quiz is to be listed any more.
-  - A run that did not come to look into the quizzes leaves it as it stands.
+  - A run that lists none leaves it as it stands where it did not come to look into the quizzes, or could not read every source note.
 
 ## The reading lists
 

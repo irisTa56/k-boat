@@ -45,12 +45,12 @@ def test_each_question_at_fault_gets_a_note_of_its_own(world: World, studio: Stu
     )
     found = faults((1, "Mappings, ![not](u) pages."), (2, "History."), (1, "Two are right."))
 
-    entry = only(phase(world, studio, FakeRunner(found)))
+    entry = only(phase(world, studio, FakeRunner(found), title="'How ![it](u) works'"))
 
     assert _names(world) == [f"{SLUG}-1.md", f"{SLUG}-2.md"]
     assert (_folder(world) / f"{SLUG}-1.md").read_text(encoding="utf-8") == (
         "---\ndone: false\n---\n\n"
-        f"[[Sources/{SLUG}]] How paging works\n\n"
+        f"[[Sources/{SLUG}]] How !\\[it](u) works\n\n"
         "Question 1: What does !\\[it](u) hold?\n\n"
         "- Mappings, !\\[not](u) pages.\n- Two are right.\n\n"
         "Where the answer the quiz accepts is the wrong one, hide the question in the quiz, "
@@ -178,3 +178,28 @@ def test_a_quiz_made_anew_does_not_take_over_the_errors_of_the_one_before(
     entry = only(phase(world, studio, quiz_id="quiz-1"))
     assert entry["check"]["state"] == "not_checked"
     assert (entry["outcome"], entry["open_errors"], _names(world)) == ("made", [], [])
+
+
+def test_a_quiz_that_could_not_be_checked_is_left_for_the_next_run_to_check(
+    world: World, studio: Studio
+) -> None:
+    _put(world, f"{SLUG}-1.md")
+    studio.answered()
+    studio.failing |= {"questions"}
+    entry = only(phase(world, studio, quiz_id="quiz-1"))
+    assert entry["check"]["state"] == "not_checked"
+    assert ("quiz_checked_date" in held(world), _names(world)) == (False, [f"{SLUG}-1.md"])
+
+
+def test_a_quiz_whose_errors_the_vault_would_not_take_is_checked_again(
+    world: World, studio: Studio
+) -> None:
+    studio.answered()
+    _put(world, "aaaaaaaaaaaa-1.md")
+    _folder(world).chmod(0o555)
+    try:
+        entry = only(phase(world, studio, FakeRunner(faults((1, "Wrong."))), quiz_id="quiz-1"))
+    finally:
+        _folder(world).chmod(0o755)
+    assert entry["check"]["state"] == "not_checked"
+    assert "quiz_checked_date" not in held(world)

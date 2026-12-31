@@ -151,8 +151,13 @@ def _note_check(vault: Path, source: Source, entry: dict[str, Any], today: str) 
         return
     try:
         with vault_lock(vault):
-            write_errors(vault, source.slug, source.title, check["faults"])
-            stamp(vault, SOURCE, source.slug, {"quiz_checked_date": today}, today)
+            try:
+                write_errors(vault, source.slug, source.title, check["faults"])
+                stamp(vault, SOURCE, source.slug, {"quiz_checked_date": today}, today)
+            except (BadInputError, *NOTE_READ_ERRORS):
+                # The next check would put them back over what the reader marked in them.
+                clear_errors(vault, source.slug)
+                raise
     except (VaultLockedError, BadInputError, *NOTE_READ_ERRORS) as exc:
         why = f"what the check found could not be noted: {exc}"
         entry["check"] = check | {"state": Checked.NOT_CHECKED, "reason": why}
@@ -229,11 +234,13 @@ def _make(
     except NotebookLMError as exc:
         entry["warnings"].append(f"the chat persona was not set: {exc}")
     try:
+        if source.quiz_id is not None:
+            # First, so that a refusal leaves no quiz made that the note does not name.
+            with vault_lock(vault):
+                clear_errors(vault, source.slug)
         quiz_id = nblm.make_quiz(notebook_id)
         with vault_lock(vault):
             stamp(vault, SOURCE, source.slug, NO_QUIZ | {"quiz_id": quiz_id}, today)
-            # The id first, since without it the next run would have yet another quiz made.
-            clear_errors(vault, source.slug)
     except (NotebookLMError, VaultLockedError) as exc:
         passing = isinstance(exc, VaultLockedError) or passes(exc)
         entry |= {"outcome": Outcome.NOT_MADE if passing else Outcome.BROKE, "reason": str(exc)}

@@ -150,9 +150,9 @@ def _misshapen(end: Ended) -> str | None:
 
 
 def _quizzes(ends: Sequence[Ended]) -> list[dict[str, Any]] | None:
-    """What the run says of the quizzes, or None where it did not come to look into them."""
+    """What the run says of the quizzes, or None where it could not look into them."""
     studio = next((e.report for e in ends if e.phase == "studio" and e.report), None)
-    looked = studio and (studio["quizzes"] or studio["stopped"] is None)
+    looked = studio and (studio["quizzes"] or not (studio["stopped"] or studio["anomalies"]))
     return studio["quizzes"] if studio and looked else None
 
 

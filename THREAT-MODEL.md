@@ -133,10 +133,11 @@ Stated by the owners: find what leaks a secret off the device or damages the mac
     - the notes of the sources and books it takes
     - the infographic of a source at `Infographics/<slug>.png`
     - the `filed_date` of any source, by its dispositions
-  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources, and of the vault's files only that source's `Sources/QuizErrors/<slug>-<n>.md` (`packages/kboat/src/kboat/studio/errors.py` `clear_errors`). Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`. The set:
+  - I27 A distillation and the Studio phase delete only the notebook a source note names, and only for a closed set of sources. Enforced: `packages/kboat/src/kboat/distill/run.py` `_retire`, `discard_dismissed`, `discard_reviewed`, `packages/kboat/src/kboat/studio/phase.py` `_one`. The set:
     - one just stamped `distilled_in` with no quiz
     - a distilled one whose quiz is finished or dropped
     - one dismissed past its cooldown
+  - I30 Of the vault's files the same two delete only a source's notes on its quiz, `Sources/QuizErrors/<slug>-<n>.md`: with its notebook, before its quiz is made again, and where another check replaces them. Enforced: `packages/kboat/src/kboat/studio/errors.py` `clear_errors`.
   - I28 The daily run's notification is one of two fixed strings; no text of a page, a repository, NotebookLM or a model reaches it. Enforced: `packages/kboat/src/kboat/routine/verdict.py` `line`, `packages/kboat/src/kboat/routine/run.py` `run`, `packages/kboat/src/kboat/routine/__main__.py` `main`.
   - I29 A text a distillation's model writes for a concept note, the tag vocabulary or a review section is refused where, read on its own as CommonMark, it holds `![` outside a code span, whatever the address, since Obsidian requests an image's address as the note opens. This stops the plain notation, not text crafted so that the check reads a code span where the note does not, nor a link the reader has to click. Enforced: `packages/kboat/src/kboat/concept/note.py` `check_shown`.
 - sinks:
