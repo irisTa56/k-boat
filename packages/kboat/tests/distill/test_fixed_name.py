@@ -48,7 +48,7 @@ def test_one_that_writes_nothing_renames_nothing(world: World) -> None:
 
 
 def test_a_date_that_is_taken_does_not_hold_the_distillation_back(world: World) -> None:
-    (world.review.parent / f"{YESTERDAY}.md").touch()
+    (world.review.parent / f"{YESTERDAY}.md").write_text("x\n", encoding="utf-8")
 
     report = run(world, Account())
 

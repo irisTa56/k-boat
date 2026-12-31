@@ -114,17 +114,18 @@ class Day:
 
     path: Path
     held: str
-    # An earlier day's review that still has the fixed name, and the path its date gives it.
-    earlier: tuple[Path, Path] | None = None
+    # What `write` renames first, in order, each with its new path: an earlier day's review off
+    # the fixed name, and the day's own from its date to `path`.
+    renames: tuple[tuple[Path, Path], ...] = ()
     # Why the note could not have the fixed name the reader set.
     stuck: str | None = None
 
     def write(self, text: str) -> None:
-        """Put `text` in the note, once an earlier day's has left the fixed name. The caller
-        holds the vault lock, and has since `opened`."""
-        if self.earlier is not None:
-            # The write below flushes the folder that holds both names.
-            os.replace(*self.earlier)
+        """Put `text` in the note, once the fixed name is its own. The caller holds the vault
+        lock, and has since `opened`."""
+        for old, new in self.renames:
+            # The write below flushes the folder that holds every name.
+            os.replace(old, new)
         atomic_write_text(self.path, text)
 
 
@@ -142,16 +143,19 @@ def opened(vault: Path, today: str) -> Day:
     day = Day(dated, new)
     if (name := latest_review_name()) is not None:
         try:
-            held, earlier = _at_fixed_name(folder, name, today)
+            held, renames = _at_fixed_name(folder, name, today)
         except _StuckError as exc:
             day = replace(day, stuck=str(exc))
         else:
             if held is not None:
                 return Day(folder / f"{name}.md", held)
-            day = Day(folder / f"{name}.md", new, earlier)
+            day = Day(folder / f"{name}.md", new, renames)
     # Where it is there, the day began in it: the name was set, or was free, only later.
     if file_present(dated):
-        return replace(day, path=dated, held=dated.read_text(encoding="utf-8"))
+        held = dated.read_text(encoding="utf-8")
+        if day.path != dated and _says(held) == today:
+            return replace(day, held=held, renames=(*day.renames, (dated, day.path)))
+        return replace(day, path=dated, held=held)
     if name_occupied(dated):
         raise FileExistsError(errno.EEXIST, "held by something that is not a note", str(dated))
     return day
@@ -159,9 +163,9 @@ def opened(vault: Path, today: str) -> Day:
 
 def _at_fixed_name(
     folder: Path, name: str, today: str
-) -> tuple[str | None, tuple[Path, Path] | None]:
-    """What the note at the fixed name holds, where it is of `today`, or else the renaming that
-    frees the name, if it takes one."""
+) -> tuple[str | None, tuple[tuple[Path, Path], ...]]:
+    """What the note at the fixed name holds, where it is of `today`, or else the renames that
+    free the name, if it takes any."""
     if Path(name).name != name or name.endswith(".md") or is_iso_date(name):
         raise _StuckError(f"`KBOAT_LATEST_REVIEW_NAME` is no name for the day's review: {name}")
     path = folder / f"{name}.md"
@@ -170,19 +174,28 @@ def _at_fixed_name(
         if not file_present(path):
             if name_occupied(path):
                 raise _StuckError(f"{shown} is held by something that is not a note")
-            return None, None
+            return None, ()
         held = path.read_text(encoding="utf-8")
         day = parse_frontmatter(held).get("date")
+        if day == today:
+            return held, ()
+        if not is_iso_date(day) or day > today:
+            raise _StuckError(f"{shown} has no `date` of today or of a day before it")
+        target = folder / f"{day}.md"
+        # Obsidian makes an empty note where a link to the day is clicked before the rename.
+        if name_occupied(target) and not (file_present(target) and not target.read_bytes().strip()):
+            raise _StuckError(f"{shown} is of {day}, but {REVIEWS_DIR}/{target.name} is taken")
     except NOTE_READ_ERRORS as exc:
-        raise _StuckError(f"{shown} could not be read: {exc}") from exc
-    if day == today:
-        return held, None
-    if not is_iso_date(day) or day > today:
-        raise _StuckError(f"{shown} has no `date` of today or of a day before it")
-    target = folder / f"{day}.md"
-    if name_occupied(target):
-        raise _StuckError(f"{shown} is of {day}, but {REVIEWS_DIR}/{target.name} is taken")
-    return None, (path, target)
+        raise _StuckError(f"{shown} could not be read or renamed: {exc}") from exc
+    return None, ((path, target),)
+
+
+def _says(note: str) -> object:
+    """The day the note says it is of, if it says any."""
+    try:
+        return parse_frontmatter(note).get("date")
+    except FrontmatterError:
+        return None
 
 
 def stuck(vault: Path, today: str) -> str | None:

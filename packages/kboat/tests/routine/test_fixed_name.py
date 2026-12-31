@@ -76,13 +76,13 @@ def _needs(reviews: Path, name: str) -> str:
 def test_a_date_that_is_taken_keeps_both_notes_and_is_told(reviews: Path) -> None:
     held = _held(YESTERDAY).replace("mine", "- [ ] mine")
     _put(reviews, "Reviews", held)
-    _put(reviews, YESTERDAY, "")
+    _put(reviews, YESTERDAY, "x\n")
 
     assert _run(reviews) == ANOMALY
     # The day's note is there already, as it is after a distillation.
     assert _run(reviews) == ANOMALY
 
-    assert (_text(reviews), _text(reviews, YESTERDAY)) == (held, "")
+    assert (_text(reviews), _text(reviews, YESTERDAY)) == (held, "x\n")
     assert f"Reviews/{YESTERDAY}.md" in _needs(reviews, TODAY)
     assert '`kboat-notes`, "A fixed name for the day\'s note"' in _needs(reviews, TODAY)
 
@@ -100,17 +100,14 @@ def test_a_note_of_no_day_gone_by_is_left_as_it_is_and_told(reviews: Path, day: 
 
 def test_the_earlier_review_is_renamed_once_its_date_is_free(reviews: Path) -> None:
     _put(reviews, "Reviews", _held(YESTERDAY))
-    _put(reviews, YESTERDAY, "")
+    _put(reviews, YESTERDAY, "x\n")
     _run(reviews)
     (reviews / f"{YESTERDAY}.md").unlink()
 
     assert _run(reviews) is None
-    # The day goes on in the note it began in.
-    assert _names(reviews) == [f"{YESTERDAY}.md", f"{TODAY}.md"]
-    assert _text(reviews, TODAY).count("## Run ") == 2
-
-    assert _run(reviews, TOMORROW) is None
-    assert _names(reviews) == [f"{YESTERDAY}.md", f"{TODAY}.md", "Reviews.md"]
+    # The note the day began in goes on under the fixed name.
+    assert _names(reviews) == [f"{YESTERDAY}.md", "Reviews.md"]
+    assert _text(reviews).count("## Run ") == 2
 
 
 def test_a_name_set_partway_through_a_day_makes_it_no_second_note(
@@ -120,20 +117,26 @@ def test_a_name_set_partway_through_a_day_makes_it_no_second_note(
     _run(reviews)
     monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
     assert _run(reviews) is None
+    assert _names(reviews) == ["Reviews.md"]
+    assert _text(reviews).count("## Run ") == 2
+
+
+def test_a_dated_note_of_the_day_that_does_not_say_so_keeps_its_name(reviews: Path) -> None:
+    _put(reviews, TODAY, _held(None))
+    assert _run(reviews) is None
+    assert _run(reviews) is None
     assert _names(reviews) == [f"{TODAY}.md"]
     assert _text(reviews, TODAY).count("## Run ") == 2
 
 
-def test_the_day_goes_on_in_its_dated_note_once_that_has_the_fixed_name(
-    reviews: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("KBOAT_LATEST_REVIEW_NAME")
-    _run(reviews)
-    monkeypatch.setenv("KBOAT_LATEST_REVIEW_NAME", "Reviews")
-    (reviews / f"{TODAY}.md").rename(reviews / "Reviews.md")
+@pytest.mark.parametrize("blank", ["", "\n  \n"])
+def test_a_note_with_nothing_in_it_gives_the_date_up(reviews: Path, blank: str) -> None:
+    held = _held(YESTERDAY).replace("mine", "- [ ] mine")
+    _put(reviews, "Reviews", held)
+    _put(reviews, YESTERDAY, blank)
     assert _run(reviews) is None
-    assert _names(reviews) == ["Reviews.md"]
-    assert _text(reviews).count("## Run ") == 2
+    assert _names(reviews) == [f"{YESTERDAY}.md", "Reviews.md"]
+    assert _text(reviews, YESTERDAY) == held
 
 
 def test_an_empty_note_made_from_a_link_to_the_day_does_not_take_the_day_over(

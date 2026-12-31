@@ -33,12 +33,12 @@ With `Reviews` the day's note is `Reviews/Reviews.md`; unset, it has its date fr
 
 - The first write of a day, whether the daily run's or a distillation's, renames the note an earlier day left there to `Reviews/<its date>.md`, and then starts a new one.
 - A link to a review always names the date, so one to the day's own leads nowhere until that rename.
-  - Clicking it in Obsidian before then makes an empty note of that name, which stands in the way of the rename.
-- A day has one note: where `Reviews/<today>.md` is there already and the fixed name does not hold the day, as when the name is set partway through a day, that note is written to until the day ends.
-  - The first write of the next day makes the note at the fixed name, so none is to be made by hand: an empty one has no `date`, and stands in the way.
-  - To have the name at once, rename the day's dated note to it, where that note has a `date`.
+  - Clicking it in Obsidian before then makes an empty note of that name, which the rename replaces while it holds nothing but blanks.
+- A day has one note: where `Reviews/<today>.md` is there already, as when the name is set partway through a day, the next write of the day gives it the fixed name.
+  - One whose `date` is not today keeps its name, and is written to until the day ends.
+- The note at the fixed name is not to be made by hand: an empty one has no `date`, and stands in the way.
 - Nothing at the fixed name is renamed or written over where one of these holds, and the day's note then has its date for a name, so that no report or distillation waits for a person:
-  - `Reviews/<its date>.md` is taken;
+  - `Reviews/<its date>.md` is taken by more than an empty note;
   - it has no `date`, or one that is no day or a later day;
   - it cannot be read, or is no file;
   - `KBOAT_LATEST_REVIEW_NAME` is itself a path, a name ending in `.md`, or a date.
