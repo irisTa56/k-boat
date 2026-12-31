@@ -46,10 +46,11 @@ Each of the three exits 1 with no report where NotebookLM could not be opened.
 
 `run-scheduled` is for a scheduler to start every few minutes (`kboat.ingest.scheduled`).
 It refreshes the login and runs `queue` where a capture waits. It prints at most one line,
-for the scheduler to notify as it is, and only a fixed one. It exits 0 where the queue was
-taken up or empty, whatever became of each capture, and 1 where it could not be taken up
-or the run did not end, with why on stderr; that keeps failing until its cause is gone, so
-the scheduler has to notify it once and not at each run.
+for the scheduler to notify as it is, and only a fixed one. It exits 1, with why on
+stderr, where the queue could not be taken up, where the run did not end, and where a
+capture could not be taken out of the queue and it has no line to print; and 0 otherwise.
+What fails a run can fail every one until it is put right, so the scheduler has to notify
+it once and not at each run.
 
 Mutating: they take the vault lock for each write. They make notebooks in the stored
 NotebookLM account, and delete one again where its source did not get that far.

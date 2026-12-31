@@ -43,7 +43,7 @@ _UNSETTLED = UNSETTLED | {Catalogued.RETRY, Catalogued.NEEDS_HUMAN}
 
 
 class RunFailedError(Exception):
-    """The run could not take up the queue, or did not end; the message says why."""
+    """The run failed; the message says why."""
 
 
 def run(vault: Path, today: str) -> str | None:
