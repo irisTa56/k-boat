@@ -29,13 +29,17 @@ _REAL_LOCK_NAMES = _names_under(_REAL_LOCK_ROOT)
 
 
 @pytest.fixture(autouse=True, scope="session")
-def collect_garbage_within_the_last_test() -> Iterator[None]:
-    """Have a handle leaked into a reference cycle fail the last test.
+def late_leaks_surface_in_the_last_test(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Have a file still open when the last test ends fail that test.
 
-    Pytest collects what is left once the session is over too, but a `pytest-xdist`
-    worker loses a failure that comes that late, and the run passes.
+    Pytest looks for one once the session is over too, but a `pytest-xdist` worker loses
+    a failure that comes that late, and the run passes.
     """
     yield
+    # The last test holds the values of its own fixtures until its teardown is over.
+    for item in request.session.items:
+        if isinstance(item, pytest.Function) and item.funcargs:
+            item.funcargs.clear()
     gc.collect()
 
 
@@ -55,8 +59,8 @@ def isolate_k_boat_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[No
         mp.setenv("KBOAT_LOG_DIR", str(tmp_path_factory.mktemp("logs")))
         yield
     assert _names_under(_REAL_LOCK_ROOT) == _REAL_LOCK_NAMES, (
-        f"something was created under {_REAL_LOCK_ROOT} since the suite started, by this test, "
-        "an earlier one, or one in another `pytest-xdist` worker"
+        f"something was created under {_REAL_LOCK_ROOT} since the suite started, "
+        "not necessarily by this test"
     )
 
 
