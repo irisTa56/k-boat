@@ -44,9 +44,10 @@ together for what they mean. It is at fault only where, read so, one of these fo
 - a reader who understands the article gives another answer than the one it accepts;
 - a reader who believes what it says learns something false.
 
-The fault may lie in an answer taken for right or for wrong, in a right one left out, in a rationale \
-or a hint, or in what is put down to the article. A sentence that an exception can be found to is no \
-fault where the rest of the question shows what is meant, and that is true.
+The fault may lie in an answer taken for right or for wrong, in a right one left out, or in anything \
+else the question says, if only in passing: in its text, a rationale or a hint, or in what it puts \
+down to the article. A sentence that an exception can be found to is no fault where the rest of the \
+question shows what is meant, and that is true.
 
 Hold it to the article first, and then to what is known beside it: an article or a dialogue can be \
 wrong itself, and a question that repeats that is at fault too. Say which of the two shows the fault.
