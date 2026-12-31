@@ -75,7 +75,7 @@ class _StoppedError(Exception):
 
 @dataclass(frozen=True)
 class _Note:
-    """The vault's note of what was read, whose date says that it is distilled."""
+    """The vault's note of what was read, whose `distilled_in` says that it is distilled."""
 
     schema: NoteSchema
     slug: str

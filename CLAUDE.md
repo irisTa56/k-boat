@@ -101,7 +101,7 @@ Each is named here and specified by `kboat-notes`, or by `kboat-vault-convention
 - The first provenance line below a claim is its own reading's, so only distillation and a dialogue record add claims.
 - Concept facet tags come from a controlled vocabulary, enforced at write time and swept on demand.
 - Kindle books and GitHub repos are parallel simpler kinds, with no notebook.
-- A Base filters only over always-present values, never `!=` over one that may be missing and never a date-emptiness test (`kboat-vault-conventions`).
+- A Base filters only over always-present values, never `!=` over one that may be missing and never a test of whether a date or a link is empty (`kboat-vault-conventions`).
 - Every vault write is atomic and every mutating run holds the vault lock (`kboat-vault-conventions`).
 - On this vault "nothing there" is several different situations — absent, refused, or held by something that is not a file — and a run must tell them apart (`kboat-vault-conventions`).
 

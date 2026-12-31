@@ -11,7 +11,7 @@ discards nothing, and takes one that is not ripe yet. The report:
 - `slug`, `title`, `url` (null for a book, whose slug is its ASIN) and `dry_run`;
 - `outcome`: `distilled`; `left_ripe`, where some of what it set out to write is not
   written; `not_distilled`, where nothing was written; or `dry_run`. All but `distilled`
-  leave no date, so a source keeps its notebook and the next run takes it again;
+  leave `distilled_in` empty, so a source keeps its notebook and the next run takes it again;
 - `reason`, why it did not end as asked, or null, and `warnings`, what went wrong without
   changing that;
 - `created` and `appended`, each note by `title` with `why` its claims go there;
