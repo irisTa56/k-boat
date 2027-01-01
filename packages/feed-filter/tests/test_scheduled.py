@@ -270,8 +270,13 @@ QUIET = PassResult(0, _report(sites=[_site()]))
             {"unexpected_error": True, "zero_links": True},
             "zero_links",
         ),
+        (
+            {"unexpected_error": True},
+            {"unexpected_error": True, "persistent": True},
+            "persistent",
+        ),
     ],
-    ids=["replaced_by", "joined_by"],
+    ids=["replaced_by", "joined_by", "turned_persistent"],
 )
 def test_a_different_problem_at_a_site_already_told_of_is_told_at_once(
     first: dict[str, bool], then: dict[str, bool], new: str
@@ -288,10 +293,3 @@ def test_a_different_problem_at_a_site_already_told_of_is_told_at_once(
         None,
         f"anomaly at odd ({old}) — check the run reports",
     ]
-
-
-def test_an_unclassified_failure_that_turns_persistent_is_the_same_problem() -> None:
-    failing = _articles(_site("odd", unexpected_error=True))
-    lasting = _articles(_site("odd", unexpected_error=True, persistent=True))
-
-    assert told_by((failing, CLEAN), (lasting, CLEAN), (lasting, CLEAN))[1:] == [None, None]

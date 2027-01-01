@@ -87,13 +87,11 @@ def _flags(site: dict[str, Any]) -> list[str]:
 
     An ``unexpected_error`` site failed in a way the gather could not classify, which
     a forum's Rule-B gather can do every run without its site ever turning
-    ``persistent``; a ``persistent`` one has failed run after run, and where it is
-    both, that is the one failure lasting. A ``zero_links`` one answered and listed
-    nothing on two reads a few seconds apart, which only a person can tell from a
-    pattern that broke.
+    ``persistent``; a ``persistent`` one has failed run after run; a ``zero_links`` one
+    answered and listed nothing on two reads a few seconds apart, which only a person
+    can tell from a pattern that broke.
     """
-    failing = [k for k in ("unexpected_error", "persistent") if site[k]][:1]
-    return failing + (["zero_links"] if site["zero_links"] else [])
+    return [k for k in ("unexpected_error", "persistent", "zero_links") if site[k]]
 
 
 def _site_and_flag(subject: str) -> tuple[str, str]:
