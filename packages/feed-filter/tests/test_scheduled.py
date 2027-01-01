@@ -14,9 +14,9 @@ from feed_filter.scheduled import (
 )
 
 
-def _site(**status: Any) -> dict[str, Any]:
+def _site(site_id: str = "s", **status: Any) -> dict[str, Any]:
     return {
-        "site_id": "s",
+        "site_id": site_id,
         "zero_links": False,
         "persistent": False,
         "unexpected_error": False,
@@ -41,21 +41,28 @@ def test_clean_passes_call_for_nothing() -> None:
     assert notification(CLEAN, CLEAN) is None
 
 
-@pytest.mark.parametrize(
-    "report",
-    [
-        _report(sites=[_site(persistent=True)]),
-        _report(sites=[_site(zero_links=True)]),
-        _report(outcomes=["kept", "repeated_key"]),
-    ],
-    ids=["persistent", "zero_links", "repeated_key"],
-)
+@pytest.mark.parametrize("flag", ["unexpected_error", "persistent", "zero_links"])
 @pytest.mark.parametrize("phase", ["articles", "forum"])
-def test_an_anomaly_in_either_pass_calls_for_a_look(report: dict[str, Any], phase: str) -> None:
-    odd = PassResult(0, report)
+def test_an_anomalous_site_in_either_pass_is_named_with_its_kind(flag: str, phase: str) -> None:
+    odd = PassResult(0, _report(sites=[_site("fine"), _site("odd", **{flag: True})]))
+    passes = (odd, CLEAN) if phase == "articles" else (CLEAN, odd)
+
+    assert notification(*passes) == f"anomaly at odd ({flag}) — check the run reports"
+
+
+@pytest.mark.parametrize("phase", ["articles", "forum"])
+def test_a_repeated_key_alone_is_an_anomaly_at_no_site(phase: str) -> None:
+    odd = PassResult(0, _report(sites=[_site()], outcomes=["kept", "repeated_key"]))
     passes = (odd, CLEAN) if phase == "articles" else (CLEAN, odd)
 
     assert notification(*passes) == ANOMALY
+
+
+@pytest.mark.parametrize("other", ["persistent", "zero_links"])
+def test_an_unclassified_error_is_the_kind_named_over_another_flag(other: str) -> None:
+    odd = PassResult(0, _report(sites=[_site("odd", unexpected_error=True, **{other: True})]))
+
+    assert notification(odd, CLEAN) == "anomaly at odd (unexpected_error) — check the run reports"
 
 
 def test_a_failed_pass_outranks_an_anomaly_and_the_article_pass_the_forum_pass() -> None:
@@ -66,11 +73,21 @@ def test_a_failed_pass_outranks_an_anomaly_and_the_article_pass_the_forum_pass()
     assert notification(failed, failed) == ARTICLES_FAILED
 
 
-@pytest.mark.parametrize("phase", ["articles", "forum"])
-def test_an_unclassified_error_alone_calls_for_a_look(phase: str) -> None:
-    # A site whose gather raises every run never becomes persistent, so only this flag
-    # tells a person.
-    odd = PassResult(0, _report(sites=[_site(unexpected_error=True)]))
-    passes = (odd, CLEAN) if phase == "articles" else (CLEAN, odd)
+@pytest.mark.parametrize("more", [1, 2])
+def test_further_anomalous_sites_are_counted_across_both_passes(more: int) -> None:
+    further = [_site("b", unexpected_error=True), _site("c", zero_links=True)][:more]
+    articles = PassResult(0, _report(sites=[_site("a", persistent=True), *further[1:]]))
+    forum = PassResult(0, _report(sites=further[:1]))
 
-    assert notification(*passes) == ANOMALY
+    assert notification(articles, forum) == (
+        f"anomaly at a (persistent) and {more} more — check the run reports"
+    )
+
+
+@pytest.mark.parametrize("phase", ["articles", "forum"])
+def test_an_anomalous_site_is_named_over_a_repeated_key(phase: str) -> None:
+    site = PassResult(0, _report(sites=[_site("odd", persistent=True)]))
+    key = PassResult(0, _report(outcomes=["repeated_key"]))
+    passes = (site, key) if phase == "articles" else (key, site)
+
+    assert notification(*passes) == "anomaly at odd (persistent) — check the run reports"
