@@ -203,5 +203,8 @@ def test_the_sync_fails_on_a_lock_behind_the_project_and_leaves_it(tmp_path: Pat
 
 
 def test_the_sync_touches_no_more_than_the_check_asks_about() -> None:
-    """Without either, it would take out the dev tools, or wait on the network."""
-    assert {"--inexact", "--no-dev", "--offline", "--no-active"} <= set(sync_command(Path("/c")))
+    """Without one of these, it would take out the dev tools, wait on the network, or install
+    what only another member depends on."""
+    command = sync_command(Path("/c"))
+    assert {"--inexact", "--no-dev", "--offline", "--no-active"} <= set(command)
+    assert command[command.index("--package") + 1] == "kboat"
