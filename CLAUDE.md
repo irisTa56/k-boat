@@ -151,6 +151,12 @@ A diagnostic only the plugin reports is advisory until a python-deps PR brings t
 A test for a guard whose failure would pass silently — a narrowed `except`, a report of what could not be read — is seen failing with that guard removed before it is committed.
 Where a test-driven development skill is available, work that red-green loop through it.
 
+A scratch copy to break code in is the whole tree, tested through `uv run` inside the copy:
+
+- Tests read files above their package, such as `uv.lock` and `skills/`, so a copy of the package alone fails before anything is broken.
+- The checkout's `.venv` imports the checkout's code, so under it a break made in the copy can go untested.
+- Make the copy from the repo root with `git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | tar -xf - -C <dir>`, then run `uv run --group dev pytest` in the copy's `packages/<member>`.
+
 ## Git workflow
 
 - Never push to `main` directly; branch first, then PR.
