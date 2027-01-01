@@ -78,6 +78,32 @@ def test_a_review_with_a_box_left_unticked_is_not_done(vault: Path, line: str) -
     assert _after(vault, held) == held
 
 
+def _candidate(merge: str, keep: str) -> str:
+    return f"- `merge candidate:` A and B\n  - [{merge}] merge\n  - [{keep}] keep separate\n"
+
+
+@pytest.mark.parametrize(("merge", "keep"), [("x", " "), (" ", "x"), ("X", " "), (" ", "-")])
+def test_a_merge_candidate_waits_for_one_of_its_two_boxes(
+    vault: Path, merge: str, keep: str
+) -> None:
+    body = f"{_candidate(merge, keep)}- [x] distill: a\n"
+    assert _after(vault, _held(body)) == _held(body, "done: true\n")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(_candidate(" ", " "), id="neither"),
+        pytest.param(_candidate("x", "x"), id="both"),
+        pytest.param(f"{_candidate('x', ' ')}- [ ] distill: a\n", id="another box below"),
+        pytest.param(_candidate("x", " ") + _candidate(" ", " "), id="another candidate"),
+        pytest.param("- [x] merge\n- [ ] keep separate\n", id="boxes of no candidate"),
+    ],
+)
+def test_a_merge_candidate_not_settled_keeps_its_review_on_the_list(vault: Path, body: str) -> None:
+    assert _after(vault, _held(body)) == _held(body)
+
+
 def test_the_day_s_own_review_stays_on_the_list_whatever_it_holds(vault: Path) -> None:
     _run(vault, Launcher())
     assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")

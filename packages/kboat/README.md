@@ -48,6 +48,7 @@ Change the relevant spec first, then this package and its tests — except GitHu
   - A model is called without tools twice, to draw the claims and to place them among the notes that exist, and an answer that fails a check goes back to it with the reasons.
     - After each, a call that sees only the sources and what was written names what they do not support, and the writer weighs that before anything is written.
   - `--dry-run`, for one source or book, writes and discards nothing, takes one that is not ripe yet, and logs the text each note would have; the module's docstring has the report's keys and exit codes.
+  - `merges` lists the merges of concept notes the reader chose in the reviews and that are not made yet, and `merged <review> <candidate>` says in a review that one was made.
 - `kboat-studio` — the quizzes a distilled source is reviewed by, and its infographic.
   - `run` has NotebookLM make a quiz and an infographic for each source marked `distill`, and says of each quiz made before which round is due, noting on the source the day each was completed, as the grades NotebookLM gives say.
   - It discards the notebook of a distilled source once the quiz's rounds are complete or the reader dropped it on the source note.

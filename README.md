@@ -115,6 +115,7 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
   - whether the text is the article or reads at all
   - the summary and topics
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook unless a quiz still holds it.
+  - `merges` and `merged` list the merges of concept notes chosen in the reviews, and say there that one was made, for the curate pass.
 - `kboat-studio` — has NotebookLM make a quiz and an infographic for each source marked `distill`, has a model look for errors in the quizzes, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.

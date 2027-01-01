@@ -24,6 +24,8 @@ from kboat.frontmatter import (
 from kboat.io_utils import atomic_write_text, file_present, list_note_dir, name_occupied
 from kboat.schema import REVIEWS_DIR, latest_review_name
 
+from . import merges
+
 _OPEN = "（"  # noqa: RUF001
 PROVENANCE_ONLY = "provenance only"
 NO_CLAIM_ADDED = "no claim added"
@@ -50,12 +52,8 @@ class Section:
     @property
     def to_check(self) -> list[str]:
         return [
-            f"- [ ] `{label}:` {item}"
-            for label, items in (
-                ("corrected from dialogue", self.corrected),
-                ("merge candidate", self.merges),
-            )
-            for item in items
+            *(f"- [ ] `corrected from dialogue:` {item}" for item in self.corrected),
+            *(line for item in self.merges for line in merges.offered(item)),
         ]
 
     @property

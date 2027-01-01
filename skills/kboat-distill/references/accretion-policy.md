@@ -41,7 +41,7 @@ A distillation is unattended, so nobody approves a note before it is written: ev
   - This keeps the tag set from drifting into near-duplicate variants (for example `inference` vs `llm-inference`).
 - **Mark up formula notation.** When an observation states a formula, equation, or named quantity (not a symbol mentioned in prose), wrap it per kboat-notes [Math and formula notation](../../kboat-notes/references/concept-notes.md#math-and-formula-notation): code for an ASCII-faithful expression, `$`/`$$` for notation needing math typography, defaulting to code.
   - This keeps the boundary of what is a formula explicit rather than leaving a bare expression to read as running text.
-- **Never auto-merge.** Merging concept notes is destructive and hard to reverse, so a pair that seems to be one concept is logged for `kboat-curate` to handle with a human.
+- **Never auto-merge.** Merging concept notes is destructive and hard to reverse, so a pair that seems to be one concept is logged for the human to decide on, and `kboat-curate` makes the merge with them.
 - **Stay idempotent on replay.** A source left ripe is distilled again from the start, into notes that already hold part of what it yields, so write only what a note does not already hold, read off the note itself.
   - Skip a claim the note already states — the same assertion, in whatever words and under whichever `###` group — and log what it duplicates.
     - Where that is this reading's own claim from an earlier pass, say so, since reversing that skip would write a second copy.
