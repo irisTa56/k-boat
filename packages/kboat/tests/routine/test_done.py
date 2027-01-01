@@ -104,6 +104,75 @@ def test_a_merge_candidate_not_settled_keeps_its_review_on_the_list(vault: Path,
     assert _after(vault, _held(body)) == _held(body)
 
 
+def _written(first: str = "", merge: str = "", between: str = "", keep: str = "") -> str:
+    """A candidate with what its reader wrote: `merge` and `keep` after a box's label, `first`
+    and `between` as lines of their own above each box, and `{m}` and `{k}` for the two ticks.
+    """
+    return (
+        f"- `merge candidate:` A and B\n{first}"
+        f"  - [{{m}}] merge{merge}\n{between}"
+        f"  - [{{k}}] keep separate{keep}\n"
+    )
+
+
+_WRITTEN = [
+    pytest.param(_written(merge=" (keep the title A)"), id="words after merge"),
+    pytest.param(_written(merge="（A を残す）"), id="japanese directly after merge"),  # noqa: RUF001
+    pytest.param(_written(keep=" (not this)"), id="words after keep separate"),
+    pytest.param(_written(keep="（これではない）"), id="japanese directly after keep separate"),  # noqa: RUF001
+    pytest.param(_written(first="  - A is the older one\n"), id="an item under the first line"),
+    pytest.param(_written(first="  A is the older one\n"), id="a line under the first line"),
+    pytest.param(_written(between="    - keep the title A\n"), id="an item under a box"),
+    pytest.param(_written(between="  keep the title A\n"), id="a line between the boxes"),
+    pytest.param(_written(between="\n"), id="a blank line between the boxes"),
+    pytest.param(_written() + "    - keep the title A\n", id="an item under the last box"),
+]
+
+
+@pytest.mark.parametrize("shape", _WRITTEN)
+@pytest.mark.parametrize(("merge", "keep"), [("x", " "), (" ", "x")], ids=["merge", "keep"])
+def test_a_merge_candidate_its_reader_wrote_in_is_settled_by_one_tick(
+    vault: Path, shape: str, merge: str, keep: str
+) -> None:
+    body = f"{shape.format(m=merge, k=keep)}- [x] distill: a\n"
+    assert _after(vault, _held(body)) == _held(body, "done: true\n")
+
+
+@pytest.mark.parametrize("shape", _WRITTEN)
+@pytest.mark.parametrize(("merge", "keep"), [(" ", " "), ("x", "x")], ids=["neither", "both"])
+def test_a_merge_candidate_its_reader_wrote_in_still_waits_without_one_answer(
+    vault: Path, shape: str, merge: str, keep: str
+) -> None:
+    body = shape.format(m=merge, k=keep)
+    assert _after(vault, _held(body)) == _held(body)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(_written(first="  - [ ] ask Bob\n"), id="under the first line"),
+        pytest.param(_written(between="  - [ ] ask Bob\n"), id="between the boxes"),
+        pytest.param(_written(between="    - [ ] ask Bob\n"), id="under a box"),
+        pytest.param(_written() + "  - [ ] ask Bob\n", id="under the last box"),
+    ],
+)
+@pytest.mark.parametrize(("merge", "keep"), [("x", " "), (" ", "x")], ids=["merge", "keep"])
+def test_a_task_of_the_reader_s_own_in_a_candidate_still_waits(
+    vault: Path, shape: str, merge: str, keep: str
+) -> None:
+    body = shape.format(m=merge, k=keep)
+    assert _after(vault, _held(body)) == _held(body)
+
+
+@pytest.mark.parametrize("shape", [pytest.param(_written(), id="as offered"), *_WRITTEN])
+@pytest.mark.parametrize("at", [0, 1, 2], ids=["first", "middle", "last"])
+def test_a_merge_candidate_is_not_answered_by_the_ticks_of_its_neighbours(
+    vault: Path, shape: str, at: int
+) -> None:
+    body = "".join(shape.format(m=" " if i == at else "x", k=" ") for i in range(3))
+    assert _after(vault, _held(body)) == _held(body)
+
+
 def test_the_day_s_own_review_stays_on_the_list_whatever_it_holds(vault: Path) -> None:
     _run(vault, Launcher())
     assert "\ndone: false\n" in _review(vault, TODAY).read_text(encoding="utf-8")

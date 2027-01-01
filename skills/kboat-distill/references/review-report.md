@@ -45,6 +45,7 @@ The reader answers a `merge candidate:` by ticking one of its boxes:
   - No distillation reads it, so a later one can name the same pair again.
 
 With neither ticked, or both, the candidate still waits.
+The reader may add words after an answer or lines of their own below the candidate: the tick is read all the same.
 
 The marks are fixed literals, as the keys are:
 

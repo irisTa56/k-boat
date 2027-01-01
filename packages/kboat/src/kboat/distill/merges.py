@@ -7,6 +7,7 @@ a box for each of the reader's two answers.
 import hashlib
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +18,36 @@ from kboat.write import BadInputError
 
 _MERGE = "merge"
 _KEEP = "keep separate"
-_CANDIDATE = re.compile(
-    r"^- `merge candidate:` (?P<text>.+)\n"
-    rf"[ \t]+- \[(?P<merge>.)\] {_MERGE}[ \t]*\n"
-    rf"[ \t]+- \[(?P<keep>.)\] {_KEEP}[ \t]*$"
-    r"(?P<merged>\n[ \t]+- merged \d{4}-\d{2}-\d{2}[ \t]*$)?",
-    re.MULTILINE,
+# With what stands indented below it, the reader's own lines among them.
+_ITEM = re.compile(
+    r"^- `merge candidate:` (?P<text>.+)(?P<below>(?:(?:\n[ \t]*)*\n[ \t]+\S.*)*)", re.MULTILINE
 )
+_MERGED = re.compile(r"^[ \t]+- merged \d{4}-\d{2}-\d{2}", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    text: str
+    # Whether each answer is ticked.
+    merge: bool
+    keep: bool
+    merged: bool
+    # Where the lines of its two boxes stand in the note, and where it ends.
+    boxes: tuple[tuple[int, int], ...]
+    end: int
+
+    @property
+    def settled(self) -> bool:
+        return self.merge != self.keep
+
+    @property
+    def to_merge(self) -> bool:
+        return self.merge and not self.keep and not self.merged
+
+    @property
+    def id(self) -> str:
+        """A name that is safe in a command, which the text, a model's, is not."""
+        return hashlib.sha256(self.text.encode("utf-8")).hexdigest()[:12]
 
 
 def offered(candidate: str) -> list[str]:
@@ -33,12 +57,15 @@ def offered(candidate: str) -> list[str]:
 
 def waits(note: str) -> bool:
     """Whether a candidate in `note` has no answer, or both."""
-    return any(not _settled(found) for found in _CANDIDATE.finditer(note))
+    return any(not candidate.settled for candidate in _candidates(note))
 
 
-def without(note: str) -> str:
-    """`note` with no merge candidate in it."""
-    return _CANDIDATE.sub("", note)
+def without_boxes(note: str) -> str:
+    """`note` with neither box of any merge candidate in it."""
+    for candidate in reversed(_candidates(note)):
+        for start, end in reversed(candidate.boxes):
+            note = note[:start] + note[end:]
+    return note
 
 
 def chosen(vault: Path) -> dict[str, list[dict[str, Any]]]:
@@ -48,8 +75,9 @@ def chosen(vault: Path) -> dict[str, list[dict[str, Any]]]:
     told: dict[str, list[dict[str, Any]]] = {"chosen": [], "unread": []}
     for path, note in _reviews(vault, told["unread"]):
         told["chosen"] += [
-            {"id": _id(found), "review": path.name, "candidate": found["text"]}
-            for found in _to_merge(note)
+            {"id": candidate.id, "review": path.name, "candidate": candidate.text}
+            for candidate in _candidates(note)
+            if candidate.to_merge
         ]
     return told
 
@@ -64,7 +92,7 @@ def mark_merged(vault: Path, which: str, today: str) -> list[dict[str, Any]]:
     with vault_lock(vault):
         marked = False
         for path, note in _reviews(vault, unread):
-            ends = [found.end() for found in _to_merge(note) if _id(found) == which]
+            ends = [c.end for c in _candidates(note) if c.to_merge and c.id == which]
             for at in reversed(ends):
                 note = f"{note[:at]}\n  - merged {today}{note[at:]}"
             if ends:
@@ -91,16 +119,26 @@ def _reviews(vault: Path, unread: list[dict[str, Any]]) -> Iterator[tuple[Path, 
             yield path, note
 
 
-def _id(found: re.Match[str]) -> str:
-    """A name for a candidate that is safe in a command, which its text, a model's, is not."""
-    return hashlib.sha256(found["text"].encode("utf-8")).hexdigest()[:12]
+def _candidates(note: str) -> list[_Candidate]:
+    """The merge candidates in `note`, but for one whose boxes are both gone."""
+    found: list[_Candidate] = []
+    for item in _ITEM.finditer(note):
+        merge, keep = (_box(label, item) for label in (_MERGE, _KEEP))
+        if merge or keep:
+            found.append(
+                _Candidate(
+                    text=item["text"],
+                    merge=merge is not None and merge[1] != " ",
+                    keep=keep is not None and keep[1] != " ",
+                    merged=_MERGED.search(item["below"]) is not None,
+                    boxes=tuple(sorted(box.span() for box in (merge, keep) if box)),
+                    end=item.end(),
+                )
+            )
+    return found
 
 
-def _settled(found: re.Match[str]) -> bool:
-    return (found["merge"] == " ") != (found["keep"] == " ")
-
-
-def _to_merge(note: str) -> Iterator[re.Match[str]]:
-    for found in _CANDIDATE.finditer(note):
-        if _settled(found) and found["merge"] != " " and found["merged"] is None:
-            yield found
+def _box(label: str, item: re.Match[str]) -> re.Match[str] | None:
+    """The line of the box `label` of the candidate `item`, whatever was added after it."""
+    line = re.compile(rf"^[ \t]+- \[(.)\] {label}(?![A-Za-z]).*$", re.MULTILINE)
+    return line.search(item.string, item.start("below"), item.end())

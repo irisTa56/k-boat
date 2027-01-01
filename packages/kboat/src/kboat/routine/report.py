@@ -170,7 +170,7 @@ def settle(vault: Path, today: str) -> None:
 
 def _waits(text: str) -> bool:
     # One box of a merge candidate stays unticked whatever its reader answers.
-    rest = merges.without(text)
+    rest = merges.without_boxes(text)
     return merges.waits(text) or any(_UNTICKED.match(line) for line in rest.splitlines())
 
 

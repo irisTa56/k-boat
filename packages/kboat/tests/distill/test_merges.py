@@ -185,3 +185,85 @@ def test_a_vault_another_run_holds_is_not_written(
     with vault_lock(vault):
         assert merged(vault, which) == 1
     assert path.read_text(encoding="utf-8") == held
+
+
+def written(first: str = "", merge: str = "", between: str = "", keep: str = "") -> str:
+    """A candidate with what its reader wrote: `merge` and `keep` after a box's label, `first`
+    and `between` as lines of their own above each box, and `{m}` and `{k}` for the two ticks.
+    """
+    return (
+        f"- `merge candidate:` {{name}}\n{first}"
+        f"  - [{{m}}] merge{merge}\n{between}"
+        f"  - [{{k}}] keep separate{keep}\n"
+    )
+
+
+WRITTEN = [
+    pytest.param(written(merge=" (keep the title A)"), id="words after merge"),
+    pytest.param(written(merge="（A を残す）"), id="japanese directly after merge"),  # noqa: RUF001
+    pytest.param(written(keep=" (not this)"), id="words after keep separate"),
+    pytest.param(written(keep="（これではない）"), id="japanese directly after keep separate"),  # noqa: RUF001
+    pytest.param(written(first="  - A is the older one\n"), id="an item under the first line"),
+    pytest.param(written(first="  A is the older one\n"), id="a line under the first line"),
+    pytest.param(written(between="    - keep the title A\n"), id="an item under a box"),
+    pytest.param(written(between="  keep the title A\n"), id="a line between the boxes"),
+    pytest.param(written(between="\n"), id="a blank line between the boxes"),
+]
+WRITTEN_BELOW = pytest.param(
+    written() + "    - keep the title A\n", id="an item under the last box"
+)
+
+
+def assert_recorded(held: str, now: str) -> None:
+    """`now` says once that a merge was made, and holds every line of `held` in its order."""
+    assert now.count(f"merged {TODAY}") == 1
+    rest = iter(now.splitlines())
+    assert all(line in rest for line in held.splitlines()), now
+
+
+@pytest.mark.parametrize("shape", [*WRITTEN, WRITTEN_BELOW])
+def test_a_candidate_its_reader_wrote_in_is_listed_and_then_recorded_as_merged(
+    vault: Path, capsys: pytest.CaptureFixture[str], shape: str
+) -> None:
+    path = review(vault, "2026-12-20.md", shape.format(name="A and B", m="x", k=" "))
+    held = path.read_text(encoding="utf-8")
+    found = ids(vault, capsys)
+    assert list(found) == ["A and B"]
+
+    assert merged(vault, found["A and B"]) == 0
+
+    assert_recorded(held, path.read_text(encoding="utf-8"))
+    assert ids(vault, capsys) == {}
+
+
+@pytest.mark.parametrize("shape", [*WRITTEN, WRITTEN_BELOW])
+@pytest.mark.parametrize(
+    ("merge", "keep"), [(" ", " "), ("x", "x"), (" ", "x")], ids=["neither", "both", "keep"]
+)
+def test_a_candidate_its_reader_wrote_in_is_not_listed_unless_merge_alone_is_ticked(
+    vault: Path, capsys: pytest.CaptureFixture[str], shape: str, merge: str, keep: str
+) -> None:
+    review(vault, "2026-12-20.md", shape.format(name="A and B", m=merge, k=keep))
+    assert ids(vault, capsys) == {}
+
+
+@pytest.mark.parametrize("shape", [pytest.param(written(), id="as offered"), *WRITTEN])
+@pytest.mark.parametrize("at", [0, 1, 2], ids=["first", "middle", "last"])
+def test_an_answer_is_read_from_its_own_candidate_only(
+    vault: Path, capsys: pytest.CaptureFixture[str], shape: str, at: int
+) -> None:
+    names = ["A and B", "C and D", "E and F"]
+    chosen_one = names[at]
+    path = review(
+        vault,
+        "2026-12-20.md",
+        *(shape.format(name=n, m="x" if n == chosen_one else " ", k=" ") for n in names),
+    )
+    held = path.read_text(encoding="utf-8")
+    found = ids(vault, capsys)
+    assert list(found) == [chosen_one]
+
+    assert merged(vault, found[chosen_one]) == 0
+
+    assert_recorded(held, path.read_text(encoding="utf-8"))
+    assert ids(vault, capsys) == {}
