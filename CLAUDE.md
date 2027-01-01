@@ -150,6 +150,7 @@ A diagnostic only the plugin reports is advisory until a python-deps PR brings t
 
 A test for a guard whose failure would pass silently — a narrowed `except`, a report of what could not be read — is seen failing with that guard removed before it is committed.
 Where a test-driven development skill is available, work that red-green loop through it.
+A test rewritten to run quicker still fails on each break the old one failed on, a wait or a limit made longer or shorter included; where it no longer waits one out, it checks the length the code asks for.
 
 A scratch copy to break code in is the whole tree, tested through `uv run` inside the copy:
 
