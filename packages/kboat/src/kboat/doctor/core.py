@@ -97,9 +97,10 @@ def sync_command(root: Path) -> list[str]:
 
     For the environment of the interpreter this runs on, which uv then refuses to make anew
     where the checkout has moved to another Python: made anew by this, it would hold what
-    kboat needs alone, and nothing of the other member's.
+    kboat needs alone, and nothing of the other member's. It fails too where the lock is behind
+    `pyproject.toml`, which uv would otherwise rewrite from what its cache alone offers.
     """
-    return [*_UV_SYNC, "--project", str(root), "--python", sys.executable]
+    return [*_UV_SYNC, "--locked", "--project", str(root), "--python", sys.executable]
 
 
 def _unsynced(cwd: Path) -> str | None:

@@ -3,6 +3,7 @@ the tests that run it."""
 
 import subprocess
 import sys
+import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -145,16 +146,39 @@ def _project(root: Path, requires_python: str) -> Path:
     return kept
 
 
-def test_the_sync_makes_an_environment_that_the_check_finds_in_sync(
+def _depend_on_a_wheel(project: Path) -> None:
+    """Have the project, and its lock, name a package that its environment lacks.
+
+    A wheel of the project's own, which uv installs with no network and nothing to build.
+    """
+    info = "dep-1.dist-info"
+    with zipfile.ZipFile(project / "dep-1-py3-none-any.whl", "w") as wheel:
+        wheel.writestr("dep.py", "")
+        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: dep\nVersion: 1\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nTag: py3-none-any\n")
+        wheel.writestr(f"{info}/RECORD", "")
+    with (project / "pyproject.toml").open("a") as pyproject:
+        pyproject.write(
+            'dependencies = ["dep"]\n[tool.uv.sources]\ndep = { path = "dep-1-py3-none-any.whl" }\n'
+        )
+    REAL_RUN(["uv", "lock", "--quiet", "--offline"], cwd=project, check=True)
+
+
+def test_the_sync_repairs_an_environment_that_the_check_finds_out_of_sync(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kept = _project(tmp_path / "project", f"=={PYTHON}.*")
-    ran = REAL_RUN(sync_command(tmp_path / "project"), capture_output=True, text=True, check=False)
-    assert ran.returncode == 0, ran.stderr
-    assert kept.exists()
+    project = tmp_path / "project"
+    kept = _project(project, f"=={PYTHON}.*")
+    _depend_on_a_wheel(project)
     monkeypatch.setattr(subprocess, "run", REAL_RUN)
-    monkeypatch.setattr(core, "checkout", lambda: tmp_path / "project")
+    monkeypatch.setattr(core, "checkout", lambda: project)
+    assert check_environment().status == Status.FAILED
+
+    ran = REAL_RUN(sync_command(project), capture_output=True, text=True, check=False)
+
+    assert ran.returncode == 0, ran.stderr
     assert check_environment().status == Status.OK
+    assert kept.exists()
 
 
 def test_the_sync_makes_no_environment_anew_for_another_python(tmp_path: Path) -> None:
@@ -163,6 +187,21 @@ def test_the_sync_makes_no_environment_anew_for_another_python(tmp_path: Path) -
     ran = REAL_RUN(sync_command(tmp_path / "project"), capture_output=True, text=True, check=False)
     assert ran.returncode != 0
     assert kept.exists()
+
+
+def test_the_sync_fails_on_a_lock_behind_the_project_and_leaves_it(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    _project(project, f"=={PYTHON}.*")
+    REAL_RUN(["uv", "lock", "--quiet", "--offline"], cwd=project, check=True)
+    pyproject = project / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('version = "0"', 'version = "1"'))
+    lock = project / "uv.lock"
+    before = lock.read_text()
+
+    ran = REAL_RUN(sync_command(project), capture_output=True, text=True, check=False)
+
+    assert lock.read_text() == before, f"exit status {ran.returncode}\n{ran.stderr}"
+    assert ran.returncode != 0, ran.stderr
 
 
 def test_the_sync_touches_no_more_than_the_check_asks_about() -> None:
