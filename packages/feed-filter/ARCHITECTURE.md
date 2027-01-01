@@ -155,7 +155,6 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `add-forum` | register a Discourse forum (writes config only, no snapshot) |
 | `run-forum` | run one forum pass from code: gather Rule-A and Rule-B candidates across forum sites, judge each Rule-A opening post and Rule-B trigger post, write its disposition, and advance each polled topic once every unit of it is written (`{complete, log, stopped, entries, polls_finalized, sites, discourse_fetches, totals}`, each entry's `outcome` one of `forum_run.OUTCOMES`); exits non-zero when it stopped, as `run-articles` does. The run summary stays with the calling session |
 | `run-scheduled` | run `run-articles`, then `run-forum`, for an unattended run: each pass writes its report under the log dir as it does alone, stderr names each pass's exit and report, and stdout is at most one line, the notification `scheduled.after_passes` picks for what no run of the past day told; it heals nothing, and exits 0 whatever the passes did, so a non-zero exit is its own failure |
-| `list-unresolved` | list what `run-scheduled` told and has not seen to clear, as a bare JSON array of `{subject, kind, last_told_at}`, `kind` being the flag a site raised |
 
 `new-entries` and `run-articles` filter to `kind != "forum"` and `run-forum` filters to `kind == "forum"` — neither path ever sees the other's sites.
 Both filter on `enabled` as well, so a paused site reaches no gather at all and appears in no run's per-site report.

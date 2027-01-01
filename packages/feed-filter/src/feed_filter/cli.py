@@ -1321,26 +1321,6 @@ def _tell(after: Callable[[scheduled.Told], tuple[str | None, scheduled.Told]]) 
         print(f"could not keep what was told: {exc}", file=sys.stderr)
 
 
-def cmd_list_unresolved(_args: argparse.Namespace) -> int:
-    """List what scheduled runs told of and have not seen to clear, the longest untold first.
-
-    For a person to see what they missed; ``kind`` is the flag a site raised.
-    """
-    with contextlib.closing(open_db(db_path())) as conn:
-        told = told_store.load(conn)
-    _emit(
-        [
-            {
-                "subject": subject,
-                "kind": t.kind or None,
-                "last_told_at": datetime.fromtimestamp(t.at).strftime("%Y-%m-%d %H:%M"),
-            }
-            for subject, t in told.items()
-        ]
-    )
-    return 0
-
-
 def cmd_run_scheduled(args: argparse.Namespace) -> int:
     """Run the article pass, then the forum pass, as an unattended run's one command.
 
@@ -1553,11 +1533,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the article pass then the forum pass; print a notification only when one is due",
     )
     p_scheduled.set_defaults(handler=cmd_run_scheduled)
-
-    p_unresolved = sub.add_parser(
-        "list-unresolved", help="list what scheduled runs told of and have not seen to clear"
-    )
-    p_unresolved.set_defaults(handler=cmd_list_unresolved)
 
     return parser
 

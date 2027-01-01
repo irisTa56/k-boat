@@ -8,7 +8,6 @@ import contextlib
 import json
 import os
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +15,7 @@ import httpx
 import pytest
 from _clock import Clock
 
-from feed_filter import cli, forum_store, told_store
+from feed_filter import cli, forum_store
 from feed_filter.config import db_path, sites_path
 from feed_filter.forum_pipeline import (
     AdmitResult,
@@ -27,7 +26,6 @@ from feed_filter.forum_pipeline import (
     RuleBCandidate,
     TriggerPost,
 )
-from feed_filter.scheduled import Telling
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
 from kboat.canonical import canonical_url
@@ -561,22 +559,6 @@ def test_run_scheduled_tells_what_lasts_once_a_day(
         assert capsys.readouterr().out == expected
 
 
-def test_list_unresolved_lists_what_was_told_and_has_not_cleared(
-    stopped_articles: None, clock: Clock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    told_at = datetime.fromtimestamp(clock.now).strftime("%Y-%m-%d %H:%M")
-    cli.main(["run-scheduled"])
-    clock.advance(hours=1)
-    cli.main(["run-scheduled"])
-    capsys.readouterr()
-
-    assert cli.main(["list-unresolved"]) == 0
-
-    assert json.loads(capsys.readouterr().out) == [
-        {"subject": "run-articles", "kind": None, "last_told_at": told_at}
-    ]
-
-
 def test_a_broken_setup_is_told_once_a_day(
     running: FakeRunner,
     clock: Clock,
@@ -593,22 +575,6 @@ def test_a_broken_setup_is_told_once_a_day(
 
     broken = "setup broken — fix env or vault path\n"
     assert lines == [broken, "", broken, "", broken]
-
-
-def test_list_unresolved_gives_the_flag_of_a_site_and_lists_the_longest_untold_first(
-    state_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with contextlib.closing(open_db(db_path())) as conn:
-        told_store.save(
-            conn, {"note Feeds/x.md": Telling("", 7200), "site odd": Telling("zero_links", 3600)}
-        )
-
-    assert cli.main(["list-unresolved"]) == 0
-
-    assert [(e["subject"], e["kind"]) for e in json.loads(capsys.readouterr().out)] == [
-        ("site odd", "zero_links"),
-        ("note Feeds/x.md", None),
-    ]
 
 
 def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(

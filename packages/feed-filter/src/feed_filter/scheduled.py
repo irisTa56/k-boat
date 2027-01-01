@@ -24,17 +24,9 @@ ANOMALY = "anomaly — check the run reports"
 RETELL_SECONDS = 24 * 3600
 
 
-@dataclass(frozen=True)
-class Telling:
-    """The flag a site raised when last told of, empty for the rest, and when (epoch s)."""
-
-    kind: str
-    at: int
-
-
-# What a person was told of, each by its subject: one of the three below, or a site or a
-# note behind its prefix.
-type Told = dict[str, Telling]
+# When a person was last told of each problem (epoch s), by its subject: one of the three
+# below, or a site or a note behind its prefix.
+type Told = dict[str, int]
 
 SETUP = "setup"
 ARTICLES = "run-articles"
@@ -55,7 +47,7 @@ def after_broken_setup(told: Told, *, now: int) -> tuple[str | None, Told]:
     """``after_passes`` for a run whose setup let neither pass start."""
     if not _due(SETUP, told, now):
         return None, told
-    return SETUP_BROKEN, {**told, SETUP: Telling("", now)}
+    return SETUP_BROKEN, {**told, SETUP: now}
 
 
 def after_passes(
@@ -67,14 +59,14 @@ def after_passes(
     line leaves out stays due, for the next run to tell.
     """
     found = _found(articles, forum)
-    lasting = {s: t for s, t in told.items() if s in found or not _cleared(s, articles, forum)}
+    lasting = {s: at for s, at in told.items() if s in found or not _cleared(s, articles, forum)}
     due = {s: k for s, k in found.items() if _due(s, told, now)}
     line, named = _line(due)
-    return line, lasting | {s: Telling(due[s], now) for s in named}
+    return line, lasting | dict.fromkeys(named, now)
 
 
 def _due(subject: str, told: Told, now: int) -> bool:
-    return subject not in told or now - told[subject].at >= RETELL_SECONDS
+    return subject not in told or now - told[subject] >= RETELL_SECONDS
 
 
 def _found(articles: PassResult, forum: PassResult) -> dict[str, str]:

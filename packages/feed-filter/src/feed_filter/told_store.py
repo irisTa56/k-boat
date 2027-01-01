@@ -9,20 +9,16 @@ costs a notification told again before its day is up.
 
 import sqlite3
 
-from feed_filter.scheduled import Telling, Told
+from feed_filter.scheduled import Told
 
 
 def load(conn: sqlite3.Connection) -> Told:
-    """Everything told and not cleared, the longest untold first."""
-    rows = conn.execute("SELECT subject, kind, last_told_at FROM told ORDER BY last_told_at, rowid")
-    return {subject: Telling(kind, at) for subject, kind, at in rows}
+    """Everything told and not cleared."""
+    return dict(conn.execute("SELECT subject, last_told_at FROM told").fetchall())
 
 
 def save(conn: sqlite3.Connection, told: Told) -> None:
     """Make ``told`` all there is."""
     with conn:
         conn.execute("DELETE FROM told")
-        conn.executemany(
-            "INSERT INTO told (subject, kind, last_told_at) VALUES (?, ?, ?)",
-            [(subject, t.kind, t.at) for subject, t in told.items()],
-        )
+        conn.executemany("INSERT INTO told (subject, last_told_at) VALUES (?, ?)", told.items())
