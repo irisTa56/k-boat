@@ -201,6 +201,16 @@ def test_what_a_line_left_out_is_told_by_the_next_run() -> None:
     ]
 
 
+def test_what_a_failed_pass_reports_is_told_after_its_failure() -> None:
+    stopped = PassResult(1, _report(sites=[_site("odd", zero_links=True)]))
+
+    assert told_by(*[(stopped, CLEAN)] * 3) == [
+        ARTICLES_FAILED,
+        "anomaly at odd (zero_links) — check the run reports",
+        None,
+    ]
+
+
 def test_everything_one_line_counts_is_told_by_it() -> None:
     sites = _articles(_site("a", zero_links=True), _site("b", zero_links=True))
     notes = _articles(outcomes=["repeated_key", "repeated_key"])
