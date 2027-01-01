@@ -594,14 +594,21 @@ def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
         assert "what was told" in captured.err
 
 
-def _network(monkeypatch: pytest.MonkeyPatch, *answering: str) -> list[str]:
-    """A network where only the hosts in ``answering`` do; returns the hosts asked."""
+def _network(
+    monkeypatch: pytest.MonkeyPatch,
+    *answering: str,
+    failure: type[httpx.TransportError] = httpx.ConnectError,
+) -> list[str]:
+    """A network where only the hosts in ``answering`` do; returns the hosts asked.
+
+    Plain HTTP is answered for any host, as a captive portal does.
+    """
     asked: list[str] = []
 
     def serve(request: httpx.Request) -> httpx.Response:
         asked.append(request.url.host)
-        if request.url.host not in answering:
-            raise httpx.ConnectError("nodename nor servname provided")
+        if request.url.scheme == "https" and request.url.host not in answering:
+            raise failure("no network")
         return httpx.Response(404)
 
     monkeypatch.setattr(
@@ -610,15 +617,17 @@ def _network(monkeypatch: pytest.MonkeyPatch, *answering: str) -> list[str]:
     return asked
 
 
+@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ConnectTimeout])
 def test_run_scheduled_offline_runs_no_pass_and_tells_nothing(
     running: FakeRunner,
     clock: Clock,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    failure: type[httpx.TransportError],
 ) -> None:
     """Else a Mac away from a network for a night has every site judged persistent."""
     add_site(sites_path(), SiteConfig(id="fx", name="Fx", forum_url=FORUM_URL))
-    asked = _network(monkeypatch)
+    asked = _network(monkeypatch, failure=failure)
 
     for _ in range(4):
         clock.advance(hours=4)
