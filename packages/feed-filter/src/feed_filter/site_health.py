@@ -28,8 +28,8 @@ from dataclasses import dataclass
 # When a streak of failures is flagged ``persistent``, so that it reaches a person
 # instead of being re-derived as "transient" every run: once it has lasted this long and
 # been met this many times. The length is what makes an outage worth a look, however
-# often the runs come. The count is there for a Mac that wakes offline: two such runs on
-# either side of a night have every site failing for hours with nothing wrong at any.
+# often the runs come. The count is there for a Mac that sleeps: a failure on either
+# side of a night spans hours in which nobody looked.
 PERSISTENT_FAILURE_SECONDS = 8 * 3600
 PERSISTENT_FAILURE_RUNS = 3
 

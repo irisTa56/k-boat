@@ -154,7 +154,7 @@ The forum path deliberately re-writes the note as new posts qualify, which is wh
 | `disable-site` / `enable-site` | pause / resume a site without losing it |
 | `add-forum` | register a Discourse forum (writes config only, no snapshot) |
 | `run-forum` | run one forum pass from code: gather Rule-A and Rule-B candidates across forum sites, judge each Rule-A opening post and Rule-B trigger post, write its disposition, and advance each polled topic once every unit of it is written (`{complete, log, stopped, entries, polls_finalized, sites, discourse_fetches, totals}`, each entry's `outcome` one of `forum_run.OUTCOMES`); exits non-zero when it stopped, as `run-articles` does. The run summary stays with the calling session |
-| `run-scheduled` | run `run-articles`, then `run-forum`, for an unattended run: each pass writes its report under the log dir as it does alone, stderr names each pass's exit and report, and stdout is at most one line, the notification `scheduled.after_passes` picks; it heals nothing, and exits 0 whatever the passes did, so a non-zero exit is its own failure |
+| `run-scheduled` | run `run-articles`, then `run-forum`, for an unattended run: each pass writes its report under the log dir as it does alone, stderr names each pass's exit and report, and stdout is at most one line, the notification `scheduled.after_passes` picks; offline (`fetch.is_online`), it runs neither pass and prints nothing on stdout; it heals nothing, and exits 0 whatever the passes did, so a non-zero exit is its own failure |
 
 `new-entries` and `run-articles` filter to `kind != "forum"` and `run-forum` filters to `kind == "forum"` — neither path ever sees the other's sites.
 Both filter on `enabled` as well, so a paused site reaches no gather at all and appears in no run's per-site report.
@@ -263,6 +263,8 @@ The user-facing narrative of the observable behavior is README's "Failure and se
   - What is *not* absorbed is a failure of the run rather than of a site: `MissingPlaywrightError` (an unusable browser install, which no browser site could survive) re-raises, as does any `BaseException`.
 - **Site-health escalation.** Each run is stateless, so it cannot tell a chronic outage from a one-run blip on its own.
   - `site_health.py` persists a per-site streak of failures, its count and when it began, shared by both gather paths (source-kind-agnostic, keyed by `site_id`).
+  - `run-scheduled` starts neither pass while offline, so a Mac away from a network counts against no site.
+    - It asks hosts that are not registered sites, rather than reading a pass in which every site failed as offline: with few sites registered, as the forum pass has, that is also what an outage of theirs looks like.
   - The forum gather (`gather_forums`) keys it on the admission alone, that call being the site's reachability probe.
     - It increments on the typed `AdmitResult.all_feeds_failed` signal — every discovery feed raised `FetchError`, so the site was **wholly unreachable** this run — never on a heuristic parse of the error string.
     - It also increments when `admit_from_feeds` itself raised, which returns no reachability verdict at all and so must not be allowed to reset the streak.

@@ -180,6 +180,7 @@ Guidance:
 - Show what it prints on stdout as a desktop notification: at most one line, composed by [`scheduled.py`](src/feed_filter/scheduled.py) without any text a feed or a site supplied, and nothing when no one needs to act.
   - The same problem is told at most once a day, one repaired and back within the day included, so running the command more often does not notify it more often.
   - The details are in each pass's report under `logs/`, whose paths it prints on stderr.
+- Offline, it runs neither pass and exits 0 with nothing on stdout; the next run online picks up what was missed.
 - Treat a non-zero exit as the command itself failing, which no line on stdout reports.
 - It heals no scrape site: a site whose pattern stopped matching is reported as an anomaly, and a manual `kboat-feed-run` heals it.
 

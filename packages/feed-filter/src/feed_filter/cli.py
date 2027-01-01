@@ -71,7 +71,7 @@ from feed_filter.config import (
 from feed_filter.discover import DiscoveryCandidate, discover
 from feed_filter.exa import DEFAULT_QUERY_RESULTS, ExaError, search, usable_cost
 from feed_filter.feeds import NotAFeedError
-from feed_filter.fetch import FetchError, build_client
+from feed_filter.fetch import FetchError, build_client, is_online
 from feed_filter.forum_pipeline import (
     FetchTally,
     GatherForumResult,
@@ -1327,8 +1327,10 @@ def cmd_run_scheduled(args: argparse.Namespace) -> int:
     Stdout is at most one line, the notification ``scheduled.after_passes`` picks,
     for the scheduler to show; each pass's report goes to the log dir as it does
     when run alone, and stderr names each pass's exit and report. A setup no pass
-    could run under is reported before either runs. Exits 0 whatever the passes
-    did, so a non-zero exit means this command itself failed.
+    could run under is reported before either runs. Offline, neither runs and nothing
+    is told: every site would fail, and count towards ``persistent``, with nothing
+    wrong at any. Exits 0 whatever the passes did, so a non-zero exit means this
+    command itself failed.
     """
     try:
         ready = _probed_vault() is not None and _criteria() is not None
@@ -1337,6 +1339,11 @@ def cmd_run_scheduled(args: argparse.Namespace) -> int:
         ready = False
     if not ready:
         _tell(lambda told: scheduled.after_broken_setup(told, now=int(time.time())))
+        return 0
+    with build_client() as client:
+        online = is_online(client)
+    if not online:
+        print("offline: neither pass run", file=sys.stderr)
         return 0
     articles = _run_pass(["run-articles"])
     forum = _run_pass(["run-forum"])

@@ -17,6 +17,7 @@ from _clock import Clock
 
 from feed_filter import cli, forum_store
 from feed_filter.config import db_path, sites_path
+from feed_filter.fetch import ONLINE_HOSTS
 from feed_filter.forum_pipeline import (
     AdmitResult,
     FetchTally,
@@ -247,7 +248,11 @@ def forum_running(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str,
     criteria.write_text("# criteria\n")
     monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
     monkeypatch.setenv("FEED_FILTER_LOG_DIR", str(state_dir / "logs"))
-    monkeypatch.setattr(cli, "build_client", lambda: contextlib.nullcontext(None))
+    monkeypatch.setattr(
+        cli,
+        "build_client",
+        lambda: httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200))),
+    )
 
     def admit(conn: object, site: SiteConfig, *, client: object, now: int, tally: FetchTally):
         tally.count += 3
@@ -479,7 +484,7 @@ def test_run_scheduled_runs_the_forum_pass_after_an_article_pass_that_crashed(
         raise RuntimeError("bug")
 
     real_build_client = cli.build_client
-    calls = iter([crash, real_build_client])
+    calls = iter([real_build_client, crash, real_build_client])
     monkeypatch.setattr(cli, "build_client", lambda: next(calls)())
 
     rc = cli.main(["run-scheduled"])
@@ -587,3 +592,57 @@ def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
         captured = capsys.readouterr()
         assert captured.out == "run-articles failed — entries left unwritten\n"
         assert "what was told" in captured.err
+
+
+def _network(monkeypatch: pytest.MonkeyPatch, *answering: str) -> list[str]:
+    """A network where only the hosts in ``answering`` do; returns the hosts asked."""
+    asked: list[str] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host not in answering:
+            raise httpx.ConnectError("nodename nor servname provided")
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(serve))
+    )
+    return asked
+
+
+def test_run_scheduled_offline_runs_no_pass_and_tells_nothing(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Else a Mac away from a network for a night has every site judged persistent."""
+    add_site(sites_path(), SiteConfig(id="fx", name="Fx", forum_url=FORUM_URL))
+    asked = _network(monkeypatch)
+
+    for _ in range(4):
+        clock.advance(hours=4)
+        assert cli.main(["run-scheduled"]) == 0
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "offline: neither pass run\n")
+
+    assert set(asked) == set(ONLINE_HOSTS)
+    assert not _gathered_anything()
+
+
+@pytest.mark.parametrize("host", ONLINE_HOSTS)
+def test_run_scheduled_counts_a_site_down_while_any_known_host_answers(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    host: str,
+) -> None:
+    _network(monkeypatch, host)
+    lines = []
+    for _ in range(3):
+        clock.advance(hours=4)
+        assert cli.main(["run-scheduled"]) == 0
+        lines.append(capsys.readouterr().out)
+
+    assert lines == ["", "", "anomaly at ex (persistent) — check the run reports\n"]
