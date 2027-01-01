@@ -1316,25 +1316,28 @@ def _tell(after: Callable[[scheduled.Told], tuple[str | None, scheduled.Told]]) 
         print(message, flush=True)
     try:
         with contextlib.closing(open_db(db_path())) as conn:
-            told_store.save(conn, told, int(time.time()))
+            told_store.save(conn, told)
     except (sqlite3.Error, OSError) as exc:
         print(f"could not keep what was told: {exc}", file=sys.stderr)
 
 
-def cmd_remind(_args: argparse.Namespace) -> int:
-    """Tell again, in one line, what scheduled runs told of and have not seen to clear.
+def cmd_list_unresolved(_args: argparse.Namespace) -> int:
+    """List what scheduled runs told of and have not seen to clear, the longest untold first.
 
-    Stdout is that line, or nothing, for a scheduler to show; stderr lists each with
-    when it was told, for a person who runs this to see what they missed.
+    For a person to see what they missed; ``kind`` is the flag a site raised.
     """
     with contextlib.closing(open_db(db_path())) as conn:
-        entries = told_store.entries(conn)
-    for subject, kind, told_at in entries:
-        when = datetime.fromtimestamp(told_at).strftime("%Y-%m-%d %H:%M")
-        print(f"{when}  {subject}{f' ({kind})' if kind else ''}", file=sys.stderr)
-    message = scheduled.reminder({subject: kind for subject, kind, _ in entries})
-    if message is not None:
-        print(message)
+        told = told_store.load(conn)
+    _emit(
+        [
+            {
+                "subject": subject,
+                "kind": t.kind or None,
+                "last_told_at": datetime.fromtimestamp(t.at).strftime("%Y-%m-%d %H:%M"),
+            }
+            for subject, t in told.items()
+        ]
+    )
     return 0
 
 
@@ -1342,7 +1345,7 @@ def cmd_run_scheduled(args: argparse.Namespace) -> int:
     """Run the article pass, then the forum pass, as an unattended run's one command.
 
     Stdout is at most one line, the notification ``scheduled.after_passes`` picks for
-    what no earlier run told, for the scheduler to show; each pass's report goes
+    what no run of the past day told, for the scheduler to show; each pass's report goes
     to the log dir as it does when run alone, and stderr names each pass's exit and
     report. A setup no pass could run under is reported before either runs. Exits 0
     whatever the passes did, so a non-zero exit means this command itself failed.
@@ -1353,14 +1356,14 @@ def cmd_run_scheduled(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         ready = False
     if not ready:
-        _tell(scheduled.after_broken_setup)
+        _tell(lambda told: scheduled.after_broken_setup(told, now=int(time.time())))
         return 0
     articles = _run_pass(["run-articles"])
     forum = _run_pass(["run-forum"])
     for name, result in (("run-articles", articles), ("run-forum", forum)):
         log = result.report["log"] if result.report is not None else "no report"
         print(f"{name}: exit {result.exit_code}, {log}", file=sys.stderr)
-    _tell(lambda told: scheduled.after_passes(told, articles, forum))
+    _tell(lambda told: scheduled.after_passes(told, articles, forum, now=int(time.time())))
     return 0
 
 
@@ -1551,10 +1554,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_scheduled.set_defaults(handler=cmd_run_scheduled)
 
-    p_remind = sub.add_parser(
-        "remind", help="list what scheduled runs told of that has not cleared; print one line of it"
+    p_unresolved = sub.add_parser(
+        "list-unresolved", help="list what scheduled runs told of and have not seen to clear"
     )
-    p_remind.set_defaults(handler=cmd_remind)
+    p_unresolved.set_defaults(handler=cmd_list_unresolved)
 
     return parser
 

@@ -158,9 +158,9 @@ _MIGRATIONS: list[tuple[str, ...]] = [
     (
         """
         CREATE TABLE IF NOT EXISTS told (
-            subject TEXT    PRIMARY KEY,
-            kind    TEXT    NOT NULL,
-            told_at INTEGER NOT NULL
+            subject      TEXT    PRIMARY KEY,
+            kind         TEXT    NOT NULL,
+            last_told_at INTEGER NOT NULL
         );
         """,
     ),

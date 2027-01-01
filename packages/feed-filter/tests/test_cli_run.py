@@ -27,6 +27,7 @@ from feed_filter.forum_pipeline import (
     RuleBCandidate,
     TriggerPost,
 )
+from feed_filter.scheduled import Telling
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
 from kboat.canonical import canonical_url
@@ -550,63 +551,64 @@ def stopped_articles(running: FakeRunner, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("feed_filter.article_run.write_feed_note", refuse)
 
 
-def test_run_scheduled_tells_what_lasts_once_and_remind_tells_it_again(
+def test_run_scheduled_tells_what_lasts_once_a_day(
+    stopped_articles: None, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    line = "run-articles failed — entries left unwritten\n"
+    for hours, expected in ((0, line), (1, ""), (23, line), (1, "")):
+        clock.advance(hours=hours)
+        assert cli.main(["run-scheduled"]) == 0
+        assert capsys.readouterr().out == expected
+
+
+def test_list_unresolved_lists_what_was_told_and_has_not_cleared(
     stopped_articles: None, clock: Clock, capsys: pytest.CaptureFixture[str]
 ) -> None:
     told_at = datetime.fromtimestamp(clock.now).strftime("%Y-%m-%d %H:%M")
-    for expected in ("run-articles failed — entries left unwritten\n", ""):
-        assert cli.main(["run-scheduled"]) == 0
-        assert capsys.readouterr().out == expected
-        clock.advance(hours=1)
+    cli.main(["run-scheduled"])
+    clock.advance(hours=1)
+    cli.main(["run-scheduled"])
+    capsys.readouterr()
 
-    assert cli.main(["remind"]) == 0
+    assert cli.main(["list-unresolved"]) == 0
 
-    captured = capsys.readouterr()
-    assert captured.out == (
-        "still unresolved: run-articles failed — run `feed-filter remind` for the list\n"
-    )
-    assert captured.err == f"{told_at}  run-articles\n"
+    assert json.loads(capsys.readouterr().out) == [
+        {"subject": "run-articles", "kind": None, "last_told_at": told_at}
+    ]
 
 
-def test_a_broken_setup_is_told_once(
-    running: FakeRunner, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_broken_setup_is_told_once_a_day(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     vault = os.environ["OBSIDIAN_VAULT_PATH"]
     lines = []
-    for path in ("/nowhere", "/nowhere", vault, "/nowhere"):
+    for hours, path in ((0, "/nowhere"), (1, "/nowhere"), (23, "/nowhere"), (1, vault), (1, "/x")):
+        clock.advance(hours=hours)
         monkeypatch.setenv("OBSIDIAN_VAULT_PATH", path)
         assert cli.main(["run-scheduled"]) == 0
         lines.append(capsys.readouterr().out)
 
     broken = "setup broken — fix env or vault path\n"
-    assert lines == [broken, "", "", broken]
+    assert lines == [broken, "", broken, "", broken]
 
 
-def test_remind_lists_every_problem_and_names_a_site_with_its_flag(
-    state_dir: Path, clock: Clock, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with contextlib.closing(open_db(db_path())) as conn:
-        told_store.save(conn, {"site odd": "zero_links"}, int(clock.now))
-        clock.advance(hours=1)
-        told_store.save(conn, {"note Feeds/x.md": "", "site odd": "zero_links"}, int(clock.now))
-
-    assert cli.main(["remind"]) == 0
-
-    captured = capsys.readouterr()
-    assert captured.out == (
-        "still unresolved: odd (zero_links) and 1 more — run `feed-filter remind` for the list\n"
-    )
-    assert [line.split("  ")[1] for line in captured.err.splitlines()] == [
-        "site odd (zero_links)",
-        "note Feeds/x.md",
-    ]
-
-
-def test_remind_prints_nothing_where_nothing_is_unresolved(
+def test_list_unresolved_gives_the_flag_of_a_site_and_lists_the_longest_untold_first(
     state_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert cli.main(["remind"]) == 0
-    assert capsys.readouterr().out == ""
+    with contextlib.closing(open_db(db_path())) as conn:
+        told_store.save(
+            conn, {"note Feeds/x.md": Telling("", 7200), "site odd": Telling("zero_links", 3600)}
+        )
+
+    assert cli.main(["list-unresolved"]) == 0
+
+    assert [(e["subject"], e["kind"]) for e in json.loads(capsys.readouterr().out)] == [
+        ("site odd", "zero_links"),
+        ("note Feeds/x.md", None),
+    ]
 
 
 def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(

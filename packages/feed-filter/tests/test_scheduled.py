@@ -46,17 +46,22 @@ def _report(
 
 def notification(articles: PassResult, forum: PassResult) -> str | None:
     """What a run notifies with nothing told before it."""
-    return after_passes({}, articles, forum)[0]
+    return after_passes({}, articles, forum, now=0)[0]
+
+
+def told_at(*runs: tuple[float, PassResult, PassResult]) -> list[str | None]:
+    """What each of these runs, given with the hour it comes at, notifies."""
+    told: Told = {}
+    lines = []
+    for hour, articles, forum in runs:
+        line, told = after_passes(told, articles, forum, now=int(hour * 3600))
+        lines.append(line)
+    return lines
 
 
 def told_by(*runs: tuple[PassResult, PassResult]) -> list[str | None]:
-    """What each of these consecutive runs notifies."""
-    told: Told = {}
-    lines = []
-    for articles, forum in runs:
-        line, told = after_passes(told, articles, forum)
-        lines.append(line)
-    return lines
+    """What each of these runs, an hour apart, notifies."""
+    return told_at(*((hour, *run) for hour, run in enumerate(runs)))
 
 
 CLEAN = PassResult(0, _report(sites=[_site()], outcomes=["kept", "dropped", "locked"]))
@@ -187,9 +192,9 @@ def test_a_site_has_not_cleared_where_its_pass_left_no_report() -> None:
 
 
 def test_a_site_no_longer_gathered_has_cleared() -> None:
-    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN)
+    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN, now=0)
 
-    assert after_passes(told, _articles(), CLEAN) == (None, {})
+    assert after_passes(told, _articles(), CLEAN, now=1) == (None, {})
 
 
 def test_a_pass_with_nothing_to_judge_does_not_show_the_judge_working() -> None:
@@ -211,3 +216,36 @@ def test_a_second_note_to_repair_is_told_of_as_well() -> None:
     two = _articles(outcomes=["repeated_key", "repeated_key"])
 
     assert told_by((one, CLEAN), (two, CLEAN), (two, CLEAN)) == [ANOMALY, ANOMALY, None]
+
+
+@pytest.mark.parametrize(
+    "bad", [FAILED, _articles(_site("odd", zero_links=True)), _articles(outcomes=["repeated_key"])]
+)
+def test_what_lasts_is_told_again_each_time_a_day_has_passed(bad: PassResult) -> None:
+    hours = (0, 23.99, 24, 47.99, 48)
+
+    lines = told_at(*((h, bad, CLEAN) for h in hours))
+
+    assert lines == [lines[0], None, lines[0], None, lines[0]]
+    assert lines[0] is not None
+
+
+def test_what_is_due_again_waits_for_a_run_that_meets_it() -> None:
+    broken = _articles(_site("odd", zero_links=True))
+    unreached = _articles(_site("odd", consecutive_failures=1))
+    line = "anomaly at odd (zero_links) — check the run reports"
+
+    assert told_at((0, broken, CLEAN), (30, unreached, CLEAN), (31, broken, CLEAN)) == [
+        line,
+        None,
+        line,
+    ]
+
+
+def test_a_site_told_again_is_named_with_the_flag_it_raises_now() -> None:
+    empty = _articles(_site("odd", zero_links=True))
+    down = _articles(_site("odd", persistent=True, consecutive_failures=9))
+
+    assert told_at((0, empty, CLEAN), (24, down, CLEAN))[1] == (
+        "anomaly at odd (persistent) — check the run reports"
+    )

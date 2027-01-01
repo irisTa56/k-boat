@@ -5,9 +5,9 @@ That line is fixed text, to which an anomaly at a site adds the site's id, the f
 its report entry raised and a count: the id is the one it is registered under in
 ``sites.toml``, so nothing a feed or a site supplied reaches a notification.
 
-What lasts is notified once, by the run that first meets it, since the runs come far
-more often than a person acts on one. What has been told and has not been seen to
-clear is kept (``told_store``), and ``remind`` tells it again in one line.
+What lasts is notified by the run that first meets it and then once a day, since the
+runs come far more often than a person acts on one. What has been told and has not been
+seen to clear is kept with when it was last told (``told_store``).
 """
 
 from collections.abc import Iterable
@@ -19,10 +19,22 @@ ARTICLES_FAILED = "run-articles failed — entries left unwritten"
 FORUM_FAILED = "run-forum failed — candidates left unwritten"
 ANOMALY = "anomaly — check the run reports"
 
-# What a person is told of, each by its subject: one of the three below, or a site or a
-# note behind its prefix. The value is the flag a site raised when it was told of, and
-# empty for the others.
-type Told = dict[str, str]
+# How long after it was last told a problem that lasts is told again. The run that tells
+# it is the first to meet it past this, so the hour it comes at drifts later.
+RETELL_SECONDS = 24 * 3600
+
+
+@dataclass(frozen=True)
+class Telling:
+    """The flag a site raised when last told of, empty for the rest, and when (epoch s)."""
+
+    kind: str
+    at: int
+
+
+# What a person was told of, each by its subject: one of the three below, or a site or a
+# note behind its prefix.
+type Told = dict[str, Telling]
 
 SETUP = "setup"
 ARTICLES = "run-articles"
@@ -39,34 +51,34 @@ class PassResult:
     report: dict[str, Any] | None
 
 
-def after_broken_setup(told: Told) -> tuple[str | None, Told]:
+def after_broken_setup(told: Told, *, now: int) -> tuple[str | None, Told]:
     """``after_passes`` for a run whose setup let neither pass start."""
-    return (None if SETUP in told else SETUP_BROKEN), {**told, SETUP: ""}
+    if not _due(SETUP, told, now):
+        return None, told
+    return SETUP_BROKEN, {**told, SETUP: Telling("", now)}
 
 
-def after_passes(told: Told, articles: PassResult, forum: PassResult) -> tuple[str | None, Told]:
+def after_passes(
+    told: Told, articles: PassResult, forum: PassResult, *, now: int
+) -> tuple[str | None, Told]:
     """The one notification the passes' outcomes call for, if any, and what is now told.
 
-    Where several are new, the one a human can act on most directly wins, and what its
-    line leaves out stays untold, for the next run to tell.
+    Where several are due, the one a human can act on most directly wins, and what its
+    line leaves out stays due, for the next run to tell.
     """
     found = _found(articles, forum)
-    lasting = {s: k for s, k in told.items() if s in found or not _cleared(s, articles, forum)}
-    new = {s: k for s, k in found.items() if s not in told}
-    line, named = _line(new)
-    return line, lasting | {s: new[s] for s in named}
+    lasting = {s: t for s, t in told.items() if s in found or not _cleared(s, articles, forum)}
+    due = {s: k for s, k in found.items() if _due(s, told, now)}
+    line, named = _line(due)
+    return line, lasting | {s: Telling(due[s], now) for s in named}
 
 
-def reminder(told: Told) -> str | None:
-    """One line naming what was told and has not cleared, or ``None`` where nothing is."""
-    if not told:
-        return None
-    first = _label(*next(iter(told.items())))
-    return f"still unresolved: {first}{_more(told)} — run `feed-filter remind` for the list"
+def _due(subject: str, told: Told, now: int) -> bool:
+    return subject not in told or now - told[subject].at >= RETELL_SECONDS
 
 
-def _found(articles: PassResult, forum: PassResult) -> Told:
-    """Everything these passes ended with that a person has to act on."""
+def _found(articles: PassResult, forum: PassResult) -> dict[str, str]:
+    """Each subject these passes leave a person to act on, with its flag if a site's."""
     reports = [p.report for p in (articles, forum) if p.report is not None]
     found = {s: "" for s, p in ((ARTICLES, articles), (FORUM, forum)) if p.exit_code != 0}
     for site in (s for r in reports for s in r["sites"]):
@@ -113,26 +125,14 @@ def _cleared(subject: str, articles: PassResult, forum: PassResult) -> bool:
     return articles.exit_code == forum.exit_code == 0
 
 
-def _line(new: Told) -> tuple[str | None, Iterable[str]]:
-    """The line for what is new, and which of it that line tells."""
+def _line(due: dict[str, str]) -> tuple[str | None, Iterable[str]]:
+    """The line for what is due, and which of it that line tells."""
     for subject, line in ((ARTICLES, ARTICLES_FAILED), (FORUM, FORUM_FAILED)):
-        if subject in new:
+        if subject in due:
             return line, [subject]
-    sites = {s: k for s, k in new.items() if s.startswith(_SITE)}
+    sites = [s for s in due if s.startswith(_SITE)]
     if sites:
-        first = _label(*next(iter(sites.items())))
-        return f"anomaly at {first}{_more(sites)} — check the run reports", sites
-    return (ANOMALY if new else None), new
-
-
-def _label(subject: str, kind: str) -> str:
-    """What a line calls it: a note is not named, its path being no help in one."""
-    if subject.startswith(_SITE):
-        return f"{subject.removeprefix(_SITE)} ({kind})"
-    if subject.startswith(_NOTE):
-        return "a note naming a key twice"
-    return "setup broken" if subject == SETUP else f"{subject} failed"
-
-
-def _more(told: Told) -> str:
-    return f" and {len(told) - 1} more" if len(told) > 1 else ""
+        first = f"{sites[0].removeprefix(_SITE)} ({due[sites[0]]})"
+        more = f" and {len(sites) - 1} more" if len(sites) > 1 else ""
+        return f"anomaly at {first}{more} — check the run reports", sites
+    return (ANOMALY if due else None), due
