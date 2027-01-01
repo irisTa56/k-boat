@@ -29,7 +29,8 @@ So the first quiz is offered on the morning `filed_date` is stamped, not after t
 ## The infographic
 
 - One is asked for right after a source's first quiz, in the same language, and never again: a source without one lacks nothing the review needs.
-- The distillation saves the newest finished one as `Infographics/<slug>.png`, as NotebookLM made it, and shows it in the source's review section, which stands below the day's quizzes.
+- The distillation saves the newest finished one as `Infographics/<slug>.png`, as NotebookLM made it, and shows it open in the source's review section.
+  - The reader may so see it before a later round it gives an answer of, which is accepted: below the day's quizzes, it is at least not met on the way to one.
 - It is fetched once the model has judged the reading, so that one asked for in the same run may be finished by then.
 - Whatever goes wrong with it holds nothing back, and is a warning of the run.
   - One still unfinished by then, or failed, is such a warning, and the vault gets none.
