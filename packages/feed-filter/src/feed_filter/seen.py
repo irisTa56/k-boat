@@ -153,8 +153,8 @@ _MIGRATIONS: list[tuple[str, ...]] = [
     # outage by its length. NULL outside a streak, and for one already under way at the
     # migration, which then counts from its next failure.
     ("ALTER TABLE site_health ADD COLUMN failing_since INTEGER;",),
-    # v8: what a scheduled run told a human of and has not seen to clear. All queries
-    # against it live in ``told_store.py``.
+    # v8: what the scheduled runs told a human of, and when. All queries against it
+    # live in ``told_store.py``.
     (
         """
         CREATE TABLE IF NOT EXISTS told (

@@ -5,9 +5,11 @@ That line is fixed text, to which an anomaly at a site adds the site's id, the f
 its report entry raised and a count: the id is the one it is registered under in
 ``sites.toml``, so nothing a feed or a site supplied reaches a notification.
 
-What lasts is notified by the run that first meets it and then once a day, since the
-runs come far more often than a person acts on one. What has been told and has not been
-seen to clear is kept with when it was last told (``told_store``).
+A problem is told by the run that meets it, unless a run of the past day told the same
+one, since the runs come far more often than a person acts on one. Whether it is over is
+never judged: a run that does not meet it may have been unable to look, and one that
+comes and goes would be told at each return. So what was told is kept for its day
+(``told_store``), and a problem repaired and back within it waits for the day to end.
 """
 
 from collections.abc import Iterable
@@ -19,14 +21,13 @@ ARTICLES_FAILED = "run-articles failed — entries left unwritten"
 FORUM_FAILED = "run-forum failed — candidates left unwritten"
 ANOMALY = "anomaly — check the run reports"
 
-# How long after it was last told a problem that lasts is told again. The run that tells
-# it is the first to meet it past this, so the hour it comes at drifts later.
+# How long a problem is not told again for. The run that does is the first to meet it past
+# this, so the hour it comes at drifts later.
 RETELL_SECONDS = 24 * 3600
 
 
 # When a person was last told of each problem (epoch s), by its subject: one of the three
-# below, a site with the flag it raised, or a note, the last two behind a prefix. One past
-# its day that no run meets is forgotten, since it would be told by the next that does.
+# below, a site with the flag it raised, or a note, the last two behind a prefix.
 type Told = dict[str, int]
 
 SETUP = "setup"
@@ -59,14 +60,9 @@ def after_passes(
     Where several are due, the one a human can act on most directly wins, and what its
     line leaves out stays due, for the next run to tell.
     """
-    found = _found(articles, forum)
-    lasting = {
-        s: at
-        for s, at in told.items()
-        if s in found or not (_due(s, told, now) or _cleared(s, articles, forum))
-    }
-    line, named = _line([s for s in found if _due(s, told, now)])
-    return line, lasting | dict.fromkeys(named, now)
+    line, named = _line([s for s in _found(articles, forum) if _due(s, told, now)])
+    within_day = {s: at for s, at in told.items() if not _due(s, told, now)}
+    return line, within_day | dict.fromkeys(named, now)
 
 
 def _due(subject: str, told: Told, now: int) -> bool:
@@ -98,31 +94,6 @@ def _flags(site: dict[str, Any]) -> list[str]:
     """
     failing = [k for k in ("unexpected_error", "persistent") if site[k]][:1]
     return failing + (["zero_links"] if site["zero_links"] else [])
-
-
-def _cleared(subject: str, articles: PassResult, forum: PassResult) -> bool:
-    """Whether these passes, which did not find ``subject``, show that it is over.
-
-    A run that could not look at it says nothing of it, and taking that for the end
-    would have the next run tell it again as new.
-    """
-    if subject == SETUP:
-        return True
-    if subject in (ARTICLES, FORUM):
-        # A pass with nothing to judge exits 0 under a login no judgment would get past.
-        report = (articles if subject == ARTICLES else forum).report
-        return report is not None and bool(report["entries"])
-    if subject.startswith(_NOTE):
-        # Its entry is missing as well where its site failed or the run's cap cut it, and
-        # a repaired note's does not come back.
-        return False
-    site_id, _ = _site_and_flag(subject)
-    reports = [p.report for p in (articles, forum)]
-    for site in (s for r in reports if r is not None for s in r["sites"]):
-        if site["site_id"] == site_id:
-            return site["error"] is None
-    # Gathered by neither pass: disabled or removed, where both say what they gathered.
-    return None not in reports
 
 
 def _site_and_flag(subject: str) -> tuple[str, str]:

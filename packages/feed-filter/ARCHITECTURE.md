@@ -102,8 +102,8 @@ New modules:
 - `forum_replay.py` — judges again the forum verdicts a finished run recorded, to compare with what that run decided.
   - The forum tables keep no judged text, title or URL, so it fetches them again: a Rule-A opening post off `latest.rss` where the forum still lists the topic and off the topic's JSON where not, a Rule-B post off the topic's JSON; it writes nothing but its report.
 - `forum_run.py` — a forum run's units and dispositions, on `judged_run.py`'s loop: a Rule-A opening post is judged on Sonnet and each Rule-B trigger post on haiku, each disposition is recorded on its own rule's axis (a kept one after its `Feeds/` note is written), and a polled topic's poll is advanced once every unit of it is written.
-- `scheduled.py` — which one notification `run-scheduled` prints for its two passes' outcomes, as fixed text that names an anomalous site by its id in `sites.toml`, so nothing a feed or a site supplied reaches one; when a problem that lasts is told again, and when it counts as cleared.
-- `told_store.py` — what `run-scheduled` told a human of and has not seen to clear, with when it last told it (`told` table in `seen.py`'s migrations).
+- `scheduled.py` — which one notification `run-scheduled` prints for its two passes' outcomes, as fixed text that names an anomalous site by its id in `sites.toml`, so nothing a feed or a site supplied reaches one; and when a problem is told again.
+- `told_store.py` — what `run-scheduled` told a human of, and when (`told` table in `seen.py`'s migrations).
 
 State store (v2 migration in `seen.py`, colocated for shared `user_version`):
 
@@ -271,7 +271,7 @@ The user-facing narrative of the observable behavior is README's "Failure and se
     - A `zero_links` admission resets it too, being a reached site: it is the forum counterpart of the article path's signal (`AdmitResult.zero_links` — `latest.rss` answered twice, a few seconds apart, yet listed no topic), typed from what parsed because `all_feeds_failed` keys on the fetch, and the flag itself rather than this counter is what surfaces it.
   - `cmd_new_entries` mirrors this for article sites, which fetch a single feed/index: it increments when `gathered.error is not None` and resets otherwise, and a `zero_links` scrape (a pattern that matched nothing, not an outage) does **not** increment — the flag itself rather than this counter surfaces the site.
   - Once the streak is long enough, in hours as well as in runs (`site_health.is_persistent`), the emitted `sites[]` entry flags `persistent`, and it reaches a person two ways:
-    - `run-scheduled` notifies it, and again once a day until it clears (`scheduled` owns which outcomes do, and what clears one)
+    - `run-scheduled` notifies it, at most once a day for as long as runs meet it (`scheduled` owns which outcomes do)
     - both run skills flag it as actionable in the run summary and recommend checking for a moved URL first, then `disable-site` if truly gone, noting an `unexpected_error` message verbatim since that failure may not be the site's at all
   - The CLI never auto-disables — a persistent failure is as often a recoverable migration (the elixirforum subdomain move) as a dead site, so termination stays a human decision.
   - This write is **operational telemetry, outside the never-lost dedupe authority**: it touches no `seen`/`forum_post_seen`/`forum_watch`/`completed_polls` state, so a crash after it costs at most one extra increment on a failure that would recur anyway — never a lost post.

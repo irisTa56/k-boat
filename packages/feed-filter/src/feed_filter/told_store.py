@@ -1,4 +1,4 @@
-"""What a scheduled run has told a human of and not yet seen to clear.
+"""What the scheduled runs have told a human of, and when.
 
 This module owns all SQL against the ``told`` table created by the v8 migration in
 ``seen.py``; what goes into it, and when it leaves, is ``scheduled``'s to decide.
@@ -13,7 +13,7 @@ from feed_filter.scheduled import Told
 
 
 def load(conn: sqlite3.Connection) -> Told:
-    """Everything told and not cleared."""
+    """Everything kept as told."""
     return dict(conn.execute("SELECT subject, last_told_at FROM told").fetchall())
 
 

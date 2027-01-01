@@ -144,18 +144,40 @@ def _articles(*sites: dict[str, Any], outcomes: Sequence[str] = ("dropped",)) ->
         FAILED,
         _articles(_site("odd", persistent=True, consecutive_failures=3)),
         _articles(_site("odd", zero_links=True)),
+        _articles(outcomes=["repeated_key"]),
     ],
+    ids=["pass_failed", "persistent", "zero_links", "repeated_key"],
 )
 @pytest.mark.parametrize("phase", ["articles", "forum"])
-def test_what_lasts_is_told_once_and_told_again_after_it_cleared(
+def test_what_was_told_is_not_told_again_within_its_day_even_where_it_comes_and_goes(
     bad: PassResult, phase: str
 ) -> None:
+    """A run that does not meet it may have been unable to look, and a problem that
+    flickers would be told as often as the runs come."""
     fine = _articles(_site("odd"))
-    runs = [bad, bad, bad, fine, bad]
 
-    lines = told_by(*((r, CLEAN) if phase == "articles" else (CLEAN, r) for r in runs))
+    lines = told_by(
+        *((r, CLEAN) if phase == "articles" else (CLEAN, r) for r in [bad, bad, fine, bad])
+    )
 
-    assert [line is not None for line in lines] == [True, False, False, False, True]
+    assert [line is not None for line in lines] == [True, False, False, False]
+
+
+def test_what_no_run_meets_is_forgotten_once_its_day_is_up() -> None:
+    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN, now=0)
+
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600 - 1) == (None, told)
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600) == (None, {})
+
+
+def test_two_problems_first_met_at_one_site_are_told_by_a_run_each() -> None:
+    both = _articles(_site("odd", unexpected_error=True, zero_links=True))
+
+    assert told_by(*[(both, CLEAN)] * 3) == [
+        "anomaly at odd (unexpected_error) — check the run reports",
+        "anomaly at odd (zero_links) — check the run reports",
+        None,
+    ]
 
 
 def test_a_site_that_joins_one_already_told_is_told_alone() -> None:
@@ -177,44 +199,6 @@ def test_what_a_line_left_out_is_told_by_the_next_run() -> None:
         ANOMALY,
         None,
     ]
-
-
-def test_a_site_a_run_could_not_reach_has_not_cleared() -> None:
-    broken = _articles(_site("odd", zero_links=True))
-    unreached = _articles(_site("odd", consecutive_failures=1))
-
-    assert told_by((broken, CLEAN), (unreached, CLEAN), (broken, CLEAN))[1:] == [None, None]
-
-
-def test_a_site_has_not_cleared_where_its_pass_left_no_report() -> None:
-    broken = _articles(_site("odd", zero_links=True))
-
-    assert told_by((broken, CLEAN), (FAILED, CLEAN), (broken, CLEAN)) == [
-        "anomaly at odd (zero_links) — check the run reports",
-        ARTICLES_FAILED,
-        None,
-    ]
-
-
-def test_a_site_no_longer_gathered_has_cleared() -> None:
-    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN, now=0)
-
-    assert after_passes(told, _articles(), CLEAN, now=1) == (None, {})
-
-
-def test_a_pass_with_nothing_to_judge_does_not_show_the_judge_working() -> None:
-    """An expired login fails only a run that has something to judge, so the empty runs
-    among them would otherwise have each failure told as a new one."""
-    idle = _articles(outcomes=[])
-
-    assert told_by((FAILED, CLEAN), (idle, CLEAN), (FAILED, CLEAN))[1:] == [None, None]
-
-
-def test_a_note_no_run_meets_is_forgotten_once_its_day_is_up() -> None:
-    _, told = after_passes({}, _articles(outcomes=["repeated_key"]), CLEAN, now=0)
-
-    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600 - 1) == (None, told)
-    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600) == (None, {})
 
 
 def test_everything_one_line_counts_is_told_by_it() -> None:
@@ -275,27 +259,6 @@ def test_a_site_told_again_is_named_with_the_flag_it_raises_now() -> None:
 
 
 QUIET = PassResult(0, _report(sites=[_site()]))
-SITE_DOWN = PassResult(0, _report(sites=[_site(error="HTTP 503", consecutive_failures=1)]))
-NOTE_LOCKED = _articles(_site(), outcomes=["locked"])
-
-
-@pytest.mark.parametrize("unseen", [SITE_DOWN, NOTE_LOCKED], ids=["fetch_failed", "locked"])
-def test_a_note_a_run_could_not_look_at_is_not_told_again(unseen: PassResult) -> None:
-    bad = _articles(_site(), outcomes=["repeated_key"])
-
-    assert told_by((bad, QUIET), (unseen, QUIET), (bad, QUIET)) == [ANOMALY, None, None]
-
-
-def test_a_forum_whose_latest_feed_a_run_could_not_fetch_is_not_told_again() -> None:
-    empty = PassResult(0, _report(sites=[_site("fx", zero_links=True)]))
-    # Its other feeds answered, so the site counts as reached.
-    unfetched = PassResult(0, _report(sites=[_site("fx", error="latest.rss: HTTP 503")]))
-
-    assert told_by((QUIET, empty), (QUIET, unfetched), (QUIET, empty)) == [
-        "anomaly at fx (zero_links) — check the run reports",
-        None,
-        None,
-    ]
 
 
 @pytest.mark.parametrize(

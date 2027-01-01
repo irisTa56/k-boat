@@ -28,9 +28,7 @@ from feed_filter.forum_pipeline import (
 )
 from feed_filter.seen import open_db
 from feed_filter.sites import SiteConfig, add_site
-from feed_filter.vault import VaultRepeatedKeyError
 from kboat.canonical import canonical_url
-from kboat.lock import VaultLockedError
 from kboat.model_call import RunOutput, ServedText
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -576,7 +574,7 @@ def test_a_broken_setup_is_told_once_a_day(
         lines.append(capsys.readouterr().out)
 
     broken = "setup broken — fix env or vault path\n"
-    assert lines == [broken, "", broken, "", broken]
+    assert lines == [broken, "", broken, "", ""]
 
 
 def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
@@ -589,88 +587,3 @@ def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
         captured = capsys.readouterr()
         assert captured.out == "run-articles failed — entries left unwritten\n"
         assert "what was told" in captured.err
-
-
-def _scheduled_lines(
-    clock: Clock, capsys: pytest.CaptureFixture[str], disturbances: tuple[Any, ...]
-) -> list[str]:
-    """What ``run-scheduled`` prints on runs an hour apart, each after its disturbance."""
-    lines = []
-    for disturb in disturbances:
-        clock.advance(hours=1)
-        disturb()
-        assert cli.main(["run-scheduled"]) == 0
-        lines.append(capsys.readouterr().out)
-    return lines
-
-
-@pytest.mark.parametrize("unseen", ["fetch_failed", "locked"])
-def test_run_scheduled_does_not_retell_a_note_a_run_could_not_look_at(
-    running: FakeRunner,
-    clock: Clock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    unseen: str,
-) -> None:
-    repeated = VaultRepeatedKeyError({"path": "Feeds/first.md", "keys": ["title"]})
-    answering = cli.build_client
-
-    def down() -> httpx.Client:
-        return httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(503)))
-
-    monkeypatch.setattr("feed_filter.fetch._sleep", lambda _s: None)
-
-    def run(refusal: Exception, client: Any) -> None:
-        def refuse(*_a: Any, **_k: Any) -> None:
-            raise refusal
-
-        monkeypatch.setattr("feed_filter.article_run.write_feed_note", refuse)
-        monkeypatch.setattr(cli, "build_client", client)
-
-    def usual() -> None:
-        run(repeated, answering)
-
-    def disturbed() -> None:
-        if unseen == "locked":
-            run(VaultLockedError({"path": "vault.lock"}), answering)
-        else:
-            run(repeated, down)
-
-    assert _scheduled_lines(clock, capsys, (usual, disturbed, usual)) == [
-        "anomaly — check the run reports\n",
-        "",
-        "",
-    ]
-
-
-def test_run_scheduled_does_not_retell_an_empty_forum_after_its_latest_feed_failed(
-    running: FakeRunner,
-    clock: Clock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    add_site(sites_path(), SiteConfig(id="fx", name="Fx", forum_url=FORUM_URL))
-    monkeypatch.setattr("feed_filter.fetch._sleep", lambda _s: None)
-    latest_status = [200]
-
-    def serve(request: httpx.Request) -> httpx.Response:
-        if request.url.host != "forum.example.com":
-            return httpx.Response(200, content=(FIXTURES / "rss.xml").read_bytes())
-        status = latest_status[0] if request.url.path == "/latest.rss" else 200
-        return httpx.Response(status, content=b'<rss version="2.0"><channel/></rss>')
-
-    monkeypatch.setattr(
-        cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(serve))
-    )
-
-    def answering() -> None:
-        latest_status[0] = 200
-
-    def failing() -> None:
-        latest_status[0] = 503
-
-    assert _scheduled_lines(clock, capsys, (answering, failing, answering)) == [
-        "anomaly at fx (zero_links) — check the run reports\n",
-        "",
-        "",
-    ]
