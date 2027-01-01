@@ -9,16 +9,20 @@ from feed_filter.scheduled import (
     ANOMALY,
     ARTICLES_FAILED,
     FORUM_FAILED,
+    SETUP_BROKEN,
     PassResult,
     Told,
+    after_broken_setup,
     after_passes,
 )
 
 
 def _site(site_id: str = "s", **status: Any) -> dict[str, Any]:
+    failed = any(status.get(k) for k in ("persistent", "unexpected_error", "consecutive_failures"))
     return {
         "site_id": site_id,
         "zero_links": False,
+        "error": "fetch failed" if failed else None,
         "persistent": False,
         "unexpected_error": False,
         "consecutive_failures": 0,
@@ -34,6 +38,8 @@ def _report(
         "sites": list(sites),
         "entries": [
             {
+                "site_id": "s",
+                "url": f"https://example.com/posts/{i}",
                 "outcome": o,
                 "write": {"path": f"Feeds/{i}.md", "keys": ["title"]}
                 if o == "repeated_key"
@@ -138,7 +144,6 @@ def _articles(*sites: dict[str, Any], outcomes: Sequence[str] = ("dropped",)) ->
         FAILED,
         _articles(_site("odd", persistent=True, consecutive_failures=3)),
         _articles(_site("odd", zero_links=True)),
-        _articles(outcomes=["repeated_key"]),
     ],
 )
 @pytest.mark.parametrize("phase", ["articles", "forum"])
@@ -205,10 +210,28 @@ def test_a_pass_with_nothing_to_judge_does_not_show_the_judge_working() -> None:
     assert told_by((FAILED, CLEAN), (idle, CLEAN), (FAILED, CLEAN))[1:] == [None, None]
 
 
-def test_a_note_has_not_cleared_where_a_pass_failed() -> None:
-    bad = _articles(outcomes=["repeated_key"])
+def test_a_note_no_run_meets_is_forgotten_once_its_day_is_up() -> None:
+    _, told = after_passes({}, _articles(outcomes=["repeated_key"]), CLEAN, now=0)
 
-    assert told_by((bad, CLEAN), (CLEAN, FAILED), (bad, CLEAN)) == [ANOMALY, FORUM_FAILED, None]
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600 - 1) == (None, told)
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600) == (None, {})
+
+
+def test_everything_one_line_counts_is_told_by_it() -> None:
+    sites = _articles(_site("a", zero_links=True), _site("b", zero_links=True))
+    notes = _articles(outcomes=["repeated_key", "repeated_key"])
+
+    for several in (sites, notes):
+        assert told_by(*[(several, CLEAN)] * 3)[1:] == [None, None]
+
+
+def test_a_broken_setup_leaves_what_was_told_before_it_told() -> None:
+    bad = _articles(_site("odd", zero_links=True))
+    _, told = after_passes({}, bad, CLEAN, now=0)
+    line, told = after_broken_setup(told, now=1)
+
+    assert line == SETUP_BROKEN
+    assert after_passes(told, bad, CLEAN, now=2)[0] is None
 
 
 def test_a_second_note_to_repair_is_told_of_as_well() -> None:
@@ -249,3 +272,63 @@ def test_a_site_told_again_is_named_with_the_flag_it_raises_now() -> None:
     assert told_at((0, empty, CLEAN), (24, down, CLEAN))[1] == (
         "anomaly at odd (persistent) — check the run reports"
     )
+
+
+QUIET = PassResult(0, _report(sites=[_site()]))
+SITE_DOWN = PassResult(0, _report(sites=[_site(error="HTTP 503", consecutive_failures=1)]))
+NOTE_LOCKED = _articles(_site(), outcomes=["locked"])
+
+
+@pytest.mark.parametrize("unseen", [SITE_DOWN, NOTE_LOCKED], ids=["fetch_failed", "locked"])
+def test_a_note_a_run_could_not_look_at_is_not_told_again(unseen: PassResult) -> None:
+    bad = _articles(_site(), outcomes=["repeated_key"])
+
+    assert told_by((bad, QUIET), (unseen, QUIET), (bad, QUIET)) == [ANOMALY, None, None]
+
+
+def test_a_forum_whose_latest_feed_a_run_could_not_fetch_is_not_told_again() -> None:
+    empty = PassResult(0, _report(sites=[_site("fx", zero_links=True)]))
+    # Its other feeds answered, so the site counts as reached.
+    unfetched = PassResult(0, _report(sites=[_site("fx", error="latest.rss: HTTP 503")]))
+
+    assert told_by((QUIET, empty), (QUIET, unfetched), (QUIET, empty)) == [
+        "anomaly at fx (zero_links) — check the run reports",
+        None,
+        None,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "new"),
+    [
+        ({"zero_links": True}, {"unexpected_error": True}, "unexpected_error"),
+        (
+            {"unexpected_error": True},
+            {"unexpected_error": True, "zero_links": True},
+            "zero_links",
+        ),
+    ],
+    ids=["replaced_by", "joined_by"],
+)
+def test_a_different_problem_at_a_site_already_told_of_is_told_at_once(
+    first: dict[str, bool], then: dict[str, bool], new: str
+) -> None:
+    before = _articles(_site("odd", **first))
+    after = _articles(_site("odd", **then))
+    old = next(iter(first))
+
+    lines = told_at((0, before, QUIET), (2, after, QUIET), (3, before, QUIET), (24, before, QUIET))
+
+    assert lines == [
+        f"anomaly at odd ({old}) — check the run reports",
+        f"anomaly at odd ({new}) — check the run reports",
+        None,
+        f"anomaly at odd ({old}) — check the run reports",
+    ]
+
+
+def test_an_unclassified_failure_that_turns_persistent_is_the_same_problem() -> None:
+    failing = _articles(_site("odd", unexpected_error=True))
+    lasting = _articles(_site("odd", unexpected_error=True, persistent=True))
+
+    assert told_by((failing, CLEAN), (lasting, CLEAN), (lasting, CLEAN))[1:] == [None, None]
