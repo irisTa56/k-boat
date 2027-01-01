@@ -17,16 +17,13 @@ from feed_filter.scheduled import (
 )
 
 
-def _site(site_id: str = "s", **status: Any) -> dict[str, Any]:
-    failed = any(status.get(k) for k in ("persistent", "unexpected_error", "consecutive_failures"))
+def _site(site_id: str = "s", **flags: bool) -> dict[str, Any]:
     return {
         "site_id": site_id,
         "zero_links": False,
-        "error": "fetch failed" if failed else None,
         "persistent": False,
         "unexpected_error": False,
-        "consecutive_failures": 0,
-        **status,
+        **flags,
     }
 
 
@@ -38,8 +35,6 @@ def _report(
         "sites": list(sites),
         "entries": [
             {
-                "site_id": "s",
-                "url": f"https://example.com/posts/{i}",
                 "outcome": o,
                 "write": {"path": f"Feeds/{i}.md", "keys": ["title"]}
                 if o == "repeated_key"
@@ -142,7 +137,7 @@ def _articles(*sites: dict[str, Any], outcomes: Sequence[str] = ("dropped",)) ->
     "bad",
     [
         FAILED,
-        _articles(_site("odd", persistent=True, consecutive_failures=3)),
+        _articles(_site("odd", persistent=True)),
         _articles(_site("odd", zero_links=True)),
         _articles(outcomes=["repeated_key"]),
     ],
@@ -181,7 +176,7 @@ def test_two_problems_first_met_at_one_site_are_told_by_a_run_each() -> None:
 
 
 def test_a_site_that_joins_one_already_told_is_told_alone() -> None:
-    a = _site("a", persistent=True, consecutive_failures=3)
+    a = _site("a", persistent=True)
     b = _site("b", zero_links=True)
 
     assert told_by((_articles(a), CLEAN), (_articles(a, b), CLEAN)) == [
@@ -249,10 +244,9 @@ def test_what_lasts_is_told_again_each_time_a_day_has_passed(bad: PassResult) ->
 
 def test_what_is_due_again_waits_for_a_run_that_meets_it() -> None:
     broken = _articles(_site("odd", zero_links=True))
-    unreached = _articles(_site("odd", consecutive_failures=1))
     line = "anomaly at odd (zero_links) — check the run reports"
 
-    assert told_at((0, broken, CLEAN), (30, unreached, CLEAN), (31, broken, CLEAN)) == [
+    assert told_at((0, broken, CLEAN), (30, CLEAN, CLEAN), (31, broken, CLEAN)) == [
         line,
         None,
         line,
@@ -261,7 +255,7 @@ def test_what_is_due_again_waits_for_a_run_that_meets_it() -> None:
 
 def test_a_site_told_again_is_named_with_the_flag_it_raises_now() -> None:
     empty = _articles(_site("odd", zero_links=True))
-    down = _articles(_site("odd", persistent=True, consecutive_failures=9))
+    down = _articles(_site("odd", persistent=True))
 
     assert told_at((0, empty, CLEAN), (24, down, CLEAN))[1] == (
         "anomaly at odd (persistent) — check the run reports"
