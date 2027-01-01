@@ -35,8 +35,13 @@ def listed(vault: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[s
     return code, json.loads(capsys.readouterr().out)
 
 
-def merged(vault: Path, name: str, text: str) -> int:
-    return cli.main(["--vault", str(vault), "merged", name, text, "--today", TODAY])
+def ids(vault: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, str]:
+    """The id of each candidate `merges` lists, by its text."""
+    return {c["candidate"]: c["id"] for c in listed(vault, capsys)[1]["chosen"]}
+
+
+def merged(vault: Path, which: str) -> int:
+    return cli.main(["--vault", str(vault), "merged", which, "--today", TODAY])
 
 
 def test_the_candidates_chosen_to_be_merged_are_listed_from_every_review(
@@ -53,16 +58,20 @@ def test_the_candidates_chosen_to_be_merged_are_listed_from_every_review(
     )
     review(vault, "Reviews.md", candidate("C and D", merge="x"))
 
-    assert listed(vault, capsys) == (
-        0,
-        {
-            "chosen": [
-                {"review": "2026-12-20.md", "candidate": "A and B"},
-                {"review": "Reviews.md", "candidate": "C and D"},
-            ],
-            "unread": [],
-        },
-    )
+    code, told = listed(vault, capsys)
+    assert (code, told["unread"]) == (0, [])
+    assert [(c["review"], c["candidate"]) for c in told["chosen"]] == [
+        ("2026-12-20.md", "A and B"),
+        ("Reviews.md", "C and D"),
+    ]
+
+
+def test_an_id_holds_nothing_a_shell_acts_on(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review(vault, "2026-12-20.md", candidate("Little's law and '$(touch x)'", merge="x"))
+    (which,) = ids(vault, capsys).values()
+    assert which.isalnum()
 
 
 def test_a_review_that_cannot_be_read_is_told_beside_the_others(
@@ -92,41 +101,47 @@ def test_a_merged_candidate_says_when_and_is_listed_no_more(
     )
     held = path.read_text(encoding="utf-8")
 
-    assert merged(vault, "2026-12-20.md", "A and B") == 0
+    assert merged(vault, ids(vault, capsys)["A and B"]) == 0
 
     was = candidate("A and B", merge="x")
     assert path.read_text(encoding="utf-8") == held.replace(was, f"{was}  - merged {TODAY}\n")
-    capsys.readouterr()
-    _, told = listed(vault, capsys)
-    assert [c["candidate"] for c in told["chosen"]] == ["C and D"]
+    assert list(ids(vault, capsys)) == ["C and D"]
 
 
-@pytest.mark.parametrize(
-    ("name", "text"),
-    [
-        ("2026-12-20.md", "undecided"),
-        ("2026-12-20.md", "no such"),
-        ("2026-12-21.md", "A and B"),
-        ("../elsewhere.md", "A and B"),
-    ],
-)
-def test_what_is_no_candidate_chosen_to_be_merged_is_refused(
-    vault: Path, name: str, text: str
+def test_a_candidate_is_found_by_its_id_wherever_it_stands_by_then(
+    vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = review(vault, "2026-12-20.md", candidate("undecided"), candidate("A and B", merge="x"))
-    (vault / "elsewhere.md").write_text(candidate("A and B", merge="x"), encoding="utf-8")
-    held = path.read_text(encoding="utf-8"), (vault / "elsewhere.md").read_text(encoding="utf-8")
+    path = review(vault, "Reviews.md", candidate("A and B", merge="x"))
+    which = ids(vault, capsys)["A and B"]
+    path.rename(path.with_name("2026-12-20.md"))
+    review(vault, "2026-12-24.md", candidate("A and B", merge="x"))
+
+    assert merged(vault, which) == 0
+
+    for name in ("2026-12-20.md", "2026-12-24.md"):
+        assert f"  - merged {TODAY}\n" in (vault / "Reviews" / name).read_text(encoding="utf-8")
+
+
+def test_an_id_of_no_candidate_waiting_to_be_merged_is_refused(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = review(vault, "2026-12-20.md", candidate("A and B", merge="x"))
+    which = ids(vault, capsys)["A and B"]
+    held = path.read_text(encoding="utf-8").replace("[x] merge", "[ ] merge")
+    path.write_text(held, encoding="utf-8")
     with pytest.raises(SystemExit) as ended:
-        merged(vault, name, text)
+        merged(vault, which)
     assert ended.value.code == 2
-    now = path.read_text(encoding="utf-8"), (vault / "elsewhere.md").read_text(encoding="utf-8")
-    assert now == held
+    assert path.read_text(encoding="utf-8") == held
 
 
 @pytest.mark.usefixtures("brief_lock_wait")
-def test_a_vault_another_run_holds_is_not_written(vault: Path) -> None:
+def test_a_vault_another_run_holds_is_not_written(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     path = review(vault, "2026-12-20.md", candidate("A and B", merge="x"))
+    which = ids(vault, capsys)["A and B"]
     held = path.read_text(encoding="utf-8")
     with vault_lock(vault):
-        assert merged(vault, "2026-12-20.md", "A and B") == 1
+        assert merged(vault, which) == 1
     assert path.read_text(encoding="utf-8") == held

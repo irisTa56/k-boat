@@ -57,7 +57,7 @@ Invoke the **memory-curate** skill for the generic mechanics, scoped to `k-boat-
     kboat-distill merges
     ```
 
-  - `chosen` holds each as `{review, candidate}`, and `candidate` names the two notes in a model's words: find them by title, and ask where it is not plain which are meant.
+  - `chosen` holds each as `{id, review, candidate}`, and `candidate` names the two notes in a model's words: find them by title, and ask where it is not plain which are meant.
   - An exit 1 names in `unread` what could not be read: report it, and take the ones in `chosen` all the same.
 
 **Merging two concept notes**, once the user agrees to merge them:
@@ -66,10 +66,10 @@ Invoke the **memory-curate** skill for the generic mechanics, scoped to `k-boat-
 2. Compose the merged note, keeping every claim of both under its own reading's provenance line and each reading in one group ([Reading groups](../kboat-notes/references/concept-notes.md#reading-groups)).
    - Where both state one claim, keep one of the two, and the other reading's provenance line as that section says for a reading that adds no claim.
 3. Show the user the merged text, which note goes, and the notes that link to it, and wait for their yes.
-4. Write the merged note, and point each `[[title of the other]]` at the one kept, as in a rename below.
-5. Delete the other note, once a search finds no link to it.
-6. Where the merge was chosen in a review, say there that it was made with `kboat-distill merged '<review>' '<candidate>'`, the two values as `kboat-distill merges` gave them.
-   - An exit 2 says that the review no longer holds it so, as when a new day gave the note its date for a name: list them again and use what that gives.
+4. Read both notes again, since a distillation may have added to either while the user decided: where one changed, compose and show the merge anew.
+5. Write the merged note, and point each `[[title of the other]]` at the one kept, as in a rename below.
+6. Delete the other note, once a search finds no link to it.
+7. Where the merge was chosen in a review, say there that it was made with `kboat-distill merged <id>`, the `id` `kboat-distill merges` gave it.
 
 Where the user decides against one they had ticked, ask them to tick `keep separate` in its place.
 

@@ -4,12 +4,13 @@ a box for each of the reader's two answers.
 `kboat-curate` carries out the merges the reader chose, and a line below the boxes says when.
 """
 
+import hashlib
 import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from kboat.io_utils import atomic_write_text, file_present, list_note_dir
+from kboat.io_utils import atomic_write_text, list_note_dir
 from kboat.lock import vault_lock
 from kboat.schema import REVIEWS_DIR
 from kboat.write import BadInputError
@@ -41,41 +42,54 @@ def without(note: str) -> str:
 
 
 def chosen(vault: Path) -> dict[str, list[dict[str, Any]]]:
-    """Each candidate to merge that is not merged yet, by `review` and `candidate`, and the
-    `{path, error}` of each review that could not be read, or of their folder.
+    """Each candidate to merge that is not merged yet, by `id`, `review` and `candidate`, and
+    the `{path, error}` of each review that could not be read, or of their folder.
     """
     told: dict[str, list[dict[str, Any]]] = {"chosen": [], "unread": []}
-    try:
-        reviews = sorted(list_note_dir(vault / REVIEWS_DIR, required=True))
-    except OSError as exc:
-        told["unread"].append({"path": REVIEWS_DIR, "error": str(exc)})
-        return told
-    for path in reviews:
-        try:
-            note = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            told["unread"].append({"path": f"{REVIEWS_DIR}/{path.name}", "error": str(exc)})
-        else:
-            told["chosen"] += [
-                {"review": path.name, "candidate": found["text"]} for found in _to_merge(note)
-            ]
+    for path, note in _reviews(vault, told["unread"]):
+        told["chosen"] += [
+            {"id": _id(found), "review": path.name, "candidate": found["text"]}
+            for found in _to_merge(note)
+        ]
     return told
 
 
-def mark_merged(vault: Path, review: str, candidate: str, today: str) -> None:
-    """Say below `candidate` in `review`, a note's name as `chosen` gives it, that it was
-    merged on `today`. Raises `BadInputError` where the review holds no such candidate to merge.
+def mark_merged(vault: Path, which: str, today: str) -> None:
+    """Say below each candidate with the id `which`, as `chosen` gives it, that it was merged
+    on `today`. Raises `BadInputError` where no review that can be read has one to merge.
     """
-    path = vault / REVIEWS_DIR / review
-    if Path(review).name != review:
-        raise BadInputError(f"not the name of a review: {review}")
     with vault_lock(vault):
-        note = path.read_text(encoding="utf-8") if file_present(path) else ""
-        found = next((f for f in _to_merge(note) if f["text"] == candidate), None)
-        if found is None:
-            raise BadInputError(f"{review} holds no such candidate to merge: {candidate}")
-        at = found.end()
-        atomic_write_text(path, f"{note[:at]}\n  - merged {today}{note[at:]}")
+        marked = False
+        for path, note in _reviews(vault, []):
+            ends = [found.end() for found in _to_merge(note) if _id(found) == which]
+            for at in reversed(ends):
+                note = f"{note[:at]}\n  - merged {today}{note[at:]}"
+            if ends:
+                atomic_write_text(path, note)
+                marked = True
+    if not marked:
+        raise BadInputError(f"no review holds a candidate to merge with the id {which}")
+
+
+def _reviews(vault: Path, unread: list[dict[str, Any]]) -> Iterator[tuple[Path, str]]:
+    """Each review and what it holds; what could not be read goes into `unread`."""
+    try:
+        paths = sorted(list_note_dir(vault / REVIEWS_DIR, required=True))
+    except OSError as exc:
+        unread.append({"path": REVIEWS_DIR, "error": str(exc)})
+        return
+    for path in paths:
+        try:
+            note = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            unread.append({"path": f"{REVIEWS_DIR}/{path.name}", "error": str(exc)})
+        else:
+            yield path, note
+
+
+def _id(found: re.Match[str]) -> str:
+    """A name for a candidate that is safe in a command, which its text, a model's, is not."""
+    return hashlib.sha256(found["text"].encode("utf-8")).hexdigest()[:12]
 
 
 def _settled(found: re.Match[str]) -> bool:

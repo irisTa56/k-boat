@@ -1,6 +1,6 @@
 """CLI entry points: `kboat-distill run`, `kboat-distill source <slug>`,
 `kboat-distill book <asin>`, `kboat-distill merges` and
-`kboat-distill merged <review> <candidate>`.
+`kboat-distill merged <id>`.
 
 `source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads the
 source's notebook, has a model draw the claims and place them, writes the concept notes, the
@@ -60,14 +60,14 @@ distilled, and take the vault lock around the writes to the vault.
 `merges` and `merged` are for `kboat-curate`, which carries out the merges the reader chose in
 the reviews (`kboat.distill.merges`). `merges` writes nothing and prints:
 
-- `chosen`, each candidate to merge and not merged yet, by `review`, the note's filename, and
-  `candidate`, its text;
+- `chosen`, each candidate to merge and not merged yet, by `id`, `review`, the note's
+  filename, and `candidate`, its text, which one `id` stands for in whichever review;
 - `unread`, each review that could not be read, or `Reviews` itself, by `path` and `error`.
 
 It exits 1 where `unread` holds any, and 0 otherwise. `merged`
-takes a `review` and a `candidate` as `merges` gives them and writes below the candidate, under
-the vault lock, that it was merged today. It exits 2 where the review holds no such candidate
-chosen and not merged yet, and 1 where it could not be read or written.
+takes an `id` and writes below each candidate it stands for, under the vault lock, that it was
+merged today. It exits 2 where no review that can be read holds one chosen and not merged
+yet, and 1 where one could not be written.
 """
 
 import argparse
@@ -141,14 +141,14 @@ def _list_merges(vault: Path) -> int:
 
 def _mark_merged(parser: argparse.ArgumentParser, vault: Path, args: argparse.Namespace) -> int:
     try:
-        mark_merged(vault, args.review, args.candidate, args.today)
+        mark_merged(vault, args.id, args.today)
     except BadInputError as exc:
         parser.error(str(exc))
     except VaultLockedError as exc:
         return emit_locked(exc)
     except VaultLockUnavailableError as exc:
         return emit_lock_unavailable(exc)
-    except (OSError, UnicodeDecodeError) as exc:
+    except OSError as exc:
         sys.stderr.write(f"the review was not written: {exc}\n")
         return 1
     return 0
@@ -185,8 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     sub.add_parser("merges", help="List the merges chosen in the reviews and not made yet.")
     merged = sub.add_parser("merged", help="Say in a review that a chosen merge was made.")
-    merged.add_argument("review", help="The review's filename, as `merges` gives it.")
-    merged.add_argument("candidate", help="The candidate's text, as `merges` gives it.")
+    merged.add_argument("id", help="The candidate's id, as `merges` gives it.")
     add_today_argument(merged)
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
