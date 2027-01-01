@@ -37,7 +37,7 @@ So a command that reads an input in the set holds it to the same rule rather tha
     - `kboat-repos refresh` and `backfill`
     - `kboat-note migrate-slugs` and `list`
     - `kboat-ingest` (`queue`, which then tries no capture, `backfill`, and `url` in its report's `reason`)
-    - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, `source` and `book` in `reason`, and `merges` in `unread`)
+    - `kboat-distill` (`run`, whose `stopped` says it of `Reviews/` and of the knowledge base, `source` and `book` in `reason`, and `merges` in `unread`; `merged` prints no report and names it on stderr)
     - `kboat-studio run`
     - `kboat-notebooks`
 - A reader tells that exit from the vault lock's two by what is on stdout: the lock's are a `{"status": "locked", …}` record and an empty stdout ("Durability and the vault lock"), and this one is the command's own report.
