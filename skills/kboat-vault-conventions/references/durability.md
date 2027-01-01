@@ -64,6 +64,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
     - `kboat-pick run --dry-run`
     - `kboat-queue list`
     - `kboat-distill source` and `book` with `--dry-run`
+    - `kboat-distill merges`
     - `kboat-validate`
   - **`kboat-doctor` takes none either**, though its writability probe does write.
     - It creates and removes one uniquely-named file of its own and touches no note, and it runs to find out whether the vault can be written at all.
@@ -97,7 +98,7 @@ A lock directory on a network filesystem would need that re-checked, since `floc
   - The commands below share that shape, and each words the line on stderr its own way:
     - The report-shaped CLIs name it `vault lock unavailable: …`:
       - `kboat-lifecycle`
-      - `kboat-distill run`
+      - `kboat-distill run` and `merged`
       - `kboat-queue remove`
       - `kboat-repos refresh`
       - `kboat-repos backfill --apply`

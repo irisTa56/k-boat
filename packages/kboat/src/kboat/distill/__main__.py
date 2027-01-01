@@ -1,5 +1,6 @@
-"""CLI entry points: `kboat-distill run`, `kboat-distill source <slug>` and
-`kboat-distill book <asin>`.
+"""CLI entry points: `kboat-distill run`, `kboat-distill source <slug>`,
+`kboat-distill book <asin>`, `kboat-distill merges` and
+`kboat-distill merged <id>`.
 
 `source` distils one ripe source into the knowledge base (`kboat.distill.run`): it reads the
 source's notebook, has a model draw the claims and place them, writes the concept notes, the
@@ -32,7 +33,7 @@ The model follows the reader's own guides to writing (`kboat.distill.guides`) th
 `$KBOAT_WRITING_GUIDES` names, their paths separated by `:`. One that cannot be read leaves
 the reading undistilled.
 
-They exit 0 for `distilled` and `dry_run`, 1 with the report otherwise, and 2 on
+`source` and `book` exit 0 for `distilled` and `dry_run`, 1 with the report otherwise, and 2 on
 a usage error, a slug or ASIN no note stands at among them.
 
 `run` is the whole phase (`kboat.distill.phase`): it keeps the cooldown clock, discards the
@@ -53,12 +54,26 @@ It exits 1 where the knowledge base, `Sources/`, `Kindles/`, `Reviews/` or a wri
 could not be read, and 0 otherwise, whatever became of each source. A vault that could not
 be locked for the clock ends it with nothing done, as it does `kboat-lifecycle`.
 
-Mutating: they hold a lock on the knowledge base while each source or book is distilled, and
-take the vault lock around the writes to the vault.
+Mutating: these three hold a lock on the knowledge base while each source or book is
+distilled, and take the vault lock around the writes to the vault.
+
+`merges` and `merged` are for `kboat-curate`, which carries out the merges the reader chose in
+the reviews (`kboat.distill.merges`). `merges` writes nothing and prints:
+
+- `chosen`, each candidate to merge and not merged yet, by `id`, `review`, the note's
+  filename, and `candidate`, its text, which one `id` stands for in whichever review;
+- `unread`, each review that could not be read, or `Reviews` itself, by `path` and `error`.
+
+It exits 1 where `unread` holds any, and 0 otherwise. `merged`
+takes an `id` and writes below each candidate it stands for, under the vault lock, that it was
+merged today. It exits 2 where no review holds one chosen and not merged yet, and 1 where a
+review could not be read, named on stderr once the others are marked, or written.
 """
 
 import argparse
+import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -70,10 +85,12 @@ from kboat.cli import (
     vault_path,
 )
 from kboat.judgement import call_runner
-from kboat.lock import VaultLockedError, VaultLockUnavailableError
+from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
 from kboat.nblm import open_notebooklm
 from kboat.run_report import emit, short
+from kboat.write import BadInputError
 
+from .merges import chosen, mark_merged
 from .phase import run_phase
 from .run import UnknownSourceError, distil_book, distil_source
 
@@ -115,6 +132,32 @@ def _guides() -> list[Path]:
     return [Path(os.path.expanduser(name)) for name in named if name]
 
 
+def _list_merges(vault: Path) -> int:
+    told = chosen(vault)
+    json.dump(told, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.write("\n")
+    return 1 if told["unread"] else 0
+
+
+def _mark_merged(parser: argparse.ArgumentParser, vault: Path, args: argparse.Namespace) -> int:
+    try:
+        with vault_lock(vault):
+            unread = mark_merged(vault, args.id, args.today)
+    except BadInputError as exc:
+        parser.error(str(exc))
+    except VaultLockedError as exc:
+        return emit_locked(exc)
+    except VaultLockUnavailableError as exc:
+        return emit_lock_unavailable(exc)
+    except OSError as exc:
+        sys.stderr.write(f"the review was not written: {exc}\n")
+        return 1
+    for review in unread:
+        told = f"not read, so not marked if it holds the candidate: {review['path']}"
+        sys.stderr.write(f"{told}: {review['error']}\n")
+    return 1 if unread else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kboat-distill", description="Distil what was read into the knowledge base."
@@ -144,8 +187,16 @@ def main(argv: list[str] | None = None) -> int:
             action="store_true",
             help="Write and discard nothing; log what a run would write.",
         )
+    sub.add_parser("merges", help="List the merges chosen in the reviews and not made yet.")
+    merged = sub.add_parser("merged", help="Say in a review that a chosen merge was made.")
+    merged.add_argument("id", help="The candidate's id, as `merges` gives it.")
+    add_today_argument(merged)
     args = parser.parse_args(argv)
     vault = vault_path(parser, args)
+    if args.command == "merges":
+        return _list_merges(vault)
+    if args.command == "merged":
+        return _mark_merged(parser, vault, args)
     if not args.knowledge:
         parser.error("no knowledge base: pass --knowledge or set KBOAT_KNOWLEDGE_PATH")
     knowledge = Path(args.knowledge).expanduser()

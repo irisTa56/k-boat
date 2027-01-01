@@ -40,7 +40,8 @@ The Obsidian vault (`OBSIDIAN_VAULT_PATH`) holds the reading side:
 - `Infographics/` — the infographic of each distilled source that has one, shown in its review.
 - `Reviews/` — one note per date, never two, and the one to open each day.
   - It holds the quizzes that are due, the Feeds, Sources and Kindle Bases embedded to read from, the report of the day's `kboat-routine` run, and a section for each reading distilled that day.
-  - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left unticked.
+  - What else waits for you carries a checkbox, and from the next day on the daily run sets the note's `done` flag once none is left waiting.
+    - A merge candidate has two, and is answered by ticking exactly one of them.
   - With `KBOAT_LATEST_REVIEW_NAME` set, the day's own is `Reviews/<that name>.md`, which the daily run makes, and takes its date for a name at the first write of a later day ([how, and what stops it](skills/kboat-notes/references/review-note.md#a-fixed-name-for-the-days-note)).
   - The folder itself is the list of them: a file-list plugin that hides notes by a property can leave out those with `done: true`, and without one the finished reviews stay listed.
 - `Feeds/` — one note per item the upstream feed-filter kept from your registered feeds, forums, and saved queries.
@@ -115,6 +116,7 @@ It exposes fifteen tools over a shared frontmatter core, a code-authoritative sc
   - whether the text is the article or reads at all
   - the summary and topics
 - `kboat-distill` — the whole distillation phase (`run`), or one ripe source or Kindle book, into the knowledge base: a model draws the claims and places them, and the command checks each answer, writes the notes and the review, and discards the notebook unless a quiz still holds it.
+  - `merges` and `merged` list the merges of concept notes chosen in the reviews, and say there that one was made, for the curate pass.
 - `kboat-studio` — has NotebookLM make a quiz and an infographic for each source marked `distill`, has a model look for errors in the quizzes, says which are due, and discards the notebook once a quiz is done with.
 - `kboat-concept` — classifies a concept note's `## Observations` into the shape a writer through Basic Memory branches on before adding a reading group.
 - `kboat-knowledge` — audits the knowledge base's concept notes for the curate pass: titles a wikilink cannot reach, and the facet-tag census.

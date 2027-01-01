@@ -559,7 +559,14 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
     )
     run(world, account, extraction(), told)
     assert review_items(world, "uncreated") == ["mapping in general", "memory in general"]
-    assert to_check(world) == ["`merge candidate:` Page table and Huge page"]
+    assert world.review.read_text(encoding="utf-8").endswith(
+        """#### To check
+
+- `merge candidate:` Page table and Huge page
+  - [ ] merge
+  - [ ] keep separate
+"""
+    )
 
 
 @pytest.mark.usefixtures("brief_lock_wait")

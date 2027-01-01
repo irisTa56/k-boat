@@ -143,11 +143,9 @@ def emit_lock_unavailable(exc: VaultLockUnavailableError) -> int:
     branched on one would read this as a run it may retry, when what it needs is a
     human. Stdout stays empty rather than carrying a report the run never produced.
 
-    For the CLIs whose output *is* a report — `kboat-lifecycle`, `kboat-distill run`,
-    `kboat-queue remove`, `kboat-repos refresh`, `kboat-repos backfill --apply`,
-    `kboat-note migrate-slugs --apply`. Their contract is JSON on stdout and a
-    diagnostic on stderr, and an uncaught `OSError` from acquisition would break
-    it with a traceback and no output at all. `kboat-note`
+    For the CLIs the `kboat-vault-conventions` skill lists under "How a writer takes it".
+    Their contract is a diagnostic on stderr, and an uncaught `OSError` from acquisition
+    would break it with a traceback. `kboat-note`
     is on both sides of this: `migrate-slugs` reports on a whole vault and comes
     here, while `write` is a note writer and does not. For that one,
     `run_write` already folds an unusable lock into its `write failed: …`, which is

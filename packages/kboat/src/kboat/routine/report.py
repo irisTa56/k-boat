@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from kboat.distill import merges
 from kboat.distill.review import as_shown, opened, ticked, undone
 from kboat.frontmatter import FrontmatterError, is_iso_date, parse_frontmatter, set_field
 from kboat.io_utils import atomic_write_text, list_note_dir
@@ -168,7 +169,9 @@ def settle(vault: Path, today: str) -> None:
 
 
 def _waits(text: str) -> bool:
-    return any(_UNTICKED.match(line) for line in text.splitlines())
+    # One box of a merge candidate stays unticked whatever its reader answers.
+    rest = merges.without_boxes(text)
+    return merges.waits(text) or any(_UNTICKED.match(line) for line in rest.splitlines())
 
 
 def _split(note: str) -> tuple[str, str]:

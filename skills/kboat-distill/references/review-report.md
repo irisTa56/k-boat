@@ -27,14 +27,25 @@ Source: [[Sources/<slug>|source note]] (for a Kindle book: [[Kindles/<asin>|kind
 #### To check
 
 - [ ] `corrected from dialogue:` a claim written after an error of the dialogue was fixed, with what changed, so that the reader can audit it.
-- [ ] `merge candidate:` a pair for `kboat-curate`.
+- `merge candidate:` a pair of concept notes that may be about one concept.
+  - [ ] merge
+  - [ ] keep separate
 ```
 
 The infographic is left out where the vault was given none.
 The Basic Memory Report is folded, being a record that asks nothing of the reader.
 In it each key holds one line, its items separated by `; `, or `none`.
-Under `#### To check` each item has a line and a box of its own, and the subsection is left out where there is none (kboat-notes [Checkboxes in the body](../../kboat-notes/references/review-note.md#checkboxes-in-the-body)).
+Under `#### To check` each item has a line of its own, with a box or, for a `merge candidate:`, a box for each answer, and the subsection is left out where there is none (kboat-notes [Checkboxes in the body](../../kboat-notes/references/review-note.md#checkboxes-in-the-body)).
 The phrases are in the language of the source note's `summary`, and names of notes stay as they are, as plain text and never `[[wikilinks]]`: the concept notes are in another root, where a link from `Reviews/` cannot resolve.
+
+The reader answers a `merge candidate:` by ticking one of its boxes:
+
+- `merge` has the next `kboat-curate` they start propose the merge, whichever day's review it stands in, and a `- merged YYYY-MM-DD` line goes below the boxes once it is made;
+- `keep separate` leaves the two notes as they are, and the line stays as the record of that.
+  - No distillation reads it, so a later one can name the same pair again.
+
+With neither ticked, or both, the candidate still waits.
+The reader may add words after an answer, or lines of their own anywhere below the candidate but for a heading: the tick is read all the same.
 
 The marks are fixed literals, as the keys are:
 

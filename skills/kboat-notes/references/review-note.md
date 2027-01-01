@@ -54,7 +54,10 @@ A `- [ ]` marks each line that waits for the reader, so a line without a box is 
 A quiz to answer has none, since its grades alone say that it was.
 
 - Ticking one is the reader's own mark that it is dealt with, and does nothing else.
-- One box is the exception, and says in its text what it is for: the one that silences a notebook no note references ([The run's report](#the-runs-report)).
+- Two kinds are the exception, and say in their text what they are for:
+  - the one that silences a notebook no note references ([The run's report](#the-runs-report));
+  - the two of a merge candidate, one for each answer (kboat-distill "Review report").
+    - They count as one box here, unticked until exactly one of them is ticked.
 - Each `kboat-routine` run whose preconditions hold and that writes its report then sets `done: true` on every review of another day with no unticked box left, one that never had a box included.
   - A review's day is its name, or its `date` where its name is no date.
   - So the day's own review stays on the list whatever it holds, and an older one leaves it at the next run after its last box is ticked.
