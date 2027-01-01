@@ -3,9 +3,7 @@
 ``run-scheduled`` prints at most one line, for the scheduler to show as it is.
 That line is fixed text, to which an anomaly at a site adds the site's id, the flag
 its report entry raised and a count: the id is the one it is registered under in
-``sites.toml``, so nothing a feed or a site supplied reaches a notification. An
-anomaly is notified every run until it is cleared, and the id is what tells a new
-one from one already known.
+``sites.toml``, so nothing a feed or a site supplied reaches a notification.
 """
 
 from dataclasses import dataclass

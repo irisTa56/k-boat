@@ -58,8 +58,9 @@ def test_a_repeated_key_alone_is_an_anomaly_at_no_site(phase: str) -> None:
     assert notification(*passes) == ANOMALY
 
 
-def test_an_unclassified_error_is_the_kind_named_for_a_site_that_also_keeps_failing() -> None:
-    odd = PassResult(0, _report(sites=[_site("odd", persistent=True, unexpected_error=True)]))
+@pytest.mark.parametrize("other", ["persistent", "zero_links"])
+def test_an_unclassified_error_is_the_kind_named_over_another_flag(other: str) -> None:
+    odd = PassResult(0, _report(sites=[_site("odd", unexpected_error=True, **{other: True})]))
 
     assert notification(odd, CLEAN) == "anomaly at odd (unexpected_error) — check the run reports"
 
