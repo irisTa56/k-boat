@@ -11,18 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from kboat.io_utils import atomic_write_text, list_note_dir
-from kboat.lock import vault_lock
+from kboat.io_utils import atomic_write_text, list_note_dir, unread_dir
 from kboat.schema import REVIEWS_DIR
 from kboat.write import BadInputError
 
 _MERGE = "merge"
 _KEEP = "keep separate"
-# With what stands indented below it, the reader's own lines among them.
-_ITEM = re.compile(
-    r"^- `merge candidate:` (?P<text>.+)(?P<below>(?:(?:\n[ \t]*)*\n[ \t]+\S.*)*)", re.MULTILINE
-)
-_MERGED = re.compile(r"^[ \t]+- merged \d{4}-\d{2}-\d{2}", re.MULTILINE)
+_ITEM = re.compile(r"^- `merge candidate:` (.+)$", re.MULTILINE)
+# What stands above it is the candidate's, whatever lines its reader added.
+_NEXT = re.compile(r"^(?:- `merge candidate:` |#{1,6} )", re.MULTILINE)
+_MERGED = re.compile(r"^[ \t]*- merged \d{4}-\d{2}-\d{2}", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -32,9 +30,8 @@ class _Candidate:
     merge: bool
     keep: bool
     merged: bool
-    # Where the lines of its two boxes stand in the note, and where it ends.
+    # Where the lines of its boxes stand in the note, one of them at least.
     boxes: tuple[tuple[int, int], ...]
-    end: int
 
     @property
     def settled(self) -> bool:
@@ -86,18 +83,18 @@ def mark_merged(vault: Path, which: str, today: str) -> list[dict[str, Any]]:
     """Say below each candidate with the id `which`, as `chosen` gives it, that it was merged
     on `today`. Returns the `{path, error}` of what could not be read, which may hold one too.
 
-    Raises `BadInputError` where every review was read and none has one to merge.
+    Raises `BadInputError` where every review was read and none has one to merge. The caller
+    holds the vault lock.
     """
     unread: list[dict[str, Any]] = []
-    with vault_lock(vault):
-        marked = False
-        for path, note in _reviews(vault, unread):
-            ends = [c.end for c in _candidates(note) if c.to_merge and c.id == which]
-            for at in reversed(ends):
-                note = f"{note[:at]}\n  - merged {today}{note[at:]}"
-            if ends:
-                atomic_write_text(path, note)
-                marked = True
+    marked = False
+    for path, note in _reviews(vault, unread):
+        ends = [c.boxes[-1][1] for c in _candidates(note) if c.to_merge and c.id == which]
+        for at in reversed(ends):
+            note = f"{note[:at]}\n  - merged {today}{note[at:]}"
+        if ends:
+            atomic_write_text(path, note)
+            marked = True
     if not marked and not unread:
         raise BadInputError(f"no review holds a candidate to merge with the id {which}")
     return unread
@@ -108,7 +105,7 @@ def _reviews(vault: Path, unread: list[dict[str, Any]]) -> Iterator[tuple[Path, 
     try:
         paths = sorted(list_note_dir(vault / REVIEWS_DIR, required=True))
     except OSError as exc:
-        unread.append({"path": REVIEWS_DIR, "error": str(exc)})
+        unread.append({"path": REVIEWS_DIR, "error": unread_dir(exc)})
         return
     for path in paths:
         try:
@@ -123,22 +120,23 @@ def _candidates(note: str) -> list[_Candidate]:
     """The merge candidates in `note`, but for one whose boxes are both gone."""
     found: list[_Candidate] = []
     for item in _ITEM.finditer(note):
-        merge, keep = (_box(label, item) for label in (_MERGE, _KEEP))
+        after = _NEXT.search(note, item.end())
+        end = after.start() if after else len(note)
+        merge, keep = (_box(label, note, item.end(), end) for label in (_MERGE, _KEEP))
         if merge or keep:
             found.append(
                 _Candidate(
-                    text=item["text"],
+                    text=item[1],
                     merge=merge is not None and merge[1] != " ",
                     keep=keep is not None and keep[1] != " ",
-                    merged=_MERGED.search(item["below"]) is not None,
+                    merged=_MERGED.search(note, item.end(), end) is not None,
                     boxes=tuple(sorted(box.span() for box in (merge, keep) if box)),
-                    end=item.end(),
                 )
             )
     return found
 
 
-def _box(label: str, item: re.Match[str]) -> re.Match[str] | None:
-    """The line of the box `label` of the candidate `item`, whatever was added after it."""
-    line = re.compile(rf"^[ \t]+- \[(.)\] {label}(?![A-Za-z]).*$", re.MULTILINE)
-    return line.search(item.string, item.start("below"), item.end())
+def _box(label: str, note: str, start: int, end: int) -> re.Match[str] | None:
+    """The line of the box `label` in that part of `note`, whatever was added after it."""
+    line = re.compile(rf"^[ \t]*- \[(.)\] {label}(?![A-Za-z]).*$", re.MULTILINE)
+    return line.search(note, start, end)

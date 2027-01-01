@@ -71,7 +71,8 @@ Invoke the **memory-curate** skill for the generic mechanics, scoped to `k-boat-
 5. Write the merged note, and point each `[[title of the other]]` at the one kept, as in a rename below.
 6. Delete the other note, once a search finds no link to it.
 7. Where the merge was chosen in a review, say there that it was made with `kboat-distill merged <id>`, the `id` `kboat-distill merges` gave it.
-   - An exit 1 names a review that may not say so yet: report it, since a later pass would take the merge for one still to be made, and run the command again once it is put right.
+   - An exit 1 says on stderr why a review may not say so yet, such as one that could not be read or a vault another run holds: report it, since a later pass would take the merge for one still to be made, and run the command again once that is put right.
+     - An exit 2 from that second run says that nothing was left to mark.
 
 Where the user decides against one they had ticked, ask them to tick `keep separate` in its place.
 

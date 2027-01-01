@@ -93,6 +93,15 @@ def test_a_folder_that_is_not_there_is_told_as_unread(
     assert (code, told["chosen"], [u["path"] for u in told["unread"]]) == (1, [], ["Reviews"])
 
 
+def test_a_folder_whose_name_is_taken_is_not_told_as_absent(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (vault / "Reviews").rmdir()
+    (vault / "Reviews").symlink_to(vault / "nowhere")
+    (unread,) = listed(vault, capsys)[1]["unread"]
+    assert unread["error"].startswith("not a directory")
+
+
 def test_a_merged_candidate_says_when_and_is_listed_no_more(
     vault: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -208,6 +217,10 @@ WRITTEN = [
     pytest.param(written(between="    - keep the title A\n"), id="an item under a box"),
     pytest.param(written(between="  keep the title A\n"), id="a line between the boxes"),
     pytest.param(written(between="\n"), id="a blank line between the boxes"),
+    pytest.param(written(first="A is the older one\n"), id="an unindented line above the boxes"),
+    pytest.param(written(first="- A is the older one\n"), id="an unindented item above the boxes"),
+    pytest.param(written(between="keep the title A\n"), id="an unindented line between the boxes"),
+    pytest.param(written(between="\nkeep the title A\n\n"), id="a paragraph between the boxes"),
 ]
 WRITTEN_BELOW = pytest.param(
     written() + "    - keep the title A\n", id="an item under the last box"

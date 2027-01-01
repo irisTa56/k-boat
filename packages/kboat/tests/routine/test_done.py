@@ -125,6 +125,10 @@ _WRITTEN = [
     pytest.param(_written(between="    - keep the title A\n"), id="an item under a box"),
     pytest.param(_written(between="  keep the title A\n"), id="a line between the boxes"),
     pytest.param(_written(between="\n"), id="a blank line between the boxes"),
+    pytest.param(_written(first="A is the older one\n"), id="an unindented line above the boxes"),
+    pytest.param(_written(first="- A is the older one\n"), id="an unindented item above the boxes"),
+    pytest.param(_written(between="keep the title A\n"), id="an unindented line between the boxes"),
+    pytest.param(_written(between="\nkeep the title A\n\n"), id="a paragraph between the boxes"),
     pytest.param(_written() + "    - keep the title A\n", id="an item under the last box"),
 ]
 

@@ -85,7 +85,7 @@ from kboat.cli import (
     vault_path,
 )
 from kboat.judgement import call_runner
-from kboat.lock import VaultLockedError, VaultLockUnavailableError
+from kboat.lock import VaultLockedError, VaultLockUnavailableError, vault_lock
 from kboat.nblm import open_notebooklm
 from kboat.run_report import emit, short
 from kboat.write import BadInputError
@@ -141,7 +141,8 @@ def _list_merges(vault: Path) -> int:
 
 def _mark_merged(parser: argparse.ArgumentParser, vault: Path, args: argparse.Namespace) -> int:
     try:
-        unread = mark_merged(vault, args.id, args.today)
+        with vault_lock(vault):
+            unread = mark_merged(vault, args.id, args.today)
     except BadInputError as exc:
         parser.error(str(exc))
     except VaultLockedError as exc:
