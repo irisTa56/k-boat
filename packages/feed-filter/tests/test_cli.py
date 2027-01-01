@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from _clock import Clock
 from _forum_gather import gather_forums
 
 from feed_filter import browser, cli, forum_pipeline, seen
@@ -744,7 +745,10 @@ def test_new_entries_emits_no_body_text(
 
 
 def test_new_entries_counts_a_feed_url_serving_a_page_as_a_failure(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    state_dir: Path,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Counted as a success, a dropped feed would reset the counter every run and reach
     nobody; counted as a failure, it escalates like any other chronic outage."""
@@ -758,6 +762,7 @@ def test_new_entries_counts_a_feed_url_serving_a_page_as_a_failure(
     )
 
     for _ in range(PERSISTENT_FAILURE_RUNS):
+        clock.advance(hours=4)
         assert cli.main(["new-entries"]) == 0
         status = _out(capsys)["sites"][0]
 
@@ -2189,7 +2194,10 @@ def test_forum_gather_both_paths_raising_loses_the_whole_site_but_no_other(
 
 
 def test_forum_gather_repeated_admit_exception_escalates_to_persistent(
-    state_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    state_dir: Path,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """An admission that raises every run escalates like any unreachable site.
 
@@ -2215,6 +2223,7 @@ def test_forum_gather_repeated_admit_exception_escalates_to_persistent(
     )
 
     for expected_count in (1, 2, 3):
+        clock.advance(hours=4)
         status = gather_forums()["sites"][0]
         assert status["consecutive_failures"] == expected_count
         assert status["persistent"] is (expected_count >= 3)

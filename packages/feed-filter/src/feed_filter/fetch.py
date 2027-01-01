@@ -129,6 +129,28 @@ class FetchResult:
     status: int
 
 
+# Hosts asked whether there is a network at all: the one the judge needs, and one run by
+# someone else, so that neither's own outage passes for being offline. No registered site
+# is among them, since a site that is down has to count against that site.
+ONLINE_HOSTS = ("api.anthropic.com", "www.google.com")
+ONLINE_TIMEOUT = httpx.Timeout(5.0)
+
+
+def is_online(client: httpx.Client) -> bool:
+    """Whether any of ``ONLINE_HOSTS`` answers, whatever its status.
+
+    Over HTTPS, so a captive portal answering in a host's place fails its certificate
+    and counts as no network.
+    """
+    for host in ONLINE_HOSTS:
+        try:
+            client.head(f"https://{host}/", timeout=ONLINE_TIMEOUT)
+        except httpx.HTTPError:
+            continue
+        return True
+    return False
+
+
 def build_client() -> httpx.Client:
     """Construct the configured sync client (timeout + User-Agent + redirects).
 

@@ -6,15 +6,18 @@ httpx ``MockTransport`` and the model a fake runner.
 
 import contextlib
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from _clock import Clock
 
 from feed_filter import cli, forum_store
 from feed_filter.config import db_path, sites_path
+from feed_filter.fetch import ONLINE_HOSTS
 from feed_filter.forum_pipeline import (
     AdmitResult,
     FetchTally,
@@ -245,7 +248,11 @@ def forum_running(state_dir: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str,
     criteria.write_text("# criteria\n")
     monkeypatch.setenv("FEED_FILTER_SELECTION", str(criteria))
     monkeypatch.setenv("FEED_FILTER_LOG_DIR", str(state_dir / "logs"))
-    monkeypatch.setattr(cli, "build_client", lambda: contextlib.nullcontext(None))
+    monkeypatch.setattr(
+        cli,
+        "build_client",
+        lambda: httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200))),
+    )
 
     def admit(conn: object, site: SiteConfig, *, client: object, now: int, tally: FetchTally):
         tally.count += 3
@@ -477,7 +484,7 @@ def test_run_scheduled_runs_the_forum_pass_after_an_article_pass_that_crashed(
         raise RuntimeError("bug")
 
     real_build_client = cli.build_client
-    calls = iter([crash, real_build_client])
+    calls = iter([real_build_client, crash, real_build_client])
     monkeypatch.setattr(cli, "build_client", lambda: next(calls)())
 
     rc = cli.main(["run-scheduled"])
@@ -535,3 +542,116 @@ def test_run_scheduled_with_an_unreadable_criteria_file_names_the_setup_and_runs
     assert out == "setup broken — fix env or vault path\n"
     assert running.prompts == []
     assert not _gathered_anything()
+
+
+@pytest.fixture
+def stopped_articles(running: FakeRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A vault that refuses every note, so each article pass stops."""
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("feed_filter.article_run.write_feed_note", refuse)
+
+
+def test_run_scheduled_tells_what_lasts_once_a_day(
+    stopped_articles: None, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    line = "run-articles failed — entries left unwritten\n"
+    for hours, expected in ((0, line), (1, ""), (23, line), (1, "")):
+        clock.advance(hours=hours)
+        assert cli.main(["run-scheduled"]) == 0
+        assert capsys.readouterr().out == expected
+
+
+def test_a_broken_setup_is_told_once_a_day(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    vault = os.environ["OBSIDIAN_VAULT_PATH"]
+    lines = []
+    for hours, path in ((0, "/nowhere"), (1, "/nowhere"), (23, "/nowhere"), (1, vault), (1, "/x")):
+        clock.advance(hours=hours)
+        monkeypatch.setenv("OBSIDIAN_VAULT_PATH", path)
+        assert cli.main(["run-scheduled"]) == 0
+        lines.append(capsys.readouterr().out)
+
+    broken = "setup broken — fix env or vault path\n"
+    assert lines == [broken, "", broken, "", ""]
+
+
+def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
+    running: FakeRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path().write_bytes(b"not a database" * 100)
+
+    for _ in range(2):
+        assert cli.main(["run-scheduled"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == "run-articles failed — entries left unwritten\n"
+        assert "what was told" in captured.err
+
+
+def _network(
+    monkeypatch: pytest.MonkeyPatch,
+    *answering: str,
+    failure: type[httpx.TransportError] = httpx.ConnectError,
+) -> list[str]:
+    """A network where only the hosts in ``answering`` do; returns the hosts asked.
+
+    Plain HTTP is answered for any host, as a captive portal does.
+    """
+    asked: list[str] = []
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.scheme == "https" and request.url.host not in answering:
+            raise failure("no network")
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        cli, "build_client", lambda: httpx.Client(transport=httpx.MockTransport(serve))
+    )
+    return asked
+
+
+@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ConnectTimeout])
+def test_run_scheduled_offline_runs_no_pass_and_tells_nothing(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: type[httpx.TransportError],
+) -> None:
+    """Else a Mac away from a network for a night has every site judged persistent."""
+    add_site(sites_path(), SiteConfig(id="fx", name="Fx", forum_url=FORUM_URL))
+    asked = _network(monkeypatch, failure=failure)
+
+    for _ in range(4):
+        clock.advance(hours=4)
+        assert cli.main(["run-scheduled"]) == 0
+        captured = capsys.readouterr()
+        assert (captured.out, captured.err) == ("", "offline: neither pass run\n")
+
+    assert set(asked) == set(ONLINE_HOSTS)
+    assert not _gathered_anything()
+
+
+@pytest.mark.parametrize("host", ONLINE_HOSTS)
+def test_run_scheduled_counts_a_site_down_while_any_known_host_answers(
+    running: FakeRunner,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    host: str,
+) -> None:
+    _network(monkeypatch, host)
+    lines = []
+    for _ in range(3):
+        clock.advance(hours=4)
+        assert cli.main(["run-scheduled"]) == 0
+        lines.append(capsys.readouterr().out)
+
+    assert lines == ["", "", "anomaly at ex (persistent) — check the run reports\n"]

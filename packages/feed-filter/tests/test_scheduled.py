@@ -1,4 +1,4 @@
-"""Which notification a scheduled run's two passes call for."""
+"""Which notification a scheduled run calls for, given what earlier runs told."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -9,18 +9,21 @@ from feed_filter.scheduled import (
     ANOMALY,
     ARTICLES_FAILED,
     FORUM_FAILED,
+    SETUP_BROKEN,
     PassResult,
-    notification,
+    Told,
+    after_broken_setup,
+    after_passes,
 )
 
 
-def _site(site_id: str = "s", **status: Any) -> dict[str, Any]:
+def _site(site_id: str = "s", **flags: bool) -> dict[str, Any]:
     return {
         "site_id": site_id,
         "zero_links": False,
         "persistent": False,
         "unexpected_error": False,
-        **status,
+        **flags,
     }
 
 
@@ -30,8 +33,36 @@ def _report(
     return {
         "stopped": None,
         "sites": list(sites),
-        "entries": [{"outcome": o} for o in outcomes],
+        "entries": [
+            {
+                "outcome": o,
+                "write": {"path": f"Feeds/{i}.md", "keys": ["title"]}
+                if o == "repeated_key"
+                else None,
+            }
+            for i, o in enumerate(outcomes)
+        ],
     }
+
+
+def notification(articles: PassResult, forum: PassResult) -> str | None:
+    """What a run notifies with nothing told before it."""
+    return after_passes({}, articles, forum, now=0)[0]
+
+
+def told_at(*runs: tuple[float, PassResult, PassResult]) -> list[str | None]:
+    """What each of these runs, given with the hour it comes at, notifies."""
+    told: Told = {}
+    lines = []
+    for hour, articles, forum in runs:
+        line, told = after_passes(told, articles, forum, now=int(hour * 3600))
+        lines.append(line)
+    return lines
+
+
+def told_by(*runs: tuple[PassResult, PassResult]) -> list[str | None]:
+    """What each of these runs, an hour apart, notifies."""
+    return told_at(*((hour, *run) for hour, run in enumerate(runs)))
 
 
 CLEAN = PassResult(0, _report(sites=[_site()], outcomes=["kept", "dropped", "locked"]))
@@ -91,3 +122,178 @@ def test_an_anomalous_site_is_named_over_a_repeated_key(phase: str) -> None:
     passes = (site, key) if phase == "articles" else (key, site)
 
     assert notification(*passes) == "anomaly at odd (persistent) — check the run reports"
+
+
+# --- across runs --------------------------------------------------------------
+
+FAILED = PassResult(1, None)
+
+
+def _articles(*sites: dict[str, Any], outcomes: Sequence[str] = ("dropped",)) -> PassResult:
+    return PassResult(0, _report(sites=sites, outcomes=outcomes))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        FAILED,
+        _articles(_site("odd", persistent=True)),
+        _articles(_site("odd", zero_links=True)),
+        _articles(outcomes=["repeated_key"]),
+    ],
+    ids=["pass_failed", "persistent", "zero_links", "repeated_key"],
+)
+@pytest.mark.parametrize("phase", ["articles", "forum"])
+def test_what_was_told_is_not_told_again_within_its_day_even_where_it_comes_and_goes(
+    bad: PassResult, phase: str
+) -> None:
+    """A run that does not meet it may have been unable to look, and a problem that
+    flickers would be told as often as the runs come."""
+    fine = _articles(_site("odd"))
+
+    lines = told_by(
+        *((r, CLEAN) if phase == "articles" else (CLEAN, r) for r in [bad, bad, fine, bad])
+    )
+
+    assert [line is not None for line in lines] == [True, False, False, False]
+
+
+def test_what_no_run_meets_is_forgotten_once_its_day_is_up() -> None:
+    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN, now=0)
+
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600 - 1) == (None, told)
+    assert after_passes(told, CLEAN, CLEAN, now=24 * 3600) == (None, {})
+
+
+def test_two_problems_first_met_at_one_site_are_told_by_a_run_each() -> None:
+    both = _articles(_site("odd", unexpected_error=True, zero_links=True))
+
+    assert told_by(*[(both, CLEAN)] * 3) == [
+        "anomaly at odd (unexpected_error) — check the run reports",
+        "anomaly at odd (zero_links) — check the run reports",
+        None,
+    ]
+
+
+def test_a_site_that_joins_one_already_told_is_told_alone() -> None:
+    a = _site("a", persistent=True)
+    b = _site("b", zero_links=True)
+
+    assert told_by((_articles(a), CLEAN), (_articles(a, b), CLEAN)) == [
+        "anomaly at a (persistent) — check the run reports",
+        "anomaly at b (zero_links) — check the run reports",
+    ]
+
+
+def test_what_a_line_left_out_is_told_by_the_next_run() -> None:
+    odd = _articles(_site("odd", zero_links=True), outcomes=["repeated_key"])
+
+    assert told_by(*[(odd, FAILED)] * 4) == [
+        FORUM_FAILED,
+        "anomaly at odd (zero_links) — check the run reports",
+        ANOMALY,
+        None,
+    ]
+
+
+def test_what_a_failed_pass_reports_is_told_after_its_failure() -> None:
+    stopped = PassResult(1, _report(sites=[_site("odd", zero_links=True)]))
+
+    assert told_by(*[(stopped, CLEAN)] * 3) == [
+        ARTICLES_FAILED,
+        "anomaly at odd (zero_links) — check the run reports",
+        None,
+    ]
+
+
+def test_everything_one_line_counts_is_told_by_it() -> None:
+    sites = _articles(_site("a", zero_links=True), _site("b", zero_links=True))
+    notes = _articles(outcomes=["repeated_key", "repeated_key"])
+
+    for several in (sites, notes):
+        assert told_by(*[(several, CLEAN)] * 3)[1:] == [None, None]
+
+
+def test_a_broken_setup_leaves_what_was_told_before_it_told() -> None:
+    bad = _articles(_site("odd", zero_links=True))
+    _, told = after_passes({}, bad, CLEAN, now=0)
+    line, told = after_broken_setup(told, now=1)
+
+    assert line == SETUP_BROKEN
+    assert after_passes(told, bad, CLEAN, now=2)[0] is None
+
+
+def test_a_second_note_to_repair_is_told_of_as_well() -> None:
+    one = _articles(outcomes=["repeated_key"])
+    two = _articles(outcomes=["repeated_key", "repeated_key"])
+
+    assert told_by((one, CLEAN), (two, CLEAN), (two, CLEAN)) == [ANOMALY, ANOMALY, None]
+
+
+@pytest.mark.parametrize(
+    "bad", [FAILED, _articles(_site("odd", zero_links=True)), _articles(outcomes=["repeated_key"])]
+)
+def test_what_lasts_is_told_again_each_time_a_day_has_passed(bad: PassResult) -> None:
+    hours = (0, 23.99, 24, 47.99, 48)
+
+    lines = told_at(*((h, bad, CLEAN) for h in hours))
+
+    assert lines == [lines[0], None, lines[0], None, lines[0]]
+    assert lines[0] is not None
+
+
+def test_what_is_due_again_waits_for_a_run_that_meets_it() -> None:
+    broken = _articles(_site("odd", zero_links=True))
+    line = "anomaly at odd (zero_links) — check the run reports"
+
+    assert told_at((0, broken, CLEAN), (30, CLEAN, CLEAN), (31, broken, CLEAN)) == [
+        line,
+        None,
+        line,
+    ]
+
+
+def test_a_site_told_again_is_named_with_the_flag_it_raises_now() -> None:
+    empty = _articles(_site("odd", zero_links=True))
+    down = _articles(_site("odd", persistent=True))
+
+    assert told_at((0, empty, CLEAN), (24, down, CLEAN))[1] == (
+        "anomaly at odd (persistent) — check the run reports"
+    )
+
+
+QUIET = PassResult(0, _report(sites=[_site()]))
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "new"),
+    [
+        ({"zero_links": True}, {"unexpected_error": True}, "unexpected_error"),
+        (
+            {"unexpected_error": True},
+            {"unexpected_error": True, "zero_links": True},
+            "zero_links",
+        ),
+        (
+            {"unexpected_error": True},
+            {"unexpected_error": True, "persistent": True},
+            "persistent",
+        ),
+    ],
+    ids=["replaced_by", "joined_by", "turned_persistent"],
+)
+def test_a_different_problem_at_a_site_already_told_of_is_told_at_once(
+    first: dict[str, bool], then: dict[str, bool], new: str
+) -> None:
+    before = _articles(_site("odd", **first))
+    after = _articles(_site("odd", **then))
+    old = next(iter(first))
+
+    lines = told_at((0, before, QUIET), (2, after, QUIET), (3, before, QUIET), (24, before, QUIET))
+
+    assert lines == [
+        f"anomaly at odd ({old}) — check the run reports",
+        f"anomaly at odd ({new}) — check the run reports",
+        None,
+        f"anomaly at odd ({old}) — check the run reports",
+    ]

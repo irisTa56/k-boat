@@ -149,6 +149,20 @@ _MIGRATIONS: list[tuple[str, ...]] = [
     (),
     # v6: drop that cache.
     ("DROP TABLE IF EXISTS entry_body;",),
+    # v7: when a site's streak of failures began, so ``site_health`` can judge an
+    # outage by its length. NULL outside a streak, and for one already under way at the
+    # migration, which then counts from its next failure.
+    ("ALTER TABLE site_health ADD COLUMN failing_since INTEGER;",),
+    # v8: what the scheduled runs told a human of, and when. All queries against it
+    # live in ``told_store.py``.
+    (
+        """
+        CREATE TABLE IF NOT EXISTS told (
+            subject      TEXT    PRIMARY KEY,
+            last_told_at INTEGER NOT NULL
+        );
+        """,
+    ),
 ]
 
 

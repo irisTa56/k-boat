@@ -175,10 +175,12 @@ Have a local scheduler (cron, launchd, or a supervisor that runs jobs on a sched
 It runs the article pass and then the forum pass, and the model calls inside them authenticate through the Claude Code CLI's stored login, so that login must be current.
 Guidance:
 
-- Schedule it on an **off-:00 minute** (e.g. `30 4,8,12,16,20 * * *`) to avoid the top-of-hour congestion when many jobs fire at once.
+- Schedule it on an **off-:00 minute** (e.g. `30 * * * *`) to avoid the top-of-hour congestion when many jobs fire at once.
 - The command starts fresh each run with no memory of prior runs; the seen-store (`feed-filter.db`) is what carries state across runs.
 - Show what it prints on stdout as a desktop notification: at most one line, composed by [`scheduled.py`](src/feed_filter/scheduled.py) without any text a feed or a site supplied, and nothing when no one needs to act.
+  - The same problem is told at most once a day, one repaired and back within the day included, so running the command more often does not notify it more often.
   - The details are in each pass's report under `logs/`, whose paths it prints on stderr.
+- Offline, it runs neither pass and exits 0 with nothing on stdout; the next run online picks up what was missed.
 - Treat a non-zero exit as the command itself failing, which no line on stdout reports.
 - It heals no scrape site: a site whose pattern stopped matching is reported as an anomaly, and a manual `kboat-feed-run` heals it.
 
