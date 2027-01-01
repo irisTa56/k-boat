@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 import pytest
+from _clock import Clock
 from _fake_playwright import FakeContext, FakeResponse, install_fake_playwright
 from _forum_gather import gather_forums
 
@@ -822,11 +823,12 @@ def _forum_status(out: dict[str, Any]) -> dict[str, Any]:
 
 def test_forum_gather_escalates_persistent_then_resets(
     state_dir: Path,
+    clock: Clock,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A wholly-unreachable site increments the durable counter each run and flips
-    ``persistent`` at the threshold (3); the first reachable run resets it to 0.
+    ``persistent`` at the third, eight hours in; the first reachable run resets it to 0.
 
     This is the cross-run signal the whole feature exists for: stateless runs that
     would each re-derive "transient" now share one durable count.
@@ -834,9 +836,10 @@ def test_forum_gather_escalates_persistent_then_resets(
     _register_forum()
     capsys.readouterr()  # discard add-forum output
 
-    # Three consecutive wholly-unreachable runs → count 1, 2, 3; persistent at 3.
+    # Three consecutive wholly-unreachable runs → count 1, 2, 3; persistent at 3, eight hours in.
     monkeypatch.setattr(cli, "build_client", _all_feeds_fail_transport)
     for expected_count in (1, 2, 3):
+        clock.advance(hours=4)
         status = _forum_status(gather_forums())
         assert status["error"] is not None, "an unreachable site must report an error"
         assert status["consecutive_failures"] == expected_count
@@ -1162,11 +1165,12 @@ def _feed_fail_transport() -> httpx.Client:
 
 def test_new_entries_escalates_persistent_then_resets(
     state_dir: Path,
+    clock: Clock,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """An article site whose feed keeps erroring increments the durable counter each
-    run and flips ``persistent`` at the threshold (3); the first reachable run
+    run and flips ``persistent`` at the third, eight hours in; the first reachable run
     resets it to 0 — the article-path parity of the forum escalation.
     """
     feed = _MockSite(_rss(A, B))
@@ -1174,10 +1178,11 @@ def test_new_entries_escalates_persistent_then_resets(
     assert cli.main(["add-site", "--id", "ex", "--name", "Example", "--feed-url", FEED_URL]) == 0
     capsys.readouterr()  # discard add-site output
 
-    # Three consecutive failed gathers → count 1, 2, 3; persistent at 3. The error
+    # Three consecutive failed gathers → count 1, 2, 3; persistent at 3, eight hours in. The error
     # is a hard fetch failure, not a zero_links scrape, so it counts.
     monkeypatch.setattr(cli, "build_client", _feed_fail_transport)
     for expected_count in (1, 2, 3):
+        clock.advance(hours=4)
         assert cli.main(["new-entries", "--site-id", "ex"]) == 0
         status = next(s for s in _out(capsys)["sites"] if s["site_id"] == "ex")
         assert status["error"] is not None, "a failed gather must report an error"

@@ -6,14 +6,17 @@ httpx ``MockTransport`` and the model a fake runner.
 
 import contextlib
 import json
+import os
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from _clock import Clock
 
-from feed_filter import cli, forum_store
+from feed_filter import cli, forum_store, told_store
 from feed_filter.config import db_path, sites_path
 from feed_filter.forum_pipeline import (
     AdmitResult,
@@ -535,3 +538,84 @@ def test_run_scheduled_with_an_unreadable_criteria_file_names_the_setup_and_runs
     assert out == "setup broken — fix env or vault path\n"
     assert running.prompts == []
     assert not _gathered_anything()
+
+
+@pytest.fixture
+def stopped_articles(running: FakeRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A vault that refuses every note, so each article pass stops."""
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("feed_filter.article_run.write_feed_note", refuse)
+
+
+def test_run_scheduled_tells_what_lasts_once_and_remind_tells_it_again(
+    stopped_articles: None, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    told_at = datetime.fromtimestamp(clock.now).strftime("%Y-%m-%d %H:%M")
+    for expected in ("run-articles failed — entries left unwritten\n", ""):
+        assert cli.main(["run-scheduled"]) == 0
+        assert capsys.readouterr().out == expected
+        clock.advance(hours=1)
+
+    assert cli.main(["remind"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "still unresolved: run-articles failed — run `feed-filter remind` for the list\n"
+    )
+    assert captured.err == f"{told_at}  run-articles\n"
+
+
+def test_a_broken_setup_is_told_once(
+    running: FakeRunner, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    vault = os.environ["OBSIDIAN_VAULT_PATH"]
+    lines = []
+    for path in ("/nowhere", "/nowhere", vault, "/nowhere"):
+        monkeypatch.setenv("OBSIDIAN_VAULT_PATH", path)
+        assert cli.main(["run-scheduled"]) == 0
+        lines.append(capsys.readouterr().out)
+
+    broken = "setup broken — fix env or vault path\n"
+    assert lines == [broken, "", "", broken]
+
+
+def test_remind_lists_every_problem_and_names_a_site_with_its_flag(
+    state_dir: Path, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with contextlib.closing(open_db(db_path())) as conn:
+        told_store.save(conn, {"site odd": "zero_links"}, int(clock.now))
+        clock.advance(hours=1)
+        told_store.save(conn, {"note Feeds/x.md": "", "site odd": "zero_links"}, int(clock.now))
+
+    assert cli.main(["remind"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "still unresolved: odd (zero_links) and 1 more — run `feed-filter remind` for the list\n"
+    )
+    assert [line.split("  ")[1] for line in captured.err.splitlines()] == [
+        "site odd (zero_links)",
+        "note Feeds/x.md",
+    ]
+
+
+def test_remind_prints_nothing_where_nothing_is_unresolved(
+    state_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["remind"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_run_scheduled_tells_even_where_what_was_told_cannot_be_read(
+    running: FakeRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path().write_bytes(b"not a database" * 100)
+
+    for _ in range(2):
+        assert cli.main(["run-scheduled"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == "run-articles failed — entries left unwritten\n"
+        assert "what was told" in captured.err

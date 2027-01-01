@@ -41,7 +41,7 @@ A capful of entries, some judged from the fetched page, can outlast a foreground
     - `write`, which is set only for the two outcomes below that name it
   - `totals` counts the entries by `outcome`, and adds `cost_usd`, the judging cost of the pass.
   - Each `sites` entry is `{site_id, zero_links, error, unexpected_error, consecutive_failures, persistent}`.
-    - `consecutive_failures` is a durable per-site count of consecutive runs whose gather errored, reset to 0 the moment a run succeeds; `persistent` is the CLI's verdict that this count crossed the escalation threshold.
+    - `consecutive_failures` is a durable per-site count of consecutive runs whose gather errored, reset to 0 the moment a run succeeds; `persistent` is the CLI's verdict that the failures have gone on long enough, in hours as well as in runs, to escalate.
     - `unexpected_error` means the CLI absorbed an exception it could not classify — the failure did not arrive as a fetch error — and nothing more about whose fault it is (step 3).
     - `persistent` is decided by the CLI, not re-judged here — a stateless run has no memory of prior runs, so the durable counter is what tells you a failure is chronic rather than a one-run blip.
     - A `zero_links` scrape does not count as a failure — it is a pattern that matched nothing, not an outage, and step 2 says how to tell a broken pattern from a one-off and what to do when the run cannot heal it.

@@ -1,4 +1,4 @@
-"""Which notification a scheduled run's two passes call for."""
+"""Which notification a scheduled run calls for, given what earlier runs told."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -10,7 +10,8 @@ from feed_filter.scheduled import (
     ARTICLES_FAILED,
     FORUM_FAILED,
     PassResult,
-    notification,
+    Told,
+    after_passes,
 )
 
 
@@ -20,6 +21,7 @@ def _site(site_id: str = "s", **status: Any) -> dict[str, Any]:
         "zero_links": False,
         "persistent": False,
         "unexpected_error": False,
+        "consecutive_failures": 0,
         **status,
     }
 
@@ -30,8 +32,31 @@ def _report(
     return {
         "stopped": None,
         "sites": list(sites),
-        "entries": [{"outcome": o} for o in outcomes],
+        "entries": [
+            {
+                "outcome": o,
+                "write": {"path": f"Feeds/{i}.md", "keys": ["title"]}
+                if o == "repeated_key"
+                else None,
+            }
+            for i, o in enumerate(outcomes)
+        ],
     }
+
+
+def notification(articles: PassResult, forum: PassResult) -> str | None:
+    """What a run notifies with nothing told before it."""
+    return after_passes({}, articles, forum)[0]
+
+
+def told_by(*runs: tuple[PassResult, PassResult]) -> list[str | None]:
+    """What each of these consecutive runs notifies."""
+    told: Told = {}
+    lines = []
+    for articles, forum in runs:
+        line, told = after_passes(told, articles, forum)
+        lines.append(line)
+    return lines
 
 
 CLEAN = PassResult(0, _report(sites=[_site()], outcomes=["kept", "dropped", "locked"]))
@@ -91,3 +116,98 @@ def test_an_anomalous_site_is_named_over_a_repeated_key(phase: str) -> None:
     passes = (site, key) if phase == "articles" else (key, site)
 
     assert notification(*passes) == "anomaly at odd (persistent) — check the run reports"
+
+
+# --- across runs --------------------------------------------------------------
+
+FAILED = PassResult(1, None)
+
+
+def _articles(*sites: dict[str, Any], outcomes: Sequence[str] = ("dropped",)) -> PassResult:
+    return PassResult(0, _report(sites=sites, outcomes=outcomes))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        FAILED,
+        _articles(_site("odd", persistent=True, consecutive_failures=3)),
+        _articles(_site("odd", zero_links=True)),
+        _articles(outcomes=["repeated_key"]),
+    ],
+)
+@pytest.mark.parametrize("phase", ["articles", "forum"])
+def test_what_lasts_is_told_once_and_told_again_after_it_cleared(
+    bad: PassResult, phase: str
+) -> None:
+    fine = _articles(_site("odd"))
+    runs = [bad, bad, bad, fine, bad]
+
+    lines = told_by(*((r, CLEAN) if phase == "articles" else (CLEAN, r) for r in runs))
+
+    assert [line is not None for line in lines] == [True, False, False, False, True]
+
+
+def test_a_site_that_joins_one_already_told_is_told_alone() -> None:
+    a = _site("a", persistent=True, consecutive_failures=3)
+    b = _site("b", zero_links=True)
+
+    assert told_by((_articles(a), CLEAN), (_articles(a, b), CLEAN)) == [
+        "anomaly at a (persistent) — check the run reports",
+        "anomaly at b (zero_links) — check the run reports",
+    ]
+
+
+def test_what_a_line_left_out_is_told_by_the_next_run() -> None:
+    odd = _articles(_site("odd", zero_links=True), outcomes=["repeated_key"])
+
+    assert told_by(*[(odd, FAILED)] * 4) == [
+        FORUM_FAILED,
+        "anomaly at odd (zero_links) — check the run reports",
+        ANOMALY,
+        None,
+    ]
+
+
+def test_a_site_a_run_could_not_reach_has_not_cleared() -> None:
+    broken = _articles(_site("odd", zero_links=True))
+    unreached = _articles(_site("odd", consecutive_failures=1))
+
+    assert told_by((broken, CLEAN), (unreached, CLEAN), (broken, CLEAN))[1:] == [None, None]
+
+
+def test_a_site_has_not_cleared_where_its_pass_left_no_report() -> None:
+    broken = _articles(_site("odd", zero_links=True))
+
+    assert told_by((broken, CLEAN), (FAILED, CLEAN), (broken, CLEAN)) == [
+        "anomaly at odd (zero_links) — check the run reports",
+        ARTICLES_FAILED,
+        None,
+    ]
+
+
+def test_a_site_no_longer_gathered_has_cleared() -> None:
+    _, told = after_passes({}, _articles(_site("odd", zero_links=True)), CLEAN)
+
+    assert after_passes(told, _articles(), CLEAN) == (None, {})
+
+
+def test_a_pass_with_nothing_to_judge_does_not_show_the_judge_working() -> None:
+    """An expired login fails only a run that has something to judge, so the empty runs
+    among them would otherwise have each failure told as a new one."""
+    idle = _articles(outcomes=[])
+
+    assert told_by((FAILED, CLEAN), (idle, CLEAN), (FAILED, CLEAN))[1:] == [None, None]
+
+
+def test_a_note_has_not_cleared_where_a_pass_failed() -> None:
+    bad = _articles(outcomes=["repeated_key"])
+
+    assert told_by((bad, CLEAN), (CLEAN, FAILED), (bad, CLEAN)) == [ANOMALY, FORUM_FAILED, None]
+
+
+def test_a_second_note_to_repair_is_told_of_as_well() -> None:
+    one = _articles(outcomes=["repeated_key"])
+    two = _articles(outcomes=["repeated_key", "repeated_key"])
+
+    assert told_by((one, CLEAN), (two, CLEAN), (two, CLEAN)) == [ANOMALY, ANOMALY, None]

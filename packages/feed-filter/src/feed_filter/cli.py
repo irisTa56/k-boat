@@ -40,7 +40,7 @@ import sys
 import time
 import traceback
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -51,7 +51,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from feed_filter import scheduled, site_health
+from feed_filter import scheduled, site_health, told_store
 from feed_filter.article_run import Candidate, run_articles
 from feed_filter.browser import (
     BrowserFetchError,
@@ -449,6 +449,7 @@ def _gather_articles(
     groups: list[list[dict[str, Any]]] = []
     site_status: list[SiteStatus] = []
     outcomes = _fetch_all(sites, client=client)
+    now = int(time.time())
     for site in sites:
         gathered = filter_gathered(conn, site, outcomes[site.id])
         groups.append(
@@ -468,11 +469,13 @@ def _gather_articles(
         # simply a non-None gather error; a ``zero_links`` scrape (a broken pattern,
         # not an outage) is a distinct condition and does NOT increment. Same store,
         # keyed by site_id.
+        failure_count, persistent = 0, False
         if gathered.error is not None:
-            failure_count = site_health.record_failure(conn, site.id)
+            streak = site_health.record_failure(conn, site.id, now)
+            failure_count = streak.count
+            persistent = site_health.is_persistent(streak, now)
         else:
             site_health.record_success(conn, site.id)
-            failure_count = 0
         site_status.append(
             {
                 "site_id": site.id,
@@ -480,9 +483,7 @@ def _gather_articles(
                 "error": gathered.error,
                 "unexpected_error": gathered.unexpected,
                 "consecutive_failures": failure_count,
-                "persistent": site_health.is_persistent(
-                    failure_count, site_health.PERSISTENT_FAILURE_RUNS
-                ),
+                "persistent": persistent,
             }
         )
     # Interleave and clamp before the caller judges, so only the emitted set is
@@ -515,8 +516,8 @@ def cmd_new_entries(args: argparse.Namespace) -> int:
     also feed the parser something it rejects.
 
     It also carries ``consecutive_failures`` (the durable
-    per-site count from ``site_health``) and ``persistent`` (that count has
-    reached ``site_health.PERSISTENT_FAILURE_RUNS``), the article-path mirror of
+    per-site count from ``site_health``) and ``persistent``
+    (``site_health.is_persistent`` of that streak), the article-path mirror of
     ``gather_forums``. The count increments only when the site's gather errored
     this run (``gathered.error is not None``) and resets otherwise, so a stateless
     run can escalate a persistent outage at the threshold instead of re-deriving
@@ -1132,7 +1133,7 @@ def gather_forums(
       distinguish a persistent failure from a one-run blip. It is keyed on the
       admission alone — that call is the site's reachability probe — with the
       reasoning in ARCHITECTURE's site-health bullet.
-    - ``persistent`` — that count has reached ``site_health.PERSISTENT_FAILURE_RUNS``.
+    - ``persistent`` — ``site_health.is_persistent`` of that streak.
       The CLI never auto-disables; escalation is the report's reader's, as on
       the article path.
     """
@@ -1197,11 +1198,13 @@ def gather_forums(
         # matters here: this keys on the typed admit signal, never on the
         # combined error string, so a dead-topic retirement or a partial feed
         # failure cannot false-escalate a reachable site.
+        failure_count, persistent = 0, False
         if not admit.reached:
-            failure_count = site_health.record_failure(conn, site.id)
+            streak = site_health.record_failure(conn, site.id, now)
+            failure_count = streak.count
+            persistent = site_health.is_persistent(streak, now)
         else:
             site_health.record_success(conn, site.id)
-            failure_count = 0
 
         # Combine per-path errors into one status entry per site.
         errors = [e for e in (admit.error, gather.error) if e is not None]
@@ -1212,9 +1215,7 @@ def gather_forums(
                 "error": "; ".join(errors) if errors else None,
                 "unexpected_error": unexpected,
                 "consecutive_failures": failure_count,
-                "persistent": site_health.is_persistent(
-                    failure_count, site_health.PERSISTENT_FAILURE_RUNS
-                ),
+                "persistent": persistent,
             }
         )
 
@@ -1298,14 +1299,53 @@ def _run_pass(argv: list[str]) -> scheduled.PassResult:
         return scheduled.PassResult(1, None)
 
 
+def _tell(after: Callable[[scheduled.Told], tuple[str | None, scheduled.Told]]) -> None:
+    """Print the line ``after`` picks given what is already told, and keep what is now.
+
+    A store that cannot be read or written leaves the line told again by the next run
+    rather than untold by this one.
+    """
+    told: scheduled.Told = {}
+    try:
+        with contextlib.closing(open_db(db_path())) as conn:
+            told = told_store.load(conn)
+    except (sqlite3.Error, OSError) as exc:
+        print(f"could not read what was told: {exc}", file=sys.stderr)
+    message, told = after(told)
+    if message is not None:
+        print(message, flush=True)
+    try:
+        with contextlib.closing(open_db(db_path())) as conn:
+            told_store.save(conn, told, int(time.time()))
+    except (sqlite3.Error, OSError) as exc:
+        print(f"could not keep what was told: {exc}", file=sys.stderr)
+
+
+def cmd_remind(_args: argparse.Namespace) -> int:
+    """Tell again, in one line, what scheduled runs told of and have not seen to clear.
+
+    Stdout is that line, or nothing, for a scheduler to show; stderr lists each with
+    when it was told, for a person who runs this to see what they missed.
+    """
+    with contextlib.closing(open_db(db_path())) as conn:
+        entries = told_store.entries(conn)
+    for subject, kind, told_at in entries:
+        when = datetime.fromtimestamp(told_at).strftime("%Y-%m-%d %H:%M")
+        print(f"{when}  {subject}{f' ({kind})' if kind else ''}", file=sys.stderr)
+    message = scheduled.reminder({subject: kind for subject, kind, _ in entries})
+    if message is not None:
+        print(message)
+    return 0
+
+
 def cmd_run_scheduled(args: argparse.Namespace) -> int:
     """Run the article pass, then the forum pass, as an unattended run's one command.
 
-    Stdout is at most one line, the notification ``scheduled.notification`` picks,
-    for the scheduler to show; each pass's report goes to the log dir as it does
-    when run alone, and stderr names each pass's exit and report. A setup no pass
-    could run under is reported before either runs. Exits 0 whatever the passes
-    did, so a non-zero exit means this command itself failed.
+    Stdout is at most one line, the notification ``scheduled.after_passes`` picks for
+    what no earlier run told, for the scheduler to show; each pass's report goes
+    to the log dir as it does when run alone, and stderr names each pass's exit and
+    report. A setup no pass could run under is reported before either runs. Exits 0
+    whatever the passes did, so a non-zero exit means this command itself failed.
     """
     try:
         ready = _probed_vault() is not None and _criteria() is not None
@@ -1313,16 +1353,14 @@ def cmd_run_scheduled(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         ready = False
     if not ready:
-        print(scheduled.SETUP_BROKEN)
+        _tell(scheduled.after_broken_setup)
         return 0
     articles = _run_pass(["run-articles"])
     forum = _run_pass(["run-forum"])
     for name, result in (("run-articles", articles), ("run-forum", forum)):
         log = result.report["log"] if result.report is not None else "no report"
         print(f"{name}: exit {result.exit_code}, {log}", file=sys.stderr)
-    message = scheduled.notification(articles, forum)
-    if message is not None:
-        print(message)
+    _tell(lambda told: scheduled.after_passes(told, articles, forum))
     return 0
 
 
@@ -1512,6 +1550,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the article pass then the forum pass; print a notification only when one is due",
     )
     p_scheduled.set_defaults(handler=cmd_run_scheduled)
+
+    p_remind = sub.add_parser(
+        "remind", help="list what scheduled runs told of that has not cleared; print one line of it"
+    )
+    p_remind.set_defaults(handler=cmd_remind)
 
     return parser
 

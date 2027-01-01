@@ -1,4 +1,4 @@
-"""Site-health store — the durable per-site consecutive-failure counter.
+"""Site-health store — the durable per-site streak of failures.
 
 This module owns all SQL against the ``site_health`` table created by the v4
 migration in ``seen.py``, mirroring how ``forum_store`` owns the
@@ -23,39 +23,45 @@ parameterized SQL, no f-string value interpolation.
 """
 
 import sqlite3
+from dataclasses import dataclass
 
-# Site-health escalation threshold. A site whose discovery feeds are
-# all unreachable for this many consecutive stateless runs is flagged
-# ``persistent`` so the run skill escalates instead of re-deriving "transient"
-# every run. The signal is discovery-feed (admit) unreachability only — a single
-# dead topic's JSON failure never counts. The threshold guards a real failure
-# mode: a moved or dead feed stays unreachable for many consecutive runs, which a
-# memoryless per-run "transient?" check would re-excuse as a one-run blip every
-# time, so the outage would never surface for a human.
+# When a streak of failures is flagged ``persistent``, so that it reaches a person
+# instead of being re-derived as "transient" every run: once it has lasted this long and
+# been met this many times. The length is what makes an outage worth a look, however
+# often the runs come. The count is there for a Mac that wakes offline: two such runs on
+# either side of a night have every site failing for hours with nothing wrong at any.
+PERSISTENT_FAILURE_SECONDS = 8 * 3600
 PERSISTENT_FAILURE_RUNS = 3
 
 
-def record_failure(conn: sqlite3.Connection, site_id: str) -> int:
-    """Increment ``site_id``'s consecutive-failure counter; return the new count.
+@dataclass(frozen=True)
+class Streak:
+    """A site's unbroken run of failures: how many, and when the first was (epoch s)."""
+
+    count: int
+    since: int
+
+
+def record_failure(conn: sqlite3.Connection, site_id: str, now: int) -> Streak:
+    """Add a failure at ``now`` to ``site_id``'s streak and return it; commits.
 
     Upsert: a first failure inserts the row at 1, a repeat failure increments the
-    existing count. Commits on success. ``RETURNING`` reads back the
-    post-write count in the same statement (SQLite ≥ 3.35), so the caller gets the
-    value it emits as ``consecutive_failures`` and feeds to ``is_persistent``
-    without a second round-trip.
+    existing count and keeps the time the streak began. ``RETURNING`` reads back the
+    post-write row in the same statement (SQLite ≥ 3.35).
     """
-    (count,) = conn.execute(
+    count, since = conn.execute(
         """
-        INSERT INTO site_health (site_id, consecutive_failures)
-        VALUES (?, 1)
+        INSERT INTO site_health (site_id, consecutive_failures, failing_since)
+        VALUES (?, 1, ?)
         ON CONFLICT(site_id) DO UPDATE SET
-            consecutive_failures = consecutive_failures + 1
-        RETURNING consecutive_failures
+            consecutive_failures = consecutive_failures + 1,
+            failing_since = COALESCE(failing_since, excluded.failing_since)
+        RETURNING consecutive_failures, failing_since
         """,
-        (site_id,),
+        (site_id, now),
     ).fetchone()
     conn.commit()
-    return int(count)
+    return Streak(count, since)
 
 
 def record_success(conn: sqlite3.Connection, site_id: str) -> None:
@@ -67,17 +73,17 @@ def record_success(conn: sqlite3.Connection, site_id: str) -> None:
     than accumulating a zero row.
     """
     conn.execute(
-        "UPDATE site_health SET consecutive_failures = 0 WHERE site_id = ?",
+        """
+        UPDATE site_health SET consecutive_failures = 0, failing_since = NULL
+        WHERE site_id = ?
+        """,
         (site_id,),
     )
     conn.commit()
 
 
-def is_persistent(count: int, threshold: int) -> bool:
-    """True iff ``count`` consecutive failures has reached ``threshold``.
-
-    Pure helper so the persistence decision is made once in Python and the skill
-    never re-derives the threshold. The boundary is inclusive: a site
-    is persistent at exactly ``threshold`` failures, not one past it.
-    """
-    return count >= threshold
+def is_persistent(streak: Streak, now: int) -> bool:
+    """True iff ``streak``, whose latest failure is at ``now``, has reached both bounds."""
+    return (
+        streak.count >= PERSISTENT_FAILURE_RUNS and now - streak.since >= PERSISTENT_FAILURE_SECONDS
+    )

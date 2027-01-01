@@ -4,8 +4,13 @@
 That line is fixed text, to which an anomaly at a site adds the site's id, the flag
 its report entry raised and a count: the id is the one it is registered under in
 ``sites.toml``, so nothing a feed or a site supplied reaches a notification.
+
+What lasts is notified once, by the run that first meets it, since the runs come far
+more often than a person acts on one. What has been told and has not been seen to
+clear is kept (``told_store``), and ``remind`` tells it again in one line.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +18,17 @@ SETUP_BROKEN = "setup broken — fix env or vault path"
 ARTICLES_FAILED = "run-articles failed — entries left unwritten"
 FORUM_FAILED = "run-forum failed — candidates left unwritten"
 ANOMALY = "anomaly — check the run reports"
+
+# What a person is told of, each by its subject: one of the three below, or a site or a
+# note behind its prefix. The value is the flag a site raised when it was told of, and
+# empty for the others.
+type Told = dict[str, str]
+
+SETUP = "setup"
+ARTICLES = "run-articles"
+FORUM = "run-forum"
+_SITE = "site "
+_NOTE = "note "
 
 
 @dataclass(frozen=True)
@@ -23,27 +39,44 @@ class PassResult:
     report: dict[str, Any] | None
 
 
-def notification(articles: PassResult, forum: PassResult) -> str | None:
-    """The one notification the passes' outcomes call for, or ``None``.
+def after_broken_setup(told: Told) -> tuple[str | None, Told]:
+    """``after_passes`` for a run whose setup let neither pass start."""
+    return (None if SETUP in told else SETUP_BROKEN), {**told, SETUP: ""}
 
-    Where several apply, the one a human can act on most directly wins.
+
+def after_passes(told: Told, articles: PassResult, forum: PassResult) -> tuple[str | None, Told]:
+    """The one notification the passes' outcomes call for, if any, and what is now told.
+
+    Where several are new, the one a human can act on most directly wins, and what its
+    line leaves out stays untold, for the next run to tell.
     """
-    if articles.exit_code != 0:
-        return ARTICLES_FAILED
-    if forum.exit_code != 0:
-        return FORUM_FAILED
+    found = _found(articles, forum)
+    lasting = {s: k for s, k in told.items() if s in found or not _cleared(s, articles, forum)}
+    new = {s: k for s, k in found.items() if s not in told}
+    line, named = _line(new)
+    return line, lasting | {s: new[s] for s in named}
+
+
+def reminder(told: Told) -> str | None:
+    """One line naming what was told and has not cleared, or ``None`` where nothing is."""
+    if not told:
+        return None
+    first = _label(*next(iter(told.items())))
+    return f"still unresolved: {first}{_more(told)} — run `feed-filter remind` for the list"
+
+
+def _found(articles: PassResult, forum: PassResult) -> Told:
+    """Everything these passes ended with that a person has to act on."""
     reports = [p.report for p in (articles, forum) if p.report is not None]
-    sites = [
-        (s["site_id"], kind) for r in reports for s in r["sites"] if (kind := _kind(s)) is not None
-    ]
-    if sites:
-        site_id, kind = sites[0]
-        more = f" and {len(sites) - 1} more" if len(sites) > 1 else ""
-        return f"anomaly at {site_id} ({kind}){more} — check the run reports"
+    found = {s: "" for s, p in ((ARTICLES, articles), (FORUM, forum)) if p.exit_code != 0}
+    for site in (s for r in reports for s in r["sites"]):
+        if (kind := _kind(site)) is not None:
+            found[_SITE + site["site_id"]] = kind
     # An entry that comes back every run until a person fixes its note.
-    if any(e["outcome"] == "repeated_key" for r in reports for e in r["entries"]):
-        return ANOMALY
-    return None
+    for entry in (e for r in reports for e in r["entries"]):
+        if entry["outcome"] == "repeated_key":
+            found[_NOTE + entry["write"]["path"]] = ""
+    return found
 
 
 def _kind(site: dict[str, Any]) -> str | None:
@@ -56,3 +89,50 @@ def _kind(site: dict[str, Any]) -> str | None:
     person can tell from a pattern that broke. Where several hold, the first is named.
     """
     return next((k for k in ("unexpected_error", "persistent", "zero_links") if site[k]), None)
+
+
+def _cleared(subject: str, articles: PassResult, forum: PassResult) -> bool:
+    """Whether these passes, which did not find ``subject``, show that it is over.
+
+    A run that could not look at it says nothing of it, and taking that for the end
+    would have the next run tell it again as new.
+    """
+    if subject == SETUP:
+        return True
+    if subject in (ARTICLES, FORUM):
+        # A pass with nothing to judge exits 0 under a login no judgment would get past.
+        report = (articles if subject == ARTICLES else forum).report
+        return report is not None and bool(report["entries"])
+    if subject.startswith(_SITE):
+        reports = [p.report for p in (articles, forum)]
+        for site in (s for r in reports if r is not None for s in r["sites"]):
+            if site["site_id"] == subject.removeprefix(_SITE):
+                return site["consecutive_failures"] == 0
+        # Gathered by neither pass: disabled or removed, where both say what they gathered.
+        return None not in reports
+    return articles.exit_code == forum.exit_code == 0
+
+
+def _line(new: Told) -> tuple[str | None, Iterable[str]]:
+    """The line for what is new, and which of it that line tells."""
+    for subject, line in ((ARTICLES, ARTICLES_FAILED), (FORUM, FORUM_FAILED)):
+        if subject in new:
+            return line, [subject]
+    sites = {s: k for s, k in new.items() if s.startswith(_SITE)}
+    if sites:
+        first = _label(*next(iter(sites.items())))
+        return f"anomaly at {first}{_more(sites)} — check the run reports", sites
+    return (ANOMALY if new else None), new
+
+
+def _label(subject: str, kind: str) -> str:
+    """What a line calls it: a note is not named, its path being no help in one."""
+    if subject.startswith(_SITE):
+        return f"{subject.removeprefix(_SITE)} ({kind})"
+    if subject.startswith(_NOTE):
+        return "a note naming a key twice"
+    return "setup broken" if subject == SETUP else f"{subject} failed"
+
+
+def _more(told: Told) -> str:
+    return f" and {len(told) - 1} more" if len(told) > 1 else ""

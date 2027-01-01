@@ -88,7 +88,7 @@ def test_v4_migration_adds_site_health_table(conn: sqlite3.Connection) -> None:
     """The v4 migration creates site_health(site_id PK, consecutive_failures)."""
     cols = {row[1]: row for row in conn.execute("PRAGMA table_info(site_health)")}
     assert cols, "v4 migration must create the site_health table"
-    assert set(cols) == {"site_id", "consecutive_failures"}
+    assert set(cols) >= {"site_id", "consecutive_failures"}
     # PRAGMA table_info columns: (cid, name, type, notnull, dflt_value, pk).
     assert cols["site_id"][5] == 1, "site_id must be the primary key"
     assert cols["consecutive_failures"][4] == "0", "consecutive_failures must default to 0"
@@ -116,7 +116,7 @@ def test_v4_migration_applies_over_v3_without_touching_existing_tables(tmp_path:
         (version,) = conn.execute("PRAGMA user_version").fetchone()
         assert version == len(seen._MIGRATIONS), "upgrade must advance to the latest version"
         tables = {row[1] for row in conn.execute("PRAGMA table_info(site_health)")}
-        assert tables == {"site_id", "consecutive_failures"}, "v4 must add site_health"
+        assert tables >= {"site_id", "consecutive_failures"}, "v4 must add site_health"
         survived = conn.execute("SELECT topic_id FROM forum_watch WHERE site_id = 's1'").fetchone()
         assert survived is not None and survived[0] == 42, "existing forum rows must survive v4"
     finally:
