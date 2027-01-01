@@ -135,6 +135,46 @@ def test_an_id_of_no_candidate_waiting_to_be_merged_is_refused(
     assert path.read_text(encoding="utf-8") == held
 
 
+def ended_with(vault: Path, which: str) -> str | int | None:
+    """The exit status of `merged`, whether returned or raised as `SystemExit`."""
+    try:
+        return merged(vault, which)
+    except SystemExit as ended:
+        return ended.code
+
+
+def test_a_candidate_only_in_a_review_that_cannot_be_read_is_not_said_to_be_nowhere(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = review(vault, "2026-12-19.md", candidate("A and B", merge="x"))
+    which = ids(vault, capsys)["A and B"]
+    held = path.read_bytes() + b"\xff"
+    path.write_bytes(held)
+
+    code = ended_with(vault, which)
+
+    told = capsys.readouterr().err
+    assert code not in (0, 2), told
+    assert path.name in told
+    assert path.read_bytes() == held
+
+
+def test_a_merge_is_not_a_full_success_where_a_review_cannot_be_read(
+    vault: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unread = review(vault, "2026-12-19.md", candidate("A and B", merge="x"))
+    read = review(vault, "2026-12-20.md", candidate("A and B", merge="x"))
+    which = ids(vault, capsys)["A and B"]
+    unread.write_bytes(unread.read_bytes() + b"\xff")
+
+    code = ended_with(vault, which)
+
+    assert f"  - merged {TODAY}\n" in read.read_text(encoding="utf-8")
+    told = capsys.readouterr().err
+    assert code not in (0, 2), told
+    assert unread.name in told
+
+
 @pytest.mark.usefixtures("brief_lock_wait")
 def test_a_vault_another_run_holds_is_not_written(
     vault: Path, capsys: pytest.CaptureFixture[str]

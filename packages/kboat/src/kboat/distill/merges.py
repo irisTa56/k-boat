@@ -54,21 +54,25 @@ def chosen(vault: Path) -> dict[str, list[dict[str, Any]]]:
     return told
 
 
-def mark_merged(vault: Path, which: str, today: str) -> None:
+def mark_merged(vault: Path, which: str, today: str) -> list[dict[str, Any]]:
     """Say below each candidate with the id `which`, as `chosen` gives it, that it was merged
-    on `today`. Raises `BadInputError` where no review that can be read has one to merge.
+    on `today`. Returns the `{path, error}` of what could not be read, which may hold one too.
+
+    Raises `BadInputError` where every review was read and none has one to merge.
     """
+    unread: list[dict[str, Any]] = []
     with vault_lock(vault):
         marked = False
-        for path, note in _reviews(vault, []):
+        for path, note in _reviews(vault, unread):
             ends = [found.end() for found in _to_merge(note) if _id(found) == which]
             for at in reversed(ends):
                 note = f"{note[:at]}\n  - merged {today}{note[at:]}"
             if ends:
                 atomic_write_text(path, note)
                 marked = True
-    if not marked:
+    if not marked and not unread:
         raise BadInputError(f"no review holds a candidate to merge with the id {which}")
+    return unread
 
 
 def _reviews(vault: Path, unread: list[dict[str, Any]]) -> Iterator[tuple[Path, str]]:

@@ -66,8 +66,8 @@ the reviews (`kboat.distill.merges`). `merges` writes nothing and prints:
 
 It exits 1 where `unread` holds any, and 0 otherwise. `merged`
 takes an `id` and writes below each candidate it stands for, under the vault lock, that it was
-merged today. It exits 2 where no review that can be read holds one chosen and not merged
-yet, and 1 where one could not be written.
+merged today. It exits 2 where no review holds one chosen and not merged yet, and 1 where a
+review could not be read, named on stderr once the others are marked, or written.
 """
 
 import argparse
@@ -141,7 +141,7 @@ def _list_merges(vault: Path) -> int:
 
 def _mark_merged(parser: argparse.ArgumentParser, vault: Path, args: argparse.Namespace) -> int:
     try:
-        mark_merged(vault, args.id, args.today)
+        unread = mark_merged(vault, args.id, args.today)
     except BadInputError as exc:
         parser.error(str(exc))
     except VaultLockedError as exc:
@@ -151,7 +151,10 @@ def _mark_merged(parser: argparse.ArgumentParser, vault: Path, args: argparse.Na
     except OSError as exc:
         sys.stderr.write(f"the review was not written: {exc}\n")
         return 1
-    return 0
+    for review in unread:
+        told = f"not read, so not marked if it holds the candidate: {review['path']}"
+        sys.stderr.write(f"{told}: {review['error']}\n")
+    return 1 if unread else 0
 
 
 def main(argv: list[str] | None = None) -> int:
