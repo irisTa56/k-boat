@@ -22,6 +22,12 @@ PYTHON = f"{sys.version_info[0]}.{sys.version_info[1]}"
 Uv = Callable[..., subprocess.CompletedProcess[str]]
 
 
+@pytest.fixture(autouse=True)
+def _uv_as_the_daily_run_has_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI sets it, which keeps uv from making a project's lock and from rewriting one."""
+    monkeypatch.delenv("UV_LOCKED", raising=False)
+
+
 def fake_uv(code: int, stderr: str) -> Uv:
     """A `subprocess.run` giving uv's exit code and stderr."""
 
