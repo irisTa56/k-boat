@@ -8,7 +8,7 @@ A distillation is unattended, so nobody approves a note before it is written: ev
 
 - **Append first.** A claim about a concept that has a note goes into that note, and a concept is looked for under other names than the one the reading used before it is taken for new.
 - **Create only specific concepts.** Make a note only for a clearly named concept: an algorithm, a system, a protocol, a paper.
-  - A vague or broad concept gets none, and is logged as an "uncreated candidate" for the human to promote.
+  - A vague or broad concept gets none, and is logged under `uncreated:`, where the human can find one to promote.
   - Nor does one the reading only touches on, in a sentence or two: it is logged the same way, and what the reading says of it goes under the concept it was mentioned for, where it bears on that one.
     - Placing the claims never splits off a note for something they only mention: such a claim goes in the note of the concept it was drawn for, or in another it fits better.
     - This holds back only what nobody asked for: `kboat-record-dialogue`, whose user confirms each note, proposes one however short.
@@ -27,7 +27,7 @@ A distillation is unattended, so nobody approves a note before it is written: ev
       - change only what was wrong
       - tag it by grounding just as above (`#grounded` if the source now supports it, else `#dialogue`)
       - log it under `corrected from dialogue:` so the human can audit the intervention
-    - **Neither confirmable nor confidently fixable** — drop it and log it as an uncreated candidate.
+    - **Neither confirmable nor confidently fixable** — drop it and log it under `uncreated:`.
 - **Capture the reader's interest, not only the dialogue's facts.** The questions the reader raised, the claims they doubted, and what they found surprising mark what mattered to *them*, a signal the source text alone does not carry.
   - Let it weigh in which claims are drawn, so that the distillation reflects the reader's line of inquiry instead of flattening it into source facts.
 - **Note the knowledge-base context, lightly.** Record under `related in KB:` a concept this reading plainly connects to, or one that now draws on several sources.

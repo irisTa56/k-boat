@@ -139,19 +139,15 @@ done: false
 
 ### How paging works
 
-Source: {URL}
+Source: [[Sources/{SLUG}|source note]]
 
-#### Basic Memory Report
-
-- `created:` Huge page
-- `appended-to:` Page table（the mapping）
-- `related in KB:` Page table（the same map）
-- `kept from dialogue:` fewer misses
-- `skipped (dup of):` none
-
-#### To check
-
-- [ ] `uncreated candidate:` memory in general
+> [!info]- Basic Memory Report
+> - `created:` Huge page
+> - `appended-to:` Page table（the mapping）
+> - `related in KB:` Page table（the same map）
+> - `kept from dialogue:` fewer misses
+> - `skipped (dup of):` none
+> - `uncreated:` memory in general
 """  # noqa: RUF001
     )
     assert fields(world)["distilled_in"] == review_link(TODAY)
@@ -562,11 +558,8 @@ def test_what_was_left_out_and_what_may_be_one_concept_are_told(
         merge_candidates=["Page table and Huge page"],
     )
     run(world, account, extraction(), told)
-    assert to_check(world) == [
-        "`uncreated candidate:` mapping in general",
-        "`uncreated candidate:` memory in general",
-        "`merge candidate:` Page table and Huge page",
-    ]
+    assert review_items(world, "uncreated") == ["mapping in general", "memory in general"]
+    assert to_check(world) == ["`merge candidate:` Page table and Huge page"]
 
 
 @pytest.mark.usefixtures("brief_lock_wait")
@@ -698,7 +691,8 @@ def test_a_section_added_to_a_review_already_done_puts_it_back_on_the_list(
 ) -> None:
     held = f"---\ntype: review\ndate: {TODAY}\ndone: true\nmine: kept\n---\n\nmy own words\n"
     world.review.write_text(held, encoding="utf-8")
-    run(world, account)
+    told = reconciliation(merge_candidates=["Page table and Huge page"])
+    run(world, account, extraction(), told)
     text = world.review.read_text(encoding="utf-8")
     assert text.startswith(held.replace("done: true", "done: false"))
 
@@ -802,7 +796,7 @@ def to_check(world: World) -> list[str]:
 
 def review_items(world: World, label: str) -> list[str]:
     """The items of the last line under `label` in the day's review."""
-    head = f"- `{label}:` "
+    head = f"> - `{label}:` "
     lines = world.review.read_text(encoding="utf-8").splitlines()
     return [line for line in lines if line.startswith(head)][-1].removeprefix(head).split("; ")
 
@@ -813,7 +807,8 @@ def test_a_section_with_nothing_to_check_has_no_part_for_it_and_keeps_the_review
     world.note.write_text(source(quiz_id="quiz-1"), encoding="utf-8")
     held = f"---\ntype: review\ndate: {TODAY}\ndone: true\n---\n"
     world.review.write_text(held, encoding="utf-8")
-    run(world, account, extraction(set_aside=[]), reconciliation())
+    run(world, account)
+    assert review_items(world, "uncreated") == ["memory in general"]
     text = world.review.read_text(encoding="utf-8")
     assert "### How paging works" in text
     assert "To check" not in text

@@ -34,13 +34,15 @@ WRITTEN_BEFORE = "already written by an earlier pass"
 @dataclass
 class Section:
     reading: Reading
+    # A wikilink to the vault's note of what was read.
+    link: str
     created: list[str] = field(default_factory=list)
     appended: list[str] = field(default_factory=list)
     related: list[str] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)
     corrected: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
-    candidates: list[str] = field(default_factory=list)
+    uncreated: list[str] = field(default_factory=list)
     merges: list[str] = field(default_factory=list)
     # The name of the infographic's file, where the vault holds one.
     infographic: str | None = None
@@ -51,11 +53,14 @@ class Section:
             f"- [ ] `{label}:` {item}"
             for label, items in (
                 ("corrected from dialogue", self.corrected),
-                ("uncreated candidate", self.candidates),
                 ("merge candidate", self.merges),
             )
             for item in items
         ]
+
+    @property
+    def source_line(self) -> str:
+        return f"Source: {self.link}"
 
     @property
     def text(self) -> str:
@@ -64,21 +69,16 @@ class Section:
             [
                 f"### {title}",
                 "",
-                _source_line(self.reading),
+                self.source_line,
                 "",
-                # Folded, since it can give away an answer of a quiz still to be taken.
-                *(
-                    ["> [!info]- Infographic", f"> ![[{self.infographic}]]", ""]
-                    if self.infographic
-                    else []
-                ),
-                "#### Basic Memory Report",
-                "",
-                f"- `created:` {_items(self.created)}",
-                f"- `appended-to:` {_items(self.appended)}",
-                f"- `related in KB:` {_items(self.related)}",
-                f"- `kept from dialogue:` {_items(self.kept)}",
-                f"- `skipped (dup of):` {_items(self.skipped)}",
+                *([f"![[{self.infographic}]]", ""] if self.infographic else []),
+                "> [!info]- Basic Memory Report",
+                f"> - `created:` {_items(self.created)}",
+                f"> - `appended-to:` {_items(self.appended)}",
+                f"> - `related in KB:` {_items(self.related)}",
+                f"> - `kept from dialogue:` {_items(self.kept)}",
+                f"> - `skipped (dup of):` {_items(self.skipped)}",
+                f"> - `uncreated:` {_items(self.uncreated)}",
                 "",
                 *(["#### To check", "", *self.to_check, ""] if self.to_check else []),
             ]
@@ -92,10 +92,6 @@ def noted(title: str, phrase: str) -> str:
 
 def _items(items: Sequence[str]) -> str:
     return "; ".join(items) or "none"
-
-
-def _source_line(reading: Reading) -> str:
-    return f"Source: {reading.locator}"
 
 
 def as_shown(text: str) -> str:
@@ -245,7 +241,7 @@ def append(vault: Path, today: str, section: Section) -> tuple[Path, bool]:
     """
     day = opened(vault, today)
     held = day.held
-    twice = _source_line(section.reading) in held.splitlines()
+    twice = section.source_line in held.splitlines()
     held = undone(held) if section.to_check else held
     day.write(f"{held.rstrip()}\n\n{section.text}")
     return day.path, twice

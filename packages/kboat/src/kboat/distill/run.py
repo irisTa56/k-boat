@@ -84,6 +84,10 @@ class _Note:
     # The whole note as it was read, where what was read is the note itself.
     text: str | None = None
 
+    @property
+    def link(self) -> str:
+        return f"[[{self.path.removesuffix('.md')}|{self.schema.type} note]]"
+
 
 @dataclass
 class _Written:
@@ -230,7 +234,7 @@ def _distil(
     extraction, plan = _judge(talks, material, base, today, guides)
     report["warnings"] += plan.warnings
     if report["dry_run"]:
-        _plan_report(report, material, extraction, plan)
+        _plan_report(report, note, material, extraction, plan)
         return False
     # Only now, since one asked for in this same run is still being made as the judging starts.
     image = picture()
@@ -368,6 +372,7 @@ def _judge(
 
 def _plan_report(
     report: dict[str, Any],
+    note: _Note,
     material: Material,
     extraction: Extraction,
     plan: Plan,
@@ -379,7 +384,7 @@ def _plan_report(
         {"title": a.title, "why": a.why, "text": a.compose(a.read)} for a in plan.additions
     ]
     written = _Written(plan.creations, plan.additions, [])
-    section = _section(material, extraction, plan, written)
+    section = _section(note, material, extraction, plan, written)
     report["review"] = {"path": None, "text": section.text}
 
 
@@ -410,7 +415,7 @@ def _carry_out(
             report["appended"] = [{"title": a.title, "why": a.why} for a in written.added]
             report["not_made"] = written.not_made
             unfinished = [n["title"] for n in written.not_made if n["action"] != "provenance"]
-            section = _section(material, extraction, plan, written)
+            section = _section(note, material, extraction, plan, written)
             section.infographic = infographic
             review, twice = append(vault, today, section)
             if twice:
@@ -492,6 +497,7 @@ def _write_notes(base: Base, plan: Plan, today: str) -> _Written:
 
 
 def _section(
+    note: _Note,
     material: Material,
     extraction: Extraction,
     plan: Plan,
@@ -506,6 +512,7 @@ def _section(
     ]
     return Section(
         material.reading,
+        note.link,
         created=[c.title for c in written.created],
         appended=[_grown(a) for a in written.added],
         related=plan.related,
@@ -513,7 +520,7 @@ def _section(
         kept=[d.gist for d in drawn if d.dialogue == "as_stated" and not d.claim.grounded],
         corrected=[d.gist for d in drawn if d.dialogue == "corrected"],
         skipped=plan.skipped,
-        candidates=[
+        uncreated=[
             *not_made,
             *plan.left,
             *extraction.set_aside,
