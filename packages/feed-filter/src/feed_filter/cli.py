@@ -1324,11 +1324,11 @@ def _tell(after: Callable[[scheduled.Told], tuple[str | None, scheduled.Told]]) 
 def cmd_run_scheduled(args: argparse.Namespace) -> int:
     """Run the article pass, then the forum pass, as an unattended run's one command.
 
-    Stdout is at most one line, the notification ``scheduled.after_passes`` picks for
-    what no run of the past day told, for the scheduler to show; each pass's report goes
-    to the log dir as it does when run alone, and stderr names each pass's exit and
-    report. A setup no pass could run under is reported before either runs. Exits 0
-    whatever the passes did, so a non-zero exit means this command itself failed.
+    Stdout is at most one line, the notification ``scheduled.after_passes`` picks,
+    for the scheduler to show; each pass's report goes to the log dir as it does
+    when run alone, and stderr names each pass's exit and report. A setup no pass
+    could run under is reported before either runs. Exits 0 whatever the passes
+    did, so a non-zero exit means this command itself failed.
     """
     try:
         ready = _probed_vault() is not None and _criteria() is not None
