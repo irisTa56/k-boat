@@ -84,8 +84,9 @@ class Check:
         }
 
 
-# Asks about kboat's runtime closure, the NotebookLM CLI included, which is what the
-# K-Boat routine runs. Why each flag: `kboat-vault-conventions` ("Vault preconditions").
+# Covers kboat's runtime closure, the NotebookLM CLI included, which is what the K-Boat
+# routine runs: what the check asks about, and what the sync installs. Why each flag:
+# `kboat-vault-conventions` ("Vault preconditions").
 _UV_SYNC = (
     *("uv", "sync", "--offline", "--inexact", "--no-dev", "--no-active"),
     *("--package", "kboat"),

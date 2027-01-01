@@ -1,9 +1,9 @@
 """The `environment` check and the sync that repairs what it finds, with uv faked except in
 the tests that run it."""
 
+import stat
 import subprocess
 import sys
-import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -152,32 +152,24 @@ def _project(root: Path, requires_python: str) -> Path:
     return kept
 
 
-def _depend_on_a_wheel(project: Path) -> None:
-    """Have the project, and its lock, name a package that its environment lacks.
-
-    A wheel of the project's own, which uv installs with no network and nothing to build.
-    """
-    info = "dep-1.dist-info"
-    with zipfile.ZipFile(project / "dep-1-py3-none-any.whl", "w") as wheel:
-        wheel.writestr("dep.py", "")
-        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: dep\nVersion: 1\n")
-        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nTag: py3-none-any\n")
-        wheel.writestr(f"{info}/RECORD", "")
-    with (project / "pyproject.toml").open("a") as pyproject:
-        pyproject.write(
-            'dependencies = ["dep"]\n[tool.uv.sources]\ndep = { path = "dep-1-py3-none-any.whl" }\n'
-        )
-    REAL_RUN(["uv", "lock", "--quiet", "--offline"], cwd=project, check=True)
-
-
-def test_the_sync_repairs_an_environment_that_the_check_finds_out_of_sync(
+def test_the_sync_repairs_an_environment_outdated_by_an_attribute_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = tmp_path / "project"
     kept = _project(project, f"=={PYTHON}.*")
-    _depend_on_a_wheel(project)
+    # Built by uv itself, so that the project is installed as kboat is, with no network.
+    pyproject = project / "pyproject.toml"
+    with pyproject.open("a") as file:
+        file.write('[build-system]\nrequires = ["uv_build"]\nbuild-backend = "uv_build"\n')
+    (project / "src" / "kboat").mkdir(parents=True)
+    (project / "src" / "kboat" / "__init__.py").touch()
+    REAL_RUN(["uv", "lock", "--quiet", "--offline"], cwd=project, check=True)
+    REAL_RUN(sync_command(project), capture_output=True, check=True)
     monkeypatch.setattr(subprocess, "run", REAL_RUN)
     monkeypatch.setattr(core, "checkout", lambda: project)
+    mode = pyproject.stat().st_mode
+    pyproject.chmod(mode ^ stat.S_IXUSR)
+    pyproject.chmod(mode)
     assert check_environment().status == Status.FAILED
 
     ran = REAL_RUN(sync_command(project), capture_output=True, text=True, check=False)
