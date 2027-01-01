@@ -54,7 +54,7 @@ def test_a_ripe_book_is_distilled_from_its_own_note(world: World) -> None:
         encoding="utf-8"
     )
     review = world.review.read_text(encoding="utf-8")
-    assert f"### A book of pages\n\nSource: ASIN:{ASIN}\n" in review
+    assert f"### A book of pages\n\nSource: [[Kindles/{ASIN}|kindle note]]\n" in review
     after = world.book.read_text(encoding="utf-8")
     assert after == before.replace("distilled_in:", f'distilled_in: "[[Reviews/{TODAY}]]"')
 

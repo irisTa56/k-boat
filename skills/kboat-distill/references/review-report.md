@@ -12,28 +12,27 @@ Where the day's file already holds a section of the same reading, the new one is
 ```markdown
 ### {title}
 
-Source: <url> (for a Kindle book: ASIN:<asin>)
+Source: [[Sources/<slug>|source note]] (for a Kindle book: [[Kindles/<asin>|kindle note]])
 
-> [!info]- Infographic
-> ![[<slug>.png]]
+![[<slug>.png]]
 
-#### Basic Memory Report
-
-- `created:` new concept notes.
-- `appended-to:` existing concept notes that grew, each with a `（…）` note of what was added.
-- `related in KB:` existing concepts this reading connects to in a way worth noticing, each with a `（…）` note of how.
-- `kept from dialogue:` `#dialogue` claims written as the dialogue stated them.
-- `skipped (dup of):` claims dropped as duplicates.
+> [!info]- Basic Memory Report
+> - `created:` new concept notes.
+> - `appended-to:` existing concept notes that grew, each with a `（…）` note of what was added.
+> - `related in KB:` existing concepts this reading connects to in a way worth noticing, each with a `（…）` note of how.
+> - `kept from dialogue:` `#dialogue` claims written as the dialogue stated them.
+> - `skipped (dup of):` claims dropped as duplicates.
+> - `uncreated:` what no note was made of: a concept too vague or broad, one the reading only touched on, a dialogue's claim that could be neither confirmed nor corrected, or a note whose write did not land.
 
 #### To check
 
 - [ ] `corrected from dialogue:` a claim written after an error of the dialogue was fixed, with what changed, so that the reader can audit it.
-- [ ] `uncreated candidate:` what no note was made of: a concept too vague or broad, one the reading only touched on, a dialogue's claim that could be neither confirmed nor corrected, or a note whose write did not land.
 - [ ] `merge candidate:` a pair for `kboat-curate`.
 ```
 
 The infographic is left out where the vault was given none.
-Under `#### Basic Memory Report` each key holds one line, its items separated by `; `, or `none`.
+The Basic Memory Report is folded, being a record that asks nothing of the reader.
+In it each key holds one line, its items separated by `; `, or `none`.
 Under `#### To check` each item has a line and a box of its own, and the subsection is left out where there is none (kboat-notes [Checkboxes in the body](../../kboat-notes/references/review-note.md#checkboxes-in-the-body)).
 The phrases are in the language of the source note's `summary`, and names of notes stay as they are, as plain text and never `[[wikilinks]]`: the concept notes are in another root, where a link from `Reviews/` cannot resolve.
 
@@ -44,4 +43,4 @@ The marks are fixed literals, as the keys are:
   - `no claim added` where it gained neither, such as a relation alone;
   - `opening revised` where the prose above its claims was rewritten;
 - after an item of `skipped (dup of):`, `already written by an earlier pass` for a claim an earlier pass over this same reading wrote;
-- after an `uncreated candidate:`, `create not made` or `append not made` for a write that did not land, which keeps the source ripe.
+- after an item of `uncreated:`, `create not made` or `append not made` for a write that did not land, which keeps the source ripe.

@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 
 from .test_run import Judge, run
-from .world import SLUG, URL, Account, World, extraction, reconciliation
+from .world import SLUG, Account, World, extraction, reconciliation
 
-EMBED = f"Source: {URL}\n\n> [!info]- Infographic\n> ![[{SLUG}.png]]\n\n#### Basic Memory Report\n"
+EMBED = f"|source note]]\n\n![[{SLUG}.png]]\n\n> [!info]- Basic Memory Report\n"
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def saved(world: World) -> Path:
     return world.vault / "Infographics" / f"{SLUG}.png"
 
 
-def test_the_review_shows_the_infographic_folded(world: World, account: Account) -> None:
+def test_the_review_shows_the_infographic(world: World, account: Account) -> None:
     run(world, account)
     assert saved(world).read_bytes() == b"image"
     assert EMBED in world.review.read_text(encoding="utf-8")
@@ -39,7 +39,7 @@ def test_a_notebook_without_one_is_distilled_with_no_word_of_it(
     account.picture = None
     report = run(world, account)
     assert (report["outcome"], report["warnings"]) == ("distilled", [])
-    assert "Infographic" not in world.review.read_text(encoding="utf-8")
+    assert "![[" not in world.review.read_text(encoding="utf-8")
     assert not saved(world).exists()
 
 
@@ -68,7 +68,7 @@ def test_an_infographic_that_cannot_be_had_holds_nothing_back_and_is_told(
     assert report["outcome"] == "distilled"
     [warning] = report["warnings"]
     assert "infographic" in warning
-    assert "Infographic" not in world.review.read_text(encoding="utf-8")
+    assert "![[" not in world.review.read_text(encoding="utf-8")
     assert not saved(world).exists()
 
 
