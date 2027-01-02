@@ -11,8 +11,10 @@ from typing import Any
 
 import pytest
 
+from kboat.doctor.core import checkout
 from kboat.routine import __main__ as cli
-from kboat.routine.phase import _STOPS
+from kboat.routine.order import SECONDS
+from kboat.routine.phase import _STOPS, Ended
 from kboat.routine.verdict import ANOMALY
 
 from .world import Launcher
@@ -23,6 +25,8 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("KBOAT_LOG_DIR", str(tmp_path / "logs"))
     # So that what the command sets for its phases is undone.
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", "elsewhere")
+    # The real one would write into the environment these tests run in.
+    monkeypatch.setattr(cli, "sync_command", lambda _root: [sys.executable, "-c", ""])
     made = tmp_path / "vault"
     (made / "Reviews").mkdir(parents=True)
     # The command sets a handler for each of them, which would outlive the test.
@@ -30,6 +34,10 @@ def vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     yield made
     for stop, handler in before.items():
         signal.signal(stop, handler)
+
+
+def _synced(exit_code: int) -> Ended:
+    return Ended("sync", "uv sync", exit_code, None, "what uv said", None, 1.0)
 
 
 def _log(vault: Path) -> dict[str, Any]:
@@ -52,12 +60,31 @@ def test_a_vault_short_of_its_folders_ends_the_run_after_the_check_alone(
 def test_the_phases_are_given_the_vault_named_and_the_log_s_path_is_told(
     vault: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(cli, "launch", Launcher())
+    monkeypatch.setattr(cli, "launch", Launcher(_synced(0)))
     assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 0
     out, err = capsys.readouterr()
     assert out == ""
     assert f"log: {vault.parent / 'logs'}" in err
     assert os.environ["OBSIDIAN_VAULT_PATH"] == str(vault)
+
+
+@pytest.mark.parametrize("exit_code", [0, 2])
+def test_the_environment_is_synced_before_the_first_phase_and_only_the_check_ends_the_run(
+    vault: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exit_code: int,
+) -> None:
+    monkeypatch.setattr(cli, "sync_command", lambda root: ["uv", str(root)])
+    launch = Launcher(_synced(exit_code))
+    monkeypatch.setattr(cli, "launch", launch)
+    assert cli.main(["--vault", str(vault), "--today", "2026-12-25"]) == 0
+    assert launch.launched[0] == ("sync", ["uv", str(checkout())])
+    assert launch.phases[1:] == list(SECONDS)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "what uv said" in err
+    assert f"sync: exit {exit_code}" in err
 
 
 # The child a hanging phase runs: it says in one file that it is at work, and in another that
@@ -84,6 +111,7 @@ signal.signal(signal.SIGINT, signal.SIG_IGN)
 import pytest
 
 from kboat.routine import __main__ as cli
+from kboat.routine.phase import Ended
 from tests.routine.limit import LIMIT, pass_limit_once_written
 
 pass_limit_once_written(pytest.MonkeyPatch(), Path(sys.argv[1]))
@@ -91,6 +119,8 @@ real = cli.launch
 
 
 def hanging(phase, argv, *, seconds):
+    if phase == "sync":
+        return Ended(phase, "uv sync", 0, None, "", None, 0.0)
     return real(phase, [sys.executable, "-c", {_TIDY!r}, *sys.argv[1:3]], seconds=LIMIT)
 
 

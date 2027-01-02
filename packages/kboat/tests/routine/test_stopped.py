@@ -38,6 +38,8 @@ code, at_work, asked, cleaned = sys.argv[1:5]
 
 
 def stood_in(phase, argv, *, seconds):
+    if phase == "sync":
+        return real(phase, [sys.executable, "-c", ""], seconds=30)
     if phase in ("doctor", "auth"):
         report = {QUIET!r}[phase] | {{"mark": "ended-" + phase}}
         quick = f"import json; print(json.dumps({{report!r}}))"

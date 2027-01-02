@@ -13,6 +13,7 @@ Every check is read-only except the writability probe (see `_check_writable`).
 import os
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -83,18 +84,30 @@ class Check:
         }
 
 
-# Asks about kboat's runtime closure, the NotebookLM CLI included, which is what the
-# K-Boat routine runs. Why each flag: `kboat-vault-conventions` ("Vault preconditions").
-_UV_SYNC_CHECK = (
-    *("uv", "sync", "--check", "--offline", "--inexact", "--no-dev", "--no-active"),
+# Covers kboat's runtime closure, the NotebookLM CLI included, which is what the K-Boat
+# routine runs: what the check asks about, and what the sync installs. Why each flag:
+# `kboat-vault-conventions` ("Vault preconditions").
+_UV_SYNC = (
+    *("uv", "sync", "--offline", "--inexact", "--no-dev", "--no-active"),
     *("--package", "kboat"),
 )
+
+
+def sync_command(root: Path) -> list[str]:
+    """What puts the environment of the checkout `root` in sync, as `check_environment` asks.
+
+    For the environment of the interpreter this runs on, which uv then refuses to make anew
+    where the checkout has moved to another Python: made anew by this, it would hold what
+    kboat needs alone, and nothing of the other member's. It fails too where the lock is behind
+    `pyproject.toml`, which uv would otherwise rewrite from what its cache alone offers.
+    """
+    return [*_UV_SYNC, "--locked", "--project", str(root), "--python", sys.executable]
 
 
 def _unsynced(cwd: Path) -> str | None:
     """Why uv would change the environment the routine runs, or None if it would not."""
     result = subprocess.run(
-        _UV_SYNC_CHECK,
+        [*_UV_SYNC, "--check"],
         cwd=cwd,
         capture_output=True,
         text=True,

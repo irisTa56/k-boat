@@ -2,8 +2,9 @@
 # git `post-merge` hook, registered by `mise.toml`'s postinstall: after a merge
 # (a fast-forward `git pull` included) that touched what the environment is
 # built from, rerun `mise install`, whose postinstall runs `uv sync`.
-# Without it, the scheduled routine keeps running the old environment until
-# someone syncs by hand -- or fails on a console script the merge added.
+# Without it, the environment stays the old one, or lacks a console script the
+# merge added, until someone syncs by hand. The daily `kboat-routine` syncs only
+# what kboat itself runs on, and only from what uv has cached.
 # Where feed-filter has a site that needs a browser, it then installs the Chromium
 # the synced Playwright launches.
 #

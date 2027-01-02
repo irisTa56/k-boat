@@ -8,6 +8,8 @@ What the check is for, and the rule a command reading the same set holds itself 
 - **The environment the routine runs matches the checkout's lock**, as `environment`, whose `paths` is `kboat` where it does not: kboat's runtime closure, which holds the NotebookLM CLI.
   - The case it is for is a checkout whose code has moved past its venv — the post-merge hook did not run, or its sync failed — so a phase would fail with `command not found` mid-run, or run on a version the checkout no longer locks.
     - The remedy is `mise install` in that checkout, whose `postinstall` runs `uv sync`.
+  - It also fails where nothing in the checkout changed but the attributes of `pyproject.toml`, which uv takes for a change to the file.
+  - `kboat-routine` puts the environment in sync itself before this check, so there a failure is what that sync could not repair, such as a package uv's cache lacks, a lock behind `pyproject.toml`, or a checkout that has moved to another Python; uv's own reason is on the run's stderr.
   - It asks uv itself (`uv sync --check`), so a console script the venv lacks is found as well as a stale version, and nothing here re-reads `pyproject.toml`.
     - `--inexact --no-dev` keeps out what the routine does not import — the dev tooling, and what only another member depends on — so a stale one of those does not stop it.
     - `--offline`, so the check every run waits on does not wait on the network.
